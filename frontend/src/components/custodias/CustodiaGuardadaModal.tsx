@@ -16,9 +16,9 @@ export default function CustodiaGuardadaModal({ numeroGuia, onDescargar, onCerra
           <h3>Custodia guardada</h3>
           <button type="button" className="modal-close" onClick={onCerrar} aria-label="Cerrar">✕</button>
         </div>
-        <div className="modal-body" style={{ textAlign: 'center' }}>
-          <CheckCircle2 size={40} color="#2f855a" aria-hidden />
-          <p style={{ margin: '10px 0 0', color: '#4a5568', fontSize: '0.95rem' }}>
+        <div className="modal-body" style={{ textAlign: 'center', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 8 }}>
+          <CheckCircle2 size={40} color="#2f855a" aria-hidden style={{ display: 'block', flex: 'none' }} />
+          <p style={{ margin: 0, color: '#4a5568', fontSize: '0.95rem' }}>
             La guía <strong>{numeroGuia}</strong> quedó guardada.
           </p>
         </div>

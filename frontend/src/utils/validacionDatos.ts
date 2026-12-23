@@ -49,7 +49,7 @@ export function avisoContenedor(valor: string): string | null {
     return 'El número de contenedor lleva 4 letras (la última U, J o Z) y 7 números, por ejemplo CSQU3054383. Revísalo.';
   }
   if (digitoControlContenedor(c.slice(0, 10)) !== Number(c[10])) {
-    return 'El dígito de control no cuadra: revisa el número.';
+    return 'El dígito de control (el último número) no cuadra: revisa que el número del contenedor esté completo, tal como está pintado en la puerta.';
   }
   return null;
 }

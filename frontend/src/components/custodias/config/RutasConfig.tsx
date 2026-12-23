@@ -18,6 +18,7 @@ import UbicarPuntoModal from './UbicarPuntoModal';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
+import '../listas/listas.css';
 
 const MAX_PUNTOS = 30;
 
@@ -246,7 +247,7 @@ export default function RutasConfig({ soloLectura, solicitudNueva, botones }: { 
   return (
     <BloqueConfig id="rutas" titulo="Rutas" icono={Route} descripcion="Los recorridos que se repiten, con sus puntos de control y los minutos estimados entre uno y otro. Al elegir una ruta en un viaje, la hoja de ruta sale con esos puntos.">
       <ErrorBanner mensaje={error} />
-      <div className="filter-bar">
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar ruta…" />
         </div>

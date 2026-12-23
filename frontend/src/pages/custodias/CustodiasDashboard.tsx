@@ -100,7 +100,7 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
               />
             </Tarjeta>
 
-            <Tarjeta titulo="Clientes con más viajes" hint={`En ${nombreMes(mes)}`}>
+            <Tarjeta titulo="Clientes con más viajes" hint={k.clientes_atendidos > data.por_cliente.length ? `Los ${data.por_cliente.length} primeros de ${k.clientes_atendidos} clientes atendidos, en ${nombreMes(mes)}` : `En ${nombreMes(mes)}`}>
               {data.por_cliente.length === 0 ? (
                 <SinDatos texto="No hay viajes en este mes." />
               ) : (
@@ -110,7 +110,7 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
               )}
             </Tarjeta>
 
-            <Tarjeta titulo="Personal con más viajes" hint={`Como chofer o custodio, en ${nombreMes(mes)}`}>
+            <Tarjeta titulo="Personal con más viajes" hint={k.empleados_activos > data.por_persona.length ? `Los ${data.por_persona.length} primeros de ${k.empleados_activos} personas activas (chofer o custodio), en ${nombreMes(mes)}` : `Como chofer o custodio, en ${nombreMes(mes)}`}>
               {data.por_persona.length === 0 ? (
                 <SinDatos texto="No hay viajes en este mes." />
               ) : (

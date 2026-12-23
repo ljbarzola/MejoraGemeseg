@@ -140,29 +140,7 @@ input.check-propio:disabled, .radio-propio:disabled { opacity: 0.5; cursor: not-
 
 /* ═════════════ Ronda 3 (2026-12-22) ═════════════ */
 
-/* ───────────── Selector propio (components/common/Selector.tsx) ───────────── */
-.selector-propio {
-  display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; box-sizing: border-box; text-align: left;
-  padding: 11px 14px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 12px; background: #fff;
-  font: inherit; font-size: 0.92rem; color: #1a202c; cursor: pointer; outline: none; transition: border-color 0.2s; min-width: 0;
-}
-.selector-propio:hover { border-color: #cbd5e0; }
-.selector-propio:focus-visible, .selector-propio.abierto { border-color: var(--azul-claro, #3182ce); }
-.selector-propio:disabled { opacity: 0.6; cursor: not-allowed; }
-.selector-propio.vacio .selector-propio-texto { color: #718096; }
-.selector-propio-texto { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.selector-propio-flecha { flex: none; color: #4a5568; transition: transform 0.15s; }
-.selector-propio.abierto .selector-propio-flecha { transform: rotate(180deg); }
-.selector-propio-lista {
-  position: fixed; z-index: 2600; box-sizing: border-box; overflow-y: auto; background: #fff; border: 1px solid #cbd5e0;
-  border-radius: 12px; box-shadow: 0 10px 28px rgba(16, 15, 49, 0.18); padding: 4px; scrollbar-width: thin;
-}
-.selector-propio-opcion { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 9px 12px; border-radius: 8px; cursor: pointer; font-size: 0.9rem; color: #1a202c; }
-.selector-propio-opcion.activa { background: #edf2f7; }
-.selector-propio-opcion.elegida { font-weight: 700; color: var(--azul-oscuro); }
-.selector-propio-opcion-texto { display: flex; flex-direction: column; min-width: 0; }
-.selector-propio-opcion-texto small { color: #718096; font-size: 0.76rem; font-weight: 400; }
-.selector-propio-vacio { padding: 10px 12px; color: #718096; font-size: 0.85rem; }
+/* Selector propio: los estilos están en components/common/controlesPropios.css (un solo Selector para toda la app). */
 
 /* Cuadro de texto largo: el control de redimensionar del navegador se cambia por uno propio, discreto. */
 textarea { resize: vertical; }
@@ -179,11 +157,12 @@ textarea::-webkit-resizer {
 .btn-contorno:hover { background: var(--azul-oscuro); color: #fff; }
 .btn-contorno:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
 
-/* ───────────── Avisos (toast): debajo de la campana, nunca encima ───────────── */
-.toast-contenedor { top: 68px; right: 14px; }
+/* ───────────── Avisos (toast): abajo a la derecha, por encima de los botones flotantes (llave y chat) ─────────────
+   Arriba tapaban la campana de notificaciones (General) y los botones de la cabecera de cada pantalla (Custodias), así que
+   quedan abajo (integración 2026-12). */
+.toast-contenedor { bottom: 96px; right: 20px; }
 @media (max-width: 768px) {
-  .toast-contenedor { left: 12px; right: 12px; max-width: none !important; }
-  body.monitoreo-franja-activa .toast-contenedor { top: 68px; }
+  .toast-contenedor { left: 12px; right: 12px; bottom: 92px; max-width: none !important; }
 }
 
 /* ───────────── Menú lateral ───────────── */

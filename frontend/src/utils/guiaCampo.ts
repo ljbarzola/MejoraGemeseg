@@ -136,15 +136,12 @@ export function aplicarCarga(guia: GuiaCustodia, operaciones: OperacionCarga[]):
     if (o.op === 'SELLO') {
       const lista = g.sellos ?? [];
       const previo = lista.find((s) => s.id === o.id);
-      const deLaOficina = o.id.startsWith('campo:') || (!!previo && previo.estado !== 'CUSTODIO');
-      const igual = !!previo && previo.tipo === o.tipo && previo.numero === o.numero && previo.contenedor === o.contenedor;
       const nuevo: SelloGuia = {
         id: o.id,
         tipo: o.tipo,
         numero: o.numero,
         contenedor: o.contenedor,
         fotoUuid: o.fotoUuid !== undefined ? o.fotoUuid : previo?.fotoUuid ?? null,
-        estado: deLaOficina ? (igual ? 'CONFIRMADO' : 'CORREGIDO') : 'CUSTODIO',
       };
       g.sellos = previo ? lista.map((s) => (s.id === o.id ? nuevo : s)) : [...lista, nuevo];
     } else if (o.op === 'SELLO_QUITAR') {

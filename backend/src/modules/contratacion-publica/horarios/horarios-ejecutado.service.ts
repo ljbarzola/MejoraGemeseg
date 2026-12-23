@@ -57,7 +57,7 @@ export class CPHorariosEjecutadoService {
         },
       }),
       this.prisma.custodia.findMany({
-        where: { companyId, fechaHoraSalida: { gte: desde, lt: hasta } },
+        where: { companyId, estado: { not: 'ANULADO' }, fechaHoraSalida: { gte: desde, lt: hasta } },
         select: {
           numeroGuia: true,
           fechaHoraSalida: true,

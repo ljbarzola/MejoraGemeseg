@@ -16,6 +16,9 @@ import ClienteSelect, { mensajeDeError } from '../ClienteSelect';
 import BloqueConfig from './BloqueConfig';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
+import Selector from '../../common/Selector';
+import '../../common/controlesPropios.css';
+import '../listas/listas.css';
 
 /** Ventana para dar de alta o cambiar el momento de firma de UN cliente. */
 function FirmaClienteModal({
@@ -67,9 +70,9 @@ function FirmaClienteModal({
       </div>
       <div className="form-group">
         <label htmlFor="firma-momento">Momento de la firma</label>
-        <select id="firma-momento" value={momento} onChange={(e) => setMomento(e.target.value as MomentoFirma)}>
+        <Selector id="firma-momento" value={momento} onChange={(e) => setMomento(e.target.value as MomentoFirma)}>
           {MOMENTOS_FIRMA.map((m) => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
-        </select>
+        </Selector>
       </div>
     </FormModal>
   );
@@ -170,7 +173,7 @@ export default function FirmasConfig({
           ))}
         </div>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: soloLectura ? 'default' : 'pointer' }}>
-          <input type="checkbox" checked={obligatoria} disabled={soloLectura} onChange={(e) => setObligatoria(e.target.checked)} />
+          <input type="checkbox" className="chk-propio" checked={obligatoria} disabled={soloLectura} onChange={(e) => setObligatoria(e.target.checked)} />
           La firma es obligatoria para marcar la salida o la llegada
         </label>
 
@@ -183,14 +186,14 @@ export default function FirmasConfig({
             {TIPOS_FIRMA.map((t) => (
               <div className="form-group" key={t.valor} style={{ minWidth: 0 }}>
                 <label htmlFor={`firma-tipo-${t.valor}`}>{t.etiqueta}</label>
-                <select
+                <Selector
                   id={`firma-tipo-${t.valor}`}
                   value={porTipo[t.valor]}
                   disabled={soloLectura}
                   onChange={(e) => setPorTipo((p) => ({ ...p, [t.valor as TipoFirma]: e.target.value as FirmaTipoValor }))}
                 >
                   {MOMENTOS_FIRMA_TIPO.map((m) => <option key={m.valor} value={m.valor}>{m.etiqueta}</option>)}
-                </select>
+                </Selector>
               </div>
             ))}
           </div>
@@ -208,7 +211,7 @@ export default function FirmasConfig({
       <p>
         Clientes que firman en un momento distinto al general. Los demás usan el acuerdo de arriba.
       </p>
-      <div className="filter-bar">
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar cliente…" />
         </div>

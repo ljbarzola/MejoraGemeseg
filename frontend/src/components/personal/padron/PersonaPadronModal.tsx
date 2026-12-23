@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Briefcase, ExternalLink, FileText, FolderOpen, GraduationCap, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import DateInput from '../../common/DateInput';
+import Selector from '../../common/Selector';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import {
   crearPersonaPadron, editarPersonaPadron, getCargos, getPeriodosPersona, ponerCedulaPadron,
@@ -330,11 +331,11 @@ export default function PersonaPadronModal({
         {f.type === 'DATE' ? (
           <DateInput id={id} value={campos[f.key] ?? ''} onChange={(v) => poner(f.key, v)} min="1900-01-01" />
         ) : f.type === 'LIST' ? (
-          <select id={id} value={campos[f.key] ?? ''} onChange={(e) => poner(f.key, e.target.value)}>
+          <Selector id={id} value={campos[f.key] ?? ''} onChange={(e) => poner(f.key, e.target.value)}>
             <option value="">Sin dato</option>
             {campos[f.key] && !(f.options ?? []).includes(campos[f.key]) && <option value={campos[f.key]}>{campos[f.key]}</option>}
             {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
+          </Selector>
         ) : (
           <input
             id={id}
@@ -389,6 +390,17 @@ export default function PersonaPadronModal({
   const irA = (id: string) => { setSeccionActiva(id); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const carpeta = persona?.carpeta;
+  // ¿Hay algo escrito que se perdería al cerrar? (2026-12-22: antes se cerraba sin preguntar). Se compara con lo que traía la ficha.
+  const hayCambios = apellidos.trim() !== (persona?.apellidos ?? inicial?.apellidos ?? '').trim()
+    || nombres.trim() !== (persona?.nombres ?? inicial?.nombres ?? '').trim()
+    || cedula.trim() !== (persona ? '' : (inicial?.cedula ?? '')).trim()
+    || cargo !== (persona?.cargo ?? inicial?.cargo ?? '')
+    || fechaIngreso !== (persona?.fechaIngreso?.slice(0, 10) ?? inicial?.fechaIngreso ?? '')
+    || notas.trim() !== (persona?.notas ?? '').trim()
+    || sexo !== (persona?.sexo ?? inicial?.sexo ?? '')
+    || estadoCivil !== (persona?.estadoCivil ?? '')
+    || lugarResidencia.trim() !== (persona?.lugarResidencia ?? inicial?.lugarResidencia ?? '').trim()
+    || (!persona && Object.entries(campos).some(([k, v]) => (v ?? '').trim() !== ((k === 'telefono' ? inicial?.telefono : k === 'email' ? inicial?.correo : '') ?? '').trim()));
 
   return (
     <FormModal
@@ -402,6 +414,7 @@ export default function PersonaPadronModal({
       faltan={faltan}
       alineado
       soloLectura={soloLectura}
+      conCambios={!soloLectura && hayCambios}
     >
       <fieldset disabled={soloLectura} style={{ display: 'contents', border: 0, padding: 0, margin: 0 }}>
       <div className="ficha-cabecera" ref={cabeceraRef}>
@@ -475,17 +488,17 @@ export default function PersonaPadronModal({
         </div>
         <div className="form-group">
           <label htmlFor="persona-sexo">Sexo</label>
-          <select id="persona-sexo" value={sexo} onChange={(e) => setSexo(e.target.value as typeof sexo)}>
+          <Selector id="persona-sexo" value={sexo} onChange={(e) => setSexo(e.target.value as typeof sexo)}>
             <option value="">Sin dato</option>
             {SEXOS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="persona-estado-civil">Estado civil</label>
-          <select id="persona-estado-civil" value={estadoCivil} onChange={(e) => setEstadoCivil(e.target.value as typeof estadoCivil)}>
+          <Selector id="persona-estado-civil" value={estadoCivil} onChange={(e) => setEstadoCivil(e.target.value as typeof estadoCivil)}>
             <option value="">Sin dato</option>
             {ESTADOS_CIVILES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="persona-residencia">Lugar de residencia</label>
@@ -503,11 +516,11 @@ export default function PersonaPadronModal({
       <FichaSeccion id="ficha-sec-laborales" icon={<Briefcase size={14} />} title="Laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
         <div className="form-group">
           <label htmlFor="persona-cargo">Cargo *</label>
-          <select id="persona-cargo" value={cargo} onChange={(e) => setCargo(e.target.value)} disabled={cargandoCargos}>
+          <Selector id="persona-cargo" value={cargo} onChange={(e) => setCargo(e.target.value)} disabled={cargandoCargos}>
             <option value="">{cargandoCargos ? 'Cargando cargos…' : 'Selecciona un cargo…'}</option>
             {cargoActualFueraDeLista && <option value={cargo}>{cargo}</option>}
             {cargosSeguridad.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>

@@ -598,6 +598,8 @@ function AppInner() {
             permiso OPERACIONES. Las direcciones de cuando vivía dentro de Operaciones llevan a su lugar nuevo, conservando
             la búsqueda (?nueva=1, ?id=, filtros, ?sub=). */}
         <Route path="/custodias" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasResumen /></SectionRoute></ProtectedLayout>} />
+        {/* «Resumen» del menú vive en /custodias; esta dirección sola quedaba en blanco (2026-12-22). */}
+        <Route path="/custodias/resumen" element={<Navigate to="/custodias" replace />} />
         <Route path="/custodias/viajes" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasList /></SectionRoute></ProtectedLayout>} />
         <Route path="/custodias/monitoreo" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasMonitoreo /></SectionRoute></ProtectedLayout>} />
         <Route path="/custodias/configuracion" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasConfiguracion /></SectionRoute></ProtectedLayout>} />

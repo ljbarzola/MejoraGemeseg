@@ -37,7 +37,7 @@ describe('avisoContenedor (ISO 6346)', () => {
     expect(avisoContenedor('CSQU 305438-3')).toBeNull();
   });
   it('avisa cuando el dígito de control no cuadra', () => {
-    expect(avisoContenedor('CSQU3054384')).toBe('El dígito de control no cuadra: revisa el número.');
+    expect(avisoContenedor('CSQU3054384')).toBe('El dígito de control (el último número) no cuadra: revisa que el número del contenedor esté completo, tal como está pintado en la puerta.');
   });
   it('avisa cuando el formato no es el de un contenedor', () => {
     expect(avisoContenedor('CSQX3054383')).not.toBeNull(); // la cuarta letra debe ser U, J o Z

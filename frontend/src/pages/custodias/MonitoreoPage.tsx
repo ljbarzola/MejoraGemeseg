@@ -23,11 +23,12 @@ import { useConsolaCustodias } from '../../hooks/useConsolaCustodias';
 import { desbloquearSonido, probarSonido, useEstadoSonido } from '../../utils/alertaSonora';
 import { fechaHoraEC, horaEC, telefonoLlamable } from '../../utils/formatoCampo';
 import {
-  COLOR_ESTADO_MARCACION, ETIQUETA_ESTADO_MARCACION, avisoPermiso, estadoDeMarcacion, haceDeIso, minutosSegundos,
+  COLOR_ESTADO_MARCACION, ETIQUETA_ESTADO_MARCACION, avisoPermiso, duracionCorta, estadoDeMarcacion, haceDeIso, minutosSegundos,
   type EstadoMarcacion,
 } from '../../utils/monitoreoCustodias';
 import { ETIQUETA_ALERTA, type ViajeMonitoreo } from '../../types/custodiaSeguimiento';
 import '../../styles/custodiaMonitoreo.css';
+import '../../components/custodias/listas/listas.css';
 import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 
 interface FilaMonitoreo extends ViajeMonitoreo {
@@ -71,7 +72,7 @@ function estadoSalida(v: ViajePorSalir & { minutosParaSalir: number }): EstadoSa
   if (v.alertaAbierta) return 'SIN_INICIAR';
   return v.minutosParaSalir > 0 ? 'POR_SALIR' : 'HORA_PASADA';
 }
-const textoTiempo = (m: number) => (m > 0 ? `en ${m} min` : m === 0 ? 'es ahora' : `hace ${-m} min`);
+const textoTiempo = (m: number) => (m > 0 ? `en ${duracionCorta(m)}` : m === 0 ? 'es ahora' : `hace ${duracionCorta(-m)}`);
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'cliente', label: 'Cliente' },
@@ -84,8 +85,9 @@ const COLUMNAS: { key: string; label: string }[] = [
 ];
 /** Títulos cortos de la cabecera (el nombre completo va en el selector «Columnas» y en los filtros). */
 const TITULO_CORTO: Record<string, string> = { ultima: 'Última', proxima: 'Próxima' };
-const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key);
-const ANCHO: Record<string, number> = { cliente: 160, custodio: 170, ultima: 160, proxima: 175, estado: 135, ubicacion: 140, llamar: 120 };
+// «Ubicación» va oculta de entrada (se activa en «Columnas»): con todas la tabla medía ~1170 px y a 1440 px se cortaba «Llamar» (2026-12-22).
+const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'ubicacion');
+const ANCHO: Record<string, number> = { cliente: 150, custodio: 160, ultima: 150, proxima: 165, estado: 135, ubicacion: 140, llamar: 120 };
 const ORDEN_ESTADO: Record<EstadoVista, number> = { SIN_INICIAR: 0, ALARMA: 0, HORA_PASADA: 1, ATRASADO: 1, POR_SALIR: 2, AL_DIA: 2 };
 
 /** Teléfono del custodio: «Llamar» abre la llamada (`tel:`) y el número se puede copiar. */
@@ -149,6 +151,18 @@ export default function MonitoreoPage() {
   const { datos, recibidoEn, error, cargando, silenciadaHasta } = useMonitoreo();
   const sonido = useEstadoSonido();
   const [busqueda, setBusqueda] = useState('');
+  // La tabla se desplaza por dentro (ventana con altura propia): se avisa cuando quedan viajes por ver más abajo.
+  const envolturaRef = useRef<HTMLDivElement>(null);
+  const [hayMasAbajo, setHayMasAbajo] = useState(false);
+  useEffect(() => {
+    const el = envolturaRef.current;
+    if (!el) { setHayMasAbajo(false); return; }
+    const medir = () => setHayMasAbajo(el.scrollHeight > el.clientHeight + 6 && el.scrollTop + el.clientHeight < el.scrollHeight - 6);
+    medir();
+    el.addEventListener('scroll', medir);
+    const t = window.setInterval(medir, 1500);
+    return () => { el.removeEventListener('scroll', medir); window.clearInterval(t); };
+  });
   const [seleccionado, setSeleccionado] = useState<number | null>(null);
   const [detalle, setDetalle] = useState<Parameters<typeof CustodiaDetalleModal>[0]['custodia']>(null);
   const [errorDetalle, setErrorDetalle] = useState('');
@@ -412,14 +426,14 @@ export default function MonitoreoPage() {
         <p className="monitoreo-nota-sonido" role="status">No se pudo leer qué viajes están por salir. Se reintenta solo.</p>
       )}
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Ej: GEM-0042, Bananera del Sur o Juan Pérez"
             aria-label="Buscar viaje"
-            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem', boxSizing: 'border-box' }}
           />
         </div>
         <div className="filter-bar-actions">
@@ -441,6 +455,12 @@ export default function MonitoreoPage() {
       <ChipsFiltros cf={cf} />
 
       <div className="admin-section">
+        {hayMasAbajo && (
+          <div role="status" style={{ display: 'flex', alignItems: 'center', gap: 10, justifyContent: 'center', padding: '6px 10px', marginBottom: 8, background: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: 8, fontSize: '0.82rem', color: '#2c5282' }}>
+            Hay más viajes abajo: la tabla se desplaza por dentro.
+            <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: '0.78rem' }} onClick={() => envolturaRef.current?.scrollTo({ top: envolturaRef.current.scrollHeight, behavior: 'smooth' })}>Ver el final</button>
+          </div>
+        )}
         {sinDatos && cargando ? (
           <div className="loading-state">Cargando el monitoreo...</div>
         ) : filas.length === 0 ? (
@@ -448,8 +468,8 @@ export default function MonitoreoPage() {
             <div>No hay viajes por salir ni en camino ahora mismo. Un viaje aparece aquí {porSalir?.porSalirMin ?? 30} min antes de su hora de salida.</div>
           </div>
         ) : (
-          <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table monitoreo-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+          <div className="tasks-table-wrapper" ref={envolturaRef}>
+            <table className="tasks-table resizable-table monitoreo-tabla cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 105 }}>Guía <ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
@@ -485,13 +505,13 @@ export default function MonitoreoPage() {
                         className={`monitoreo-fila monitoreo-fila--${v.estado.toLowerCase().replace('_', '-')}${seleccionado === v.custodiaId ? ' monitoreo-fila--elegida' : ''}`}
                         onClick={() => setSeleccionado(v.custodiaId)}
                       >
-                        <td>
+                        <td data-col="guia">
                           <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
                             onClick={(e) => { e.preventDefault(); e.stopPropagation(); setSeleccionado(v.custodiaId); void abrirDetalle(v.custodiaId); }}>
                             {v.numeroGuia}
                           </a>
                         </td>
-                        {visibles.map((k) => <td key={k}>{celda(k, v)}</td>)}
+                        {visibles.map((k) => <td key={k} data-col={k} data-etiqueta={COLUMNAS.find((c) => c.key === k)?.label}>{celda(k, v)}</td>)}
                       </tr>
                     )),
                   ];
@@ -501,6 +521,28 @@ export default function MonitoreoPage() {
           </div>
         )}
       </div>
+
+      {(datos?.sinFirma ?? []).length > 0 && (
+        <section className="admin-section monitoreo-bloque" aria-label="Llegaron sin firma del cliente" style={{ marginTop: 28, marginBottom: 16 }}>
+          <h3 className="monitoreo-bloque-titulo">Llegaron sin firma del cliente ({datos!.sinFirma!.length})</h3>
+          <p style={{ margin: '0 0 8px', fontSize: 13, color: '#718096' }}>El custodio cerró la llegada con un motivo porque el cliente no firmó (últimas 48 h). Revísalo con el cliente si hace falta.</p>
+          <ul className="monitoreo-alertas">
+            {datos!.sinFirma!.map((f) => (
+              <li key={f.custodiaId} className="monitoreo-alerta monitoreo-alerta--aviso">
+                <div className="monitoreo-alerta-texto">
+                  <div className="monitoreo-alerta-cab">
+                    <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600, whiteSpace: 'nowrap' }}
+                      onClick={(e) => { e.preventDefault(); void abrirDetalle(f.custodiaId); }}>{f.numeroGuia}</a>
+                    <span>{f.cliente || 'Sin cliente'}</span>
+                    <span style={{ color: '#718096' }}>llegó {horaEC(f.llegoEn)}</span>
+                  </div>
+                  <div style={{ fontSize: 13, overflowWrap: 'anywhere' }}>Motivo: {f.motivo}</div>
+                </div>
+              </li>
+            ))}
+          </ul>
+        </section>
+      )}
 
       <div className="monitoreo-inferior">
         <section className="admin-section monitoreo-bloque" aria-label="Mapa de ubicaciones">

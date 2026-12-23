@@ -115,7 +115,7 @@ export default function CorreoConfig({
               {m.marca}
             </button>
           ))}
-          <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>Se reemplazan al enviar cada guía.</span>
+          <span style={{ fontSize: '0.75rem', color: '#718096' }}>Al enviar cada guía se reemplazan por sus datos: {'{guia}'} por el número de la guía, {'{cliente}'} por el nombre del cliente y {'{fecha}'} por la fecha de salida.</span>
         </div>
       )}
 
@@ -123,7 +123,7 @@ export default function CorreoConfig({
         <label htmlFor="correo-telefono">Teléfono de Operaciones</label>
         <input id="correo-telefono" value={telefono} disabled={soloLectura} maxLength={30} onChange={(e) => setTelefono(e.target.value)} placeholder="Ej: 0991234567" />
         <AvisoCampo aviso={avisoTelefono(telefono)} />
-        <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>Se usará en la siguiente fase, para que el custodio pueda llamar a la oficina.</span>
+        <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>El custodio lo ve en su celular como un botón para llamar a la oficina.</span>
       </div>
 
       {!soloLectura && (

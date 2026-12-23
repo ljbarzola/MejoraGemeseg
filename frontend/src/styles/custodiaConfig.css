@@ -36,3 +36,8 @@
 .firma-momento[aria-checked='true'] { background: #1e3a5f; border-color: #1e3a5f; color: #fff; font-weight: 600; }
 .firma-momento:disabled { opacity: 0.6; cursor: default; }
 .firma-momento:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+
+/* Los botones «Comprobar», «Agregar» y «Enviar correo de prueba» sobre la tarjeta gris claro no se distinguían: con fondo blanco y borde se ven como botones (2026-12-22). */
+.cfgb .btn-secondary { background: #fff; border: 1px solid #b8c2d1; }
+.cfgb .btn-secondary:hover:not(:disabled) { background: #edf2f7; }
+.cfgb .btn-secondary:disabled { opacity: 0.6; cursor: not-allowed; }

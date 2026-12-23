@@ -1,7 +1,7 @@
 import { useEffect } from 'react';
 
 const PASOS: { titulo: string; texto: string }[] = [
-  { titulo: 'Qué es esta lista', texto: 'Los clientes a los que les prestas custodia: los que agregas aquí, los que ya tienen viajes y los que llegan de Ventas cuando ganas una custodia. Es el mismo registro del Directorio de Ventas, pero aquí solo ves y editas los datos para comunicarte con ellos.' },
+  { titulo: 'Qué es esta lista', texto: 'Los clientes a los que les prestas custodia: los que agregas aquí, los que ya tienen viajes y los que llegan de Ventas cuando ganas una custodia. Es el mismo registro de la lista de clientes de Ventas, pero aquí solo ves y editas los datos para comunicarte con ellos.' },
   { titulo: 'Quitar de la lista', texto: '«Quitar de la lista» solo oculta al cliente en Custodias: sigue en Ventas y no se borra ningún viaje ni contrato. Con «Mostrar quitados» lo ves de nuevo y lo puedes restaurar.' },
   { titulo: 'Portal del cliente', texto: 'Cada cliente puede entrar a un portal propio, con su correo y una contraseña que él mismo crea, para ver SOLO sus viajes: los que van en camino con su ubicación en el mapa, el historial, las fotos del recorrido y la guía y el reporte de trazabilidad en PDF. También ve los procedimientos que marques como visibles para clientes. El portal lleva el logo y los colores de tu empresa.' },
   { titulo: 'Dar acceso al portal', texto: 'En la fila del cliente, «Acceso al portal» → «Dar acceso»: escribe el nombre y el correo de la persona. Le llega un correo con un enlace para crear su contraseña (vale 72 horas y sirve una sola vez). Si el correo no sale, te mostramos el enlace para que lo copies y se lo mandes por WhatsApp. Puedes dar acceso a varias personas del mismo cliente.' },

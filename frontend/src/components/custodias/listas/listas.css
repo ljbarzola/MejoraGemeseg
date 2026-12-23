@@ -26,3 +26,103 @@
   line-height: 1.3;
   min-width: 0;
 }
+
+/* Notas dentro de una ventana (aviso de lo que pasará, 2026-12-22). */
+.cus-nota { padding: 10px 12px; border-radius: 8px; font-size: 13px; line-height: 1.4; background: #ebf8ff; color: #2c5282; border: 1px solid #bee3f8; }
+.cus-nota--aviso { background: #fffaf0; color: #975a16; border-color: #fbd38d; }
+.cus-nota--error { background: #fff5f5; color: #c53030; border-color: #feb2b2; }
+
+/* Viaje anulado: la fila se apaga y la guía va tachada, pero sigue legible. */
+.cus-lista tr.cus-fila-anulada td { color: #718096; }
+.cus-lista tr.cus-fila-anulada td a { text-decoration: line-through; color: #718096; }
+
+/* Las acciones («Salió», «Llegó», «⋯») siempre a la vista (2026-12-22): si la tabla se desplaza de lado, la última
+   columna se queda pegada a la derecha en vez de salirse de la pantalla. */
+.tabla-viva .cus-lista th.col-acciones,
+.tabla-viva .cus-lista td.col-acciones {
+  position: sticky;
+  right: 0;
+  z-index: 2;
+  background: #fff;
+  box-shadow: -6px 0 6px -6px rgba(16, 15, 49, 0.18);
+}
+.tabla-viva .cus-lista th.col-acciones { z-index: 4; background: var(--gris-claro); }
+.tabla-viva .cus-lista tbody tr:hover > td.col-acciones { background: #f6f7f9; }
+
+/* En el celular el buscador va solo en su línea y los botones («Columnas», limpiar, exportar) debajo: antes «Columnas» lo tapaba (2026-12-22). */
+@media (max-width: 768px) {
+  .filter-bar.cus-barra { flex-direction: column; align-items: stretch; gap: 8px; overflow-x: visible; margin-bottom: 16px; }
+  .filter-bar.cus-barra .filter-bar-fields { width: 100%; flex: 0 0 auto; }
+  .filter-bar.cus-barra .filter-bar-fields input { width: 100%; flex: 1 1 100% !important; min-width: 0 !important; }
+  .filter-bar.cus-barra .filter-bar-actions { width: 100%; flex: 0 0 auto; align-self: stretch; display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-left: 0; }
+}
+
+/* El borde inferior de estas tablas queda un poco más arriba (2026-12-22, pedido de Leidy): así debajo siempre hay un
+   espacio libre y los botones flotantes (llave y chat) no tapan «Salió» ni el «⋯» de la última fila. Los botones no se mueven. */
+.tasks-table-wrapper.tabla-viva:has(.cus-lista) { max-height: calc(var(--tabla-alto, 100vh) - 90px); }
+
+/* Monitoreo en el celular (2026-12-22): cada viaje es una tarjeta, no una tabla que corta «Próxima» y «Estado».
+   Se busca por la caja de arriba; los filtros por columna siguen en la computadora. */
+@media (max-width: 768px) {
+  .tasks-table-wrapper.tabla-viva:has(.monitoreo-tabla) { max-height: none; overflow: visible; }
+  .monitoreo-tabla tr > td { background: transparent !important; }
+  .monitoreo-tabla tr.monitoreo-fila--atrasado { background: #fff5f5; }
+  .monitoreo-tabla tr.monitoreo-fila--alarma { background: #fed7d7; }
+  .monitoreo-tabla { display: block !important; width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  .monitoreo-tabla thead { display: none; }
+  .monitoreo-tabla tbody { display: block; }
+  .monitoreo-tabla tr.monitoreo-grupo, .monitoreo-tabla tr.monitoreo-grupo > td { display: block; width: 100% !important; }
+  .monitoreo-tabla tr.monitoreo-fila {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px;
+    margin: 0 0 10px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;
+  }
+  .monitoreo-tabla tr.monitoreo-fila > td { display: block; width: auto !important; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; }
+  .monitoreo-tabla tr.monitoreo-fila > td[data-etiqueta]::before {
+    content: attr(data-etiqueta); display: block; margin-bottom: 2px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #718096;
+  }
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='guia'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='proxima'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='estado'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='ubicacion'],
+  .monitoreo-tabla tr.monitoreo-fila > td[data-col='llamar'] { grid-column: 1 / -1; }
+}
+
+/* Guardias: el nombre largo usa una segunda línea antes de cortarse (2026-12-22). */
+.guardia-nombre .nombre-ficha-enlace { display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; white-space: normal; overflow-wrap: anywhere; text-align: left; line-height: 1.3; max-width: 100%; }
+
+/* «Atendido» sobre la tarjeta blanca de la alerta: borde para que se vea como botón (2026-12-22). */
+.monitoreo-alerta .btn-secondary { background: #fff; border: 1px solid #b8c2d1; }
+.monitoreo-alerta .btn-secondary:hover { background: #edf2f7; }
+
+/* Viajes en el celular (2026-12-22): cada viaje es una tarjeta con su guía, cliente, estado completo y acciones, no una tabla
+   cortada. Los filtros por columna siguen en la computadora; en el celular se busca por la caja de arriba. */
+@media (max-width: 768px) {
+  .tasks-table-wrapper.tabla-viva:has(.viajes-tabla) { max-height: none; overflow: visible; }
+  .viajes-tabla tr > td { background: transparent !important; }
+  .viajes-tabla { display: block !important; width: 100% !important; min-width: 0 !important; table-layout: auto !important; }
+  .viajes-tabla thead { display: none; }
+  .viajes-tabla tbody { display: block; }
+  .viajes-tabla tr.viajes-fila {
+    display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 8px 12px;
+    margin: 0 0 10px; padding: 12px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff;
+  }
+  .viajes-tabla tr.viajes-fila > td { display: block; width: auto !important; min-width: 0; padding: 0; border: 0; overflow-wrap: anywhere; position: static !important; box-shadow: none !important; }
+  .viajes-tabla tr.viajes-fila > td[data-etiqueta]::before {
+    content: attr(data-etiqueta); display: block; margin-bottom: 2px; font-size: 0.68rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #718096;
+  }
+  .viajes-tabla tr.viajes-fila > td[data-col='guia'],
+  .viajes-tabla tr.viajes-fila > td[data-col='estado'],
+  .viajes-tabla tr.viajes-fila > td[data-col='cliente'],
+  .viajes-tabla tr.viajes-fila > td[data-col='personal'],
+  .viajes-tabla tr.viajes-fila > td[data-col='ruta'],
+  .viajes-tabla tr.viajes-fila > td[data-col='observaciones'],
+  .viajes-tabla tr.viajes-fila > td[data-col='acciones'] { grid-column: 1 / -1; }
+  .viajes-tabla tr.viajes-fila > td[data-col='acciones'] .acciones-iconos { justify-content: flex-start !important; }
+  .viajes-tabla .cus-2l, .viajes-tabla .truncate { white-space: normal; }
+}
+
+/* Pestañas que se desplazan de lado: un degradado con flecha avisa que hay más (2026-12-22). */
+.tabs-desliz { position: relative; max-width: 100%; }
+.tabs-desliz-borde { position: absolute; z-index: 5; top: 0; bottom: 0; width: 44px; display: flex; align-items: center; pointer-events: none; color: #12375f; }
+.tabs-desliz-borde--der { right: 0; justify-content: flex-end; padding-right: 2px; background: linear-gradient(to right, rgba(248, 250, 252, 0), #f8fafc 60%); }
+.tabs-desliz-borde--izq { left: 0; justify-content: flex-start; padding-left: 2px; background: linear-gradient(to left, rgba(248, 250, 252, 0), #f8fafc 60%); }

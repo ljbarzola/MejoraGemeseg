@@ -47,7 +47,9 @@ export default function GuiaFotosPublicaPage() {
 
   const ordenadas = useMemo(() => {
     const rango = (m: string) => { const i = ORDEN_MOMENTOS.indexOf(m); return i < 0 ? 99 : i; };
-    return [...(datos?.fotos ?? [])].sort((a, b) => rango(a.momento) - rango(b.momento) || new Date(a.tomadaEn).getTime() - new Date(b.tomadaEn).getTime());
+    // Las fotos de sellos llevan «Contenedor N · …» al inicio de su etiqueta: se juntan las del mismo contenedor.
+    const contenedorDe = (f: FotoPublica) => (f.momento === 'SELLO' ? /^Contenedor (\d+)/.exec(f.etiqueta ?? '')?.[1] ?? '' : '');
+    return [...(datos?.fotos ?? [])].sort((a, b) => rango(a.momento) - rango(b.momento) || Number(contenedorDe(a) || 0) - Number(contenedorDe(b) || 0) || new Date(a.tomadaEn).getTime() - new Date(b.tomadaEn).getTime());
   }, [datos]);
 
   const grupos = useMemo(() => {

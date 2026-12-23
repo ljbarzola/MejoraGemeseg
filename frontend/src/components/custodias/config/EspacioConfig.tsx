@@ -85,12 +85,12 @@ export default function EspacioConfig() {
               </div>
               <div style={tarjeta}>
                 <div style={rotulo}><Cloud size={14} /> Dónde se guardan</div>
-                <div style={{ ...cifra, fontSize: '1.1rem' }}>{espacio.almacenamiento === 'NUBE' ? 'Almacenamiento en la nube' : 'Base de datos de la app'}</div>
+                <div style={{ ...cifra, fontSize: '1.1rem' }}>{espacio.almacenamiento === 'NUBE' ? 'Almacenamiento en la nube' : 'Dentro de la propia aplicación'}</div>
               </div>
             </div>
             {espacio.almacenamiento === 'BASE_LOCAL' && (
               <p style={{ margin: '12px 0 0', fontSize: '0.82rem', color: '#718096' }}>
-                Las fotos están en la base de datos de la app. Si crecen mucho, avisa a Sistemas para pasarlas al almacenamiento en la nube.
+                Las fotos se guardan dentro de la propia aplicación. Si crecen mucho, avisa a Sistemas para pasarlas al almacenamiento en la nube.
               </p>
             )}
           </>

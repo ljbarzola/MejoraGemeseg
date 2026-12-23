@@ -18,6 +18,9 @@ import BloqueConfig from './BloqueConfig';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
+import Selector from '../../common/Selector';
+import '../../common/controlesPropios.css';
+import '../listas/listas.css';
 
 const SERVICIOS: Record<TipoServicioCampo, string> = { TODOS: 'Todos los servicios', PUERTO: 'Contenedores', HACIENDA: 'Hacienda', VIP: 'VIP' };
 const BLOQUES: Record<BloqueCampo, string> = { GENERAL: 'General', CONTENEDOR: 'Contenedor', HACIENDA: 'Hacienda' };
@@ -123,15 +126,15 @@ function CampoModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="campo-servicio">Tipo de servicio</label>
-          <select id="campo-servicio" value={servicio} disabled={bloqueado} onChange={(e) => cambiarServicio(e.target.value as TipoServicioCampo)}>
+          <Selector id="campo-servicio" value={servicio} disabled={bloqueado} onChange={(e) => cambiarServicio(e.target.value as TipoServicioCampo)}>
             {(Object.keys(SERVICIOS) as TipoServicioCampo[]).map((s) => <option key={s} value={s}>{SERVICIOS[s]}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="campo-bloque">Dónde va en la guía</label>
-          <select id="campo-bloque" value={bloque} disabled={bloqueado} onChange={(e) => cambiarBloque(e.target.value as BloqueCampo)}>
+          <Selector id="campo-bloque" value={bloque} disabled={bloqueado} onChange={(e) => cambiarBloque(e.target.value as BloqueCampo)}>
             {ORDEN_BLOQUES.map((b) => <option key={b} value={b}>{BLOQUES[b]}</option>)}
-          </select>
+          </Selector>
           <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>
             General: una vez por viaje. Contenedor: en cada contenedor (el servicio pasa a Contenedores). Hacienda: en cada hacienda (el servicio pasa a Hacienda); el custodio lo llena dentro de la hacienda.
           </span>
@@ -140,17 +143,17 @@ function CampoModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="campo-tipo">Tipo de dato</label>
-          <select id="campo-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoDatoCampo)}>
+          <Selector id="campo-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoDatoCampo)}>
             {(Object.keys(TIPOS) as TipoDatoCampo[]).map((t) => <option key={t} value={t}>{TIPOS[t]}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="campo-llena">Lo llena</label>
-          <select id="campo-llena" value={llenaQuien} onChange={(e) => setLlenaQuien(e.target.value as CampoGuia['llenaQuien'])}>
+          <Selector id="campo-llena" value={llenaQuien} onChange={(e) => setLlenaQuien(e.target.value as CampoGuia['llenaQuien'])}>
             <option value="OFICINA">La oficina, al registrar el viaje</option>
             <option value="CUSTODIO">El custodio, en campo</option>
             <option value="AMBOS">Oficina y custodio (se puede corregir desde los dos)</option>
-          </select>
+          </Selector>
         </div>
       </div>
       {tipo === 'LISTA' && (
@@ -160,7 +163,7 @@ function CampoModal({
         </div>
       )}
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-        <input type="checkbox" checked={bloqueado ? false : obligatorio} disabled={bloqueado} onChange={(e) => setObligatorio(e.target.checked)} />
+        <input type="checkbox" className="chk-propio" checked={bloqueado ? false : obligatorio} disabled={bloqueado} onChange={(e) => setObligatorio(e.target.checked)} />
         Obligatorio
         <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>
           {bloqueado
@@ -169,7 +172,7 @@ function CampoModal({
         </span>
       </label>
       <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-        <input type="checkbox" checked={enPdf} onChange={(e) => setEnPdf(e.target.checked)} />
+        <input type="checkbox" className="chk-propio" checked={enPdf} onChange={(e) => setEnPdf(e.target.checked)} />
         Sale en el PDF de la guía
       </label>
     </FormModal>
@@ -286,7 +289,7 @@ export default function CamposConfig({ soloLectura, solicitudNueva, botones }: {
     >
       <NumeracionGuiasCard soloLectura={soloLectura} />
       <ErrorBanner mensaje={error} />
-      <div className="filter-bar">
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar campo…" />
         </div>

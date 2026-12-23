@@ -5,7 +5,10 @@ import { buscarClientesCustodia, crearClienteCustodia } from '../../services/cus
 import type { ClienteDirectorio } from '../../types/custodiaGuia';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import AvisoCampo from './AvisoCampo';
-import { avisoCorreo, avisoTelefono } from '../../utils/validacionDatos';
+import { avisoRuc } from '../../utils/validacionDatos';
+import { problemaCorreo, problemaRuc, problemaTelefono } from '../../utils/validacionCliente';
+import { useTocados } from './useTocados';
+import { AvisoRucRepetido, useClienteConRuc } from './RucRepetido';
 
 /** Mensaje corto para la persona: el servidor manda uno en español; si no, uno general. */
 export function mensajeDeError(err: any, general: string): string {
@@ -29,24 +32,22 @@ function NuevoClienteModal({
   const [form, setForm] = useState({ name: nombreInicial, ruc: '', email: '', phone: '' });
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      if (!saving) onClose();
-    };
-    window.addEventListener('keydown', alTeclear, true);
-    return () => window.removeEventListener('keydown', alTeclear, true);
-  }, [onClose, saving]);
+  const { tocar, visto, intentar } = useTocados();
 
   const cambiar = (e: React.ChangeEvent<HTMLInputElement>) => setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   // Lo que impide guardar (el botón queda desactivado y se lista al lado, «Falta: …»).
-  const correoInvalido = !!form.email.trim() && !/^\S+@\S+\.\S+$/.test(form.email.trim());
+  const errRuc = problemaRuc(form.ruc);
+  const errTel = problemaTelefono(form.phone);
+  const errCorreo = problemaCorreo(form.email);
+  // Si ese RUC ya es de otro cliente se avisa antes de guardar y se ofrece usar el que ya existe.
+  const repetido = useClienteConRuc(form.ruc, !errRuc);
   const faltan: FaltaFormulario[] = [
     ...(form.name.trim().length < 2 ? [{ id: 'nuevo-cliente-nombre', etiqueta: 'Nombre o razón social' }] : []),
-    ...(correoInvalido ? [{ id: 'nuevo-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
+    ...(errRuc ? [{ id: 'nuevo-cliente-ruc', etiqueta: 'RUC o cédula', tipo: 'revisar' as const }] : []),
+    ...(!errRuc && repetido ? [{ id: 'nuevo-cliente-ruc', etiqueta: 'RUC (ya existe)', tipo: 'revisar' as const }] : []),
+    ...(errTel ? [{ id: 'nuevo-cliente-telefono', etiqueta: 'Teléfono', tipo: 'revisar' as const }] : []),
+    ...(errCorreo ? [{ id: 'nuevo-cliente-correo', etiqueta: 'Correo', tipo: 'revisar' as const }] : []),
   ];
 
   async function guardar() {
@@ -55,7 +56,7 @@ function NuevoClienteModal({
     setSaving(true);
     try {
       const datos: { name: string; ruc?: string; email?: string; phone?: string } = { name: form.name.trim() };
-      if (form.ruc.trim()) datos.ruc = form.ruc.trim();
+      if (form.ruc.trim()) datos.ruc = form.ruc.replace(/[\s.-]/g, '');
       if (form.email.trim()) datos.email = form.email.trim();
       if (form.phone.trim()) datos.phone = form.phone.trim();
       const c = await crearClienteCustodia(datos);
@@ -70,7 +71,7 @@ function NuevoClienteModal({
   return (
     <FormModal
       title="Crear cliente"
-      descripcion="Se agrega al Directorio de Ventas como un cliente con solo sus datos, y queda elegido en el viaje."
+      descripcion="Se agrega a la lista de clientes de Ventas como un cliente con solo sus datos, y queda elegido en el viaje."
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Crear y elegir"
@@ -78,6 +79,8 @@ function NuevoClienteModal({
       error={error}
       ancho={520}
       faltan={faltan}
+      onIrACampo={intentar}
+      conCambios={!!(form.ruc.trim() || form.email.trim() || form.phone.trim() || form.name.trim() !== nombreInicial.trim())}
       alineado
     >
       <div className="form-group">
@@ -87,18 +90,20 @@ function NuevoClienteModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="nuevo-cliente-ruc">RUC</label>
-          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} maxLength={20} placeholder="Ej: 0991234567001" />
+          <input id="nuevo-cliente-ruc" name="ruc" value={form.ruc} onChange={cambiar} onBlur={() => tocar('ruc')} maxLength={20} inputMode="numeric" autoComplete="off" placeholder="Ej: 0912345675001" className={errRuc && visto('ruc') ? 'input-error' : undefined} />
+          {errRuc && visto('ruc') ? <span className="field-error" role="alert">{errRuc}</span> : <AvisoCampo aviso={!errRuc && !repetido ? avisoRuc(form.ruc) : null} />}
+          {!errRuc && repetido && <AvisoRucRepetido cliente={repetido} onUsar={() => onCreado({ ...repetido, contactos: repetido.contactos ?? [] })} />}
         </div>
         <div className="form-group">
           <label htmlFor="nuevo-cliente-telefono">Teléfono</label>
-          <input id="nuevo-cliente-telefono" name="phone" value={form.phone} onChange={cambiar} maxLength={30} placeholder="Ej: 0991234567" />
-          <AvisoCampo aviso={avisoTelefono(form.phone)} />
+          <input id="nuevo-cliente-telefono" name="phone" value={form.phone} onChange={cambiar} onBlur={() => tocar('phone')} maxLength={30} inputMode="tel" placeholder="Ej: 0991234567" className={errTel && visto('phone') ? 'input-error' : undefined} />
+          {errTel && visto('phone') && <span className="field-error" role="alert">{errTel}</span>}
         </div>
       </div>
       <div className="form-group">
         <label htmlFor="nuevo-cliente-correo">Correo</label>
-        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} placeholder="Ej: compras@empresa.com" className={correoInvalido ? 'input-error' : undefined} />
-        {correoInvalido ? <span className="field-error" role="alert">El correo no parece válido.</span> : <AvisoCampo aviso={avisoCorreo(form.email)} />}
+        <input id="nuevo-cliente-correo" name="email" value={form.email} onChange={cambiar} maxLength={120} inputMode="email" placeholder="Ej: compras@empresa.com" onBlur={() => tocar('email')} className={errCorreo && (visto('email') || form.email.includes('@')) ? 'input-error' : undefined} />
+        {errCorreo && (visto('email') || form.email.includes('@')) && <span className="field-error" role="alert">{errCorreo}</span>}
       </div>
     </FormModal>
   );
@@ -115,8 +120,10 @@ export interface ClienteElegido {
  * «Cambiar» y «Quitar»; al buscar, lista hasta 20 coincidencias por nombre o RUC y, al pie, «Crear cliente».
  */
 export default function ClienteSelect({
-  value, onChange, soloLectura = false, permitirCrear = true,
+  value, onChange, soloLectura = false, permitirCrear = true, onTexto,
 }: {
+  /** Avisa lo que se va escribiendo en el buscador (para preguntar antes de descartar un texto a medias). */
+  onTexto?: (texto: string) => void;
   value: ClienteElegido;
   /** Entrega el cliente completo (con sus contactos) o null si se quitó. */
   onChange: (cliente: ClienteDirectorio | null) => void;
@@ -133,6 +140,11 @@ export default function ClienteSelect({
   const [cambiando, setCambiando] = useState(false);
   const ref = useRef<HTMLDivElement>(null);
   const tieneCliente = !!value.nombre && !cambiando;
+  // Si ya hay un cliente con ese nombre no se ofrece crearlo otra vez; si hay uno parecido, se avisa.
+  const limpio = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9 ]/g, ' ').replace(/\b(sa|s a|cia|ltda|cia ltda)\b/g, ' ').replace(/\s+/g, ' ').trim();
+  const buscado = limpio(texto);
+  const yaExiste = buscado.length > 0 && resultados.some((c) => limpio(c.name) === buscado);
+  const casiIgual = !yaExiste && buscado.length >= 4 && resultados.some((c) => { const n = limpio(c.name); return n.includes(buscado) || buscado.includes(n); });
 
   // Busca con una pausa corta para no pedir al servidor en cada tecla.
   useEffect(() => {
@@ -190,7 +202,7 @@ export default function ClienteSelect({
         value={texto}
         placeholder="Ej: Exportadora Andina (busca por nombre o RUC)"
         onFocus={() => setAbierto(true)}
-        onChange={(e) => { setTexto(e.target.value); setAbierto(true); }}
+        onChange={(e) => { setTexto(e.target.value); setAbierto(true); onTexto?.(e.target.value); }}
         autoComplete="off"
         style={{ width: '100%' }}
       />
@@ -214,12 +226,17 @@ export default function ClienteSelect({
               {c.ruc && <div style={{ fontSize: '0.74rem', color: '#718096' }}>RUC {c.ruc}</div>}
             </button>
           ))}
-          {permitirCrear && <button
+          {permitirCrear && casiIgual && (
+            <div role="status" style={{ padding: '8px 12px', fontSize: '0.78rem', color: '#975a16', background: '#fffaf0', borderTop: '1px solid #fbd38d' }}>
+              Hay un cliente casi igual en la lista: revisa que no sea el mismo antes de crear uno nuevo.
+            </div>
+          )}
+          {permitirCrear && !yaExiste && <button
             type="button" className="enlace-tabla"
             onClick={() => { setAbierto(false); setCreando(true); }}
             style={{ width: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 6, background: '#f8fafc', border: 'none', borderTop: '1px solid #e2e8f0', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 700, color: '#1e3a5f', padding: '10px 12px' }}
           >
-            <Plus size={14} /> ¿No existe? Crear cliente
+            <Plus size={14} /> {texto.trim() ? <>¿No existe? Crear cliente «{texto.trim().slice(0, 40)}»</> : '¿No existe? Crear cliente'}
           </button>}
         </div>
       )}

@@ -5,7 +5,7 @@ import { ORDEN_ESTADO_VIAJE, etiquetaEstadoViaje, type ClaveEstadoViaje } from '
 
 // «Programado» y «Listo para salir» son el mismo estado guardado (LISTO_PARA_CUSTODIAR): se separan por la hora de salida
 // (`utils/estadoViaje.ts`). Aquí los colores van sólidos porque la insignia del portal lleva texto blanco.
-const COLOR_CLAVE_PORTAL: Record<ClaveEstadoViaje, string> = { PROGRAMADO: '#12375f', LISTO: '#b45309', EN_CAMINO: '#3b82f6', LLEGO: '#22a05a' };
+const COLOR_CLAVE_PORTAL: Record<ClaveEstadoViaje, string> = { PROGRAMADO: '#12375f', LISTO: '#b45309', EN_CAMINO: '#3b82f6', LLEGO: '#22a05a', ANULADO: '#9b2c2c' };
 /** Opciones del filtro de estado (por la etiqueta calculada, no por el estado guardado). */
 export const ORDEN_ESTADOS_PORTAL: string[] = ORDEN_ESTADO_VIAJE;
 
@@ -21,7 +21,7 @@ export const ORDEN_TIPOS_PORTAL = ['HACIENDA', 'PUERTO', 'VIP'];
 export const ETIQUETA_MOMENTO_PORTAL: Record<string, string> = {
   SALIDA: 'Salida',
   PUNTO: 'Puntos de control',
-  NOVEDAD: 'Novedades',
+  NOVEDAD: 'Incidentes',
   MARCACION: 'Marcaciones',
   SELLO: 'Sellos',
   CARGA: 'Carga',

@@ -41,6 +41,8 @@ export interface ViajeDelCelular {
   tipoCustodia: string;
   estado: string;
   cliente: string;
+  fechaHoraSalida?: Date | null;
+  fechaHoraLlegada?: Date | null;
 }
 
 /**
@@ -66,7 +68,17 @@ export class CustodiasCampoAuthService {
    * La cédula se compara ya limpia (sin espacios y en mayúsculas) con la de cada puesto del viaje.
    */
   async viajeDePersona(companyId: number, cedula: string): Promise<ViajeDelCelular | null> {
-    if (!cedula) return null;
+    const { elegido } = await this.viajesDePersona(companyId, cedula);
+    return elegido;
+  }
+
+  /**
+   * Todos los viajes que la persona puede ver ahora (2026-12-22: «Mis viajes de hoy»), ordenados como se trabajan: primero
+   * el que va en camino, luego los que acaban de llegar, los programados por hora de salida y al final los terminados
+   * hace menos de 12 h. `elegido` es el que se abre al entrar (la regla de arriba).
+   */
+  async viajesDePersona(companyId: number, cedula: string): Promise<{ lista: ViajeDelCelular[]; elegido: ViajeDelCelular | null }> {
+    if (!cedula) return { lista: [], elegido: null };
     const filas = await this.prisma.$queryRaw<(ViajeDelCelular & Record<string, string | Date | null>)[]>`
       SELECT "id", "companyId", "numeroGuia", "tipoCustodia"::text AS "tipoCustodia", "estado"::text AS "estado", "cliente", "custodioACargo",
              "fechaHoraSalida", "fechaHoraLlegada", "updatedAt", "createdAt",
@@ -85,21 +97,39 @@ export class CustodiasCampoAuthService {
     // Solo quien va a cargo ve el viaje (si cambian quién va a cargo, el anterior deja de verlo).
     const suyos = filas.filter((f) => personaACargo(f as Record<string, string | null>)?.cedula === cedula);
     const ms = (d: unknown) => (d instanceof Date ? d.getTime() : d ? new Date(String(d)).getTime() : 0);
+    const fecha = (d: unknown): Date | null => (d instanceof Date ? d : d ? new Date(String(d)) : null);
     const llego = (f: (typeof suyos)[number]) => ms(f.fechaHoraLlegada) || ms(f.updatedAt);
     const resumen = (f: (typeof suyos)[number]): ViajeDelCelular => ({
       id: f.id, companyId: f.companyId, numeroGuia: f.numeroGuia, tipoCustodia: f.tipoCustodia, estado: f.estado, cliente: f.cliente,
+      fechaHoraSalida: fecha(f.fechaHoraSalida), fechaHoraLlegada: fecha(f.fechaHoraLlegada),
     });
-    const enCamino = suyos.filter((f) => f.estado === 'EN_CAMINO').sort((a, b) => ms(b.fechaHoraSalida) - ms(a.fechaHoraSalida) || b.id - a.id);
-    if (enCamino[0]) return resumen(enCamino[0]);
-    const llegaron = suyos.filter((f) => f.estado === 'LLEGO').sort((a, b) => llego(b) - llego(a) || b.id - a.id);
-    const recien = llegaron.find((f) => llego(f) > Date.now() - 15 * 60_000);
-    if (recien) return resumen(recien);
     const sinFecha = Number.MAX_SAFE_INTEGER;
+    const enCamino = suyos.filter((f) => f.estado === 'EN_CAMINO').sort((a, b) => ms(b.fechaHoraSalida) - ms(a.fechaHoraSalida) || b.id - a.id);
+    const llegaron = suyos.filter((f) => f.estado === 'LLEGO').sort((a, b) => llego(b) - llego(a) || b.id - a.id);
+    const recien = llegaron.filter((f) => llego(f) > Date.now() - 15 * 60_000);
     const programados = suyos
       .filter((f) => f.estado === 'LISTO_PARA_CUSTODIAR')
       .sort((a, b) => (ms(a.fechaHoraSalida) || sinFecha) - (ms(b.fechaHoraSalida) || sinFecha) || ms(a.createdAt) - ms(b.createdAt) || a.id - b.id);
-    if (programados[0]) return resumen(programados[0]);
-    return llegaron[0] ? resumen(llegaron[0]) : null;
+    const viejos = llegaron.filter((f) => !recien.includes(f));
+    const lista = [...enCamino, ...recien, ...programados, ...viejos].map(resumen);
+    // El que se abre al entrar: en camino, el que acaba de llegar, el próximo programado y, si no hay, el último terminado.
+    const elegido = enCamino[0] ?? recien[0] ?? programados[0] ?? llegaron[0] ?? null;
+    return { lista, elegido: elegido ? resumen(elegido) : null };
+  }
+
+  /**
+   * Pasar la sesión a otro viaje de la misma persona («Pasar a mi siguiente viaje»). Solo si ese viaje está entre los
+   * que ella puede ver; el puesto y el nombre se toman de ESE viaje (puede ir de chofer en uno y de custodio en otro).
+   */
+  async cambiarViaje(sesion: SesionAutenticada, custodiaId: unknown): Promise<{ custodiaId: number; nombre: string; rol: RolViaje }> {
+    const id = typeof custodiaId === 'number' && Number.isInteger(custodiaId) && custodiaId > 0 ? custodiaId : 0;
+    const { lista } = await this.viajesDePersona(sesion.companyId, sesion.cedula);
+    if (!id || !lista.some((v) => v.id === id)) throw new BadRequestException('Ese viaje ya no está disponible para ti.');
+    const yo = await this.aCargoDe(id);
+    if (!yo || yo.cedula !== sesion.cedula) throw new BadRequestException('Ese viaje ya no está disponible para ti.');
+    await this.prisma.$executeRaw`
+      UPDATE "CustodiaSesion" SET "custodiaId" = ${id}, "nombre" = ${yo.nombre}, "rol" = ${yo.rol} WHERE "id" = ${sesion.id}`;
+    return { custodiaId: id, nombre: yo.nombre, rol: yo.rol };
   }
 
   // ───────────────────────────── Sesión de la persona ─────────────────────────────
@@ -118,8 +148,10 @@ export class CustodiasCampoAuthService {
         AND s."creadaEn" > now() - (${VIDA_SESION_DIAS}::int * interval '1 day')`;
     const s = filas[0];
     if (!s || s.companyId === null) return null;
-    const viaje = await this.viajeDePersona(s.companyId, s.cedula);
-    if (!viaje || viaje.id !== s.custodiaId) return null;
+    // 2026-12-22: vale si el viaje de la sesión sigue entre los que la persona puede ver (no solo el «elegido»), para que
+    // pueda pasar de un viaje del día al siguiente sin volver a entrar.
+    const { lista } = await this.viajesDePersona(s.companyId, s.cedula);
+    if (!lista.some((v) => v.id === s.custodiaId)) return null;
     const yo = await this.aCargoDe(s.custodiaId);
     if (!yo || !yo.cedula || yo.cedula !== s.cedula || yo.rol !== s.rol) return null;
     return {

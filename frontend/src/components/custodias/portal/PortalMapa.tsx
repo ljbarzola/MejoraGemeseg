@@ -18,7 +18,7 @@ const ESTILO: Record<ClasePuntoMapaPortal, Estilo> = {
   MARCACION: { color: '#22c55e', radio: 8, leyenda: 'Marcación', peso: 5 },
   PARADA: { color: '#94a3b8', radio: 7, leyenda: 'Parada', peso: 4 },
   PUNTO: { color: '#718096', radio: 6, leyenda: 'Punto de control', peso: 3 },
-  NOVEDAD: { color: '#dd6b20', radio: 7, leyenda: 'Novedad', peso: 4 },
+  NOVEDAD: { color: '#dd6b20', radio: 7, leyenda: 'Incidente', peso: 4 },
   FIN: { color: '#8b5cf6', radio: 10, leyenda: 'Fin', peso: 8 },
 };
 const ORDEN_LEYENDA: ClasePuntoMapaPortal[] = ['INICIO', 'AUTO', 'MARCACION', 'PARADA', 'NOVEDAD', 'PUNTO', 'FIN'];

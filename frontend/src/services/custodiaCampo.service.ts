@@ -109,6 +109,11 @@ export const abrirSesionCampo = (cedula: string, pin: string) =>
 export const cerrarSesionCampo = () =>
   campoApi.post('/custodias/campo/sesion/cerrar', {}, { headers: cabeceras(true) }).then((r) => r.data);
 
+/** Pasa la sesión a otro de los viajes de la misma persona; devuelve el nombre y el puesto que tiene en ese viaje. */
+export const cambiarViajeCampo = (custodiaId: number) =>
+  campoApi.post('/custodias/campo/viaje/cambiar', { custodiaId }, { headers: cabeceras(true) })
+    .then((r) => r.data as { custodiaId: number; nombre: string; rol: string });
+
 export const getViajeCampo = () =>
   campoApi.get('/custodias/campo/viaje', { headers: cabeceras(true) }).then((r) => r.data as ViajeCampo);
 
@@ -122,6 +127,8 @@ export interface EventoEnvio {
   /** Solo en la LLEGADA: dónde llegaron, escrito por el custodio (el servidor lo guarda solo si la oficina no lo tenía). */
   direccionLlegada?: string;
   ciudadLlegada?: string;
+  /** Solo en la LLEGADA: por qué se cerró sin la firma del cliente. */
+  sinFirmaMotivo?: string;
   /** Solo en la MARCACION (`{ intacta }`) y en la NOVEDAD de tipo PARADA (`{ motivo, autorizada }`). */
   datos?: DatosMarcacion | DatosParada;
   lat?: number;

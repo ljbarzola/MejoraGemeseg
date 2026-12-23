@@ -124,6 +124,8 @@ interface EntradaEvento {
   /** Solo en la LLEGADA: dónde llegaron, si el custodio lo escribió (Operaciones a veces no conoce el destino). */
   direccionLlegada: string | null;
   ciudadLlegada: string | null;
+  /** Solo en la LLEGADA: por qué se cerró sin la firma del cliente (2026-12-22). */
+  sinFirmaMotivo: string | null;
   /** {intacta} en MARCACION; {motivo, autorizada} en NOVEDAD con novedadTipo PARADA; null en los demás. */
   datos: Record<string, unknown> | null;
 }
@@ -210,8 +212,18 @@ export class CustodiasCampoService {
     const token = tokenSesionDeCabecera(cabeceraSesion);
     const sesion = token ? await this.auth.autenticarSesion(token) : null;
     if (!sesion) return { telefonoOperaciones: null, viaje: null, sesion: null };
-    const viaje = await this.auth.viajeDePersona(sesion.companyId, sesion.cedula);
+    // 2026-12-22: el viaje que se ve es el de la sesión (no siempre el «elegido»): así el custodio con dos viajes en el día
+    // puede pasar del que terminó al siguiente. `viajes` es «Mis viajes de hoy».
+    const { lista } = await this.auth.viajesDePersona(sesion.companyId, sesion.cedula);
+    const viaje = lista.find((v) => v.id === sesion.custodiaId) ?? null;
     const cfg = await this.config.leerConfig(sesion.companyId);
+    const ids = lista.map((v) => v.id);
+    const sinFirma = ids.length
+      ? await this.prisma.$queryRaw<{ id: number }[]>`
+          SELECT "id" FROM "Custodia" WHERE "id" = ANY(${ids}::int[]) AND "companyId" = ${sesion.companyId}
+            AND "cierreSinFirmaMotivo" IS NOT NULL`
+      : [];
+    const sinFirmaIds = new Set(sinFirma.map((f) => f.id));
     return {
       telefonoOperaciones: cfg.telefonoOperaciones ?? null,
       viaje: viaje
@@ -223,8 +235,30 @@ export class CustodiasCampoService {
             cliente: (viaje.cliente ?? '').trim(),
           }
         : null,
+      viajes: lista.map((v) => {
+        const segundosParaVer = segundosParaVerDetalle(v.estado, v.fechaHoraSalida, cfg.horasDetalleCampo);
+        const oculto = segundosParaVer > 0;
+        return {
+          id: v.id,
+          numeroGuia: v.numeroGuia,
+          tipo: v.tipoCustodia,
+          estado: v.estado,
+          cliente: (v.cliente ?? '').trim(),
+          // Muy antes de la salida no se dice la hora (misma regla que el detalle del viaje).
+          fechaHoraSalida: oculto ? null : (v.fechaHoraSalida?.toISOString() ?? null),
+          fechaHoraLlegada: v.fechaHoraLlegada?.toISOString() ?? null,
+          cerradoSinFirma: sinFirmaIds.has(v.id),
+          verDesdeEnSegundos: segundosParaVer,
+        };
+      }),
       sesion: { nombre: sesion.nombre, rol: sesion.rol },
     };
+  }
+
+  /** «Pasar a mi siguiente viaje»: la sesión sigue igual y apunta al viaje elegido (que debe ser uno de los suyos). */
+  cambiarViaje(sesion: SesionAutenticada, cuerpo: unknown) {
+    const id = esObjeto(cuerpo) ? cuerpo.custodiaId : undefined;
+    return this.auth.cambiarViaje(sesion, id);
   }
 
   private async cargarViaje(sesion: SesionAutenticada) {
@@ -240,7 +274,7 @@ export class CustodiasCampoService {
     // Un viaje de antes de la guía digital muestra su carga desde las columnas de siempre.
     const guia = guiaConCargaDeColumnas((esObjeto(v.guia) ? v.guia : {}) as GuiaCustodia, tipo, v);
 
-    const [ruta, cfg, firmaMomento, campos, eventos, fotos, firmas] = await Promise.all([
+    const [ruta, cfg, firmaMomento, campos, eventos, fotos, firmas, sinFirmaFilas] = await Promise.all([
       this.guias.rutaDeViaje(sesion.companyId, v.rutaId),
       this.config.leerConfig(sesion.companyId),
       this.guias.firmaEfectiva(sesion.companyId, v.guia, v.clienteId, String(v.tipoCustodia)),
@@ -273,7 +307,11 @@ export class CustodiasCampoService {
       this.prisma.$queryRaw<{ momento: string; nombre: string; cargo: string | null; firmadaEn: Date }[]>`
         SELECT "momento", "nombre", "cargo", "firmadaEn" FROM "CustodiaFirma"
         WHERE "custodiaId" = ${v.id} ORDER BY "firmadaEn" ASC`,
+      this.prisma.$queryRaw<{ motivo: string | null }[]>`
+        SELECT "cierreSinFirmaMotivo" AS "motivo" FROM "Custodia" WHERE "id" = ${v.id} AND "companyId" = ${sesion.companyId}`,
     ]);
+    // Si la llegada se cerró sin la firma del cliente, el celular lo dice en el resumen del viaje terminado.
+    const cerradoSinFirmaMotivo = String(v.estado) === 'LLEGO' ? (sinFirmaFilas[0]?.motivo ?? null) : null;
 
     // M-087: muy antes de la salida el celular no recibe la ruta, el contenedor ni la hora (solo guía, cliente y personal).
     const segundosParaVer = segundosParaVerDetalle(String(v.estado), v.fechaHoraSalida, cfg.horasDetalleCampo);
@@ -423,7 +461,8 @@ export class CustodiasCampoService {
       puntosLibres: eventos
         .filter((e) => e.tipo === 'PUNTO' && !e.puntoId)
         .map((e) => ({ clientUuid: e.clientUuid, texto: e.texto, ocurridoEn: e.ocurridoEn })),
-      soloLectura: v.estado === 'LLEGO',
+      soloLectura: v.estado === 'LLEGO' || v.estado === 'ANULADO',
+      cerradoSinFirmaMotivo,
       seguimiento,
     };
   }
@@ -483,6 +522,7 @@ export class CustodiasCampoService {
       novedadTipo,
       direccionLlegada: esLlegada ? textoOpcional(crudo.direccionLlegada, 200) : null,
       ciudadLlegada: esLlegada ? textoOpcional(crudo.ciudadLlegada, 100) : null,
+      sinFirmaMotivo: esLlegada ? textoOpcional(crudo.sinFirmaMotivo, 300) : null,
       datos,
     };
   }
@@ -583,6 +623,7 @@ export class CustodiasCampoService {
 
       const errHora = errorDeHora(e.ocurridoEn, v.createdAt);
       if (errHora) throw new BadRequestException(errHora);
+      if (v.estado === 'ANULADO') throw new BadRequestException('La oficina anuló este viaje.');
       // Con el viaje terminado solo se acepta una observación sobre sus datos, hasta un día después de la llegada.
       if (v.estado === 'LLEGO' && (e.tipo !== 'OBSERVACION' || !aceptaTrasLlegada(v, e.ocurridoEn, MARGEN_OBSERVACION_MS))) {
         throw new BadRequestException('El viaje ya terminó.');
@@ -633,6 +674,9 @@ export class CustodiasCampoService {
         // El lugar de llegada que escribió el custodio solo se guarda si la oficina no lo tenía: lo de la oficina manda.
         if (e.direccionLlegada && !(v.direccionLlegada ?? '').trim()) cambio.direccionLlegada = e.direccionLlegada;
         if (e.ciudadLlegada && !(v.ciudadLlegada ?? '').trim()) cambio.ciudadLlegada = e.ciudadLlegada;
+        // Cerrado sin la firma del cliente (no estaba, no quiso): queda el motivo y la oficina lo ve marcado. Si la firma sí
+        // está guardada, el motivo no aplica.
+        if (e.sinFirmaMotivo && !(await this.hayFirma(tx, v.id, 'LLEGADA'))) cambio.cierreSinFirmaMotivo = e.sinFirmaMotivo;
       } else if (e.tipo === 'MARCACION') {
         if (v.estado !== 'EN_CAMINO') throw new BadRequestException('Primero marca la salida del viaje.');
       } else if (e.tipo === 'NOVEDAD') {
@@ -1150,6 +1194,15 @@ export class CustodiasCampoService {
 
     const lista = sellosGuardados(guia);
     const previo = lista.find((s) => s.id === id);
+    // Cada sello va en un contenedor (2026-12-22): con uno solo se asigna solo; con varios hay que elegirlo, salvo en un sello
+    // viejo que ya estaba sin contenedor (no se frena la cola del celular por datos antiguos).
+    const nCont = (guia.contenedores ?? []).length;
+    if (contenedor === null && nCont === 1) contenedor = 0;
+    if (contenedor === null && nCont > 1 && (previo?.contenedor ?? null) !== null) {
+      // El sello ya tenía contenedor y se intenta dejarlo suelto.
+      throw new BadRequestException('Elige el contenedor del sello.');
+    }
+    if (contenedor === null && nCont > 1 && !previo) throw new BadRequestException('Elige el contenedor del sello.');
     // Sin `fotoUuid` en la operación se conserva la foto que ya tenía; con null se quita; con un uuid se cambia
     // (si esa foto no llegó al servidor, se conserva la anterior: la foto se envía antes que el sello, en orden).
     let fotoUuid = previo?.fotoUuid ?? null;

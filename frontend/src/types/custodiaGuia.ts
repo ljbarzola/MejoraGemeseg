@@ -39,11 +39,9 @@ export interface GuiaHacienda {
   campos?: Record<string, ValorCampo>;
 }
 
-export type EstadoSello = 'POR_CONFIRMAR' | 'CONFIRMADO' | 'CORREGIDO' | 'CUSTODIO';
-
 /**
  * Un sello del viaje tal como se ve en el celular y en el detalle: los que la oficina escribió en un campo-sello
- * (por confirmar) y los que registró el custodio, ya juntos (el servidor los une: `custodias-sellos.util.ts`).
+ * y los que registró el custodio, ya juntos (el servidor los une: `custodias-sellos.util.ts`).
  */
 export interface SelloGuia {
   id: string;
@@ -53,7 +51,6 @@ export interface SelloGuia {
   contenedor: number | null;
   /** `clientUuid` de la foto del sello, si la hay. */
   fotoUuid: string | null;
-  estado: EstadoSello;
   registradoPor?: string | null;
 }
 

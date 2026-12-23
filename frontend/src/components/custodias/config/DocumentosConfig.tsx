@@ -7,6 +7,8 @@ import ErrorBanner from '../../common/ErrorBanner';
 import BloqueConfig from './BloqueConfig';
 import FaltaLista, { type FaltaFormulario } from '../../common/FaltaLista';
 import { mensajeDeError } from '../ClienteSelect';
+import DateInput from '../../common/DateInput';
+import '../../common/controlesPropios.css';
 
 const MAX_CODIGO = 40;
 const MAX_VERSION = 20;
@@ -143,11 +145,11 @@ export default function DocumentosConfig({
                   </div>
                   <div className="form-group" style={{ minWidth: 0 }}>
                     <label htmlFor={`docs-${tipo}-vigente`}>Vigente desde</label>
-                    <input id={`docs-${tipo}-vigente`} type="date" value={c.vigenteDesde} disabled={soloLectura} onChange={(e) => ponerControl(tipo, { vigenteDesde: e.target.value })} />
+                    <DateInput id={`docs-${tipo}-vigente`} value={c.vigenteDesde} disabled={soloLectura} onChange={(v) => ponerControl(tipo, { vigenteDesde: v })} />
                   </div>
                 </div>
                 <label style={{ ...etiquetaCasilla, marginTop: 10, cursor: soloLectura ? 'default' : 'pointer' }}>
-                  <input type="checkbox" checked={c.mostrar} disabled={soloLectura} onChange={(e) => ponerControl(tipo, { mostrar: e.target.checked })} />
+                  <input type="checkbox" className="chk-propio" checked={c.mostrar} disabled={soloLectura} onChange={(e) => ponerControl(tipo, { mostrar: e.target.checked })} />
                   Mostrar en el documento
                 </label>
                 <div style={{ marginTop: 10, padding: '8px 12px', borderRadius: 8, background: '#f8fafc', border: '1px dashed #cbd5e0', fontSize: '0.8rem' }}>
@@ -166,7 +168,7 @@ export default function DocumentosConfig({
         <h4 style={encabezado}><Mail size={17} aria-hidden="true" /> Envío automático al llegar</h4>
         <label style={{ ...etiquetaCasilla, cursor: soloLectura ? 'default' : 'pointer', marginBottom: 12 }}>
           <span className="cfg-switch">
-            <input id="docs-automatico" type="checkbox" checked={form.automatico} disabled={soloLectura} onChange={(e) => poner({ automatico: e.target.checked })} />
+            <input id="docs-automatico" type="checkbox" className="chk-propio" checked={form.automatico} disabled={soloLectura} onChange={(e) => poner({ automatico: e.target.checked })} />
             <span />
           </span>
           <strong>Enviar al cliente cuando el viaje llega</strong>
@@ -176,12 +178,12 @@ export default function DocumentosConfig({
           <div style={{ fontSize: '0.78rem', fontWeight: 700, color: '#1e3a5f', textTransform: 'uppercase' }}>Qué documentos se envían</div>
           {DOCUMENTOS_CUSTODIA.map(({ tipo, etiqueta }) => (
             <label key={tipo} style={{ ...etiquetaCasilla, cursor: soloLectura || !form.automatico ? 'default' : 'pointer' }}>
-              <input type="checkbox" checked={form.documentos.includes(tipo)} disabled={soloLectura || !form.automatico} onChange={() => alternarDocumento(tipo)} />
+              <input type="checkbox" className="chk-propio" checked={form.documentos.includes(tipo)} disabled={soloLectura || !form.automatico} onChange={() => alternarDocumento(tipo)} />
               {etiqueta}
             </label>
           ))}
           <label style={{ ...etiquetaCasilla, marginLeft: 26, cursor: soloLectura || !form.automatico || !trazabilidadAuto ? 'default' : 'pointer', opacity: trazabilidadAuto ? 1 : 0.55 }}>
-            <input type="checkbox" checked={form.incluirNoRealizadas} disabled={soloLectura || !form.automatico || !trazabilidadAuto} onChange={(e) => poner({ incluirNoRealizadas: e.target.checked })} />
+            <input type="checkbox" className="chk-propio" checked={form.incluirNoRealizadas} disabled={soloLectura || !form.automatico || !trazabilidadAuto} onChange={(e) => poner({ incluirNoRealizadas: e.target.checked })} />
             Incluir en el reporte las marcaciones que no se hicieron
           </label>
         </div>

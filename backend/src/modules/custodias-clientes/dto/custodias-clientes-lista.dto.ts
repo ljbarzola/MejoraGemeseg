@@ -82,8 +82,13 @@ export class ContactoCustodiasDto {
   emails?: ValorContactoDto[];
 }
 
-/** Editar SOLO datos de contacto: teléfono, correo y dirección del cliente y sus personas de contacto. */
+/** Editar datos de contacto (teléfono, correo, dirección y personas de contacto) y corregir el RUC o la cédula. */
 export class EditarContactoClienteDto {
+  @IsOptional()
+  @IsString()
+  @MaxLength(20)
+  ruc?: string;
+
   @IsOptional()
   @IsString()
   @MaxLength(40)

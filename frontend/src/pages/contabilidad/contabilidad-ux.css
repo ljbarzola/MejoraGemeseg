@@ -9,9 +9,6 @@
    con el encabezado fijo, y la página se desliza por fuera. Abajo queda solo el margen de los botones flotantes. */
 .contab-pagina .tasks-table-wrapper.tabla-viva { max-height: calc(100vh - 96px); }
 
-/* El aviso de «guardado» (toast) no debe tapar la campana de notificaciones. */
-body:has(.contab-pagina) .toast-pila { top: 70px !important; }
-
 /* La columna de acciones queda pegada al borde derecho de la tabla: aunque haya más columnas de las que caben,
    «Cobrar», «Confirmar», «Deshacer» o el «⋯» siempre se ven. */
 .contab-pagina .tabla-viva .tasks-table td.col-acciones { position: sticky; right: 0; z-index: 2; background: #fff; }

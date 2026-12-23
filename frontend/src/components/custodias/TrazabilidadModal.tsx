@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { Download, ExternalLink } from 'lucide-react';
 import { descargarTrazabilidadCustodia, verTrazabilidadCustodia } from '../../services/custodia.service';
 import ErrorBanner from '../common/ErrorBanner';
+import '../common/controlesPropios.css';
 
 /**
  * «Reporte de trazabilidad» de un viaje: se abre en otra pestaña o se descarga en PDF, con la opción de listar también
@@ -55,7 +56,7 @@ export default function TrazabilidadModal({ custodiaId, numeroGuia, onClose }: {
           </p>
           <ErrorBanner mensaje={error} />
           <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.88rem', cursor: 'pointer' }}>
-            <input type="checkbox" checked={incluirNoRealizadas} onChange={(e) => setIncluirNoRealizadas(e.target.checked)} />
+            <input type="checkbox" className="chk-propio" checked={incluirNoRealizadas} onChange={(e) => setIncluirNoRealizadas(e.target.checked)} />
             Incluir las marcaciones que no se hicieron
           </label>
         </div>

@@ -3,6 +3,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { VentasClientesService } from '../ventas/ventas-clientes.service';
 import { CustodiasConfigService } from './custodias-config.service';
 import { esCorreo, nombreNormalizado, valoresDeLista } from './custodias-campo.util';
+import { problemaRucCliente, problemaTelefonoCliente } from '../custodias-clientes/custodias-clientes.util';
 
 export interface ClienteDirectorio {
   id: number;
@@ -90,6 +91,8 @@ export class CustodiasClientesService {
     const ruc = (dto.ruc ?? '').trim();
     const email = (dto.email ?? '').trim();
     if (email && !esCorreo(email)) throw new BadRequestException('El correo del cliente no es válido.');
+    const problema = problemaRucCliente(ruc) ?? problemaTelefonoCliente(dto.phone);
+    if (problema) throw new BadRequestException(problema);
 
     // Antes de crear: ¿ya está en el Directorio? Por RUC, o por nombre cuando no se da RUC.
     const existentes = await this.prisma.salesClient.findMany({

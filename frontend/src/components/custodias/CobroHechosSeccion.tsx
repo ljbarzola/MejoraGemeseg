@@ -9,7 +9,11 @@ import {
 } from '../../services/custodiaCobro.service';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 import { mensajeDeError } from './ClienteSelect';
+import Selector from '../common/Selector';
+import HoraInput from '../common/HoraInput';
+import DateInput from '../common/DateInput';
 import '../../styles/custodiaMonitoreo.css';
+import '../common/controlesPropios.css';
 
 const TIPOS = Object.keys(ETIQUETA_NOVEDAD_COBRO) as TipoNovedadCobro[];
 const rotulo: React.CSSProperties = { fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' };
@@ -192,9 +196,9 @@ function NovedadModal({ h, onClose, onGuardado }: { h: HechosCobro; onClose: () 
     >
       <div className="form-group">
         <label htmlFor="nc-tipo">¿Qué pasó? *</label>
-        <select id="nc-tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as TipoNovedadCobro); setCantidad(''); }}>
+        <Selector id="nc-tipo" value={tipo} onChange={(e) => { setTipo(e.target.value as TipoNovedadCobro); setCantidad(''); }}>
           {TIPOS.map((t) => <option key={t} value={t}>{ETIQUETA_NOVEDAD_COBRO[t]}</option>)}
-        </select>
+        </Selector>
         <small style={{ color: '#718096' }}>{AYUDA_NOVEDAD_COBRO[tipo]}</small>
       </div>
       {unidad && (
@@ -261,7 +265,10 @@ function DatosCobroModal({ h, onClose, onGuardado }: { h: HechosCobro; onClose: 
     >
       <div className="form-group">
         <label htmlFor="ch-hora">Hora solicitada por el cliente</label>
-        <input id="ch-hora" type="datetime-local" value={hora} onChange={(e) => setHora(e.target.value)} />
+        <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+          <DateInput id="ch-hora" value={hora.slice(0, 10)} onChange={(f) => setHora(f ? `${f}T${hora.slice(11, 16) || '00:00'}` : '')} />
+          <HoraInput id="ch-hora-hm" value={hora.slice(11, 16)} onChange={(hm) => { const f = hora.slice(0, 10); if (f) setHora(`${f}T${hm || '00:00'}`); }} />
+        </div>
         <small style={{ color: '#718096' }}>Es la hora que se pidió; no cambia al marcar «Salió».</small>
       </div>
       <div className="form-group">
@@ -270,7 +277,7 @@ function DatosCobroModal({ h, onClose, onGuardado }: { h: HechosCobro; onClose: 
           ? <small style={{ color: '#276749' }}>El cliente ya firmó en el celular: queda como «Sí (firma digital)».</small>
           : (
             <label style={{ display: 'inline-flex', gap: 8, alignItems: 'center', fontWeight: 400 }}>
-              <input type="checkbox" checked={firmada} onChange={(e) => setFirmada(e.target.checked)} />
+              <input type="checkbox" className="chk-propio" checked={firmada} onChange={(e) => setFirmada(e.target.checked)} />
               Confirmo que la guía está firmada (en papel)
             </label>
           )}

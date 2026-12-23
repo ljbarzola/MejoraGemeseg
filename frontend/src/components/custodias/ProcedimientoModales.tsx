@@ -13,6 +13,8 @@ import type { DatosProcedimiento, HistorialProcedimiento, Procedimiento } from '
 import { CATEGORIAS_BASE, MAX_ARCHIVO_BYTES, TIPOS_ACEPTADOS, fechaDdMmAaaa } from '../../utils/procedimientos';
 import { fechaHoraEC, formatBytes } from '../../utils/formatoCampo';
 import { irAlCampo } from '../../utils/irAlCampo';
+import Selector from '../common/Selector';
+import '../common/controlesPropios.css';
 
 const OTRA = '__otra__';
 const ID = (n: string) => `proc-${n}`;
@@ -121,6 +123,16 @@ export function ProcedimientoFormModal({ procedimiento, categoriasExistentes, on
     else falta('archivo', 'Archivo o texto', 'Sube un archivo o escribe el texto del documento.');
   }
 
+  // ¿Hay algo escrito o elegido que se perdería al cerrar? Se compara con lo que traía el documento (o con la ventana vacía).
+  const conCambios = !!archivo
+    || titulo.trim() !== (procedimiento?.titulo ?? '').trim()
+    || descripcion.trim() !== (procedimiento?.descripcion ?? '').trim()
+    || texto.trim() !== (procedimiento?.texto ?? '').trim()
+    || venceEl !== (procedimiento?.venceEl ?? '')
+    || visibleCustodios !== (procedimiento?.visibleCustodios ?? true)
+    || visibleClientes !== (procedimiento?.visibleClientes ?? false)
+    || (editando ? categoria !== (procedimiento?.categoria ?? '') : catSel !== 'Procedimiento' || !!catOtra.trim());
+
   async function guardar() {
     setError('');
     setErrorCampo(null);
@@ -154,6 +166,7 @@ export function ProcedimientoFormModal({ procedimiento, categoriasExistentes, on
       faltan={faltan}
       onIrACampo={(id) => setErrorCampo({ id, mensaje: mensajesFalta[id] ?? '' })}
       alineado
+      conCambios={conCambios}
     >
       <div className="form-row">
         <div className="form-group">
@@ -163,10 +176,10 @@ export function ProcedimientoFormModal({ procedimiento, categoriasExistentes, on
         </div>
         <div className="form-group">
           <label htmlFor={ID('categoria')}>Categoría *</label>
-          <select id={ID('categoria')} value={catSel} style={estiloError('categoria')} onChange={(e) => { setCatSel(e.target.value); setErrorCampo(null); }}>
+          <Selector id={ID('categoria')} value={catSel} style={estiloError('categoria')} onChange={(e) => { setCatSel(e.target.value); setErrorCampo(null); }}>
             {categorias.map((c) => <option key={c} value={c}>{c}</option>)}
             <option value={OTRA}>Otra…</option>
-          </select>
+          </Selector>
           {marcado('categoria') && <span style={errorDebajo}>{errorCampo!.mensaje}</span>}
         </div>
       </div>
@@ -214,12 +227,12 @@ export function ProcedimientoFormModal({ procedimiento, categoriasExistentes, on
 
       <div className="form-group">
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer' }}>
-          <input type="checkbox" checked={visibleCustodios} onChange={(e) => setVisibleCustodios(e.target.checked)} />
+          <input type="checkbox" className="chk-propio" checked={visibleCustodios} onChange={(e) => setVisibleCustodios(e.target.checked)} />
           Visible para custodios
         </label>
         <span style={ayudaDebajo}>Lo ven en su celular, en «Procedimientos», también sin señal.</span>
         <label style={{ display: 'flex', alignItems: 'center', gap: 8, cursor: 'pointer', marginTop: 6 }}>
-          <input type="checkbox" checked={visibleClientes} onChange={(e) => setVisibleClientes(e.target.checked)} />
+          <input type="checkbox" className="chk-propio" checked={visibleClientes} onChange={(e) => setVisibleClientes(e.target.checked)} />
           Visible para clientes
         </label>
         <span style={ayudaDebajo}>Los clientes con acceso lo ven en la pestaña «Procedimientos» de su portal.</span>
@@ -269,6 +282,7 @@ export function ReemplazarArchivoModal({ procedimiento, onClose, onHecho }: {
       tamano="sm"
       faltan={archivo ? [] : [{ id: ID('archivo-nuevo'), etiqueta: 'Archivo nuevo' }]}
       onIrACampo={() => setErrorArchivo('Elige el archivo nuevo.')}
+      conCambios={!!archivo}
       alineado
     >
       <div className="form-group">

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { KeyRound, Shuffle, Trash2 } from 'lucide-react';
+import { Copy, KeyRound, Shuffle, Trash2 } from 'lucide-react';
 import { darPinCustodio, getPinesCustodia, quitarPinCustodio } from '../../../services/custodia.service';
 import type { PinCreado, PinCustodio } from '../../../types/custodiaCampo';
 import ConfirmDialog from '../../common/ConfirmDialog';
@@ -19,6 +19,7 @@ import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { cedulaMostrable } from '../../../utils/postulacionValidacion';
 import { fechaHoraEC } from '../../../utils/formatoCampo';
+import '../listas/listas.css';
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'cedula', label: 'Cédula' },
@@ -31,6 +32,31 @@ const ANCHO: Record<string, number> = { cedula: 140, creado: 160, actualizado: 1
 const SIN_CEDULA = 'Esta persona no tiene cédula registrada; agrégala en Personal antes de darle un PIN';
 
 /** Misma regla que el servidor: 4 números iguales o seguidos (1234, 4321, 7890) son fáciles de adivinar. */
+/** El enlace de la app del custodio (`/campo`), visible y copiable para pasárselo con su cédula y su PIN. */
+function EnlaceCelular() {
+  const enlace = `${window.location.origin}/campo`;
+  const [copiado, setCopiado] = useState(false);
+  const copiar = async () => {
+    try {
+      await navigator.clipboard.writeText(enlace);
+      setCopiado(true);
+      window.setTimeout(() => setCopiado(false), 2500);
+    } catch (err) {
+      console.error(err);
+      setCopiado(false);
+    }
+  };
+  return (
+    <div style={{ display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap', margin: '0 0 12px', fontSize: '0.86rem' }} data-testid="enlace-app-custodio">
+      <span style={{ color: '#4a5568' }}>Enlace para el celular del custodio:</span>
+      <code style={{ padding: '4px 10px', background: '#fff', border: '1px solid #cbd5e0', borderRadius: 8, fontWeight: 700, color: '#1e3a5f', userSelect: 'all' }}>{enlace}</code>
+      <button type="button" className="btn-secondary" style={{ padding: '5px 12px', fontSize: '0.8rem', display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { void copiar(); }}>
+        <Copy size={14} aria-hidden="true" /> {copiado ? 'Copiado' : 'Copiar enlace'}
+      </button>
+    </div>
+  );
+}
+
 function motivoPinDebil(pin: string): string | null {
   if (!/^\d{4}$/.test(pin)) return 'El PIN debe tener exactamente 4 números.';
   const d = pin.split('').map(Number);
@@ -89,6 +115,7 @@ function PinMostrado({ pin, onClose }: { pin: PinCreado; onClose: () => void }) 
 function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose: () => void; onCreado: (p: PinCreado) => void }) {
   const [persona, setPersona] = useState({ nombre: fija?.nombre ?? '', cedula: fija?.cedula ?? '' });
   const [pin, setPin] = useState('');
+  const [textoPersona, setTextoPersona] = useState('');
   // Se ve mientras se escribe (pedido de Leidy, 2026-12-07): la oficina se lo dicta al custodio; el ojo lo oculta.
   const [ver, setVer] = useState(true);
   const [error, setError] = useState('');
@@ -102,7 +129,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
   const faltan: FaltaFormulario[] = [
     ...(sinPersona ? [{ id: 'pin-persona', etiqueta: 'Persona' }] : []),
     ...(sinCedula ? [{ id: 'pin-persona', etiqueta: 'Cédula de la persona', tipo: 'revisar' as const }] : []),
-    ...(motivoPin ? [{ id: 'pin-nuevo', etiqueta: 'PIN', tipo: 'revisar' as const }] : []),
+    ...(motivoPin ? [{ id: 'pin-nuevo', etiqueta: pin.length === 4 ? 'PIN (muy fácil de adivinar)' : 'PIN (4 números)', tipo: 'revisar' as const }] : []),
   ];
 
   async function guardar() {
@@ -126,6 +153,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
         ? `El PIN anterior de ${fija.nombre} deja de servir. Escribe uno nuevo de 4 números o toca «Generar».`
         : 'Con su cédula y este PIN de 4 números, la persona entra a su viaje desde cualquier celular. Todo lo que haga queda a su nombre.'}
       onClose={onClose}
+      conCambios={!fija ? (persona.nombre.trim() !== '' || persona.cedula.trim() !== '' || textoPersona.trim() !== '' || pin !== '') : pin !== ''}
       onSubmit={guardar}
       submitLabel={fija ? 'Guardar PIN nuevo' : 'Crear PIN'}
       saving={saving}
@@ -142,7 +170,7 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
         </div>
       ) : (
         <>
-          <EmpleadoSelect label="Persona" value={persona} onChange={setPersona} permitirCrear required inputId="pin-persona" />
+          <EmpleadoSelect label="Persona" value={persona} onChange={setPersona} onTexto={setTextoPersona} permitirCrear required inputId="pin-persona" />
           {persona.nombre && !cedulaMostrable(persona.cedula) && (
             <span style={{ fontSize: '0.78rem', color: '#c05621' }}>{SIN_CEDULA}.</span>
           )}
@@ -156,16 +184,16 @@ function DarPinModal({ fija, onClose, onCreado }: { fija?: PinCustodio; onClose:
               id="pin-nuevo" nombreDato="PIN" visible={ver} onVisibleChange={setVer} inputMode="numeric" maxLength={4}
               autoComplete="off" placeholder="Ej: 4819" value={pin}
               onChange={(e) => { setPin(e.target.value.replace(/\D/g, '').slice(0, 4)); setErrorPin(''); }}
-              style={errorPin ? { borderColor: '#c53030' } : undefined}
-              aria-invalid={!!errorPin}
+              style={(errorPin || (pin.length === 4 && motivoPin)) ? { borderColor: '#c53030' } : undefined}
+              aria-invalid={!!(errorPin || (pin.length === 4 && motivoPin))}
             />
           </div>
           <button type="button" className="btn-secondary" onClick={() => { setPin(pinAlAzar()); setVer(true); setErrorPin(''); }} title="Escribe un PIN al azar">
             <Shuffle size={16} /> Generar
           </button>
         </div>
-        {errorPin
-          ? <span style={{ fontSize: '0.78rem', color: '#c53030' }}>{errorPin}</span>
+        {(errorPin || (pin.length === 4 && motivoPin))
+          ? <span style={{ fontSize: '0.78rem', color: '#c53030' }} role="alert">{errorPin || motivoPin}</span>
           : <span style={{ fontSize: '0.78rem', color: '#718096' }}>Escríbelo tú o toca «Generar». Si lo dejas vacío, se crea uno al azar. Evita números seguidos o repetidos (1234, 0000).</span>}
       </div>
     </FormModal>
@@ -234,7 +262,8 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
   return (
     <BloqueConfig id="pines" titulo="Custodios con PIN" icono={KeyRound} descripcion="Quién puede entrar a su viaje desde cualquier celular: cada persona usa su cédula y un PIN de 4 dígitos, que se muestra una sola vez al crearlo. Todo lo que hace en el celular queda a su nombre.">
       <ErrorBanner mensaje={error} />
-      <div className="filter-bar">
+      <EnlaceCelular />
+      <div className="filter-bar cus-barra">
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar custodio…" />
         </div>
@@ -256,7 +285,7 @@ export default function PinesConfig({ soloLectura, solicitudNueva, botones }: { 
         {cargando && pines.length === 0 ? (
           <div className="loading-state">Cargando PIN...</div>
         ) : pines.length === 0 ? (
-          <div className="empty-state"><div>Todavía nadie tiene PIN.{!soloLectura ? ' Usa «Dar PIN» para crear el primero.' : ''}</div></div>
+          <div className="empty-state"><div>Todavía nadie tiene PIN.{!soloLectura ? ' Usa «Dar PIN» para crear el primero y pásale al custodio el enlace de arriba junto con su cédula y su PIN.' : ''}</div></div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>

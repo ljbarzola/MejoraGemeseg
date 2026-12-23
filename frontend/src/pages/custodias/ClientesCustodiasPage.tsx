@@ -28,6 +28,8 @@ import {
   type ClienteCustodias,
   type OrigenClienteCustodias,
 } from '../../services/custodiasClientes.service';
+import '../../components/common/controlesPropios.css';
+import '../../components/common/controlesPropios.css';
 
 // Columnas que se pueden mostrar u ocultar; el cliente va siempre primero y fijo.
 const COLUMNAS: { key: string; label: string }[] = [
@@ -42,10 +44,10 @@ const COLUMNAS: { key: string; label: string }[] = [
 // La dirección existe pero no se muestra de entrada: con todas las columnas la tabla no cabe en una pantalla de 1530 px
 // sin barra lateral. Cada persona la activa con «Columnas».
 const COLUMNAS_POR_DEFECTO = COLUMNAS.map((c) => c.key).filter((k) => k !== 'direccion');
-// Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1145 px: cabe en 1530 px de pantalla sin barra horizontal.
+// Con estos anchos (+ cliente 215 y acciones 64) la tabla suma ~1190 px: cabe en 1530 px de pantalla sin barra horizontal.
 // «Contacto» lleva el nombre y, debajo, el teléfono (antes eran dos columnas y ambas salían cortadas).
 const ANCHO: Record<string, number> = {
-  ruc: 135, contacto: 210, correo: 215, direccion: 220, origen: 110, viajes: 90, ultimo: 110,
+  ruc: 128, contacto: 150, correo: 150, direccion: 190, origen: 185, viajes: 92, ultimo: 140,
 };
 // Al exportar, el teléfono sí va en su propia columna.
 const COLUMNAS_EXPORTAR = [
@@ -171,7 +173,7 @@ export default function ClientesCustodiasPage() {
     setError('');
     try {
       await quitarClienteCustodias(c.id);
-      showToast(`${c.nombre} salió de la lista de Custodias. Sigue en el Directorio de Ventas.`, 'success');
+      showToast(`${c.nombre} salió de la lista de Custodias. Sigue en la lista de clientes de Ventas.`, 'success');
       load();
     } catch (err) {
       setError(avisoDe(err, 'No se pudo quitar al cliente de la lista. Inténtalo de nuevo.'));
@@ -268,16 +270,16 @@ export default function ClientesCustodiasPage() {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
             placeholder="Buscar por cliente, RUC, contacto, teléfono o correo..."
-            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem', boxSizing: 'border-box' }}
           />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: 13, color: '#4a5568', whiteSpace: 'nowrap', cursor: 'pointer' }}>
-            <input type="checkbox" checked={mostrarQuitados} onChange={(e) => setMostrarQuitados(e.target.checked)} />
+            <input type="checkbox" className="chk-propio" checked={mostrarQuitados} onChange={(e) => setMostrarQuitados(e.target.checked)} />
             Mostrar quitados{quitados > 0 ? ` (${quitados})` : ''}
           </label>
         </div>
@@ -319,9 +321,9 @@ export default function ClientesCustodiasPage() {
             <table className="tasks-table resizable-table cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 215 }}>Cliente <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: 190 }}>Cliente <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
-                    <th key={k} style={{ width: ANCHO[k], ...(k === 'ruc' || k === 'ultimo' ? { whiteSpace: 'normal', lineHeight: 1.2 } : null) }}>
+                    <th key={k} style={{ width: ANCHO[k], ...(k === 'ruc' ? { whiteSpace: 'normal', lineHeight: 1.2 } : null) }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
@@ -366,7 +368,7 @@ export default function ClientesCustodiasPage() {
             setAgregando(false);
             showToast(
               yaExistia
-                ? `${c.nombre} ya existía en el Directorio: se agregó a la lista con sus datos.`
+                ? `${c.nombre} ya estaba en la lista de clientes de Ventas: se agregó a la lista con sus datos.`
                 : `${c.nombre} se agregó a la lista de clientes.`,
               'success',
             );
@@ -390,7 +392,7 @@ export default function ClientesCustodiasPage() {
           onClose={() => setEditando(null)}
           onGuardado={() => {
             setEditando(null);
-            showToast('Contacto guardado. También se ve en el Directorio de Ventas.', 'success');
+            showToast('Contacto guardado. También se ve en la lista de clientes de Ventas.', 'success');
             load();
           }}
         />
@@ -403,7 +405,7 @@ export default function ClientesCustodiasPage() {
       {confirmandoQuitar && (
         <ConfirmDialog
           title="Quitar de la lista"
-          message={`¿Quitar a ${confirmandoQuitar.nombre} de la lista de clientes de Custodias? Solo se oculta aquí: el cliente sigue en el Directorio de Ventas y no se borra ninguno de sus viajes ni contratos. Puedes verlo de nuevo con «Mostrar quitados».`}
+          message={`¿Quitar a ${confirmandoQuitar.nombre} de la lista de clientes de Custodias? Solo se oculta aquí: el cliente sigue en la lista de clientes de Ventas y no se borra ninguno de sus viajes ni contratos. Puedes verlo de nuevo con «Mostrar quitados».`}
           confirmLabel="Sí, quitar de la lista"
           danger
           onConfirm={confirmarQuitar}

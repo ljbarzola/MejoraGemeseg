@@ -36,8 +36,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
   return (
     <ToastContext.Provider value={{ showToast }}>
       {children}
-      {/* Debajo de la campana de notificaciones (fija arriba a la derecha): el aviso nunca la tapa. Ver .toast-contenedor.
-          .toast-pila lo usa contabilidad-ux.css para reubicarlo en sus pantallas. */}
+      {/* Abajo a la derecha, POR ENCIMA de los botones flotantes (llave y chat): arriba tapaban la campana de notificaciones y los
+          botones de la cabecera («Agregar…», «Nueva custodia»). La posición está en .toast-contenedor (general-ux.css);
+          .toast-pila lo usa contabilidad-ux.css para ajustarlo en celular. */}
       <div className="toast-contenedor toast-pila" style={{ position: 'fixed', zIndex: 9999, display: 'flex', flexDirection: 'column', gap: 10, maxWidth: 380, pointerEvents: 'none' }}>
         {toasts.map((t) => (
           <div

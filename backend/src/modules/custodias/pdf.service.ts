@@ -11,7 +11,7 @@ import type {
   ValorCampo,
 } from './custodia-guia.types';
 import type { MomentoFirmaEfectivo } from './custodias-firma-tipo.util';
-import { sellosEfectivos } from './custodias-sellos.util';
+import { agruparSellosPorContenedor, sellosEfectivos } from './custodias-sellos.util';
 import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
 import { recursosDelViaje } from './custodias-recursos.util';
 import { personaACargo } from './custodias-dispositivos.service';
@@ -457,7 +457,11 @@ export class PdfService {
 
       // ── 3. Contenedores (solo Puerto) ──
       const contenedores: GuiaContenedor[] = Array.isArray(guia.contenedores) ? guia.contenedores : [];
-      if (tipo === 'PUERTO' && contenedores.length) {
+      // Los sellos van DENTRO de cada contenedor (2026-12-22). Un sello viejo sin contenedor es del único contenedor del viaje;
+      // con varios queda «sin asignar» y se imprime aparte, para no perderlo.
+      const sellosViaje = sellosEfectivos(guia);
+      const conTablaContenedores = tipo === 'PUERTO' && contenedores.length > 0;
+      if (conTablaContenedores) {
         y = seccion(doc, 'Contenedores', y + 4);
         const etiquetaW = 118;
         const colW = (ancho - etiquetaW) / contenedores.length;
@@ -467,8 +471,13 @@ export class PdfService {
         ];
         const delCampo = (c: CampoImprimible) => contenedores.map((k) => textoValor(k.campos?.[c.id], c.tipo));
         const deContenedor = camposDeBloque('CONTENEDOR', tipo, campos, etiquetas, clavesConValor(contenedores.map((k) => k.campos)));
-        // Los campos-sello que escribió la oficina salen en la sección «Sellos», junto con los del custodio.
+        // Los campos-sello que escribió la oficina salen como sellos de su contenedor (abajo), junto con los del custodio.
         const otros = deContenedor.filter((c) => !c.esSello);
+        const { porContenedor: sellosDe, sinAsignar } = agruparSellosPorContenedor(sellosViaje, contenedores.length);
+        const textoSello = (s: (typeof sellosViaje)[number]) => `${s.tipo}${s.numero ? ` · ${s.numero}` : ' · sin número'}${s.fotoUuid ? ' (foto)' : ''}`;
+        // Una fila por «Sello n»; sin ningún sello en el viaje quedan 3 renglones por contenedor para escribirlos a mano.
+        const nFilasSello = Math.max(0, ...sellosDe.map((l) => l.length)) || 3;
+        const filasSello: string[][] = Array.from({ length: nFilasSello }, (_, n) => [`Sello ${n + 1}`, ...sellosDe.map((l) => (l[n] ? textoSello(l[n]) : ''))]);
         const filas: string[][] = [
           ['N.º de contenedor', ...contenedores.map((k) => k.numero)],
           ['Chofer del cabezal', ...contenedores.map((k) => k.choferNombre)],
@@ -477,8 +486,16 @@ export class PdfService {
           ['Guía', ...contenedores.map((k) => k.guia)],
           ['Lote', ...contenedores.map((k) => k.lote)],
           ...otros.map((c) => [c.nombre, ...delCampo(c)]),
+          ...filasSello,
         ];
         y = tabla(doc, y, columnas, filas, { primeraEtiqueta: true });
+        if (sinAsignar.length) {
+          y = tabla(
+            doc, y - 4,
+            [{ titulo: 'Sellos sin contenedor asignado', ancho: ancho - 90 }, { titulo: 'Foto', ancho: 90 }],
+            sinAsignar.map((s) => [`${s.tipo}${s.numero ? ` · ${s.numero}` : ' · sin número'}`, s.fotoUuid ? 'Sí' : '—']),
+          );
+        }
 
         // El custodio de cabina de cada contenedor sale en «Recursos asignados» (arriba), sin repetir su nombre.
       } else if (tipo === 'PUERTO' && Array.isArray(custodia.contenedores) && custodia.contenedores.length) {
@@ -493,24 +510,19 @@ export class PdfService {
         y += 6;
       }
 
-      // ── 3b. Sellos: los registra el custodio en el celular; los de la oficina salen como estaban. Un viaje de
-      // Puerto sin sellos deja renglones en blanco para anotarlos a mano. ──
-      const sellosViaje = sellosEfectivos(guia);
-      if (sellosViaje.length || tipo === 'PUERTO') {
+      // ── 3b. Sellos de un viaje SIN tabla de contenedores (viaje anterior a la guía digital, o sellos fuera de Puerto). ──
+      // Con contenedores los sellos ya salieron dentro de cada contenedor. Un viaje de Puerto sin nada deja renglones en blanco.
+      if (!conTablaContenedores && (sellosViaje.length || tipo === 'PUERTO')) {
         y = seccion(doc, 'Sellos', y + 4);
-        const wTipo = 130;
-        const wNumero = 150;
-        const wFoto = 60;
+        const wTipo = 160;
+        const wNumero = 200;
         const columnasSellos: ColumnaTabla[] = [
           { titulo: 'Tipo', ancho: wTipo },
           { titulo: 'N.º / código', ancho: wNumero },
-          { titulo: 'Contenedor', ancho: ancho - wTipo - wNumero - wFoto },
-          { titulo: 'Foto', ancho: wFoto },
+          { titulo: 'Foto', ancho: ancho - wTipo - wNumero },
         ];
-        const dondeVa = (n: number | null) =>
-          n === null ? (tipo === 'PUERTO' && contenedores.length ? 'Todo el viaje' : '') : `${n + 1}. ${contenedores[n]?.numero ?? ''}`.trim();
-        const filasSellos: string[][] = sellosViaje.map((s) => [s.tipo, s.numero || '—', dondeVa(s.contenedor), s.fotoUuid ? 'Sí' : '—']);
-        if (!filasSellos.length) for (let i = 0; i < 3; i++) filasSellos.push(['', '', '', '']);
+        const filasSellos: string[][] = sellosViaje.map((s) => [s.tipo, s.numero || '—', s.fotoUuid ? 'Sí' : '—']);
+        if (!filasSellos.length) for (let i = 0; i < 3; i++) filasSellos.push(['', '', '']);
         y = tabla(doc, y, columnasSellos, filasSellos, { altoMinimo: sellosViaje.length ? 18 : 22 });
       }
 

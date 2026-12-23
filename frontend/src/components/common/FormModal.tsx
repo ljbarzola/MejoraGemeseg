@@ -38,6 +38,12 @@ interface FormModalProps {
    * con el diálogo de la app. Es opt-in: las demás pantallas se comportan como siempre (Contabilidad lo activa en todas sus ventanas).
    */
   avisarAlDescartar?: boolean;
+  /**
+   * Hay datos escritos que se perderían (lo decide la pantalla, 2026-12-22): igual que `avisarAlDescartar`, pero la pantalla indica
+   * cuándo hay cambios. Con cualquiera de las dos, esta ventana pregunta ella misma y se excluye del aviso global
+   * (`cierreDeModales`, `data-sin-esc`) para no preguntar dos veces. Sin ninguna, el aviso global se encarga.
+   */
+  conCambios?: boolean;
   children: ReactNode;
 }
 
@@ -48,16 +54,18 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, conCambios = false, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
+  const superficieRef = useRef<HTMLDivElement>(null);
+  const preguntaPropia = avisarAlDescartar || conCambios;
   // «Sucio» = la persona tocó algo (el evento `input` sube desde campos, casillas y listas propias). Solo se mira si el modal lo pide.
   const [sucio, setSucio] = useState(false);
   const [descartando, setDescartando] = useState(false);
   const pedirCierre = () => {
     if (saving) return;
-    if (avisarAlDescartar && sucio && !soloLectura) setDescartando(true);
+    if (((avisarAlDescartar && sucio) || conCambios) && !soloLectura) setDescartando(true);
     else onClose();
   };
 
@@ -72,6 +80,10 @@ export default function FormModal({
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
       if (descartando) { setDescartando(false); return; }
+      // Con otra ventana abierta encima (p. ej. «Crear cliente» sobre el viaje) Escape solo actúa en la de arriba.
+      const ventanas = document.querySelectorAll('.modal-overlay');
+      const ultima = ventanas[ventanas.length - 1];
+      if (ultima && !(superficieRef.current === ultima)) return;
       cierreRef.current();
     };
     window.addEventListener('keydown', alTeclear);
@@ -85,7 +97,7 @@ export default function FormModal({
 
   return (
     <>
-    <div className="modal-overlay" onClick={pedirCierre}>
+    <div className="modal-overlay" ref={superficieRef} data-sin-esc={preguntaPropia ? '' : undefined} onClick={pedirCierre}>
       <div className={tamano ? `modal modal-ventas-${tamano}` : 'modal'} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <form onSubmit={alEnviar} noValidate onInput={avisarAlDescartar ? () => setSucio(true) : undefined}>
           <div className="modal-header">

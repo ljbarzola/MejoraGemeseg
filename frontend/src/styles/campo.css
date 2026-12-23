@@ -373,3 +373,17 @@
 
 /* ---- Compartir al guardar ---- */
 .cp-compartir { display: flex; flex-direction: column; gap: 2px; padding: 4px 12px; border: 2px solid var(--cp-borde); border-radius: 14px; background: #fff; }
+
+/* Confirmación de lo que acaba de guardar el custodio (2026-12-22): cinta fija bajo la cabecera, sin captura de toques. */
+.cp-confirmacion {
+  position: fixed; left: 12px; right: 12px; top: 122px; z-index: 70; pointer-events: none;
+  padding: 12px 14px; border-radius: 12px; background: #14532d; color: #fff; font-weight: 700; font-size: 15px; line-height: 1.3;
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.3); animation: cp-confirmacion-entra 0.18s ease-out;
+}
+@keyframes cp-confirmacion-entra { from { opacity: 0; transform: translateY(-8px); } to { opacity: 1; transform: none; } }
+
+/* Cada contenedor lleva sus sellos debajo (2026-12-22). */
+.cp-contenedor-bloque { display: flex; flex-direction: column; gap: 8px; padding: 8px; border: 2px solid var(--cp-borde); border-radius: 16px; background: #f8fafc; }
+.cp-contenedor-bloque--aviso { border-color: #f59e0b; background: #fffbeb; }
+.cp-contenedor-sellos { padding: 2px 4px 4px 12px; border-left: 4px solid var(--cp-borde); }
+.cp-contenedor-sellos h4 { margin: 4px 0 0; font-size: 0.95rem; color: var(--cp-azul); }

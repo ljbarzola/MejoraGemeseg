@@ -1,7 +1,10 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy } from 'lucide-react';
-import { getCustodias, deleteCustodia, updateCustodiaEstado, descargarOrdenCustodia } from '../../services/custodia.service';
+import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy, Ban, RotateCcw } from 'lucide-react';
+import { getCustodias, updateCustodiaEstado, descargarOrdenCustodia, reactivarCustodia } from '../../services/custodia.service';
+import AnularViajeModal from '../../components/custodias/AnularViajeModal';
+import EliminarViajeModal from '../../components/custodias/EliminarViajeModal';
+import MarcasViaje from '../../components/custodias/MarcasViaje';
 import CustodiaDetalleModal from '../../components/custodias/CustodiaDetalleModal';
 import ChipEstadoViaje from '../../components/custodias/ChipEstadoViaje';
 import { ETIQUETA_CLAVE_ESTADO_VIAJE, ORDEN_ESTADO_VIAJE, etiquetaEstadoViaje, useAhoraMinuto } from '../../utils/estadoViaje';
@@ -42,10 +45,11 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'ruta', label: 'Ruta' },
   { key: 'observaciones', label: 'Observaciones' },
 ];
-const COLUMNAS_POR_DEFECTO = ['estado', 'tipo', 'cliente', 'guiaCliente', 'placa', 'personal', 'salida', 'llegada'];
-// Los anchos de las columnas visibles de entrada (+ guía 105 y acciones 116) suman ~1146 px (estado 160: la píldora lleva solo «Programado» y «sale HH:MM» va debajo): caben en 1530 px de pantalla sin barra horizontal.
+// «Guía del cliente» y «Placa» van ocultas de entrada (se activan en «Columnas»): con ellas la tabla medía 1171 px y a 1440 px se cortaban «Salió» y el «⋯» (2026-12-22).
+const COLUMNAS_POR_DEFECTO = ['estado', 'tipo', 'cliente', 'personal', 'salida', 'llegada'];
+// Los anchos de las columnas visibles de entrada (+ guía 95 y acciones 116) suman ~1000 px: caben a 1440 px (1090 de área útil) sin barra horizontal.
 const ANCHO: Record<string, number> = {
-  estado: 160, tipo: 125, cliente: 140, guiaCliente: 90, placa: 85, personal: 155, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
+  estado: 160, tipo: 152, cliente: 140, guiaCliente: 90, placa: 85, personal: 155, salida: 100, llegada: 105, ruta: 260, observaciones: 240,
 };
 const COLUMNAS_EXPORTAR = [
   { key: 'guia', label: 'Guía' },
@@ -136,8 +140,8 @@ function valorExportar(c: any, key: string): string {
 
 /** Qué viene después de cada estado: es la acción visible de la fila (el resto va en «⋯»). */
 const SIGUIENTE: Record<string, { estado: 'EN_CAMINO' | 'LLEGO'; texto: string; ayuda: string }> = {
-  LISTO_PARA_CUSTODIAR: { estado: 'EN_CAMINO', texto: 'Salió', ayuda: 'Marcar salida' }, // vale para «Programado» y «Listo para salir»
-  EN_CAMINO: { estado: 'LLEGO', texto: 'Llegó', ayuda: 'Marcar llegada' },
+  LISTO_PARA_CUSTODIAR: { estado: 'EN_CAMINO', texto: 'Marcar salida', ayuda: 'Marcar salida' }, // vale para «Programado» y «Listo para salir»
+  EN_CAMINO: { estado: 'LLEGO', texto: 'Marcar llegada', ayuda: 'Marcar llegada' },
 };
 
 export default function CustodiasList() {
@@ -151,6 +155,9 @@ export default function CustodiasList() {
   const [error, setError] = useState('');
   const [detalle, setDetalle] = useState<any>(null);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<any>(null);
+  // «Anular»: los viajes con movimiento no se eliminan, se anulan con motivo.
+  const [anulando, setAnulando] = useState<any>(null);
+  const [confirmandoReactivar, setConfirmandoReactivar] = useState<any>(null);
   const [formAbierto, setFormAbierto] = useState(false);
   const [creada, setCreada] = useState<any>(null);
   const [editando, setEditando] = useState<any>(null);
@@ -238,16 +245,17 @@ export default function CustodiasList() {
     }
   }
 
-  async function confirmarEliminar() {
-    if (!confirmandoEliminar) return;
-    const c = confirmandoEliminar;
-    setConfirmandoEliminar(null);
+  async function reactivar() {
+    if (!confirmandoReactivar) return;
+    const c = confirmandoReactivar;
+    setConfirmandoReactivar(null);
     setError('');
     try {
-      await deleteCustodia(c.id);
+      await reactivarCustodia(c.id);
       load();
     } catch (err) {
-      setError(avisoDe(err, 'No se pudo eliminar el viaje. Inténtalo de nuevo.'));
+      console.error(err);
+      setError(avisoDe(err, 'No se pudo reactivar el viaje. Inténtalo de nuevo.'));
     }
   }
 
@@ -263,6 +271,14 @@ export default function CustodiasList() {
     }
   }
 
+  /** A qué estado vuelve un viaje anulado: el que tenía antes de anularlo (así lo dice el aviso antes de reactivar). */
+  const destinoReactivar = (c: any): string => {
+    if (c.anuladoEstadoPrevio === 'LLEGO') return '«Terminado», con su hora de llegada';
+    if (c.anuladoEstadoPrevio === 'EN_CAMINO') return '«En camino» (el seguimiento se abre de nuevo desde ahora)';
+    if (c.anuladoEstadoPrevio === 'LISTO_PARA_CUSTODIAR') return `«${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', c.fechaHoraSalida, ahora).corto}»`;
+    return 'el estado en que estaba antes de anularse (si no hay registro, el que muestren sus salidas y llegadas)';
+  };
+
   const accionesDe = (c: any): RowAction[] => {
     const acciones: RowAction[] = [
       { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => setDetalle(c) },
@@ -271,19 +287,28 @@ export default function CustodiasList() {
         onClick: () => descargarOrdenCustodia(c.id, c.numeroGuia).catch(() => setError('No se pudo generar la orden en PDF. Inténtalo de nuevo.')),
       },
     ];
-    if (puedeEscribir) {
+    if (puedeEscribir && c.estado === 'ANULADO') {
+      // Un viaje anulado solo se consulta o se reactiva (vuelve al inicio).
+      acciones.push({ label: 'Reactivar', icon: <RotateCcw size={14} />, hint: 'Vuelve al estado que tenía antes de anularse', onClick: () => setConfirmandoReactivar(c) });
+    } else if (puedeEscribir) {
       acciones.push({ label: 'Enviar al cliente', icon: <Mail size={14} />, hint: 'La guía en PDF por correo', onClick: () => setEnviando(c) });
       acciones.push({ label: 'Editar', icon: <Pencil size={14} />, onClick: () => setEditando(c) });
       acciones.push({ label: 'Duplicar', icon: <Copy size={14} />, hint: 'Nuevo viaje con los mismos datos', onClick: () => setDuplicando(c) });
       // Un viaje solo avanza al paso siguiente (botón de la fila) o vuelve al inicio.
       if (c.estado !== 'LISTO_PARA_CUSTODIAR') {
         acciones.push({
-          label: 'Volver al inicio', icon: <Undo2 size={14} />,
+          label: `Volver a «${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', c.fechaHoraSalida, ahora).corto}»`, icon: <Undo2 size={14} />,
+          hint: 'Se borra lo que se registró de la salida y la llegada',
           // Un viaje que llegó ya cuenta como pago en Contabilidad: se pide confirmar antes de sacarlo de ahí.
           onClick: () => (c.estado === 'LLEGO' ? setConfirmandoVolver(c) : cambiarEstado(c, 'LISTO_PARA_CUSTODIAR')),
         });
       }
-      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: () => setConfirmandoEliminar(c) });
+      // Eliminar vale para cualquier viaje (si ya tuvo movimiento pide escribir la guía); «Anular» deja constancia con un motivo.
+      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
+      acciones.push({ label: 'Anular', icon: <Ban size={14} />, separadorAntes: true, hint: 'Queda en la lista como «Anulado», con motivo', onClick: () => setAnulando(c) });
+    }
+    if (puedeEscribir && c.estado === 'ANULADO') {
+      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
     }
     return acciones;
   };
@@ -291,7 +316,7 @@ export default function CustodiasList() {
   const celda = (k: string, c: any) => {
     switch (k) {
       // Una sola etiqueta calculada: «Programado · sale HH:MM» mientras la salida es futura; «Listo para salir» desde la hora.
-      case 'estado': return <ChipEstadoViaje estado={c.estado} fechaHoraSalida={c.fechaHoraSalida} ahora={ahora} />;
+      case 'estado': return <><ChipEstadoViaje estado={c.estado} fechaHoraSalida={c.fechaHoraSalida} ahora={ahora} /><MarcasViaje viaje={c} /></>;
       case 'tipo':
         return (
           <span className="status-badge" style={{ backgroundColor: `${TYPE_COLORS[c.tipoCustodia]}20`, color: TYPE_COLORS[c.tipoCustodia] }}>
@@ -345,13 +370,13 @@ export default function CustodiasList() {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <input
             value={busqueda}
             onChange={(e) => setBusqueda(e.target.value)}
-            placeholder="Buscar por número de guía, guía del cliente, cliente, placa o persona (nombre o cédula)..."
-            style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
+            placeholder="Buscar guía, cliente, placa o persona..." title="Busca por número de guía, guía del cliente, cliente, placa o persona (nombre o cédula)"
+            style={{ flex: '1 1 200px', minWidth: 160, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem', boxSizing: 'border-box' }}
           />
         </div>
         <div className="filter-bar-actions">
@@ -386,7 +411,7 @@ export default function CustodiasList() {
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table cus-lista" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table cus-lista viajes-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 95 }}>Guía<ColumnFilter cf={cf} col="guia" orden={cf.ordenDe('guia')} /></th>
@@ -395,7 +420,7 @@ export default function CustodiasList() {
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
-                  <th className="col-acciones col-acciones--dos"><span className="visually-hidden">Acciones</span></th>
+                  <th className="col-acciones col-acciones--dos" style={{ width: 170 }}><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -405,15 +430,15 @@ export default function CustodiasList() {
                 {filas.map((c) => {
                   const siguiente = SIGUIENTE[c.estado];
                   return (
-                    <tr key={c.id}>
-                      <td>
+                    <tr key={c.id} className={`viajes-fila${c.estado === 'ANULADO' ? ' cus-fila-anulada' : ''}`}>
+                      <td data-col="guia">
                         <a href="#detalle" className="enlace-tabla" style={{ fontFamily: 'monospace', fontWeight: 600 }}
                           onClick={(e) => { e.preventDefault(); setDetalle(c); }}>
                           {c.numeroGuia}
                         </a>
                       </td>
-                      {visibles.map((k) => <td key={k}>{celda(k, c)}</td>)}
-                      <td className="col-acciones col-acciones--dos">
+                      {visibles.map((k) => <td key={k} data-col={k} data-etiqueta={COLUMNAS.find((col) => col.key === k)?.label}>{celda(k, c)}</td>)}
+                      <td className="col-acciones col-acciones--dos" data-col="acciones" style={{ width: 170 }}>
                         <div className="acciones-iconos" style={{ justifyContent: 'flex-end' }}>
                           {/* El siguiente paso, con una sola palabra («Salió» / «Llegó») para que se entienda sin ensanchar la columna. */}
                           {(puedeEscribir || (esConsola && siguiente?.estado === 'EN_CAMINO')) && siguiente && (
@@ -468,9 +493,9 @@ export default function CustodiasList() {
 
       {confirmandoVolver && (
         <ConfirmDialog
-          title="Volver al inicio"
-          message={`El viaje ${confirmandoVolver.numeroGuia} ya llegó. Si vuelve al inicio (programado o listo para salir, según su hora de salida) dejará de contarse como pago en Contabilidad hasta que vuelva a llegar. ¿Continuar?`}
-          confirmLabel="Volver al inicio"
+          title="Volver al estado de salida"
+          message={`El viaje ${confirmandoVolver.numeroGuia} ya llegó. Si vuelve a «${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', confirmandoVolver.fechaHoraSalida, ahora).corto}» dejará de contarse como pago en Contabilidad hasta que vuelva a llegar. ¿Continuar?`}
+          confirmLabel="Sí, volver"
           onConfirm={() => { const c = confirmandoVolver; setConfirmandoVolver(null); cambiarEstado(c, 'LISTO_PARA_CUSTODIAR'); }}
           onCancel={() => setConfirmandoVolver(null)}
         />
@@ -480,15 +505,22 @@ export default function CustodiasList() {
         <CustodiaGuardadaModal numeroGuia={creada.numeroGuia} onDescargar={descargarCreada} onCerrar={() => setCreada(null)} />
       )}
 
-      {confirmandoEliminar && (
+      {anulando && (
+        <AnularViajeModal viaje={anulando} onClose={() => setAnulando(null)} onAnulado={() => { setAnulando(null); load(); }} />
+      )}
+
+      {confirmandoReactivar && (
         <ConfirmDialog
-          title="Eliminar custodia"
-          message={`¿Eliminar el viaje ${confirmandoEliminar.numeroGuia}? Esta acción no se puede deshacer.`}
-          confirmLabel="Eliminar"
-          danger
-          onConfirm={confirmarEliminar}
-          onCancel={() => setConfirmandoEliminar(null)}
+          title="Reactivar viaje"
+          message={`El viaje ${confirmandoReactivar.numeroGuia} volverá a ${destinoReactivar(confirmandoReactivar)}. Conserva sus horas de salida y de llegada; solo se borra el motivo de la anulación. ¿Continuar?`}
+          confirmLabel="Reactivar"
+          onConfirm={() => { void reactivar(); }}
+          onCancel={() => setConfirmandoReactivar(null)}
         />
+      )}
+
+      {confirmandoEliminar && (
+        <EliminarViajeModal viaje={confirmandoEliminar} onClose={() => setConfirmandoEliminar(null)} onEliminado={() => { setConfirmandoEliminar(null); load(); }} />
       )}
     </div>
   );
