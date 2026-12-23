@@ -7,7 +7,7 @@ describe('buildSystemGuide', () => {
     for (const comun of [
       'Proyectos y Tareas',
       'Encuestas',
-      'Buzón de Quejas y Sugerencias',
+      'Enviar una queja o sugerencia',
       'Referir un cliente',
     ]) {
       expect(guide).toContain(comun);
@@ -152,8 +152,8 @@ describe('buildSystemGuide', () => {
 
   it('RRHH trae la gestión detallada de quejas y encuestas', () => {
     const guide = buildSystemGuide(['RRHH']);
-    expect(guide).toContain('Gestión de Quejas y Sugerencias');
-    expect(guide).toContain('Gestión de Encuestas');
+    expect(guide).toContain('Gestionar quejas y sugerencias');
+    expect(guide).toContain('Gestionar encuestas');
     expect(guide).toContain('Marcar como Contratado');
   });
 

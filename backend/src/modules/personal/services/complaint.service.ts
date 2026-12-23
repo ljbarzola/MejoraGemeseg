@@ -1,9 +1,11 @@
 import {
   Injectable,
+  Logger,
   NotFoundException,
   BadRequestException,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
+import { NotificationsService } from '../../notifications/notifications.service';
 import {
   CreateComplaintDto,
   ChangeComplaintStageDto,
@@ -11,7 +13,36 @@ import {
 
 @Injectable()
 export class ComplaintService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ComplaintService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notificaciones: NotificationsService,
+  ) {}
+
+  /**
+   * Aviso EN LA APP (nunca por correo) a quien envió la queja cuando RRHH responde o la mueve de etapa (2026-12-22).
+   * Una queja anónima no guarda quién la envió (submittedBy = null, a propósito), así que no hay a quién avisar sin
+   * romper el anonimato: esas se omiten. Si el aviso falla, la respuesta ya quedó guardada y no se interrumpe.
+   */
+  private async avisarAlAutor(
+    complaint: { id: number; companyId: number; submittedBy: number | null; isAnonymous: boolean; description: string },
+    title: string,
+    message: string,
+  ): Promise<void> {
+    if (complaint.isAnonymous || !complaint.submittedBy) return;
+    try {
+      await this.notificaciones.create({
+        userId: complaint.submittedBy,
+        companyId: complaint.companyId,
+        title,
+        message: message.slice(0, 500),
+        link: '/rrhh/quejas',
+      });
+    } catch (err) {
+      this.logger.warn(`No se pudo avisar al autor de la queja ${complaint.id}: ${(err as Error).message}`);
+    }
+  }
 
   // Cualquier empleado autenticado puede enviar una queja — no depende del
   // permiso de sección RRHH (ver entidad.controller.ts, esta ruta no lleva
@@ -127,6 +158,13 @@ export class ComplaintService {
       }),
     ]);
 
+    const nota = dto.notes?.trim();
+    await this.avisarAlAutor(
+      complaint,
+      'Tu queja o sugerencia avanzó',
+      `Ahora está en «${targetStage.label}».${nota ? ` RRHH escribió: ${nota}` : ''}`,
+    );
+
     return updated;
   }
 
@@ -156,6 +194,11 @@ export class ComplaintService {
         companyId,
       },
     });
+    await this.avisarAlAutor(
+      complaint,
+      'RRHH respondió a tu queja o sugerencia',
+      texto.length > 240 ? `${texto.slice(0, 237)}…` : texto,
+    );
     return this.findOne(id, companyId);
   }
 

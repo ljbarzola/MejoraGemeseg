@@ -6,7 +6,7 @@ export const MODULOS_EVOLUCION: Record<string, { label: string; ruta: string }> 
   cacao: { label: 'Cacao', ruta: '/cacao' },
   operaciones: { label: 'Operaciones', ruta: '/operaciones' },
   ventas: { label: 'Ventas y CRM', ruta: '/ventas' },
-  buzon: { label: 'Buzón de quejas', ruta: '/rrhh/quejas/gestion' },
+  buzon: { label: 'Quejas y sugerencias', ruta: '/rrhh/quejas/gestion' },
   encuestas: { label: 'Encuestas', ruta: '/rrhh/encuestas/gestion' },
   sistemas: { label: 'Sistemas', ruta: '/sistemas/dashboard' },
   marketing: { label: 'Marketing', ruta: '/marketing' },

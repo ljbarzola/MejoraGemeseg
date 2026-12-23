@@ -1,5 +1,5 @@
 import { BadRequestException, NotFoundException } from '@nestjs/common';
-import { SurveyService } from './survey.service';
+import { SurveyService, opcionesAGuardar } from './survey.service';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { NotificationsService } from '../../notifications/notifications.service';
 import { GmailMailService } from '../../mail/gmail-mail.service';
@@ -542,6 +542,40 @@ describe('SurveyService', () => {
       await expect(
         service.update(7, { title: 'X', questions: [{ label: 'Q', type: 'SHORT_TEXT' }] }, 1),
       ).rejects.toBeInstanceOf(NotFoundException);
+    });
+  });
+
+  // Escala 1 a 5: «options» guarda lo que significan el 1 y el 5 (2026-12-22).
+  describe('opcionesAGuardar', () => {
+    it('opción única y múltiple: la lista sin vacíos', () => {
+      expect(opcionesAGuardar('SINGLE_CHOICE', [' Sí ', '', 'No'])).toEqual(['Sí', 'No']);
+      expect(opcionesAGuardar('MULTIPLE_CHOICE', ['A', 'B'])).toEqual(['A', 'B']);
+    });
+
+    it('escala: guarda los dos extremos, aunque uno quede vacío', () => {
+      expect(opcionesAGuardar('RATING', ['Muy malo', 'Muy bueno'])).toEqual(['Muy malo', 'Muy bueno']);
+      expect(opcionesAGuardar('RATING', ['', 'Excelente'])).toEqual(['', 'Excelente']);
+    });
+
+    it('escala sin textos o texto libre: no guarda nada', () => {
+      expect(opcionesAGuardar('RATING', ['', ' '])).toBeNull();
+      expect(opcionesAGuardar('RATING', undefined)).toBeNull();
+      expect(opcionesAGuardar('SHORT_TEXT', ['basura'])).toBeNull();
+    });
+
+    it('recorta los textos de la escala a 60 caracteres', () => {
+      const largo = 'x'.repeat(100);
+      expect(opcionesAGuardar('RATING', [largo, 'ok'])?.[0]).toHaveLength(60);
+    });
+
+    it('al editar, la pregunta de escala conserva sus extremos', async () => {
+      prisma.survey.findFirst.mockResolvedValue({
+        id: 7, status: 'DRAFT', questions: [{ id: 3, label: 'Atención', type: 'RATING', _count: { answers: 0 } }],
+      });
+      await service.update(7, { title: 'X', questions: [{ id: 3, label: 'Atención', type: 'RATING', options: ['Pésima', 'Excelente'] }] }, 1);
+      expect(prisma.surveyQuestion.update).toHaveBeenCalledWith(
+        expect.objectContaining({ data: expect.objectContaining({ options: ['Pésima', 'Excelente'] }) }),
+      );
     });
   });
 });

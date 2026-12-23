@@ -194,7 +194,7 @@ export default function SurveyRecipientsPanel({ surveyId, status, onChanged }: P
             ) : (
               candidates.map((u) => (
                 <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 6px', fontSize: '0.82rem', cursor: 'pointer' }}>
-                  <input type="checkbox" checked={toAdd.has(u.id)} onChange={() => setToAdd((prev) => toggle(prev, u.id))} />
+                  <input className="check-propio" type="checkbox" checked={toAdd.has(u.id)} onChange={() => setToAdd((prev) => toggle(prev, u.id))} />
                   {u.fullName} <span style={{ color: '#a0aec0' }}>({u.email})</span>
                 </label>
               ))

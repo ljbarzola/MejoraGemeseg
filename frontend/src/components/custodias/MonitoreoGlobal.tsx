@@ -1,8 +1,9 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { useConsolaCustodias } from '../../hooks/useConsolaCustodias';
+import { getUser } from '../../services/auth.service';
 import {
   alarmasAbiertas, reactivarAlarma, registrarLecturaMonitoreo, silenciarAlarma, useMonitoreo,
 } from '../../services/monitoreo.store';
@@ -15,30 +16,23 @@ import '../../styles/custodiaMonitoreo.css';
 
 const SILENCIO_MS = 5 * 60_000;
 
-// Qué alarmas (grupos: una por viaje y marcación perdida, no por reaviso) ya vio la oficina y si dejó el aviso en la franja: se guardan en la sesión del navegador para que cambiar
-// de pantalla (o recargar) no vuelva a abrir el aviso grande. Solo una alarma NUEVA lo abre otra vez.
-const CLAVE_VISTAS = 'custodias.alarma.gruposVistos';
-const CLAVE_MINIMIZADA = 'custodias.alarma.minimizada';
+// Qué alarmas (grupos: una por viaje y marcación perdida, no por reaviso) ya atendió con la vista la persona: las que minimizó
+// o vio en Monitoreo. Se guardan en el navegador POR PERSONA (localStorage, con su id) y por alarma, así recargar la página,
+// cerrar la pestaña o volver mañana no vuelve a tapar la pantalla por una alarma que ya minimizó. Solo una alarma NUEVA y
+// distinta (otro viaje u otra marcación perdida) abre el aviso grande otra vez. La sirena, en cambio, sigue sonando mientras
+// la alarma no se atienda: minimizar solo cambia lo que se ve, no el sonido.
+const claveVistas = () => `custodias.alarma.vistas.${getUser()?.id ?? 'anonimo'}`;
 
 function leerVistas(): Set<string> {
   try {
-    const crudo = JSON.parse(sessionStorage.getItem(CLAVE_VISTAS) ?? '[]') as unknown;
+    const crudo = JSON.parse(localStorage.getItem(claveVistas()) ?? '[]') as unknown;
     return new Set(Array.isArray(crudo) ? crudo.filter((n): n is string => typeof n === 'string') : []);
   } catch {
     return new Set();
   }
 }
 function guardarVistas(v: Set<string>) {
-  try { sessionStorage.setItem(CLAVE_VISTAS, JSON.stringify([...v])); } catch { /* sin almacenamiento: queda en memoria */ }
-}
-function leerMinimizada(): boolean {
-  try { return sessionStorage.getItem(CLAVE_MINIMIZADA) === '1'; } catch { return false; }
-}
-function guardarMinimizada(v: boolean) {
-  try {
-    if (v) sessionStorage.setItem(CLAVE_MINIMIZADA, '1');
-    else sessionStorage.removeItem(CLAVE_MINIMIZADA);
-  } catch { /* igual que arriba */ }
+  try { localStorage.setItem(claveVistas(), JSON.stringify([...v])); } catch { /* sin almacenamiento: queda en memoria */ }
 }
 
 function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
@@ -55,8 +49,9 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
   const grupos = useMemo(() => agruparAlertas(alarmas), [alarmas]);
   const sonido = useEstadoSonido();
   const [, repintar] = useState(0);
-  const [minimizada, setMinimizadaEstado] = useState(leerMinimizada);
-  const vistas = useRef<Set<string>>(leerVistas());
+  const [vistas, setVistas] = useState<Set<string>>(leerVistas);
+  // «Ver detalle» de la franja abre el aviso grande a mano; no se recuerda (es solo para mirar ahora).
+  const [abiertaAMano, setAbiertaAMano] = useState(false);
   const [atendiendo, setAtendiendo] = useState<GrupoAlerta | null>(null);
   const [sinPermiso, setSinPermiso] = useState(false);
 
@@ -75,26 +70,36 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
   }, [debeSonar]);
   useEffect(() => () => detenerAlarma(), []);
 
-  const setMinimizada = (v: boolean) => { guardarMinimizada(v); setMinimizadaEstado(v); };
+  const marcarVistas = (claves: string[]) => {
+    setVistas((prev) => {
+      if (claves.every((c) => prev.has(c))) return prev;
+      const next = new Set([...prev, ...claves]);
+      guardarVistas(next);
+      return next;
+    });
+  };
+  const minimizar = () => { setAbiertaAMano(false); marcarVistas(grupos.map((g) => g.clave)); };
 
-  // El aviso grande se abre solo con un GRUPO nuevo (otro viaje u otra marcación perdida). Los reavisos del servidor de
-  // una marcación ya vista no lo reabren (la sirena sí sigue repitiendo). Dentro de Monitoreo no se abre: la lista ya
-  // está a la vista; ese grupo cuenta como visto y, al salir, queda en la franja.
+  // El aviso grande se abre solo con un GRUPO que la persona todavía no vio (otro viaje u otra marcación perdida). Los
+  // reavisos del servidor de una marcación ya vista no lo reabren. Dentro de Monitoreo no se abre: la lista ya está a la
+  // vista; esos grupos cuentan como vistos y, al salir, quedan en la franja.
   useEffect(() => {
     if (!datos) return; // aún no hay lectura: no se puede saber qué alarmas hay
     const ids = new Set(grupos.map((g) => g.clave));
-    const hayNueva = grupos.some((g) => !vistas.current.has(g.clave));
     // Solo se recuerdan los grupos que siguen abiertos (uno atendido ya no ocupa lugar).
-    const siguen = new Set([...vistas.current].filter((id) => ids.has(id)));
-    if (hayNueva || siguen.size !== vistas.current.size) {
-      vistas.current = new Set([...siguen, ...ids]);
-      guardarVistas(vistas.current);
+    const siguen = [...vistas].filter((id) => ids.has(id));
+    const agregar = enMonitoreo ? [...ids].filter((id) => !vistas.has(id)) : [];
+    if (siguen.length !== vistas.size || agregar.length > 0) {
+      const next = new Set([...siguen, ...agregar]);
+      guardarVistas(next);
+      setVistas(next);
     }
-    if (ids.size === 0) { if (minimizada) setMinimizada(false); return; }
-    // Estar en Monitoreo ya es haberlas visto: al salir quedan en la franja, no en el aviso grande.
-    if (enMonitoreo) { if (!minimizada) setMinimizada(true); } else if (hayNueva) setMinimizada(false);
+    if (ids.size === 0 && abiertaAMano) setAbiertaAMano(false);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [datos, grupos, enMonitoreo]);
+
+  const hayNuevaSinVer = grupos.some((g) => !vistas.has(g.clave));
+  const expandido = hayNuevaSinVer || abiertaAMano;
 
   const atender = (a: GrupoAlerta) => (puedeEscribir ? setAtendiendo(a) : setSinPermiso(true));
 
@@ -103,9 +108,9 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
       {alarmas.length > 0 && !enMonitoreo && (
         <AlertaOverlay
           grupos={grupos}
-          expandido={!minimizada}
-          onExpandir={() => setMinimizada(false)}
-          onMinimizar={() => setMinimizada(true)}
+          expandido={expandido}
+          onExpandir={() => setAbiertaAMano(true)}
+          onMinimizar={minimizar}
           sonido={sonido}
           silenciadaHasta={silenciadaHasta}
           onSilenciar={() => silenciarAlarma(SILENCIO_MS)}
@@ -113,7 +118,7 @@ function MonitoreoGlobalActivo({ puedeEscribir }: { puedeEscribir: boolean }) {
           onDesbloquear={desbloquearSonido}
           onAtender={atender}
           izquierdaMenu={collapsed ? 64 : 240}
-          onIrAMonitoreo={() => { setMinimizada(true); navigate('/custodias/monitoreo'); }}
+          onIrAMonitoreo={() => { minimizar(); navigate('/custodias/monitoreo'); }}
         />
       )}
       {atendiendo && <AtenderGrupoModal grupo={atendiendo} onClose={() => setAtendiendo(null)} />}

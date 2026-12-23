@@ -1,6 +1,9 @@
-import { useState, useEffect } from 'react';
+import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Settings2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, Settings2 } from 'lucide-react';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import { useToast } from '../../contexts/ToastContext';
+import { useEsMovil } from '../../hooks/useEsMovil';
 import ModulosFijosModal from '../../components/admin/ModulosFijosModal';
 import { getCompanySections, getUsersWithPermissions, setUserPermissions, type SectionConfig, type UserWithPermissions, type UserPerm } from '../../services/permissions.service';
 import { getUser } from '../../services/auth.service';
@@ -16,10 +19,30 @@ import { usePerm } from '../../contexts/PermissionsContext';
 const SECCIONES_SIEMPRE_VISIBLES = ['DASHBOARD', 'PROJECTS'];
 
 const SECTION_ICONS: Record<string, string> = {
-  DASHBOARD: '📊', PROJECTS: '📁', ADMIN: '👥',
+  DASHBOARD: '⌂', PROJECTS: '📁', ADMIN: '👥',
   CACAO: '🫘', COMPANY_SETTINGS: '🎨', COMPANIES: '🏢', CONTABILIDAD: '🧾', RRHH: '👤',
   VENTAS: '💼', SISTEMAS: '🖥️', GERENCIA: '📈',
+  QUEJAS: '📮', ENCUESTAS: '📝', CONTRATACION_PUBLICA: '🏛️', OPERACIONES: '🛡️', CUSTODIAS: '🚚',
+  BITACORA: '📒', MARKETING: '📣',
 };
+
+// Etiquetas de rol en español (las mismas de Administración).
+const ROL_ETIQUETA: Record<string, string> = { ADMIN: 'Administrador', MANAGER: 'Gerente', EMPLOYEE: 'Empleado' };
+
+// Orden de las filas: primero lo básico, igual que el menú lateral; el resto como lo manda el servidor.
+const ORDEN_MENU = ['DASHBOARD', 'QUEJAS', 'ENCUESTAS', 'PROJECTS', 'ADMIN', 'COMPANY_SETTINGS'];
+
+type PermMap = Record<string, { canView: boolean; canWrite: boolean }>;
+
+// Interruptor (mismo que Configuración): es una casilla, se maneja con teclado.
+function Interruptor({ checked, onChange, disabled, etiqueta }: { checked: boolean; onChange: () => void; disabled?: boolean; etiqueta: string }) {
+  return (
+    <label className="cfg-switch" title={etiqueta}>
+      <input type="checkbox" checked={checked} onChange={onChange} disabled={disabled} aria-label={etiqueta} />
+      <span />
+    </label>
+  );
+}
 
 export default function CompanyAdminPermissions() {
   const navigate = useNavigate();
@@ -45,11 +68,25 @@ export default function CompanyAdminPermissions() {
     !!selectedUser && user?.role !== 'ADMIN' && (selectedUser.role === 'ADMIN' || selectedUser.id === user?.id);
   const soloLectura = sinEscritura || personaProtegida;
   const [showModulosFijos, setShowModulosFijos] = useState(false);
-  const [userPerms, setUserPerms] = useState<Record<string, { canView: boolean; canWrite: boolean }>>({});
+  const [userPerms, setUserPerms] = useState<PermMap>({});
+  // Lo que había guardado al elegir a la persona: con esto se sabe si hay cambios sin guardar.
+  const [base, setBase] = useState('');
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState('');
   const [search, setSearch] = useState('');
+  const { showToast } = useToast();
+  const esMovil = useEsMovil();
+  const [moduloAbierto, setModuloAbierto] = useState<string | null>(null);
+  // Acción que espera la respuesta de «¿Descartar los cambios?» (cancelar, cambiar de persona o salir).
+  const [descartar, setDescartar] = useState<null | (() => void)>(null);
+  const sucio = !!selectedUser && JSON.stringify(userPerms) !== base;
+  const sucioRef = useRef(false);
+  sucioRef.current = sucio && !soloLectura;
+  const pedirDescartar = (despues: () => void) => {
+    if (sucioRef.current) setDescartar(() => despues);
+    else despues();
+  };
 
   useEffect(() => {
     // El acceso a esta pantalla lo controla SectionRoute («ADMIN»).
@@ -85,7 +122,32 @@ export default function CompanyAdminPermissions() {
     }).finally(() => setLoading(false));
   }, [selectedCompanyId]);
 
-  const enabledSections = sections.filter(s => s.enabled);
+  const enabledSections = sections
+    .filter(s => s.enabled)
+    .sort((a, b) => {
+      const ia = ORDEN_MENU.indexOf(a.key), ib = ORDEN_MENU.indexOf(b.key);
+      return (ia < 0 ? 99 : ia) - (ib < 0 ? 99 : ib);
+    });
+
+  // Salir con cambios sin guardar: al cerrar la pestaña y al pulsar un enlace del menú.
+  useEffect(() => {
+    const antesDeIrse = (e: BeforeUnloadEvent) => { if (sucioRef.current) { e.preventDefault(); e.returnValue = ''; } };
+    const alEnlace = (e: MouseEvent) => {
+      if (!sucioRef.current || e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey) return;
+      const a = (e.target as HTMLElement).closest?.('a[href^="/"]') as HTMLAnchorElement | null;
+      if (!a || a.target === '_blank') return;
+      e.preventDefault();
+      e.stopPropagation();
+      const destino = a.getAttribute('href')!;
+      setDescartar(() => () => navigate(destino));
+    };
+    window.addEventListener('beforeunload', antesDeIrse);
+    document.addEventListener('click', alEnlace, true);
+    return () => {
+      window.removeEventListener('beforeunload', antesDeIrse);
+      document.removeEventListener('click', alEnlace, true);
+    };
+  }, [navigate]);
 
   // Lo que la persona PUEDE hacer hoy en una sección. Sin fila guardada no es «nada»: en la mayoría
   // de secciones entra y escribe (el servidor es permisivo por omisión) y solo en las cerradas por
@@ -103,13 +165,17 @@ export default function CompanyAdminPermissions() {
 
   const selectUser = (u: UserWithPermissions) => {
     setSelectedUser(u);
-    const permMap: Record<string, { canView: boolean; canWrite: boolean }> = {};
+    const permMap: PermMap = {};
     for (const s of enabledSections) {
       permMap[s.key] = permisoEfectivo(u, s);
     }
     setUserPerms(permMap);
+    setBase(JSON.stringify(permMap));
+    setModuloAbierto(null);
     setSuccess('');
   };
+
+  const cerrarUsuario = () => { setSelectedUser(null); setUserPerms({}); setBase(''); setModuloAbierto(null); };
 
   const togglePerm = (section: string, field: 'canView' | 'canWrite') => {
     setUserPerms(prev => {
@@ -154,8 +220,13 @@ export default function CompanyAdminPermissions() {
       setUsers(updated);
       const updatedUser = updated.find(u => u.id === selectedUser.id);
       if (updatedUser) setSelectedUser(updatedUser);
-      setSuccess('Permisos guardados correctamente');
-    } catch { /* */ } finally { setSaving(false); }
+      setBase(JSON.stringify(userPerms));
+      // Aviso flotante (no una franja arriba que se pierde al bajar).
+      showToast('Permisos guardados correctamente', 'success');
+    } catch (err) {
+      console.error(err);
+      showToast('No se pudieron guardar los permisos. Inténtalo de nuevo; si sigue igual, avisa a Sistemas.', 'error');
+    } finally { setSaving(false); }
   };
 
   if (loading) return <div className="loading-state">Cargando...</div>;
@@ -180,15 +251,14 @@ export default function CompanyAdminPermissions() {
         <div className="header-actions">
           <button
             type="button"
-            className="btn-icon-toolbar"
+            className="btn-secondary"
             onClick={soloLectura
               ? (e) => { e.preventDefault(); setAvisoSoloAdmin('cambie los módulos visibles para todos'); }
               : () => setShowModulosFijos(true)}
             disabled={!selectedCompanyId}
-            title="Módulos visibles para todos"
-            aria-label="Módulos visibles para todos"
+            title="Los módulos que ve todo el personal de la empresa, sin importar su rol"
           >
-            <Settings2 size={18} />
+            <Settings2 size={16} /> Módulos visibles para todos
           </button>
         </div>
       </div>
@@ -200,9 +270,11 @@ export default function CompanyAdminPermissions() {
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: '320px 1fr', gap: '20px', alignItems: 'start' }}>
-        {/* Left: User list */}
-        <div>
+      <p className="permisos-leyenda"><strong>Ver</strong> = puede entrar y leer. <strong>Escribir</strong> = puede crear y editar.</p>
+
+      <div style={{ display: 'grid', gridTemplateColumns: esMovil ? 'minmax(0, 1fr)' : '320px 1fr', gap: '20px', alignItems: 'start' }}>
+        {/* Left: User list (en celular, solo mientras no se haya elegido a nadie) */}
+        <div style={esMovil && selectedUser ? { display: 'none' } : undefined}>
           <div className="admin-section" style={{ padding: '0', overflow: 'hidden' }}>
             <div style={{ padding: '16px 20px', borderBottom: '1px solid #e2e8f0' }}>
               <div style={{ fontSize: '14px', fontWeight: 700, color: '#1a202c', marginBottom: '10px' }}>
@@ -217,14 +289,14 @@ export default function CompanyAdminPermissions() {
                 style={{ width: '100%', boxSizing: 'border-box' }}
               />
             </div>
-            <div style={{ maxHeight: 'calc(100vh - 280px)', overflowY: 'auto' }}>
+            <div style={{ maxHeight: esMovil ? 'none' : 'calc(100vh - 280px)', overflowY: 'auto' }}>
               {filteredUsers.map((u) => {
                 const permsCount = enabledSections.filter(s => permisoEfectivo(u, s).canView).length;
                 const isSelected = selectedUser?.id === u.id;
                 return (
                   <div
                     key={u.id}
-                    onClick={() => selectUser(u)}
+                    onClick={() => { if (u.id !== selectedUser?.id) pedirDescartar(() => selectUser(u)); }}
                     style={{
                       padding: '14px 20px',
                       borderBottom: '1px solid #f0f0f0',
@@ -247,10 +319,10 @@ export default function CompanyAdminPermissions() {
                         background: u.role === 'ADMIN' ? '#fed7e2' : u.role === 'MANAGER' ? '#fefcbf' : '#bee3f8',
                         color: u.role === 'ADMIN' ? '#9b2c2c' : u.role === 'MANAGER' ? '#975a16' : '#2b6cb0',
                       }}>
-                        {u.role}
+                        {ROL_ETIQUETA[u.role] ?? u.role}
                       </span>
                       <span style={{ fontSize: '11px', color: '#a0aec0' }}>
-                        {permsCount}/{enabledSections.length} secciones
+                        Entra a {permsCount} de {enabledSections.length} módulos
                       </span>
                     </div>
                   </div>
@@ -266,7 +338,7 @@ export default function CompanyAdminPermissions() {
         </div>
 
         {/* Right: Permissions grid */}
-        <div>
+        <div style={esMovil && !selectedUser ? { display: 'none' } : undefined}>
           {!selectedUser ? (
             <div className="admin-section" style={{ textAlign: 'center', padding: '80px 40px' }}>
               <div style={{ fontSize: '48px', marginBottom: '16px', opacity: 0.4 }}>👈</div>
@@ -274,7 +346,12 @@ export default function CompanyAdminPermissions() {
               <div style={{ fontSize: '13px', color: '#cbd5e0', marginTop: '4px' }}>para configurar sus permisos de acceso</div>
             </div>
           ) : (
-            <div className="admin-section">
+            <div className="admin-section permisos-panel">
+              {esMovil && (
+                <button type="button" className="permisos-volver" onClick={() => pedirDescartar(cerrarUsuario)}>
+                  <ArrowLeft size={16} /> Volver a la lista
+                </button>
+              )}
               {/* User header */}
               <div style={{ display: 'flex', alignItems: 'center', gap: '16px', marginBottom: '24px', paddingBottom: '20px', borderBottom: '1px solid #e2e8f0' }}>
                 <div style={{
@@ -298,21 +375,67 @@ export default function CompanyAdminPermissions() {
                 </div>
               )}
 
-              {/* Permissions table */}
+              {esMovil ? (
+                /* Celular: se elige un módulo y se ven sus acciones como interruptores (la matriz no cabe en 390 px). */
+                <div className="permisos-modulos">
+                  {enabledSections.map((s) => {
+                    const perm = userPerms[s.key];
+                    const fija = SECCIONES_SIEMPRE_VISIBLES.includes(s.key) || Boolean(s.fixedForAll);
+                    const ve = fija || !!perm?.canView;
+                    const escribe = !!perm?.canWrite;
+                    const abierto = moduloAbierto === s.key;
+                    const resumen = !ve ? 'Sin acceso' : escribe ? 'Ve y edita' : 'Solo ve';
+                    return (
+                      <div key={s.key} className={`permisos-modulo${abierto ? ' abierto' : ''}`}>
+                        <button type="button" className="permisos-modulo-cab" aria-expanded={abierto} onClick={() => setModuloAbierto(abierto ? null : s.key)}>
+                          <span className="permisos-modulo-icono">{SECTION_ICONS[s.key] || '📦'}</span>
+                          <span className="permisos-modulo-nombre">{s.label}</span>
+                          <span className={`permisos-chip ${!ve ? 'no' : escribe ? 'edita' : 've'}`}>{resumen}</span>
+                          <ChevronRight size={16} className="permisos-modulo-flecha" aria-hidden />
+                        </button>
+                        {abierto && (
+                          <div className="permisos-modulo-acciones">
+                            {fija && <p className="permisos-modulo-nota">Todo usuario la ve siempre: es la pantalla de inicio y el menú básico.</p>}
+                            <div className="permisos-accion">
+                              <div><strong>Puede ver</strong><small>Entra a las pantallas del módulo y lee.</small></div>
+                              <Interruptor
+                                etiqueta={`Puede ver ${s.label}`}
+                                checked={ve}
+                                disabled={fija && !soloLectura}
+                                onChange={() => (soloLectura ? setAvisoSoloAdmin('cambie los permisos de este usuario') : togglePerm(s.key, 'canView'))}
+                              />
+                            </div>
+                            <div className="permisos-accion">
+                              <div><strong>Puede escribir</strong><small>Crea y edita datos del módulo.</small></div>
+                              <Interruptor
+                                etiqueta={`Puede escribir en ${s.label}`}
+                                checked={escribe}
+                                disabled={!soloLectura && !fija && !perm?.canView}
+                                onChange={() => (soloLectura ? setAvisoSoloAdmin('cambie los permisos de este usuario') : togglePerm(s.key, 'canWrite'))}
+                              />
+                            </div>
+                          </div>
+                        )}
+                      </div>
+                    );
+                  })}
+                </div>
+              ) : (
               <div className="tasks-table-wrapper">
                 <table className="tasks-table">
                   <thead>
                     <tr>
-                      <th style={{ width: '40%' }}>Sección</th>
+                      <th style={{ width: '40%' }}>Módulo</th>
                       <th style={{ textAlign: 'center', width: '100px' }}>
                         <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '6px' }}>
                           Ver
                           <input
                             type="checkbox"
+                            className="check-propio"
                             checked={allView}
                             onChange={() => toggleAll('canView')}
                             onClick={soloLectura ? bloquear : undefined}
-                            style={{ width: '14px', height: '14px', cursor: 'pointer' }}
+                            aria-label="Marcar o desmarcar Ver en todos los módulos"
                           />
                         </div>
                       </th>
@@ -321,10 +444,11 @@ export default function CompanyAdminPermissions() {
                           Escribir
                           <input
                             type="checkbox"
+                            className="check-propio"
                             checked={allWrite}
                             onChange={() => toggleAll('canWrite')}
                             onClick={soloLectura ? bloquear : undefined}
-                            style={{ width: '14px', height: '14px', cursor: 'pointer' }}
+                            aria-label="Marcar o desmarcar Escribir en todos los módulos"
                           />
                         </div>
                       </th>
@@ -354,22 +478,24 @@ export default function CompanyAdminPermissions() {
                           <td style={{ textAlign: 'center' }}>
                             <input
                               type="checkbox"
+                              className="check-propio"
                               checked={fija ? true : perm?.canView || false}
                               onChange={() => togglePerm(s.key, 'canView')}
                               onClick={soloLectura && !fija ? bloquear : undefined}
                               disabled={fija}
+                              aria-label={`Ver ${s.label}`}
                               title={fija ? 'Esta sección la ve siempre todo usuario' : undefined}
-                              style={{ width: '18px', height: '18px', cursor: fija ? 'not-allowed' : 'pointer', accentColor: '#48bb78' }}
                             />
                           </td>
                           <td style={{ textAlign: 'center' }}>
                             <input
                               type="checkbox"
+                              className="check-propio"
                               checked={perm?.canWrite || false}
                               onChange={() => togglePerm(s.key, 'canWrite')}
                               onClick={soloLectura ? bloquear : undefined}
                               disabled={!soloLectura && !fija && !perm?.canView}
-                              style={{ width: '18px', height: '18px', cursor: soloLectura || fija || perm?.canView ? 'pointer' : 'not-allowed', accentColor: '#48bb78' }}
+                              aria-label={`Escribir en ${s.label}`}
                             />
                           </td>
                         </tr>
@@ -378,20 +504,42 @@ export default function CompanyAdminPermissions() {
                   </tbody>
                 </table>
               </div>
+              )}
 
-              {/* Save */}
-              <div style={{ marginTop: '24px', display: 'flex', gap: '10px', justifyContent: 'flex-end', paddingTop: '20px', borderTop: '1px solid #e2e8f0' }}>
-                <button className="btn-secondary" onClick={() => { setSelectedUser(null); setUserPerms({}); }}>
-                  {soloLectura ? 'Cerrar' : 'Cancelar'}
-                </button>
-                <button className="auth-btn" onClick={soloLectura ? bloquear : handleSave} disabled={saving}>
+              {/* Barra de guardar: siempre a la vista al pie de la pantalla. Los botones van a la izquierda y el lado
+                  derecho queda libre para los botones flotantes (llave y chat), que no se mueven. */}
+              <div className="permisos-barra">
+                <button className="auth-btn" onClick={soloLectura ? bloquear : handleSave} disabled={saving || (!soloLectura && !sucio)}>
                   {saving ? 'Guardando...' : 'Guardar Permisos'}
                 </button>
+                <button
+                  className="btn-secondary"
+                  onClick={() => pedirDescartar(cerrarUsuario)}
+                >
+                  {soloLectura ? 'Cerrar' : 'Cancelar'}
+                </button>
+                {!soloLectura && (
+                  <span className={`permisos-barra-estado${sucio ? ' sucio' : ''}`} role="status">
+                    {sucio ? 'Tienes cambios sin guardar' : 'Sin cambios'}
+                  </span>
+                )}
               </div>
             </div>
           )}
         </div>
       </div>
+
+      {descartar && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Cambiaste permisos de esta persona y todavía no los guardaste. Si sigues, se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { const seguir = descartar; setDescartar(null); seguir(); }}
+          onCancel={() => setDescartar(null)}
+        />
+      )}
 
       {avisoSoloAdmin && (
         <SoloAdminDialog accion={avisoSoloAdmin} onClose={() => setAvisoSoloAdmin('')} />

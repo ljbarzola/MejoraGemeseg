@@ -17,6 +17,10 @@ import type { Project } from '../../types/project';
 import { getUser } from '../../services/auth.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PasswordInput from '../../components/common/PasswordInput';
+import FormModal from '../../components/common/FormModal';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useToast } from '../../contexts/ToastContext';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -27,6 +31,23 @@ import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 
 const NUEVA_UBICACION = '__nueva__';
+// Una sola regla de clave en todo el sistema (crear, restablecer y cambiar): 8 caracteres. El login no la exige.
+const LARGO_MIN_CLAVE = 8;
+
+// Columnas de la tabla de usuarios. El nombre siempre se ve; el resto cada persona lo elige («Columnas») y lo acomoda
+// a su gusto. Por defecto salen las que más se consultan; Ubicación y Proyectos quedan disponibles pero ocultas.
+const COLUMNAS_USUARIO = [
+  { key: 'email', label: 'Correo' },
+  { key: 'role', label: 'Rol' },
+  { key: 'position', label: 'Cargo' },
+  { key: 'phone', label: 'Teléfono' },
+  { key: 'location', label: 'Ubicación' },
+  { key: 'isActive', label: 'Estado' },
+  { key: 'proyectos', label: 'Proyectos' },
+];
+const COLUMNAS_USUARIO_DEFECTO = ['email', 'role', 'position', 'isActive'];
+const ANCHO_USUARIO: Record<string, number> = { email: 300, role: 150, position: 150, phone: 130, location: 140, isActive: 120, proyectos: 100 };
+const MENSAJE_REVISA = 'Revisa los campos marcados en rojo.';
 
 const ROLE_LABELS: Record<string, string> = {
   ADMIN: 'Administrador',
@@ -60,6 +81,7 @@ const STATUS_LABELS: Record<string, string> = {
 
 export default function AdminDashboardPage() {
   const navigate = useNavigate();
+  const { showToast } = useToast();
   const [tab, setTab] = useState<'users' | 'projects'>('users');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [userStats, setUserStats] = useState<UserStats | null>(null);
@@ -81,17 +103,33 @@ export default function AdminDashboardPage() {
     locationId: null as number | null,
   });
   const [formError, setFormError] = useState('');
+  // Un mensaje por campo (en español, pegado al campo que falla) en vez de la burbuja del navegador.
+  const [camposError, setCamposError] = useState<Partial<Record<'fullName' | 'email' | 'password' | 'phone', string>>>({});
   const formErrorRef = useRef<HTMLDivElement>(null);
   // El formulario es un modal con scroll: si el aviso sale arriba y la persona ya bajó, que lo vea.
   useEffect(() => {
     if (formError) formErrorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [formError]);
+  // El aviso «Revisa los campos» se va solo cuando ya no queda ningún campo marcado en rojo.
+  useEffect(() => {
+    if (formError === MENSAJE_REVISA && Object.values(camposError).every((v) => !v)) setFormError('');
+  }, [camposError, formError]);
+  // Cualquier cambio en el formulario (también si el aviso vino del servidor, p. ej. «ese correo ya existe») quita el aviso rojo
+  // de arriba: la persona ya está corrigiendo, y un aviso viejo se leería como que sigue mal.
+  const formDataRef = useRef<string | null>(null);
+  useEffect(() => {
+    const firma = JSON.stringify(formData);
+    if (formDataRef.current !== null && formDataRef.current !== firma) setFormError('');
+    formDataRef.current = firma;
+  }, [formData]);
   const [formLoading, setFormLoading] = useState(false);
   const [confirmandoDesactivar, setConfirmandoDesactivar] = useState<{ id: number; name: string } | null>(null);
   const [showAddLocation, setShowAddLocation] = useState(false);
   const [newLocationName, setNewLocationName] = useState('');
   const [addLocationLoading, setAddLocationLoading] = useState(false);
-  const tablaRef = useResizableColumns('admin-users');
+  const columnPrefs = useColumnPreferences('admin-usuarios', COLUMNAS_USUARIO_DEFECTO);
+  const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS_USUARIO.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('admin-users', ['fullName', ...columnasVisibles, 'acciones']);
 
   const currentUser = getUser();
   // El Gerente entra en SOLO LECTURA: ve la lista de usuarios y sus cifras, sin
@@ -138,8 +176,8 @@ export default function AdminDashboardPage() {
   // Los filtros viven en la cabecera de cada columna; aquí solo falta el buscador general (nombre o correo).
   const cf = useColumnFilters<AdminUser>(users, [
     { key: 'fullName', etiqueta: 'Nombre', tipo: 'texto', getValue: (u) => u.fullName },
-    { key: 'email', etiqueta: 'Email', tipo: 'texto', getValue: (u) => u.email },
-    { key: 'role', etiqueta: 'Rol sistema', tipo: 'valores', orden: Object.keys(ROLE_LABELS), getValues: (u) => ({ valor: u.role, etiqueta: ROLE_LABELS[u.role] || u.role }) },
+    { key: 'email', etiqueta: 'Correo', tipo: 'texto', getValue: (u) => u.email },
+    { key: 'role', etiqueta: 'Rol', tipo: 'valores', orden: Object.keys(ROLE_LABELS), getValues: (u) => ({ valor: u.role, etiqueta: ROLE_LABELS[u.role] || u.role }) },
     { key: 'position', etiqueta: 'Cargo', tipo: 'valores', vacio: 'Sin cargo', getValues: (u) => u.position },
     { key: 'phone', etiqueta: 'Teléfono', tipo: 'texto', getValue: (u) => u.phone },
     {
@@ -176,6 +214,25 @@ export default function AdminDashboardPage() {
     'fullName',
   );
 
+  const celdaUsuario = (k: string, u: AdminUser) => {
+    switch (k) {
+      case 'email': return <span className="truncate" title={u.email}>{u.email}</span>;
+      case 'role':
+        return <span className="kanban-priority" style={{ backgroundColor: ROLE_COLORS[u.role] }}>{ROLE_LABELS[u.role]}</span>;
+      case 'position': return u.position || '—';
+      case 'phone': return u.phone || '—';
+      case 'location': return u.location?.nombre || '—';
+      case 'isActive':
+        return (
+          <span className="status-badge" style={{ backgroundColor: u.isActive ? '#dcfce7' : '#fee2e2', color: u.isActive ? '#16a34a' : '#dc2626' }}>
+            {u.isActive ? 'Activo' : 'Inactivo'}
+          </span>
+        );
+      case 'proyectos': return u._count.createdProjects + u._count.projectMemberships;
+      default: return null;
+    }
+  };
+
   const openCreateForm = () => {
     setEditingUser(null);
     setFormData({
@@ -189,6 +246,7 @@ export default function AdminDashboardPage() {
       locationId: null,
     });
     setFormError('');
+    setCamposError({});
     setShowAddLocation(false);
     setNewLocationName('');
     setShowForm(true);
@@ -207,6 +265,7 @@ export default function AdminDashboardPage() {
       locationId: user.location?.id ?? null,
     });
     setFormError('');
+    setCamposError({});
     setShowAddLocation(false);
     setNewLocationName('');
     setShowForm(true);
@@ -239,12 +298,21 @@ export default function AdminDashboardPage() {
     }
   };
 
-  const handleSubmit = async (e: React.FormEvent) => {
-    e.preventDefault();
+  const handleSubmit = async (e?: React.FormEvent) => {
+    e?.preventDefault();
     setFormError('');
+    // Se revisa todo antes de enviar y se marca cada campo que falla, con la regla escrita (nada de «datos no válidos»).
+    const errores: typeof camposError = {};
+    if (!formData.fullName.trim()) errores.fullName = 'Escribe el nombre completo.';
+    if (!formData.email.trim()) errores.email = 'Escribe el correo.';
+    else if (!/^\S+@\S+\.\S+$/.test(formData.email.trim())) errores.email = 'Escribe un correo válido, por ejemplo nombre@empresa.com.';
+    if (!editingUser && !formData.password) errores.password = 'Escribe una contraseña de al menos 8 caracteres.';
+    else if (formData.password && formData.password.length < LARGO_MIN_CLAVE) errores.password = `La contraseña debe tener al menos ${LARGO_MIN_CLAVE} caracteres (tiene ${formData.password.length}).`;
     const errTel = errorTelefono(formData.phone);
-    if (errTel) {
-      setFormError(errTel);
+    if (errTel) errores.phone = errTel;
+    setCamposError(errores);
+    if (Object.keys(errores).length > 0) {
+      setFormError(MENSAJE_REVISA);
       return;
     }
     setFormLoading(true);
@@ -259,21 +327,9 @@ export default function AdminDashboardPage() {
           phone: formData.phone.trim() || null,
           locationId: formData.locationId,
         };
-        if (formData.password) {
-          if (formData.password.length < 6) {
-            setFormError('La nueva contraseña debe tener al menos 6 caracteres');
-            setFormLoading(false);
-            return;
-          }
-          data.password = formData.password;
-        }
+        if (formData.password) data.password = formData.password;
         await updateUser(editingUser.id, data);
       } else {
-        if (!formData.password) {
-          setFormError('La contraseña es requerida para nuevos usuarios');
-          setFormLoading(false);
-          return;
-        }
         await createUser({
           fullName: formData.fullName,
           email: formData.email,
@@ -285,10 +341,20 @@ export default function AdminDashboardPage() {
         });
       }
       setShowForm(false);
+      showToast(editingUser ? `Cambios guardados: ${formData.fullName.trim()}.` : `Usuario creado: ${formData.fullName.trim()}. Ya puede entrar con su correo y su contraseña.`, 'success');
       loadData();
     } catch (err: any) {
-      const msg = err.response?.data?.message || 'Error al guardar';
-      setFormError(Array.isArray(msg) ? msg[0] : msg);
+      console.error(err);
+      const crudo = err.response?.data?.message;
+      const msg: string = (Array.isArray(crudo) ? crudo.join('. ') : crudo) || 'No se pudo guardar. Revisa tu conexión e inténtalo de nuevo.';
+      // Si el servidor dice qué campo falla, se marca también ese campo.
+      const marca: typeof camposError = {};
+      if (/correo|email/i.test(msg)) marca.email = msg;
+      else if (/contrase/i.test(msg)) marca.password = msg;
+      else if (/tel[eé]fono/i.test(msg)) marca.phone = msg;
+      else if (/nombre/i.test(msg)) marca.fullName = msg;
+      setCamposError(marca);
+      setFormError(msg);
     } finally {
       setFormLoading(false);
     }
@@ -378,7 +444,7 @@ export default function AdminDashboardPage() {
 
       {tab === 'users' && (
         <div className="admin-section">
-          <div className="filter-bar">
+          <div className="filter-bar filter-bar--apilable">
             <div className="filter-bar-fields">
               <input
                 type="text"
@@ -389,6 +455,14 @@ export default function AdminDashboardPage() {
               />
             </div>
             <div className="filter-bar-actions">
+              <ColumnPickerMenu
+                columns={COLUMNAS_USUARIO}
+                visible={columnPrefs.visible}
+                pinned={columnPrefs.pinned}
+                maxPinned={columnPrefs.maxPinned}
+                fixedLabel="Nombre"
+                onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+              />
               <ClearFiltersButton onClear={limpiarFiltrosUsuarios} disabled={!hayFiltrosUsuarios} />
               <button
                 className="auth-btn"
@@ -404,56 +478,32 @@ export default function AdminDashboardPage() {
           {loading ? (
             <div className="loading-state">Cargando...</div>
           ) : (
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table resizable-table" ref={tablaRef}>
+            <>
+            <div className="tasks-table-wrapper solo-escritorio">
+              <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                 <thead>
                   <tr>
-                    <th {...thProps('fullName')}>Nombre <ColumnFilter cf={cf} col="fullName" orden={ordenDe('fullName')} /></th>
-                    <th {...thProps('email')}>Email <ColumnFilter cf={cf} col="email" orden={ordenDe('email')} /></th>
-                    <th {...thProps('role')}>Rol sistema <ColumnFilter cf={cf} col="role" orden={ordenDe('role')} /></th>
-                    <th {...thProps('position')}>Cargo <ColumnFilter cf={cf} col="position" orden={ordenDe('position')} /></th>
-                    <th {...thProps('phone')}>Teléfono <ColumnFilter cf={cf} col="phone" orden={ordenDe('phone')} /></th>
-                    <th {...thProps('location')}>Ubicación <ColumnFilter cf={cf} col="location" orden={ordenDe('location')} /></th>
-                    <th {...thProps('isActive')}>Estado <ColumnFilter cf={cf} col="isActive" orden={ordenDe('isActive')} /></th>
-                    <th {...thProps('proyectos')}>Proyectos <ColumnFilter cf={cf} col="proyectos" orden={ordenDe('proyectos')} /></th>
+                    <th {...thProps('fullName')} style={{ width: 230 }}>Nombre <ColumnFilter cf={cf} col="fullName" orden={ordenDe('fullName')} /></th>
+                    {columnasVisibles.map((k) => (
+                      <th key={k} {...thProps(k)} style={{ width: ANCHO_USUARIO[k] }}>
+                        {COLUMNAS_USUARIO.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
+                      </th>
+                    ))}
                     <th className="col-acciones" title="Acciones"><span className="visually-hidden">Acciones</span></th>
                   </tr>
                 </thead>
                 <tbody>
                   {filasUsuarios.length === 0 && (
                     <FilaSinResultados
-                      columnas={9}
+                      columnas={columnasVisibles.length + 2}
                       mensaje="No se encontraron usuarios"
                       onLimpiar={hayFiltrosUsuarios ? limpiarFiltrosUsuarios : undefined}
                     />
                   )}
                   {filasUsuarios.map((u) => (
                     <tr key={u.id} className="tasks-table-row">
-                      <td className="tasks-table-title">{u.fullName}</td>
-                      <td><span className="truncate">{u.email}</span></td>
-                      <td>
-                        <span
-                          className="kanban-priority"
-                          style={{ backgroundColor: ROLE_COLORS[u.role] }}
-                        >
-                          {ROLE_LABELS[u.role]}
-                        </span>
-                      </td>
-                      <td>{u.position || '—'}</td>
-                      <td>{u.phone || '—'}</td>
-                      <td>{u.location?.nombre || '—'}</td>
-                      <td>
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: u.isActive ? '#dcfce7' : '#fee2e2',
-                            color: u.isActive ? '#16a34a' : '#dc2626',
-                          }}
-                        >
-                          {u.isActive ? 'Activo' : 'Inactivo'}
-                        </span>
-                      </td>
-                      <td>{u._count.createdProjects + u._count.projectMemberships}</td>
+                      <td className="tasks-table-title"><span className="truncate" title={u.fullName}>{u.fullName}</span></td>
+                      {columnasVisibles.map((k) => <td key={k}>{celdaUsuario(k, u)}</td>)}
                       <td className="col-acciones">
                         <RowActionsMenu
                           actions={[
@@ -473,6 +523,43 @@ export default function AdminDashboardPage() {
                 </tbody>
               </table>
             </div>
+            {/* Celular: cada persona es una tarjeta (la tabla de 9 columnas no cabe en 390 px). */}
+            <div className="tarjetas-movil solo-movil">
+              {filasUsuarios.length === 0 && <div className="tarjeta-movil-vacia">No se encontraron usuarios</div>}
+              {filasUsuarios.map((u) => (
+                <div key={u.id} className="tarjeta-movil">
+                  <div className="tarjeta-movil-cab">
+                    <div className="tarjeta-movil-titulo">{u.fullName}</div>
+                    <RowActionsMenu
+                      actions={[
+                        { label: 'Editar', onClick: soloAdmin('edite este usuario', () => openEditForm(u)) },
+                        {
+                          label: u.isActive ? 'Desactivar' : 'Activar',
+                          onClick: soloAdmin(u.isActive ? 'desactive este usuario' : 'active este usuario', () => handleToggleActive(u)),
+                        },
+                        ...(u.role !== 'ADMIN'
+                          ? [{ label: 'Eliminar', danger: true, onClick: soloAdmin('elimine este usuario', () => handleDelete(u.id, u.fullName)) }]
+                          : []),
+                      ]}
+                    />
+                  </div>
+                  <div className="tarjeta-movil-sub">{u.email}</div>
+                  <div className="tarjeta-movil-fichas">
+                    <span className="kanban-priority" style={{ backgroundColor: ROLE_COLORS[u.role] }}>{ROLE_LABELS[u.role]}</span>
+                    <span className="status-badge" style={{ backgroundColor: u.isActive ? '#dcfce7' : '#fee2e2', color: u.isActive ? '#16a34a' : '#dc2626' }}>
+                      {u.isActive ? 'Activo' : 'Inactivo'}
+                    </span>
+                  </div>
+                  <dl className="tarjeta-movil-datos">
+                    {u.position && <><dt>Cargo</dt><dd>{u.position}</dd></>}
+                    {u.phone && <><dt>Teléfono</dt><dd>{u.phone}</dd></>}
+                    {u.location?.nombre && <><dt>Ubicación</dt><dd>{u.location.nombre}</dd></>}
+                    <dt>Proyectos</dt><dd>{u._count.createdProjects + u._count.projectMemberships}</dd>
+                  </dl>
+                </div>
+              ))}
+            </div>
+            </>
           )}
         </div>
       )}
@@ -583,151 +670,151 @@ export default function AdminDashboardPage() {
       )}
 
       {showForm && (
-        <div className="modal-overlay" onClick={() => setShowForm(false)}>
-          <div className="modal" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header">
-              <h3>{editingUser ? 'Editar usuario' : 'Nuevo usuario'}</h3>
-              <button className="modal-close" onClick={() => setShowForm(false)}>✕</button>
+        <FormModal
+          title={editingUser ? 'Editar usuario' : 'Nuevo usuario'}
+          onClose={() => setShowForm(false)}
+          onSubmit={() => handleSubmit()}
+          submitLabel={editingUser ? 'Guardar cambios' : 'Crear usuario'}
+          saving={formLoading}
+          error={formError}
+        >
+          <div className="form-group">
+            <label>Nombre completo *</label>
+            <input
+              type="text"
+              value={formData.fullName}
+              className={camposError.fullName ? 'input-error' : ''}
+              onChange={(e) => { setFormData({ ...formData, fullName: e.target.value }); setCamposError((c) => ({ ...c, fullName: undefined })); }}
+            />
+            {camposError.fullName && <span className="field-error">{camposError.fullName}</span>}
+          </div>
+          <div className="form-group">
+            <label>Correo *</label>
+            <input
+              type="email"
+              value={formData.email}
+              className={camposError.email ? 'input-error' : ''}
+              onChange={(e) => { setFormData({ ...formData, email: e.target.value }); setCamposError((c) => ({ ...c, email: undefined })); }}
+            />
+            {camposError.email && <span className="field-error">{camposError.email}</span>}
+          </div>
+          {!editingUser ? (
+            <div className="form-group">
+              <label>Contraseña *</label>
+              <PasswordInput
+                value={formData.password}
+                autoComplete="new-password"
+                className={camposError.password ? 'input-error' : ''}
+                onChange={(e) => { setFormData({ ...formData, password: e.target.value }); setCamposError((c) => ({ ...c, password: undefined })); }}
+                placeholder={`Mínimo ${LARGO_MIN_CLAVE} caracteres`}
+              />
+              {camposError.password
+                ? <span className="field-error">{camposError.password}</span>
+                : <small style={{ color: 'var(--text-muted, #6b7280)' }}>Mínimo {LARGO_MIN_CLAVE} caracteres.</small>}
             </div>
-            <div className="modal-body">
-              {formError && <div className="auth-error-banner" ref={formErrorRef}>{formError}</div>}
-              <form onSubmit={handleSubmit} className="auth-form">
-                <div className="form-group">
-                  <label>Nombre completo *</label>
-                  <input
-                    type="text"
-                    value={formData.fullName}
-                    onChange={(e) => setFormData({ ...formData, fullName: e.target.value })}
-                    required
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Email *</label>
-                  <input
-                    type="email"
-                    value={formData.email}
-                    onChange={(e) => setFormData({ ...formData, email: e.target.value })}
-                    required
-                  />
-                </div>
-                {!editingUser ? (
-                  <div className="form-group">
-                    <label>Contraseña *</label>
-                    <PasswordInput
-                      value={formData.password}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      placeholder="Ingresa una contraseña"
-                      required
-                    />
-                  </div>
-                ) : (
-                  <div className="form-group">
-                    <label>Nueva contraseña</label>
-                    <PasswordInput
-                      value={formData.password}
-                      autoComplete="new-password"
-                      minLength={6}
-                      onChange={(e) => setFormData({ ...formData, password: e.target.value })}
-                      placeholder="Déjala vacía para no cambiarla"
-                    />
-                    <small style={{ color: 'var(--text-muted, #6b7280)' }}>
-                      Mínimo 6 caracteres. Si la cambias, se cierran las sesiones abiertas de esta persona.
-                    </small>
-                  </div>
-                )}
-                <div className="form-row">
-                  <div className="form-group">
-                    <label>Rol *</label>
-                    <select
-                      value={formData.role}
-                      onChange={(e) => setFormData({ ...formData, role: e.target.value })}
-                    >
-                      <option value="ADMIN">Administrador</option>
-                      <option value="MANAGER">Gerente</option>
-                      <option value="EMPLOYEE">Empleado</option>
-                    </select>
-                  </div>
-                  <div className="form-group">
-                    <label>Cargo</label>
-                    <input
-                      type="text"
-                      value={formData.position}
-                      onChange={(e) => setFormData({ ...formData, position: e.target.value })}
-                      placeholder="Ej: Analista"
-                    />
-                  </div>
-                </div>
-                <div className="form-group">
-                  <label>Teléfono</label>
-                  <input
-                    type="tel"
-                    value={formData.phone}
-                    maxLength={25}
-                    onChange={(e) => setFormData({ ...formData, phone: e.target.value })}
-                    placeholder="Ej: +593 99 897 4909"
-                  />
-                </div>
-                <div className="form-group">
-                  <label>Documento de identidad</label>
-                  <input
-                    type="text"
-                    value={formData.documentNumber}
-                    onChange={(e) => setFormData({ ...formData, documentNumber: e.target.value })}
-                  />
-                </div>
-                {editingUser && (
-                  <div className="form-group">
-                    <label>Ubicación</label>
-                    <select
-                      value={showAddLocation ? NUEVA_UBICACION : (formData.locationId ?? '')}
-                      onChange={(e) => handleLocationSelectChange(e.target.value)}
-                    >
-                      <option value="">Sin ubicación</option>
-                      {locations.map((l) => (
-                        <option key={l.id} value={l.id}>{l.nombre}</option>
-                      ))}
-                      <option value={NUEVA_UBICACION}>+ Agregar nueva ubicación...</option>
-                    </select>
-                    {showAddLocation && (
-                      <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
-                        <input
-                          type="text"
-                          value={newLocationName}
-                          onChange={(e) => setNewLocationName(e.target.value)}
-                          placeholder="Nombre de la ubicación"
-                          style={{ flex: 1 }}
-                        />
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={handleAddLocation}
-                          disabled={addLocationLoading || !newLocationName.trim()}
-                        >
-                          {addLocationLoading ? 'Guardando...' : 'Agregar'}
-                        </button>
-                        <button
-                          type="button"
-                          className="btn-secondary"
-                          onClick={() => { setShowAddLocation(false); setNewLocationName(''); }}
-                        >
-                          Cancelar
-                        </button>
-                      </div>
-                    )}
-                  </div>
-                )}
-                <div className="modal-actions" style={{ padding: 0, borderTop: 'none' }}>
-                  <button type="button" className="btn-secondary" onClick={() => setShowForm(false)}>
-                    Cancelar
-                  </button>
-                  <button type="submit" className="auth-btn" disabled={formLoading}>
-                    {formLoading ? 'Guardando...' : editingUser ? 'Guardar cambios' : 'Crear usuario'}
-                  </button>
-                </div>
-              </form>
+          ) : (
+            <div className="form-group">
+              <label>Nueva contraseña</label>
+              <PasswordInput
+                value={formData.password}
+                autoComplete="new-password"
+                className={camposError.password ? 'input-error' : ''}
+                onChange={(e) => { setFormData({ ...formData, password: e.target.value }); setCamposError((c) => ({ ...c, password: undefined })); }}
+                placeholder="Déjala vacía para no cambiarla"
+              />
+              {camposError.password
+                ? <span className="field-error">{camposError.password}</span>
+                : <small style={{ color: 'var(--text-muted, #6b7280)' }}>
+                    Mínimo {LARGO_MIN_CLAVE} caracteres. Si la cambias, se cierran las sesiones abiertas de esta persona.
+                  </small>}
+            </div>
+          )}
+          <div className="form-row">
+            <div className="form-group">
+              <label>Rol *</label>
+              <select
+                className="select-propio"
+                value={formData.role}
+                onChange={(e) => setFormData({ ...formData, role: e.target.value })}
+              >
+                <option value="ADMIN">Administrador</option>
+                <option value="MANAGER">Gerente</option>
+                <option value="EMPLOYEE">Empleado</option>
+              </select>
+            </div>
+            <div className="form-group">
+              <label>Cargo</label>
+              <input
+                type="text"
+                value={formData.position}
+                onChange={(e) => setFormData({ ...formData, position: e.target.value })}
+                placeholder="Ej: Analista"
+              />
             </div>
           </div>
-        </div>
+          <div className="form-group">
+            <label>Teléfono</label>
+            <input
+              type="tel"
+              value={formData.phone}
+              maxLength={25}
+              className={camposError.phone ? 'input-error' : ''}
+              onChange={(e) => { setFormData({ ...formData, phone: e.target.value }); setCamposError((c) => ({ ...c, phone: undefined })); }}
+              placeholder="Ej: +593 99 897 4909"
+            />
+            {camposError.phone && <span className="field-error">{camposError.phone}</span>}
+          </div>
+          <div className="form-group">
+            <label>Documento de identidad</label>
+            <input
+              type="text"
+              value={formData.documentNumber}
+              onChange={(e) => setFormData({ ...formData, documentNumber: e.target.value })}
+            />
+          </div>
+          {editingUser && (
+            <div className="form-group">
+              <label>Ubicación</label>
+              <select
+                className="select-propio"
+                value={showAddLocation ? NUEVA_UBICACION : (formData.locationId ?? '')}
+                onChange={(e) => handleLocationSelectChange(e.target.value)}
+              >
+                <option value="">Sin ubicación</option>
+                {locations.map((l) => (
+                  <option key={l.id} value={l.id}>{l.nombre}</option>
+                ))}
+                <option value={NUEVA_UBICACION}>+ Agregar nueva ubicación...</option>
+              </select>
+              {showAddLocation && (
+                <div style={{ display: 'flex', gap: '8px', marginTop: '8px' }}>
+                  <input
+                    type="text"
+                    value={newLocationName}
+                    onChange={(e) => setNewLocationName(e.target.value)}
+                    placeholder="Nombre de la ubicación"
+                    style={{ flex: 1 }}
+                  />
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={handleAddLocation}
+                    disabled={addLocationLoading || !newLocationName.trim()}
+                  >
+                    {addLocationLoading ? 'Guardando...' : 'Agregar'}
+                  </button>
+                  <button
+                    type="button"
+                    className="btn-secondary"
+                    onClick={() => { setShowAddLocation(false); setNewLocationName(''); }}
+                  >
+                    Cancelar
+                  </button>
+                </div>
+              )}
+            </div>
+          )}
+        </FormModal>
       )}
 
       {avisoSoloAdmin && (

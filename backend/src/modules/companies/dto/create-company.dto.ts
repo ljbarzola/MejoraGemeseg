@@ -20,7 +20,7 @@ export class CreateCompanyDto {
   adminEmail: string;
 
   @IsString()
-  @MinLength(6)
+  @MinLength(8, { message: 'La contraseña del administrador debe tener al menos 8 caracteres' })
   adminPassword: string;
 
   @IsOptional()

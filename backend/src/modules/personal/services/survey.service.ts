@@ -46,6 +46,25 @@ function extraerOpciones(a: {
   return [];
 }
 
+/** Texto del aviso «Nueva encuesta pendiente» (también sirve para marcarlo leído al responderla). */
+function mensajeEncuestaPendiente(titulo: string): string {
+  return `Tienes una nueva encuesta pendiente: "${titulo}".`;
+}
+
+/**
+ * Qué se guarda en `options` de una pregunta. Opción única/múltiple: la lista de opciones. Escala 1 a 5: dos textos,
+ * lo que significa el 1 y lo que significa el 5 (pueden quedar vacíos; sin ninguno no se guarda nada). Texto: nada.
+ */
+export function opcionesAGuardar(tipo: string, opciones?: string[] | null): string[] | null {
+  const textos = (opciones ?? []).map((o) => (typeof o === 'string' ? o.trim() : ''));
+  if (tipo === 'SINGLE_CHOICE' || tipo === 'MULTIPLE_CHOICE') return textos.filter(Boolean);
+  if (tipo === 'RATING') {
+    const [uno = '', cinco = ''] = textos;
+    return uno || cinco ? [uno.slice(0, 60), cinco.slice(0, 60)] : null;
+  }
+  return null;
+}
+
 @Injectable()
 export class SurveyService {
   private readonly logger = new Logger(SurveyService.name);
@@ -97,7 +116,7 @@ export class SurveyService {
           create: dto.questions.map((q, i) => ({
             label: q.label.trim(),
             type: q.type,
-            options: q.options ?? undefined,
+            options: opcionesAGuardar(q.type, q.options) ?? undefined,
             required: q.required ?? true,
             order: q.order ?? i,
           })),
@@ -141,7 +160,7 @@ export class SurveyService {
       select: { id: true, email: true },
     });
 
-    const mensaje = `Tienes una nueva encuesta pendiente: "${surveyTitle}".`;
+    const mensaje = mensajeEncuestaPendiente(surveyTitle);
 
     for (const user of users) {
       try {
@@ -526,9 +545,7 @@ export class SurveyService {
         const data = {
           label: q.label,
           type: q.type,
-          options: conOpciones(q.type)
-            ? (q.options ?? []).map((o) => o.trim()).filter(Boolean)
-            : Prisma.DbNull,
+          options: opcionesAGuardar(q.type, q.options) ?? Prisma.DbNull,
           required: q.required ?? true,
           order: q.order,
         };
@@ -691,6 +708,23 @@ export class SurveyService {
       }),
     ]);
 
+    // Ya la respondió: el aviso «Nueva encuesta pendiente» de la campana deja de estar sin leer. Si esto falla, la
+    // respuesta ya quedó guardada y no se interrumpe.
+    try {
+      await this.prisma.notification.updateMany({
+        where: {
+          userId,
+          companyId,
+          leida: false,
+          title: 'Nueva encuesta pendiente',
+          message: mensajeEncuestaPendiente(survey.title),
+        },
+        data: { leida: true },
+      });
+    } catch (err: any) {
+      this.logger.warn(`No se pudo marcar como leído el aviso de la encuesta #${id}: ${err.message}`);
+    }
+
     return response;
   }
 
@@ -748,6 +782,8 @@ export class SurveyService {
           questionId: q.id,
           label: q.label,
           type: q.type,
+          // Lo que significa el 1 y el 5, si quien armó la encuesta lo escribió.
+          etiquetas: (q.options as string[] | null) ?? null,
           average,
           distribution,
           responseCount: answers.length,

@@ -218,6 +218,7 @@ export default function PublicSurveyPage() {
                 q.options.map((opt) => (
                   <label key={opt} style={optionStyle}>
                     <input
+                      className="radio-propio"
                       type="radio"
                       name={`q-${q.id}`}
                       checked={answers[q.id] === opt}
@@ -230,6 +231,7 @@ export default function PublicSurveyPage() {
                 q.options.map((opt) => (
                   <label key={opt} style={optionStyle}>
                     <input
+                      className="check-propio"
                       type="checkbox"
                       checked={Array.isArray(answers[q.id]) && (answers[q.id] as string[]).includes(opt)}
                       onChange={() => toggleMultiOption(q.id, opt)}
@@ -238,6 +240,7 @@ export default function PublicSurveyPage() {
                   </label>
                 ))}
               {q.type === 'RATING' && (
+                <div>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {[1, 2, 3, 4, 5].map((n) => {
                     const activa = answers[q.id] === String(n);
@@ -261,6 +264,11 @@ export default function PublicSurveyPage() {
                       </button>
                     );
                   })}
+                </div>
+                <div style={{ display: 'flex', justifyContent: 'space-between', gap: 12, marginTop: 6, fontSize: 12, color: '#718096', maxWidth: 260 }}>
+                  <span>1 = {q.options?.[0]?.trim() || 'más bajo'}</span>
+                  <span>5 = {q.options?.[1]?.trim() || 'más alto'}</span>
+                </div>
                 </div>
               )}
             </div>

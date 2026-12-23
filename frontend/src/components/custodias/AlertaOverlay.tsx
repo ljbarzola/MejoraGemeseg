@@ -47,26 +47,26 @@ function Franja({ grupos, sonido, silenciadaHasta, onExpandir, onSilenciar, onRe
     <div className="monitoreo-franja" role="alert" style={{ ['--franja-izq' as string]: `${izquierdaMenu}px` }}>
       <BellRing size={18} aria-hidden="true" className="monitoreo-campana" />
       <span className="monitoreo-franja-texto">
-        <strong>{titulo}</strong>
+        <strong><span className="franja-largo">{titulo}</span><span className="franja-corto">{grupos.length} {grupos.length === 1 ? 'alarma' : 'alarmas'}</span></strong>
         <span className="monitoreo-franja-guias"> · {guias.slice(0, 3).join(', ')}{guias.length > 3 ? ` y ${guias.length - 3} más` : ''}</span>
       </span>
       <div className="monitoreo-franja-botones">
         {bloqueado && (
           <button type="button" className="monitoreo-franja-btn monitoreo-franja-btn--aviso" onClick={onDesbloquear}>
-            <VolumeX size={14} aria-hidden="true" /> Activar sonido
+            <VolumeX size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta"><span className="franja-largo">Activar sonido</span><span className="franja-corto">Sonido</span></span>
           </button>
         )}
         <button type="button" className="monitoreo-franja-btn" onClick={onExpandir} title="Ver las alarmas en grande, con su botón «Atendido»">
-          <ChevronUp size={14} aria-hidden="true" /> Ver detalle
+          <ChevronUp size={14} aria-hidden="true" /> <span className="franja-largo">Ver detalle</span><span className="franja-corto">Ver</span>
         </button>
         <button type="button" className="monitoreo-franja-btn monitoreo-franja-btn--fuerte" onClick={onIrAMonitoreo}>
-          <MapPinned size={14} aria-hidden="true" /> Ir a Monitoreo
+          <MapPinned size={14} aria-hidden="true" /> Monitoreo
         </button>
         {silenciada ? (
-          <button type="button" className="monitoreo-franja-btn" onClick={onReactivar}><Volume2 size={14} aria-hidden="true" /> Reactivar sonido</button>
+          <button type="button" className="monitoreo-franja-btn" onClick={onReactivar}><Volume2 size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta"><span className="franja-largo">Reactivar sonido</span><span className="franja-corto">Sonido</span></span></button>
         ) : (
-          <button type="button" className="monitoreo-franja-btn" onClick={onSilenciar} title="La sirena calla 5 minutos; una alarma nueva la vuelve a activar">
-            <VolumeX size={14} aria-hidden="true" /> Silenciar 5 min
+          <button type="button" className="monitoreo-franja-btn" onClick={onSilenciar} title="La sirena calla 5 minutos; una alarma nueva la vuelve a activar" aria-label="Silenciar 5 minutos">
+            <VolumeX size={14} aria-hidden="true" /> <span className="monitoreo-franja-etiqueta"><span className="franja-largo">Silenciar 5 min</span><span className="franja-corto">Silenciar</span></span>
           </button>
         )}
       </div>

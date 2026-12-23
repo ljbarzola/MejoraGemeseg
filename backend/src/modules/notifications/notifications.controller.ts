@@ -1,4 +1,5 @@
 import {
+  Body,
   Controller,
   Get,
   Patch,
@@ -26,6 +27,12 @@ export class NotificationsController {
   @Get('unread-count')
   unreadCount(@Req() req: any) {
     return this.service.unreadCount(req.user.userId);
+  }
+
+  @Patch('read-many')
+  markManyRead(@Body() body: { ids?: unknown }, @Req() req: any) {
+    const ids = Array.isArray(body?.ids) ? body.ids.map(Number) : [];
+    return this.service.markManyRead(ids, req.user.userId);
   }
 
   @Patch(':id/read')

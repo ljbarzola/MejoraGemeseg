@@ -9,6 +9,7 @@ import KanbanPage from './pages/tasks/KanbanPage';
 import CreateTaskPage from './pages/tasks/CreateTaskPage';
 import TaskDetailPage from './pages/tasks/TaskDetailPage';
 import ProtectedRoute from './components/ProtectedRoute';
+import { PantallaSinAcceso, PantallaNoExiste } from './components/common/PantallaSinAcceso';
 import Sidebar from './components/layout/Sidebar';
 import ChatFloatingButton from './components/chat/ChatFloatingButton';
 import ChatDrawer from './components/chat/ChatDrawer';
@@ -215,6 +216,10 @@ function SectionRoute({ section, children }: { section: string; children: React.
   const { canView, loading, landingRoute } = usePerm();
   if (loading) return <LoadingFallback />;
   if (!canView(section)) {
+    // Una pantalla concreta abierta por dirección: se dice que no tiene acceso, con botón para volver al Inicio,
+    // en vez de saltar a otra en silencio (2026-12-22). El Dashboard sigue redirigiendo: es la pantalla a la que se
+    // llega por defecto y, si no la tiene, debe caer en la primera que sí puede ver.
+    if (section !== 'DASHBOARD' && landingRoute) return <PantallaSinAcceso />;
     // Se redirige a la primera seccion que este usuario SI puede ver, nunca
     // a una fija. Antes esto mandaba siempre a /dashboard, y como el
     // Dashboard tambien es una seccion que se puede negar por usuario, a
@@ -234,8 +239,7 @@ function OficinaRoute({ children }: { children: React.ReactNode }) {
   if (loading) return <LoadingFallback />;
   const rol = getUser()?.role;
   if (!canView('SISTEMAS') && rol !== 'ADMIN' && rol !== 'MANAGER') {
-    if (!landingRoute) return <SinSeccionesDisponibles />;
-    return <Navigate to={landingRoute} replace />;
+    return landingRoute ? <PantallaSinAcceso /> : <SinSeccionesDisponibles />;
   }
   return <>{children}</>;
 }
@@ -697,7 +701,7 @@ function AppInner() {
             RRHH, en /rrhh/quejas/gestion. */}
         <Route path="/rrhh/quejas" element={<ProtectedLayout><SectionRoute section="QUEJAS"><ComplaintsPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/quejas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><ComplaintsManagementPage /></SectionRoute></ProtectedLayout>} />
-        {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Buzón de Quejas:
+        {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Enviar una queja:
             cualquier empleado con cuenta puede tener encuestas pendientes. */}
         <Route path="/rrhh/encuestas" element={<ProtectedLayout><SectionRoute section="ENCUESTAS"><SurveysPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/encuestas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><SurveyManagementPage /></SectionRoute></ProtectedLayout>} />
@@ -760,6 +764,8 @@ function AppInner() {
         <Route path="/marketing/campanias/:id" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCampaniaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/biblioteca" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingBibliotecaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/configuracion" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingConfiguracionPage /></SectionRoute></ProtectedLayout>} />
+        {/* Dirección que no es de la app: aviso dentro del menú en vez de una página en blanco (2026-12-22). */}
+        <Route path="*" element={<ProtectedLayout><PantallaNoExiste /></ProtectedLayout>} />
       </Routes>
       </Suspense>
 

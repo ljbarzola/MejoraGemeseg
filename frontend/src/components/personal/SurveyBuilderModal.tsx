@@ -14,6 +14,8 @@ import {
   type SurveyStatus,
 } from '../../services/personal.service';
 import ConfirmDialog from '../common/ConfirmDialog';
+import Selector from '../common/Selector';
+import { useToast } from '../../contexts/ToastContext';
 
 interface Props {
   onClose: () => void;
@@ -45,6 +47,7 @@ const TIPOS_TEXTO: SurveyQuestionType[] = ['SHORT_TEXT', 'LONG_TEXT'];
 // pregunta con respuestas las borra, y se pide confirmación.
 export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Props) {
   const editando = surveyId !== undefined;
+  const { showToast } = useToast();
 
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
@@ -132,7 +135,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
   const needsOptions = (type: SurveyQuestionType) => type === 'SINGLE_CHOICE' || type === 'MULTIPLE_CHOICE';
 
   const handleSave = async (comoBorrador = false) => {
-    if (!title.trim()) { setError('Ponle un título a la encuesta.'); return; }
+    if (!title.trim()) { setError('Escribe un título para la encuesta.'); return; }
     const validQuestions = questions.filter((q) => q.label.trim());
     if (validQuestions.length === 0) { setError('Agrega al menos una pregunta.'); return; }
     for (const q of validQuestions) {
@@ -158,7 +161,9 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
       label: q.label,
       type: q.type,
       required: q.required,
-      options: needsOptions(q.type) ? q.options?.filter((o) => o.trim()) : undefined,
+      options: needsOptions(q.type)
+        ? q.options?.filter((o) => o.trim())
+        : q.type === 'RATING' && q.options?.some((o) => o.trim()) ? q.options.map((o) => o.trim()) : undefined,
       order: i,
     }));
     let guardadoParcial = false;
@@ -188,6 +193,13 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
         if (!publicEnabled && originales.enlace) await setSurveyPublicLink(surveyId, false);
         if (estado === 'DRAFT' && !comoBorrador) await publishSurvey(surveyId);
       }
+      const nombre = title.trim();
+      showToast(
+        !editando
+          ? (comoBorrador ? `Encuesta «${nombre}» guardada como borrador.` : `Encuesta «${nombre}» creada y enviada.`)
+          : (estado === 'DRAFT' && !comoBorrador ? `Encuesta «${nombre}» publicada.` : `Cambios de «${nombre}» guardados.`),
+        'success',
+      );
       onCreated();
       onClose();
     } catch (err: any) {
@@ -257,37 +269,40 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                   const tiposPermitidos = respuestas > 0
                     ? SURVEY_QUESTION_TYPES.filter((t) => (TIPOS_TEXTO.includes(q.type) ? TIPOS_TEXTO.includes(t.value) : t.value === q.type))
                     : SURVEY_QUESTION_TYPES;
+                  const opciones = q.options && q.options.length > 0 ? q.options : ['', ''];
                   return (
-                    <div key={q.id ?? `nueva-${i}`} style={{ border: '1px solid #e2e8f0', borderRadius: '10px', padding: '12px', marginBottom: '10px' }}>
-                      <div style={{ display: 'flex', gap: '8px', alignItems: 'flex-start' }}>
+                    <div key={q.id ?? `nueva-${i}`} className="enc-pregunta">
+                      <div className="enc-pregunta-cab">
+                        <span className="enc-pregunta-num" aria-hidden="true">{i + 1}</span>
                         <input
                           type="text"
+                          className="enc-pregunta-texto"
                           value={q.label}
                           onChange={(e) => updateQuestion(i, { label: e.target.value })}
                           placeholder={`Pregunta ${i + 1}`}
-                          style={{ flex: 1, padding: '8px 10px', border: '2px solid #e2e8f0', borderRadius: '8px', fontSize: '0.85rem' }}
+                          aria-label={`Pregunta ${i + 1}`}
                         />
-                        <select
-                          value={q.type}
-                          onChange={(e) => updateQuestion(i, { type: e.target.value as SurveyQuestionType })}
-                          disabled={respuestas > 0 && tiposPermitidos.length === 1}
-                          title={respuestas > 0 ? 'Con respuestas guardadas el tipo no se puede cambiar' : undefined}
-                          style={{ padding: '8px 10px', border: '2px solid #e2e8f0', borderRadius: '8px', fontSize: '0.85rem' }}
-                        >
-                          {tiposPermitidos.map((t) => (
-                            <option key={t.value} value={t.value}>{t.label}</option>
-                          ))}
-                        </select>
-                        <label style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.78rem', whiteSpace: 'nowrap' }}>
-                          <input type="checkbox" checked={q.required ?? true} onChange={(e) => updateQuestion(i, { required: e.target.checked })} /> Obligatoria
+                      </div>
+                      <div className="enc-pregunta-fila">
+                        <div className="enc-pregunta-tipo" title={respuestas > 0 ? 'Con respuestas guardadas el tipo no se puede cambiar' : undefined}>
+                          <Selector
+                            aria-label={`Tipo de la pregunta ${i + 1}`}
+                            value={q.type}
+                            onChange={(v) => updateQuestion(i, {
+                              type: v as SurveyQuestionType,
+                              // Las opciones solo pasan de un tipo con opciones a otro igual; si no, empiezan vacías (la escala usa ese lugar para sus dos textos).
+                              ...(needsOptions(q.type) && needsOptions(v as SurveyQuestionType) ? {} : { options: [] }),
+                            })}
+                            disabled={respuestas > 0 && tiposPermitidos.length === 1}
+                            options={tiposPermitidos.map((t) => ({ value: t.value, label: t.label }))}
+                          />
+                        </div>
+                        <label className="enc-pregunta-obl">
+                          <input className="check-propio" type="checkbox" checked={q.required ?? true} onChange={(e) => updateQuestion(i, { required: e.target.checked })} /> Obligatoria
                         </label>
                         {questions.length > 1 && (
-                          <button
-                            onClick={() => pedirQuitar(i)}
-                            aria-label={`Quitar la pregunta ${i + 1}`}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#cbd5e0' }}
-                          >
-                            <Trash2 size={15} />
+                          <button type="button" className="enc-quitar" onClick={() => pedirQuitar(i)} aria-label={`Quitar la pregunta ${i + 1}`}>
+                            <Trash2 size={15} /> Quitar
                           </button>
                         )}
                       </div>
@@ -300,28 +315,64 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                       )}
 
                       {needsOptions(q.type) && (
-                        <div style={{ marginTop: '8px', paddingLeft: '4px' }}>
-                          {(q.options && q.options.length > 0 ? q.options : ['', '']).map((opt, oi) => (
-                            <input
-                              key={oi}
-                              type="text"
-                              value={opt}
-                              onChange={(e) => {
-                                const opts = [...(q.options && q.options.length > 0 ? q.options : ['', ''])];
-                                opts[oi] = e.target.value;
-                                updateQuestion(i, { options: opts });
-                              }}
-                              placeholder={`Opción ${oi + 1}`}
-                              style={{ width: '100%', padding: '6px 10px', border: '1px solid #e2e8f0', borderRadius: '6px', fontSize: '0.8rem', marginBottom: '4px' }}
-                            />
+                        <div className="enc-opciones">
+                          {opciones.map((opt, oi) => (
+                            <div key={oi} className="enc-opcion">
+                              <input
+                                type="text"
+                                value={opt}
+                                onChange={(e) => {
+                                  const opts = [...opciones];
+                                  opts[oi] = e.target.value;
+                                  updateQuestion(i, { options: opts });
+                                }}
+                                placeholder={`Opción ${oi + 1}`}
+                                aria-label={`Opción ${oi + 1} de la pregunta ${i + 1}`}
+                              />
+                              {opciones.length > 2 && (
+                                <button
+                                  type="button"
+                                  className="enc-icono-borrar"
+                                  onClick={() => updateQuestion(i, { options: opciones.filter((_, k) => k !== oi) })}
+                                  aria-label={`Quitar la opción ${oi + 1}`}
+                                  title="Quitar esta opción"
+                                >
+                                  <Trash2 size={15} />
+                                </button>
+                              )}
+                            </div>
                           ))}
-                          <button
-                            type="button"
-                            onClick={() => updateQuestion(i, { options: [...(q.options && q.options.length > 0 ? q.options : ['', '']), ''] })}
-                            style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#2b6cb0', fontSize: '0.78rem', padding: '2px 0' }}
-                          >
+                          <button type="button" className="enc-agregar-opcion" onClick={() => updateQuestion(i, { options: [...opciones, ''] })}>
                             + Agregar opción
                           </button>
+                        </div>
+                      )}
+
+                      {q.type === 'RATING' && (
+                        <div className="enc-escala">
+                          <p className="enc-escala-ayuda">Escala del 1 al 5. Si quieres, di qué significa cada extremo para que quien responda no tenga dudas.</p>
+                          <div className="enc-escala-campos">
+                            <label>
+                              <span>El 1 significa</span>
+                              <input
+                                type="text"
+                                maxLength={60}
+                                value={q.options?.[0] ?? ''}
+                                placeholder="Ej: Muy malo"
+                                onChange={(e) => updateQuestion(i, { options: [e.target.value, q.options?.[1] ?? ''] })}
+                              />
+                            </label>
+                            <label>
+                              <span>El 5 significa</span>
+                              <input
+                                type="text"
+                                maxLength={60}
+                                value={q.options?.[1] ?? ''}
+                                placeholder="Ej: Muy bueno"
+                                onChange={(e) => updateQuestion(i, { options: [q.options?.[0] ?? '', e.target.value] })}
+                              />
+                            </label>
+                          </div>
                         </div>
                       )}
                     </div>
@@ -348,6 +399,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                   }}
                 >
                   <input
+                    className="check-propio"
                     type="checkbox"
                     checked={publicEnabled}
                     onChange={(e) => setPublicEnabled(e.target.checked)}
@@ -364,7 +416,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                 </label>
 
                 <p style={{ margin: '0 0 8px', fontSize: '0.85rem', fontWeight: 700, color: 'var(--azul-oscuro)' }}>
-                  Destinatarios en la app <span style={{ fontWeight: 400, color: '#a0aec0' }}>({selectedUserIds.size} seleccionados)</span>
+                  Destinatarios en la app <span style={{ fontWeight: 400, color: '#a0aec0' }}>({selectedUserIds.size} {selectedUserIds.size === 1 ? 'seleccionado' : 'seleccionados'})</span>
                 </p>
                 {loadingUsers ? (
                   <p style={{ fontSize: '0.8rem', color: '#a0aec0' }}>Cargando empleados...</p>
@@ -374,7 +426,7 @@ export default function SurveyBuilderModal({ onClose, onCreated, surveyId }: Pro
                       const respondio = yaRespondieron.has(u.id);
                       return (
                         <label key={u.id} style={{ display: 'flex', alignItems: 'center', gap: '8px', padding: '4px 6px', fontSize: '0.82rem', cursor: respondio ? 'default' : 'pointer' }}>
-                          <input type="checkbox" checked={selectedUserIds.has(u.id)} disabled={respondio} onChange={() => toggleUser(u.id)} />
+                          <input className="check-propio" type="checkbox" checked={selectedUserIds.has(u.id)} disabled={respondio} onChange={() => toggleUser(u.id)} />
                           {u.fullName} <span style={{ color: '#a0aec0' }}>({u.email})</span>
                           {respondio && <span style={{ color: '#718096', fontStyle: 'italic' }}>ya respondió</span>}
                         </label>

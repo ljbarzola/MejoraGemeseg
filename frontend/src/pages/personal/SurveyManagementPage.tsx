@@ -13,6 +13,8 @@ import SurveyBuilderModal from '../../components/personal/SurveyBuilderModal';
 import SurveyResultsModal from '../../components/personal/SurveyResultsModal';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 
 const STATUS_LABEL: Record<string, string> = { DRAFT: 'Borrador', PUBLISHED: 'Activa', CLOSED: 'Cerrada' };
 const STATUS_COLOR: Record<string, { bg: string; fg: string }> = {
@@ -21,11 +23,24 @@ const STATUS_COLOR: Record<string, { bg: string; fg: string }> = {
   CLOSED: { bg: '#fed7d7', fg: '#c53030' },
 };
 
+// «Encuesta» siempre se ve; el resto cada persona lo elige con «Columnas», en el orden que prefiera.
+const COLUMNAS_ENCUESTA = [
+  { key: 'canal', label: 'Llega por' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'respuestas', label: 'Respuestas' },
+  { key: 'creada', label: 'Creada el' },
+  { key: 'creador', label: 'Creada por' },
+];
+const COLUMNAS_ENCUESTA_DEFECTO = ['canal', 'estado', 'respuestas'];
+const ANCHO_ENCUESTA: Record<string, number> = { canal: 140, estado: 120, respuestas: 150, creada: 130, creador: 170 };
+
 export default function SurveyManagementPage() {
   const { canWrite } = usePerm();
   const canManage = canWrite('RRHH');
 
-  const tablaRef = useResizableColumns('encuestas');
+  const columnPrefs = useColumnPreferences('encuestas-gestion', COLUMNAS_ENCUESTA_DEFECTO);
+  const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS_ENCUESTA.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('encuestas', ['titulo', ...columnasVisibles, 'acciones']);
   const [surveys, setSurveys] = useState<Survey[]>([]);
   const [search, setSearch] = useState('');
   const [loading, setLoading] = useState(true);
@@ -165,6 +180,8 @@ export default function SurveyManagementPage() {
       getValues: (s) => ({ valor: s.status, etiqueta: STATUS_LABEL[s.status] ?? s.status }),
     },
     { key: 'respuestas', etiqueta: 'Respuestas', tipo: 'numero', getValue: (s) => s._count?.responses ?? 0, formato: (n) => String(n) },
+    { key: 'creada', etiqueta: 'Creada el', tipo: 'fecha', getValue: (s) => s.createdAt },
+    { key: 'creador', etiqueta: 'Creada por', tipo: 'valores', vacio: 'Sin dato', getValues: (s) => (s.creator ? { valor: String(s.creator.id), etiqueta: s.creator.fullName } : []) },
   ]);
   const filtradas = cf.filas.filter((s) => {
     const term = search.trim().toLowerCase();
@@ -184,17 +201,127 @@ export default function SurveyManagementPage() {
       canal: (s) => (s.publicEnabled ? 'Enlace' : (s._count?.recipients ?? 0) > 0 ? 'App' : ''),
       estado: (s) => STATUS_LABEL[s.status],
       respuestas: (s) => s._count?.responses ?? 0,
+      creada: (s) => new Date(s.createdAt).getTime(),
+      creador: (s) => s.creator?.fullName ?? '',
     },
     'titulo',
   );
 
   if (!canManage) return null;
+  // Las acciones de una encuesta: las usan la tabla (escritorio) y las tarjetas (celular).
+  const accionesDe = (s: Survey) => [
+                  {
+                    label: 'Editar encuesta',
+                    icon: <Pencil size={14} />,
+                    hint: s.status === 'DRAFT'
+                      ? 'Cambia preguntas, destinatarios o enlace'
+                      : 'Los cambios aplican a quien responda desde ahora',
+                    onClick: () => setEditId(s.id),
+                  },
+                  ...(s.status === 'DRAFT'
+                    ? [{
+                        label: 'Publicar encuesta',
+                        icon: <Send size={14} />,
+                        hint: 'Recién ahí empieza a recibir respuestas',
+                        onClick: () => publicar(s),
+                      }]
+                    : []),
+                  ...(s.publicEnabled && s.publicToken
+                    ? [{
+                        label: 'Copiar enlace público',
+                        icon: <Copy size={14} />,
+                        hint: 'Para compartirlo con quien no tiene cuenta',
+                        onClick: () => copiarEnlace(s),
+                      }]
+                    : []),
+                  ...(s.status === 'PUBLISHED'
+                    ? [{
+                        label: s.publicEnabled ? 'Desactivar enlace público' : 'Activar enlace público',
+                        icon: <LinkIcon size={14} />,
+                        hint: s.publicEnabled
+                          ? 'Quien ya lo tenga dejará de poder responder'
+                          : 'Permite responder sin cuenta ni contraseña',
+                        onClick: () => cambiarEnlace(s, !s.publicEnabled),
+                      }]
+                    : []),
+                  ...(s.status === 'PUBLISHED'
+                    ? [{
+                        label: 'Cerrar encuesta',
+                        icon: <Lock size={14} />,
+                        hint: 'Deja de aceptar respuestas, conserva las recibidas',
+                        onClick: () => handleClose(s),
+                      }]
+                    : []),
+                  ...(s.status === 'CLOSED'
+                    ? [{
+                        label: 'Volver a abrir',
+                        icon: <Unlock size={14} />,
+                        hint: 'Vuelve a aceptar respuestas. Las ya recibidas se quedan',
+                        onClick: () => { setCerrarError(''); setConfirmandoReabrir(s); },
+                      }]
+                    : []),
+                  ...((s._count?.responses ?? 0) === 0
+                    ? [{
+                        label: 'Eliminar encuesta',
+                        icon: <Trash2 size={14} />,
+                        danger: true,
+                        onClick: () => handleDelete(s),
+                      }]
+                    : []),
+  ];
+
+  // Contenido de cada columna elegible de la tabla.
+  // Canal de la encuesta: antes la URL completa del enlace se imprimía dentro del título y partía la fila en varias
+  // líneas. Aquí es una insignia; la URL se copia desde el menú de acciones. «App» cuenta solo a los destinatarios
+  // asignados (x / y); el enlace público no tiene total, así que va aparte.
+  const celdaEncuesta = (k: string, s: Survey) => {
+    const conApp = (s._count?.recipients ?? 0) > 0;
+    if (k === 'canal') {
+      return (
+        <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
+          {conApp && (
+            <span className="status-badge" style={{ background: '#e2e8f0', color: '#475569', fontSize: '0.7rem' }}>App</span>
+          )}
+          {s.publicEnabled && (
+            <span
+              className="status-badge"
+              style={{ background: '#bee3f8', color: '#2b6cb0', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
+              title={s.publicToken ? buildPublicSurveyUrl(s.publicToken) : undefined}
+            >
+              <Link2 size={11} /> Enlace
+            </span>
+          )}
+          {!conApp && !s.publicEnabled && <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>—</span>}
+        </div>
+      );
+    }
+    if (k === 'estado') {
+      return (
+        <span className="status-badge" style={{ background: STATUS_COLOR[s.status].bg, color: STATUS_COLOR[s.status].fg }}>
+          {STATUS_LABEL[s.status]}
+        </span>
+      );
+    }
+    if (k === 'respuestas') {
+      return (
+        <>
+          {conApp && <div>App: {s.recipientsResponded ?? 0} / {s._count?.recipients}</div>}
+          {s.publicEnabled && <div>Enlace: {s.publicResponses ?? 0}</div>}
+          {!conApp && !s.publicEnabled && '—'}
+        </>
+      );
+    }
+    if (k === 'creada') return new Date(s.createdAt).toLocaleDateString('es-EC');
+    if (k === 'creador') return s.creator?.fullName ?? '—';
+    return null;
+  };
+
   if (loading) return <div className="loading-state">Cargando encuestas...</div>;
 
   return (
     <div className="page-container">
       <RrhhPageHeader
-        title="Gestión de Encuestas"
+        title="Gestionar encuestas"
         description="Crea encuestas y envíalas a empleados con cuenta en la app, a un enlace público que responde cualquiera sin iniciar sesión (proveedores, clientes, postulantes), o a los dos a la vez."
         actions={
           <button className="auth-btn" onClick={() => setShowBuilder(true)}>
@@ -231,6 +358,14 @@ export default function SurveyManagementPage() {
             />
           </div>
           <div className="filter-bar-actions">
+            <ColumnPickerMenu
+              columns={COLUMNAS_ENCUESTA}
+              visible={columnPrefs.visible}
+              pinned={columnPrefs.pinned}
+              maxPinned={columnPrefs.maxPinned}
+              fixedLabel="Encuesta"
+              onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+            />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
             <span style={{ fontSize: '0.78rem', color: '#718096', whiteSpace: 'nowrap' }}>
               {filtradas.length} de {surveys.length}
@@ -243,20 +378,23 @@ export default function SurveyManagementPage() {
         {surveys.length === 0 ? (
           <div className="empty-state">No hay encuestas creadas todavía.</div>
         ) : (
-          <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef}>
+          <>
+          <div className="tasks-table-wrapper solo-escritorio">
+            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th {...thProps('titulo')}>Encuesta <ColumnFilter cf={cf} col="titulo" orden={ordenDe('titulo')} /></th>
-                  <th {...thProps('canal')}>Llega por <ColumnFilter cf={cf} col="canal" orden={ordenDe('canal')} /></th>
-                  <th {...thProps('estado')}>Estado <ColumnFilter cf={cf} col="estado" orden={ordenDe('estado')} /></th>
-                  <th {...thProps('respuestas')}>Respuestas <ColumnFilter cf={cf} col="respuestas" orden={ordenDe('respuestas')} /></th>
-                  <th style={{ textAlign: 'right' }}>Acciones</th>
+                  <th {...thProps('titulo')} style={{ width: 340 }}>Encuesta <ColumnFilter cf={cf} col="titulo" orden={ordenDe('titulo')} /></th>
+                  {columnasVisibles.map((k) => (
+                    <th key={k} {...thProps(k)} style={{ width: ANCHO_ENCUESTA[k] }}>
+                      {COLUMNAS_ENCUESTA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
+                    </th>
+                  ))}
+                  <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
                 {filasOrdenadas.length === 0 && (
-                  <FilaSinResultados columnas={5} mensaje="Ninguna encuesta coincide con estos filtros." onLimpiar={limpiarTodo} />
+                  <FilaSinResultados columnas={columnasVisibles.length + 2} mensaje="Ninguna encuesta coincide con estos filtros." onLimpiar={limpiarTodo} />
                 )}
                 {filasOrdenadas.map((s) => (
                   <tr key={s.id}>
@@ -264,115 +402,18 @@ export default function SurveyManagementPage() {
                       <div style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{s.title}</div>
                       {s.description && <div style={{ fontSize: '0.78rem', color: '#718096' }}>{s.description}</div>}
                     </td>
-                    {/* Canal de la encuesta: antes la URL completa del enlace
-                        se imprimía dentro del título y partía la fila en
-                        varias líneas. Aquí es una insignia; la URL se copia
-                        desde el menú de acciones. */}
-                    <td>
-                      <div style={{ display: 'flex', gap: '4px', flexWrap: 'wrap' }}>
-                        {(s._count?.recipients ?? 0) > 0 && (
-                          <span className="status-badge" style={{ background: '#e2e8f0', color: '#475569', fontSize: '0.7rem' }}>
-                            App
-                          </span>
-                        )}
-                        {s.publicEnabled && (
-                          <span
-                            className="status-badge"
-                            style={{ background: '#bee3f8', color: '#2b6cb0', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}
-                            title={s.publicToken ? buildPublicSurveyUrl(s.publicToken) : undefined}
-                          >
-                            <Link2 size={11} /> Enlace
-                          </span>
-                        )}
-                        {(s._count?.recipients ?? 0) === 0 && !s.publicEnabled && (
-                          <span style={{ fontSize: '0.75rem', color: '#a0aec0' }}>—</span>
-                        )}
-                      </div>
-                    </td>
-                    <td>
-                      <span className="status-badge" style={{ background: STATUS_COLOR[s.status].bg, color: STATUS_COLOR[s.status].fg }}>
-                        {STATUS_LABEL[s.status]}
-                      </span>
-                    </td>
-                    {/* "App" cuenta solo a los destinatarios asignados (x / y);
-                        el enlace público no tiene total, así que va aparte. */}
-                    <td style={{ fontSize: '0.8rem', lineHeight: 1.5 }}>
-                      {(s._count?.recipients ?? 0) > 0 && (
-                        <div>App: {s.recipientsResponded ?? 0} / {s._count?.recipients}</div>
-                      )}
-                      {s.publicEnabled && <div>Enlace: {s.publicResponses ?? 0}</div>}
-                      {(s._count?.recipients ?? 0) === 0 && !s.publicEnabled && '—'}
-                    </td>
+                    {columnasVisibles.map((k) => <td key={k} style={k === 'respuestas' ? { fontSize: '0.8rem', lineHeight: 1.5 } : undefined}>{celdaEncuesta(k, s)}</td>)}
                     {/* Solo la acción principal queda a la vista; el resto
                         vive en el menú. Antes había hasta cinco botones
                         sueltos por fila y no se distinguía cuál era cuál. */}
-                    <td style={{ textAlign: 'right' }}>
+                    <td className="col-acciones col-acciones--ancha">
                       <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end', alignItems: 'center' }}>
                         <button className="btn-secondary" style={{ padding: '6px 10px', display: 'flex', alignItems: 'center', gap: '4px', whiteSpace: 'nowrap' }} onClick={() => setResultsId(s.id)}>
                           <BarChart3 size={14} /> Resultados
                         </button>
                         <RowActionsMenu
                           label={`Más acciones de "${s.title}"`}
-                          actions={[
-                            {
-                              label: 'Editar encuesta',
-                              icon: <Pencil size={14} />,
-                              hint: s.status === 'DRAFT'
-                                ? 'Cambia preguntas, destinatarios o enlace'
-                                : 'Los cambios aplican a quien responda desde ahora',
-                              onClick: () => setEditId(s.id),
-                            },
-                            ...(s.status === 'DRAFT'
-                              ? [{
-                                  label: 'Publicar encuesta',
-                                  icon: <Send size={14} />,
-                                  hint: 'Recién ahí empieza a recibir respuestas',
-                                  onClick: () => publicar(s),
-                                }]
-                              : []),
-                            ...(s.publicEnabled && s.publicToken
-                              ? [{
-                                  label: 'Copiar enlace público',
-                                  icon: <Copy size={14} />,
-                                  hint: 'Para compartirlo con quien no tiene cuenta',
-                                  onClick: () => copiarEnlace(s),
-                                }]
-                              : []),
-                            ...(s.status === 'PUBLISHED'
-                              ? [{
-                                  label: s.publicEnabled ? 'Desactivar enlace público' : 'Activar enlace público',
-                                  icon: <LinkIcon size={14} />,
-                                  hint: s.publicEnabled
-                                    ? 'Quien ya lo tenga dejará de poder responder'
-                                    : 'Permite responder sin cuenta ni contraseña',
-                                  onClick: () => cambiarEnlace(s, !s.publicEnabled),
-                                }]
-                              : []),
-                            ...(s.status === 'PUBLISHED'
-                              ? [{
-                                  label: 'Cerrar encuesta',
-                                  icon: <Lock size={14} />,
-                                  hint: 'Deja de aceptar respuestas, conserva las recibidas',
-                                  onClick: () => handleClose(s),
-                                }]
-                              : []),
-                            ...(s.status === 'CLOSED'
-                              ? [{
-                                  label: 'Volver a abrir',
-                                  icon: <Unlock size={14} />,
-                                  hint: 'Vuelve a aceptar respuestas. Las ya recibidas se quedan',
-                                  onClick: () => { setCerrarError(''); setConfirmandoReabrir(s); },
-                                }]
-                              : []),
-                            ...((s._count?.responses ?? 0) === 0
-                              ? [{
-                                  label: 'Eliminar encuesta',
-                                  icon: <Trash2 size={14} />,
-                                  danger: true,
-                                  onClick: () => handleDelete(s),
-                                }]
-                              : []),
-                          ]}
+                          actions={accionesDe(s)}
                         />
                       </div>
                     </td>
@@ -381,6 +422,34 @@ export default function SurveyManagementPage() {
               </tbody>
             </table>
           </div>
+          {/* Celular: cada encuesta es una tarjeta con su estado, sus respuestas y «Resultados». */}
+          <div className="tarjetas-movil solo-movil">
+            {filasOrdenadas.length === 0 && <div className="tarjeta-movil-vacia">Ninguna encuesta coincide con estos filtros.</div>}
+            {filasOrdenadas.map((s) => (
+              <div key={s.id} className="tarjeta-movil">
+                <div className="tarjeta-movil-cab">
+                  <div className="tarjeta-movil-titulo">{s.title}</div>
+                  <RowActionsMenu label={`Más acciones de "${s.title}"`} actions={accionesDe(s)} />
+                </div>
+                {s.description && <div className="tarjeta-movil-sub">{s.description}</div>}
+                <div className="tarjeta-movil-fichas">
+                  <span className="status-badge" style={{ background: STATUS_COLOR[s.status].bg, color: STATUS_COLOR[s.status].fg }}>{STATUS_LABEL[s.status]}</span>
+                  {(s._count?.recipients ?? 0) > 0 && <span className="status-badge" style={{ background: '#e2e8f0', color: '#475569', fontSize: '0.7rem' }}>App</span>}
+                  {s.publicEnabled && <span className="status-badge" style={{ background: '#bee3f8', color: '#2b6cb0', fontSize: '0.7rem', display: 'inline-flex', alignItems: 'center', gap: '3px' }}><Link2 size={11} /> Enlace</span>}
+                </div>
+                <dl className="tarjeta-movil-datos">
+                  {(s._count?.recipients ?? 0) > 0 && <><dt>Por la app</dt><dd>{s.recipientsResponded ?? 0} de {s._count?.recipients}</dd></>}
+                  {s.publicEnabled && <><dt>Por enlace</dt><dd>{s.publicResponses ?? 0}</dd></>}
+                </dl>
+                <div className="tarjeta-movil-acciones">
+                  <button className="btn-secondary" style={{ padding: '8px 12px', display: 'flex', alignItems: 'center', gap: '4px' }} onClick={() => setResultsId(s.id)}>
+                    <BarChart3 size={14} /> Resultados
+                  </button>
+                </div>
+              </div>
+            ))}
+          </div>
+          </>
         )}
       </div>
 

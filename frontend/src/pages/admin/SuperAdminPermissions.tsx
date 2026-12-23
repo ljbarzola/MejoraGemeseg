@@ -13,7 +13,7 @@ const SECTION_META: Record<string, { icon: string; desc: string }> = {
   CACAO: { icon: '🫘', desc: 'Módulo completo de inventario de cacao' },
   COMPANY_SETTINGS: { icon: '🎨', desc: 'Configuración de marca y colores' },
   COMPANIES: { icon: '🏢', desc: 'Gestión de empresas del plataforma' },
-  QUEJAS: { icon: '📮', desc: 'Buzón de Quejas y Sugerencias. Si la empresa lo tiene, lo ve toda su gente' },
+  QUEJAS: { icon: '📮', desc: 'Enviar una queja o sugerencia. Si la empresa lo tiene, lo ve toda su gente' },
   ENCUESTAS: { icon: '📝', desc: 'Encuestas. Si la empresa las tiene, las ve toda su gente' },
   RRHH: { icon: '👤', desc: 'Reclutamiento, contratos, capacitaciones, quejas y encuestas' },
   VENTAS: { icon: '💼', desc: 'Leads, visitas, metas y contratos de venta' },
@@ -92,13 +92,12 @@ export default function SuperAdminPermissions() {
         <div className="header-actions">
           <button
             type="button"
-            className="btn-icon-toolbar"
+            className="btn-secondary"
             onClick={() => setShowModulosFijos(true)}
             disabled={!selectedCompanyId}
-            title="Módulos visibles para todos"
-            aria-label="Módulos visibles para todos"
+            title="Los módulos que ve todo el personal de la empresa, sin importar su rol"
           >
-            <Settings2 size={18} />
+            <Settings2 size={16} /> Módulos visibles para todos
           </button>
         </div>
       </div>

@@ -25,7 +25,7 @@ export interface UpdateComplaintStageInput {
 
 const MAX_BLOCKING_COMPLAINTS_LISTED = 20;
 
-// Etapas editables del proceso de "Gestión de Quejas y Sugerencias" (Fase 5:
+// Etapas editables del proceso de "Gestionar quejas y sugerencias" (Fase 5:
 // reemplaza el enum fijo ComplaintStatus). Mismo patrón de scoping por
 // companyId que ComplaintFieldDefinitionService, con reglas extra de
 // integridad porque `key` es el valor que se persiste en vivo en
