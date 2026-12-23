@@ -220,12 +220,12 @@ export default function PublicComplaintPage() {
           <legend>Cómo quieres enviarla</legend>
           <div className="qj-opciones">
             <label className="qj-opcion">
-              <input type="radio" name="qj-modo" checked={anonima} onChange={() => { setAnonima(true); setError(''); }} />
+              <input className="radio-propio" type="radio" name="qj-modo" checked={anonima} onChange={() => { setAnonima(true); setError(''); }} />
               <strong>De forma anónima</strong>
               <span>No guardamos ningún dato tuyo. RRHH no podrá responderte.</span>
             </label>
             <label className="qj-opcion">
-              <input type="radio" name="qj-modo" checked={!anonima} onChange={() => { setAnonima(false); setError(''); }} />
+              <input className="radio-propio" type="radio" name="qj-modo" checked={!anonima} onChange={() => { setAnonima(false); setError(''); }} />
               <strong>Quiero que me contacten</strong>
               <span>Deja un correo o teléfono y RRHH se comunica contigo.</span>
             </label>
@@ -263,7 +263,7 @@ export default function PublicComplaintPage() {
         </div>
 
         <label className="qj-acepto">
-          <input type="checkbox" checked={acepta} onChange={(e) => { setAcepta(e.target.checked); setError(''); }} />
+          <input className="check-propio" type="checkbox" checked={acepta} onChange={(e) => { setAcepta(e.target.checked); setError(''); }} />
           <span>
             Acepto la{' '}
             <a href="https://gemeseg.com/politica-de-privacidad/" target="_blank" rel="noopener noreferrer">política de privacidad</a>{' '}

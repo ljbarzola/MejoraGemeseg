@@ -21,6 +21,16 @@ describe('calcularLoteLiquidacion', () => {
     expect(r.amount).toBe(1820);
   });
 
+  it('la calificación % descuenta peso junto a humedad e impurezas', () => {
+    const r = calcularLoteLiquidacion(1000, 0, 0, 0, 5, 2);
+    expect(r.discountKg).toBe(20);
+    expect(r.netKg).toBe(980);
+    expect(r.amount).toBe(4900);
+    const todo = calcularLoteLiquidacion(1000, 8, 1, 0, 5, 0.5);
+    expect(todo.discountKg).toBe(95);
+    expect(todo.netKg).toBe(905);
+  });
+
   it('el castigo nunca deja el costo por debajo de cero', () => {
     const r = calcularLoteLiquidacion(500, 7, 1, 5, 2);
     expect(r.effectiveCost).toBe(0);

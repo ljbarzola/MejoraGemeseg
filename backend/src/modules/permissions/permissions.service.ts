@@ -11,6 +11,7 @@ import {
   asegurarSeccionCustodias,
   asegurarSeccionOperaciones,
 } from './operaciones-seccion.schema';
+import { asegurarSeccionCacaoPagos } from './cacao-pagos-seccion.schema';
 import { asegurarSistemasPorEmpresa } from './sistemas-seccion.schema';
 import { cerrarUsuariosSinPermisos } from './permisos-usuarios.schema';
 
@@ -37,6 +38,11 @@ export const ALL_SECTIONS = [
   },
   { key: 'ADMIN', label: 'Administración', alwaysEnabled: true },
   { key: 'CACAO', label: 'Cacao', alwaysEnabled: false },
+  // Cacao · Pagos y cobros (2026-12-18): el dinero de Cacao (liquidaciones, anticipos, cuentas por pagar y por
+  // cobrar, fijaciones, reportes de dinero y la pestaña «Dinero» del dashboard) con permiso propio, para que
+  // quien pesa y recibe en la báscula no vea pagos. Se SUMA a CACAO. Cerrada por omisión; la migración
+  // `asegurarSeccionCacaoPagos` se la da a quien ya tenía CACAO.
+  { key: 'CACAO_PAGOS', label: 'Cacao · Pagos y cobros', alwaysEnabled: false },
   // Mi Empresa (marca y colores): módulo por defecto desde 2026-11-26. Toda empresa, incluso recién
   // creada y sin módulos, necesita poder poner su logo y sus colores desde el primer día.
   { key: 'COMPANY_SETTINGS', label: 'Mi Empresa', alwaysEnabled: true },
@@ -84,9 +90,9 @@ export const ALL_SECTIONS = [
   // Gerencia (2026-12-15): módulo con un solo submódulo, «Dashboard» (evolución mes a mes de los demás módulos).
   // Se activa por empresa y está cerrado por defecto: ver las cifras de toda la empresa exige fila de permiso con «Ver».
   { key: 'GERENCIA', label: 'Gerencia', alwaysEnabled: false },
-  // Buzón de Quejas y Encuestas (2026-11-26): el super administrador las asigna a cada empresa. Si la
+  // Enviar una queja y Encuestas (2026-11-26): el super administrador las asigna a cada empresa. Si la
   // empresa las tiene, las ve TODA su gente (`abiertaSiActiva`); si no, nadie. Antes se veían siempre.
-  { key: 'QUEJAS', label: 'Buzón de Quejas y Sugerencias', alwaysEnabled: false, abiertaSiActiva: true },
+  { key: 'QUEJAS', label: 'Enviar una queja o sugerencia', alwaysEnabled: false, abiertaSiActiva: true },
   { key: 'ENCUESTAS', label: 'Encuestas', alwaysEnabled: false, abiertaSiActiva: true },
 ];
 
@@ -111,6 +117,16 @@ export function esAdminDeEmpresaEnSeccionBase(
   return (
     user.role === 'ADMIN' && !!user.companyId && SECCIONES_BASE_DEL_ADMIN.includes(section)
   );
+}
+
+/**
+ * Un EMPLEADO (rol EMPLOYEE) sin fila de permiso NO entra a Administración ni a Mi Empresa (2026-12-21): ahí
+ * están los datos de todos los usuarios y la configuración de la empresa. Antes, sin fila = abierto, y un usuario
+ * de báscula creado solo con Cacao veía esas pantallas. Con fila manda su casilla, como siempre; administrador y
+ * gerente no cambian.
+ */
+export function empleadoSinFilaEnSeccionBase(user: { role: string }, section: string): boolean {
+  return user.role === 'EMPLOYEE' && SECCIONES_BASE_DEL_ADMIN.includes(section);
 }
 
 /** Secciones que no se pueden negar usuario por usuario (ver ALL_SECTIONS). */
@@ -148,6 +164,7 @@ export const SECCIONES_CERRADAS_POR_DEFECTO: string[] = [
   'CONTABILIDAD',
   'MARKETING',
   'GERENCIA',
+  'CACAO_PAGOS',
 ];
 
 /** Una fila de permiso de una sección que ya no existe (TOOLS) se ignora. */
@@ -229,6 +246,13 @@ export class PermissionsService implements OnModuleInit {
       if (custodiasSeccion) {
         this.logger.log('Sección CUSTODIAS encendida (empresas y personas) donde ya estaba OPERACIONES.');
       }
+      // Cacao separa el dinero (CACAO_PAGOS): se copia, una vez, el acceso que ya había en CACAO.
+      const cacaoPagos = await asegurarSeccionCacaoPagos(
+        this.prisma as unknown as Parameters<typeof asegurarSeccionCacaoPagos>[0],
+      );
+      if (cacaoPagos) {
+        this.logger.log('Sección CACAO_PAGOS encendida (empresas y personas) donde ya estaba CACAO.');
+      }
     } catch (err) {
       this.logger.error(
         'No se pudo preparar la sección OPERACIONES; hay que encenderla por empresa en Permisos.',
@@ -300,6 +324,7 @@ export class PermissionsService implements OnModuleInit {
     const perms = await this.getUserPermissions(user.userId);
     const perm = perms.find((p) => p.section === section);
     if (!perm) {
+      if (empleadoSinFilaEnSeccionBase(user, section)) return false;
       return access === 'write' ? permiteEscribirSinFila(section) : permiteSinFila(section);
     }
 
@@ -329,6 +354,7 @@ export class PermissionsService implements OnModuleInit {
           isActive: true,
           fullName: true,
           email: true,
+          role: true,
           company: { select: { name: true } },
           permissions: {
             where: { section: { in: validas } },
@@ -375,6 +401,7 @@ export class PermissionsService implements OnModuleInit {
         if (esSeccionSiempreVisible(section) || SECCIONES_ABIERTAS_SI_ACTIVA.includes(section) || fijas.get(companyId)?.has(section)) return true;
         const perm = u.permissions.find((p) => p.section === section);
         if (perm && !perm.canView) negada = true;
+        if (!perm && empleadoSinFilaEnSeccionBase(u, section)) return false;
         return perm ? perm.canView : permiteSinFila(section);
       });
       if (tieneAcceso) {
@@ -565,14 +592,20 @@ export class PermissionsService implements OnModuleInit {
     const alwaysOn = ALL_SECTIONS.filter((s) => s.alwaysEnabled).map(
       (s) => s.key,
     );
-    const allowed = [...new Set([...alwaysOn, ...sections])];
-
     // Qué módulos ya tenía, para saber cuáles ENTRAN con este guardado.
     const previas = await this.prisma.companySection.findMany({
       where: { companyId },
       select: { section: true },
     });
     const yaEstaban = new Set((previas ?? []).map((s) => s.section));
+
+    // Cacao entra con su dinero (2026-12-18): al activar CACAO por primera vez también se activa
+    // CACAO_PAGOS, para que la empresa no se quede sin pagos sin darse cuenta. Después se puede apagar sola.
+    const pedidas = [...sections];
+    if (sections.includes('CACAO') && !yaEstaban.has('CACAO') && !sections.includes('CACAO_PAGOS')) {
+      pedidas.push('CACAO_PAGOS');
+    }
+    const allowed = [...new Set([...alwaysOn, ...pedidas])];
 
     // Antes esto borraba TODAS las filas y las volvía a crear, lo que perdía
     // `fixedForAll` en cada guardado del super admin. Ahora se borran solo las
@@ -725,7 +758,7 @@ export class PermissionsService implements OnModuleInit {
     return this.getUserPermissions(userId);
   }
 
-  async getMyPermissions(userId: number, companyId: number | null) {
+  async getMyPermissions(userId: number, companyId: number | null, role?: string) {
     if (!companyId) {
       return {
         isSuperAdmin: true,
@@ -745,6 +778,14 @@ export class PermissionsService implements OnModuleInit {
     for (const section of SECCIONES_CERRADAS_POR_DEFECTO) {
       if (!userPerms.some((p) => p.section === section)) {
         userPerms.push({ section, canView: false, canWrite: false });
+      }
+    }
+    // Empleado sin fila en Administración / Mi Empresa: cerradas (ver empleadoSinFilaEnSeccionBase).
+    if (role) {
+      for (const section of SECCIONES_BASE_DEL_ADMIN) {
+        if (empleadoSinFilaEnSeccionBase({ role }, section) && !userPerms.some((p) => p.section === section)) {
+          userPerms.push({ section, canView: false, canWrite: false });
+        }
       }
     }
     // En las de «solo ver sin fila», sin fila = ve pero no escribe (el frontend toma la fila como final).

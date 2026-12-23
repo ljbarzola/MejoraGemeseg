@@ -11,6 +11,8 @@ function armar() {
     },
     // Pesadas (tandas) de las recepciones del lote; vacío = se pesó de una sola vez.
     cacaoReceptionWeighing: { findMany: jest.fn().mockResolvedValue([]) },
+    // Liquidaciones vigentes de los lotes (valor-lote.util): ninguna.
+    cacaoSettlementLot: { findMany: jest.fn().mockResolvedValue([]) },
   };
   const service = new CacaoLotsService(prisma as unknown as PrismaService);
   return { prisma, service };

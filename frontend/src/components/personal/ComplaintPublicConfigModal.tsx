@@ -150,7 +150,7 @@ export default function ComplaintPublicConfigModal({ onClose }: Props) {
         </div>
         <div className="modal-body">
           <p style={{ fontSize: '0.82rem', color: '#718096', margin: '0 0 14px' }}>
-            Quien recibe la inducción o la reinducción entra por el código QR a <strong>quejas.gemeseg.com</strong>, sin cuenta, y su queja llega a este mismo tablero con la etiqueta «Externa».
+            Quien recibe la inducción o la reinducción entra por el código QR a <strong>quejas.gemeseg.com</strong>, sin cuenta, y su queja llega a este mismo tablero con la etiqueta «Formulario público».
           </p>
 
           {error && <div className="form-error" ref={errorRef} style={{ marginBottom: 14 }}>{error}</div>}
@@ -160,7 +160,7 @@ export default function ComplaintPublicConfigModal({ onClose }: Props) {
           ) : (
             <>
               <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: '0.9rem', fontWeight: 600, marginBottom: 6, cursor: 'pointer' }}>
-                <input type="checkbox" checked={config.enabled} onChange={toggle} disabled={busy || (config.otraEmpresaActiva && !config.enabled)} />
+                <input className="check-propio" type="checkbox" checked={config.enabled} onChange={toggle} disabled={busy || (config.otraEmpresaActiva && !config.enabled)} />
                 Recibir quejas por el formulario público
               </label>
               {config.otraEmpresaActiva && !config.enabled && (

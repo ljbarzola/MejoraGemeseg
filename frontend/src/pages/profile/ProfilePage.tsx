@@ -4,6 +4,7 @@ import { getMe, getUserPreference, setUserPreference, updateMyPhone } from '../.
 import type { ProfileData } from '../../services/user.service';
 import { useToast } from '../../contexts/ToastContext';
 import ChangePasswordModal from './ChangePasswordModal';
+import Selector from '../../components/common/Selector';
 import { errorTelefono } from '../../utils/telefono';
 import { usePerm } from '../../contexts/PermissionsContext';
 
@@ -126,7 +127,7 @@ export default function ProfilePage() {
       <div className="page-container">
         <div className="empty-state">
           <p>No se pudo cargar el perfil</p>
-          <button className="auth-btn" onClick={() => navigate('/dashboard')}>Volver al dashboard</button>
+          <button className="auth-btn" onClick={() => navigate('/dashboard')}>Volver al inicio</button>
         </div>
       </div>
     );
@@ -135,7 +136,7 @@ export default function ProfilePage() {
   return (
     <div className="page-container">
       <button className="btn-back" onClick={() => navigate('/dashboard')}>
-        &larr; Volver al dashboard
+        &larr; Volver al inicio
       </button>
 
       <div className="page-card" style={{ maxWidth: '640px' }}>
@@ -249,9 +250,9 @@ export default function ProfilePage() {
         </div>
 
         <div className="profile-tools-section">
-          <h2 className="profile-tools-title">Herramientas asignadas ({profile.toolAssignments.length})</h2>
+          <h2 className="profile-tools-title">Equipos y programas asignados ({profile.toolAssignments.length})</h2>
           {profile.toolAssignments.length === 0 ? (
-            <div className="profile-tools-empty">No tienes herramientas asignadas</div>
+            <div className="profile-tools-empty">No tienes equipos ni programas asignados</div>
           ) : (
             <div className="profile-tools-grid">
               {profile.toolAssignments.map((ta) => (
@@ -293,16 +294,16 @@ export default function ProfilePage() {
                         <div className="profile-option-hint" style={{ margin: 0 }}>{t.detalle}</div>
                       </td>
                       <td>
-                        <select
-                          className="filter-select"
+                        <Selector
                           aria-label={`Cómo recibir: ${t.titulo}`}
                           value={avisosCorreo[t.clave] ? 'correo' : 'app'}
                           disabled={guardandoAviso !== null}
-                          onChange={(e) => cambiarAviso(t.clave, e.target.value === 'correo')}
-                        >
-                          <option value="app">Solo en la app</option>
-                          <option value="correo">En la app y por correo</option>
-                        </select>
+                          onChange={(v) => cambiarAviso(t.clave, v === 'correo')}
+                          options={[
+                            { value: 'app', label: 'Solo en la app' },
+                            { value: 'correo', label: 'En la app y por correo' },
+                          ]}
+                        />
                       </td>
                     </tr>
                   ))}
@@ -316,7 +317,8 @@ export default function ProfilePage() {
           <h2 className="profile-tools-title">Seguridad</h2>
           {profile.hasPassword ? (
             <div>
-              <button className="btn-secondary" onClick={() => setShowPasswordModal(true)}>
+              {/* Con borde y color de acción: el gris liso se leía como un botón apagado. */}
+              <button className="btn-contorno" onClick={() => setShowPasswordModal(true)}>
                 Cambiar contraseña
               </button>
             </div>

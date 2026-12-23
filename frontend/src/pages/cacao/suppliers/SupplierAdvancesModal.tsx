@@ -1,13 +1,41 @@
 import { useEffect, useState } from 'react';
-import { Ban } from 'lucide-react';
 import {
   getSupplierAdvances, createSupplierAdvance, voidSupplierAdvance, type SupplierAdvances, type SupplierAdvance,
 } from '../../../services/cacao.service';
 import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import PromptDialog from '../../../components/common/PromptDialog';
+import MotivoDialog from '../MotivoDialog';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage, formatDateEc, formatMoney, PAYMENT_METHOD_LABEL } from '../utils';
+import { Seccion, Rejilla, Campo, Estado, useAvisoExito } from '../ui';
+import SelectorCacao from '../SelectorCacao';
+import { useTablaCacao } from '../useTablaCacao';
+// Métodos de pago que se pueden elegir al registrar un pago o cobro.
+const METODOS_PAGO = [{ value: 'TRANSFER', label: 'Transferencia' }, { value: 'CASH', label: 'Efectivo' }, { value: 'CHECK', label: 'Cheque' }];
+
+import '../../../components/common/select-flecha.css';
+import '../cacao-pagos.css';
+
+const codigoLiq = (id: number) => `LIQ-${String(id).padStart(4, '0')}`;
+
+/** Estado de un anticipo vigente: «Descontado en LIQ-…» si ya se descontó entero; «Vigente» con lo descontado debajo si solo en parte. */
+function estadoAnticipo(a: SupplierAdvance) {
+  const en = a.descontadoEn ?? [];
+  const codigos = en.map((x) => codigoLiq(x.id)).join(', ');
+  if (en.length > 0 && (a.descontado ?? 0) >= a.amount - 0.004) {
+    return <Estado tono="info">Descontado en {codigos}</Estado>;
+  }
+  if (en.length > 0) {
+    return (
+      <>
+        <Estado tono="ok">Vigente</Estado>
+        <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{formatMoney(a.descontado ?? 0)} descontados en {codigos}</span>
+      </>
+    );
+  }
+  return <Estado tono="ok">Vigente</Estado>;
+}
 
 function hoy() {
   const d = new Date();
@@ -31,12 +59,17 @@ export default function SupplierAdvancesModal({
   /** Avisa a la lista que cambió el saldo. */
   onChange: () => void;
 }) {
+  const exito = useAvisoExito();
   const [data, setData] = useState<SupplierAdvances | null>(null);
   const [form, setForm] = useState(FORM_VACIO);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   const [anulando, setAnulando] = useState<SupplierAdvance | null>(null);
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
+  const [confirmarSalir, setConfirmarSalir] = useState(false);
+  // Hay algo escrito en «Registrar un anticipo» que todavía no se guardó.
+  const sucio = form.amount.trim() !== '' || form.reference.trim() !== '' || form.note.trim() !== '';
+  const cerrar = () => { if (sucio) setConfirmarSalir(true); else onClose(); };
 
   useEffect(() => {
     getSupplierAdvances(supplierId)
@@ -59,11 +92,47 @@ export default function SupplierAdvancesModal({
       });
       setForm(FORM_VACIO());
       setData(await getSupplierAdvances(supplierId));
+      exito.mostrar(`Anticipo de ${formatMoney(monto)} registrado`);
       onChange();
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo registrar el anticipo. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
   }
+
+  // Movimientos con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const anticipos = data?.anticipos ?? [];
+  const t = useTablaCacao<SupplierAdvance>({
+    clave: 'proveedor-anticipos',
+    filas: anticipos,
+    idFila: (a) => a.id,
+    anchoAcciones: 100,
+    estiloFila: (a) => (a.voidedAt ? { color: '#a0aec0' } : undefined),
+    principal: { key: 'fecha', ancho: 100, anchoExacto: true, label: 'Fecha', filtro: { tipo: 'fecha', soloDia: true, getValue: (a) => a.date?.slice(0, 10) }, orden: (a) => a.date, excel: { tipo: 'fecha' }, celda: (a) => formatDateEc(a.date) },
+    columnas: [
+      { key: 'monto', ancho: 110, anchoExacto: true, derecha: true, label: 'Monto', filtro: { tipo: 'numero', getValue: (a) => a.amount, formato: (n: number) => formatMoney(n) }, orden: (a) => a.amount, excel: { tipo: 'moneda', titulo: 'Monto ($)' }, celda: (a) => (a.voidedAt ? <s>{formatMoney(a.amount)}</s> : <strong>{formatMoney(a.amount)}</strong>) },
+      { key: 'como', ancho: 120, anchoExacto: true, label: 'Cómo', filtro: { tipo: 'valores', getValues: (a) => PAYMENT_METHOD_LABEL[a.method] || a.method }, orden: (a) => PAYMENT_METHOD_LABEL[a.method] || a.method, celda: (a) => PAYMENT_METHOD_LABEL[a.method] || a.method },
+      { key: 'referencia', ancho: 150, anchoExacto: true, label: 'Referencia', filtro: { tipo: 'texto', getValue: (a) => a.reference || a.note }, orden: (a) => a.reference || a.note, excel: { valor: (a) => a.reference || a.note || '' }, celda: (a) => <span className="truncate" title={a.note || undefined}>{a.reference || a.note || '—'}</span> },
+      {
+        key: 'estado', ancho: 200, anchoExacto: true, label: 'Estado',
+        filtro: { tipo: 'valores', getValues: (a) => (a.voidedAt ? 'Anulado' : (a.descontado ?? 0) >= a.amount - 0.004 && (a.descontadoEn?.length ?? 0) > 0 ? 'Descontado' : 'Vigente') },
+        orden: (a) => (a.voidedAt ? 'Anulado' : 'Vigente'),
+        excel: { valor: (a) => (a.voidedAt ? `Anulado${a.voidReason ? `: ${a.voidReason}` : ''}` : (a.descontadoEn ?? []).length > 0 ? `Descontado en ${(a.descontadoEn ?? []).map((x) => codigoLiq(x.id)).join(', ')}` : 'Vigente') },
+        celda: (a) => (a.voidedAt ? (
+          <>
+            <Estado tono="neutro">Anulado</Estado>
+            <span className="cp-celda-pie" style={{ textAlign: 'left', whiteSpace: 'normal' }}>{a.voidReason ? `Motivo: ${a.voidReason}` : 'Sin motivo registrado'}</span>
+          </>
+        ) : estadoAnticipo(a)),
+      },
+    ],
+    acciones: (a) => (
+      !a.voidedAt && !((a.descontado ?? 0) >= a.amount - 0.004 && (a.descontadoEn?.length ?? 0) > 0) ? (
+        <button type="button" className="btn-sm-edit btn-sm-edit--texto cp-anular"
+          onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular este anticipo (solo si todavía no se descontó en una liquidación)">Anular</button>
+      ) : null
+    ),
+  });
 
   async function anular(motivo: string) {
     const a = anulando;
@@ -72,6 +141,7 @@ export default function SupplierAdvancesModal({
     setError('');
     try {
       setData(await voidSupplierAdvance(a.id, motivo));
+      exito.mostrar('Anticipo anulado');
       onChange();
     } catch (err: any) {
       setError(apiErrorMessage(err, 'No se pudo anular el anticipo.'));
@@ -79,101 +149,85 @@ export default function SupplierAdvancesModal({
   }
 
   return (
-    <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+    <div className="modal-overlay" onClick={cerrar}>
+      <div className="modal modal-ventas-lg cc-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Anticipos de {supplierName}</h3>
-          <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
+          <button type="button" className="modal-close" onClick={cerrar} aria-label="Cerrar">✕</button>
         </div>
         <div className="modal-body">
-          <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>
+          <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
             Dinero que le adelantaste. Al crear una liquidación de este proveedor se propone descontarlo de lo que se le debe pagar.
           </p>
           <ErrorBanner mensaje={error} />
+          {exito.aviso}
 
-          <div style={{ padding: '12px 16px', backgroundColor: '#f0fff4', border: '1px solid #c6f6d5', borderRadius: 8 }}>
-            <div style={{ fontSize: 12, color: '#276749', fontWeight: 600, textTransform: 'uppercase' }}>Saldo disponible</div>
-            <div style={{ fontSize: 24, fontWeight: 800, color: '#22543d' }}>{data ? formatMoney(data.saldo) : '…'}</div>
-          </div>
-
-          <div className="form-section-title">Registrar un anticipo</div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Fecha *</label>
-              <DateInput value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="ant-monto">Monto ($) *</label>
-              <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="ant-metodo">Cómo se entregó</label>
-              <select id="ant-metodo" value={form.method} onChange={(e) => setForm({ ...form, method: e.target.value })}>
-                <option value="TRANSFER">Transferencia</option>
-                <option value="CASH">Efectivo</option>
-                <option value="CHECK">Cheque</option>
-              </select>
-            </div>
-          </div>
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="ant-ref">Referencia</label>
-              <input id="ant-ref" type="text" maxLength={120} autoComplete="off" placeholder="N.º de transferencia o cheque" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="ant-nota">Nota</label>
-              <input id="ant-nota" type="text" maxLength={300} autoComplete="off" placeholder="Para qué fue el adelanto" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
-            </div>
-          </div>
-          <div>
-            <button type="button" className="auth-btn" onClick={registrar} disabled={saving}>{saving ? 'Guardando…' : 'Registrar anticipo'}</button>
+          <div className="cp-saldo">
+            <span>Saldo disponible</span>
+            <strong>{data ? formatMoney(data.saldo) : '…'}</strong>
           </div>
 
-          <div className="form-section-title">Movimientos</div>
+          <Seccion titulo="Registrar un anticipo">
+            <Rejilla>
+              <Campo etiqueta="Fecha" obligatorio ancho={4}>
+                <DateInput value={form.date} onChange={(v) => setForm({ ...form, date: v })} />
+              </Campo>
+              <Campo etiqueta="Monto ($)" htmlFor="ant-monto" obligatorio ancho={4}>
+                <input id="ant-monto" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej.: 500.00" value={form.amount} onChange={(e) => setForm({ ...form, amount: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Cómo se entregó" htmlFor="ant-metodo" ancho={4}>
+                <SelectorCacao id="ant-metodo" value={form.method} options={METODOS_PAGO} onChange={(v) => setForm({ ...form, method: String(v) || 'TRANSFER' })} />
+              </Campo>
+              <Campo etiqueta="Referencia" htmlFor="ant-ref" ancho={6}>
+                <input id="ant-ref" type="text" maxLength={120} autoComplete="off" placeholder="N.º de transferencia o cheque" value={form.reference} onChange={(e) => setForm({ ...form, reference: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Nota" htmlFor="ant-nota" ancho={6}>
+                <input id="ant-nota" type="text" maxLength={300} autoComplete="off" placeholder="Para qué fue el adelanto" value={form.note} onChange={(e) => setForm({ ...form, note: e.target.value })} />
+              </Campo>
+            </Rejilla>
+            <div style={{ marginTop: 12 }}>
+              <button type="button" className="auth-btn" onClick={registrar} disabled={saving}>{saving ? 'Guardando…' : 'Registrar anticipo'}</button>
+            </div>
+          </Seccion>
+
+          <Seccion titulo="Movimientos">
           {!data ? (
             <div className="loading-state">Cargando anticipos...</div>
           ) : data.anticipos.length === 0 ? (
             <div className="empty-state">Este proveedor todavía no tiene anticipos.</div>
           ) : (
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table">
-                <thead>
-                  <tr><th>Fecha</th><th>Monto</th><th>Cómo</th><th>Referencia</th><th>Estado</th><th className="col-acciones"><span className="visually-hidden">Acciones</span></th></tr>
-                </thead>
-                <tbody>
-                  {data.anticipos.map((a) => (
-                    <tr key={a.id} style={a.voidedAt ? { opacity: 0.55 } : undefined}>
-                      <td>{formatDateEc(a.date)}</td>
-                      <td style={{ fontWeight: 700 }}>{formatMoney(a.amount)}</td>
-                      <td>{PAYMENT_METHOD_LABEL[a.method] || a.method}</td>
-                      <td><span className="truncate" title={a.note || undefined}>{a.reference || a.note || '—'}</span></td>
-                      <td>{a.voidedAt ? <span title={a.voidReason || undefined}>Anulado</span> : 'Vigente'}</td>
-                      <td className="col-acciones">
-                        {!a.voidedAt ? (
-                          <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
-                            onClick={() => (puedeEditar ? setAnulando(a) : setSoloAdmin('anule anticipos'))} title="Anular anticipo" aria-label="Anular anticipo"><Ban size={14} /></button>
-                        ) : <span className="icon-btn" />}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
+            <>
+              <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{t.selectorColumnas}</div>
+              {t.tabla}
+            </>
           )}
+          </Seccion>
         </div>
         <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
+          <button type="button" className="btn-secondary" onClick={cerrar}>Cerrar</button>
         </div>
       </div>
 
       {anulando && (
-        <PromptDialog
+        <MotivoDialog
+          tipo="PAGO"
           title="Anular anticipo"
+          ejemplo="el monto se digitó mal"
           message={`Indica por qué se anula el anticipo de ${formatMoney(anulando.amount)}. Solo se puede si todavía no se descontó en una liquidación.`}
-          confirmLabel="Anular"
-          required
+          confirmLabel="Anular anticipo"
           onCancel={() => setAnulando(null)}
           onConfirm={anular}
+        />
+      )}
+      {confirmarSalir && (
+        <ConfirmDialog
+          title="¿Descartar cambios?"
+          message="Escribiste un anticipo que todavía no se registró. Si cierras la ventana se pierde."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setConfirmarSalir(false); onClose(); }}
+          onCancel={() => setConfirmarSalir(false)}
         />
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}

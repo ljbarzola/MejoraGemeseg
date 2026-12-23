@@ -62,23 +62,12 @@ export function normalizarTiposSello(valor: unknown): string[] {
 
 // ───────────────────────────── Sellos efectivos ─────────────────────────────
 
-export type EstadoSello =
-  /** Lo escribió la oficina y el custodio todavía no lo vio. */
-  | 'POR_CONFIRMAR'
-  /** Lo escribió la oficina y el custodio lo confirmó tal cual. */
-  | 'CONFIRMADO'
-  /** Lo escribió la oficina y el custodio lo cambió. */
-  | 'CORREGIDO'
-  /** Lo registró el custodio. */
-  | 'CUSTODIO';
-
 export interface SelloEfectivo {
   id: string;
   tipo: string;
   numero: string;
   contenedor: number | null;
   fotoUuid: string | null;
-  estado: EstadoSello;
   registradoPor: string | null;
 }
 
@@ -130,8 +119,10 @@ export function sellosGuardados(guia: GuiaCustodia | null | undefined): GuiaSell
 export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfectivo[] {
   const g = guia ?? {};
   const nContenedores = (g.contenedores ?? []).length;
+  // Un sello viejo sin contenedor (o con uno que ya no existe) de un viaje con UN solo contenedor es de ese contenedor: solo
+  // se asigna al leer, no se reescribe nada. Con varios contenedores queda «sin asignar» hasta que la oficina elija.
   const contenedorValido = (c: number | null | undefined): number | null =>
-    typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < nContenedores ? c : null;
+    typeof c === 'number' && Number.isInteger(c) && c >= 0 && c < nContenedores ? c : nContenedores === 1 ? 0 : null;
 
   const guardados = sellosGuardados(g);
   const porId = new Map(guardados.map((s) => [s.id, s]));
@@ -142,18 +133,16 @@ export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfe
     const propio = porId.get(d.id);
     usados.add(d.id);
     if (!propio) {
-      salida.push({ id: d.id, tipo: d.tipo, numero: d.numero, contenedor: d.contenedor, fotoUuid: null, estado: 'POR_CONFIRMAR', registradoPor: null });
+      salida.push({ id: d.id, tipo: d.tipo, numero: d.numero, contenedor: d.contenedor, fotoUuid: null, registradoPor: null });
       continue;
     }
     if (propio.eliminado) continue;
-    const igual = propio.tipo === d.tipo && propio.numero === d.numero && propio.contenedor === d.contenedor;
     salida.push({
       id: propio.id,
       tipo: propio.tipo,
       numero: propio.numero,
       contenedor: contenedorValido(propio.contenedor),
       fotoUuid: propio.fotoUuid ?? null,
-      estado: igual ? 'CONFIRMADO' : 'CORREGIDO',
       registradoPor: propio.registradoPor ?? null,
     });
   }
@@ -165,13 +154,27 @@ export function sellosEfectivos(guia: GuiaCustodia | null | undefined): SelloEfe
       numero: s.numero,
       contenedor: contenedorValido(s.contenedor),
       fotoUuid: s.fotoUuid ?? null,
-      // Con `campoId` nació de uno de la oficina que ya no está en el viaje: se conserva como confirmado.
-      // Con `origen` lo escribió la oficina en el formulario: por confirmar hasta que el custodio lo revise.
-      estado: s.origen === 'OFICINA' ? (s.revision ?? 'POR_CONFIRMAR') : s.campoId ? 'CONFIRMADO' : 'CUSTODIO',
       registradoPor: s.registradoPor ?? null,
     });
   }
   return salida;
+}
+
+/**
+ * Los sellos agrupados por contenedor (2026-12-22): `porContenedor[i]` son los del contenedor `i`; `sinAsignar` los viejos que
+ * no se pueden ubicar (viaje con varios contenedores). Ningún sello se pierde.
+ */
+export function agruparSellosPorContenedor<T extends { contenedor: number | null }>(
+  sellos: T[],
+  nContenedores: number,
+): { porContenedor: T[][]; sinAsignar: T[] } {
+  const porContenedor: T[][] = Array.from({ length: nContenedores }, () => []);
+  const sinAsignar: T[] = [];
+  for (const s of sellos) {
+    if (typeof s.contenedor === 'number' && s.contenedor >= 0 && s.contenedor < nContenedores) porContenedor[s.contenedor].push(s);
+    else sinAsignar.push(s);
+  }
+  return { porContenedor, sinAsignar };
 }
 
 /**
@@ -191,7 +194,7 @@ export function conservarSellos(previa: GuiaCustodia | null | undefined, nConten
 /**
  * Los sellos que manda el formulario de la oficina (2026-12-09): la lista COMPLETA de sellos del viaje, cada uno con su
  * tipo, su número (opcional) y el contenedor donde va. Lo que ya tenían los sellos guardados (foto, quién lo registró,
- * si el custodio lo confirmó) se conserva por `id`; un sello nuevo queda «de la oficina, por confirmar».
+ * si el custodio lo corrigió) se conserva por `id`. Un sello de la oficina es un sello normal: nadie espera confirmación.
  */
 export function normalizarSellosOficina(
   entrada: unknown,
@@ -220,6 +223,12 @@ export function normalizarSellosOficina(
     if (vistos.has(id)) throw new BadRequestException(`El sello ${i + 1} está repetido.`);
     vistos.add(id);
     const previo = previos.get(id);
+    // Cada sello va en un contenedor (2026-12-22). Con un solo contenedor se asigna solo; con varios se exige elegirlo, salvo en
+    // un sello viejo que ya estaba sin contenedor (se conserva «sin asignar» hasta que la oficina lo ubique).
+    if (contenedor === null && nContenedores === 1) contenedor = 0;
+    if (contenedor === null && nContenedores > 1 && !(previo && !previo.eliminado && (previo.contenedor ?? null) === null)) {
+      throw new BadRequestException(`Elige el contenedor del sello ${i + 1}.`);
+    }
     if (previo && !previo.eliminado) {
       const igual = previo.tipo === tipo && previo.numero === numero && previo.contenedor === contenedor;
       // Un sello que venía de un campo de la oficina pasa a ser un sello normal de la lista, ya revisado por el custodio.

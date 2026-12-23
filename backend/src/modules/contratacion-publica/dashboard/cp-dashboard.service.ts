@@ -64,7 +64,9 @@ export class CPDashboardService {
       }),
       this.prisma.cPEntregaDocumento.findMany({
         where: {
-          solicitud: { companyId, entidadId: { in: entidadIds } },
+          // Incluye los pedidos de entidades sin registrar (entidadId nulo): cuentan en Entregas, como «Otras».
+          // Solo solicitudes ENVIADAS: un borrador todavía no se le pidió a nadie y no cuenta como entrega.
+          solicitud: { companyId, areaPide: null, estado: 'ENVIADA', OR: [{ entidadId: { in: entidadIds } }, { entidadId: null }] },
           fechaLimite: { gte: aFecha(q.desde), lte: aFecha(q.hasta) },
         },
         select: {
@@ -131,7 +133,9 @@ export class CPDashboardService {
       };
     }
 
-    return armarDashboard({
+    // Las archivadas no cuentan en «registradas»; se anota cuántas son para que la lista de Entidades (que las muestra si se quita el filtro) cuadre.
+    const entidadesArchivadas = await this.prisma.cPEntidadPublica.count({ where: { companyId, archivada: true, ...(q.tipo ? { tipo: q.tipo } : {}) } });
+    const tablero = armarDashboard({
       hoy,
       entidades,
       contratos: contratos.map((c) => ({
@@ -155,5 +159,6 @@ export class CPDashboardService {
       })),
       operaciones,
     });
+    return { ...tablero, kpis: { ...tablero.kpis, entidadesArchivadas } };
   }
 }

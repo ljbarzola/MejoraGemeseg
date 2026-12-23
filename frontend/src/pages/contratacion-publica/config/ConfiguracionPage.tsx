@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { SlidersHorizontal, FolderOpen, FileText, Mail } from 'lucide-react';
+import { SlidersHorizontal, FolderOpen, FileText, Mail, Bell, BellRing } from 'lucide-react';
 import { getCamposEntidad, getCarpetaEntregas } from '../../../services/contratacion-publica.service';
 import type { CPCarpetaEntregas, CPEntidadCampo } from '../../../types/contratacion-publica';
 import { usePerm } from '../../../contexts/PermissionsContext';
@@ -9,15 +9,19 @@ import PageTabs from '../../../components/common/PageTabs';
 import CamposEntidadModal from '../CamposEntidadModal';
 import CarpetaDrivePanel from '../CarpetaDrivePanel';
 import PlantillaInformeConfig from './PlantillaInformeConfig';
+import AlertasDashboardConfig from './AlertasDashboardConfig';
 import CorreoEnvioPanel from '../../../components/personal/CorreoEnvioPanel';
+import CobrosConfigPanel from '../../../components/contratacion-publica/cobros/CobrosConfigPanel';
 
-type Pestana = 'campos' | 'drive' | 'informe' | 'correo';
+type Pestana = 'campos' | 'drive' | 'informe' | 'correo' | 'alertas' | 'cobros';
 
 const PESTANAS = [
   { key: 'campos' as const, label: 'Campos de la entidad', icon: SlidersHorizontal },
   { key: 'drive' as const, label: 'Carpeta de Drive', icon: FolderOpen },
   { key: 'informe' as const, label: 'Plantilla del informe', icon: FileText },
   { key: 'correo' as const, label: 'Correo de envío', icon: Mail },
+  { key: 'alertas' as const, label: 'Alertas del Dashboard', icon: Bell },
+  { key: 'cobros' as const, label: 'Avisos de cobro', icon: BellRing },
 ];
 
 /**
@@ -55,7 +59,7 @@ export default function ConfiguracionPage() {
       <CPPageHeader
         pantalla="configuracion"
         title="Configuración"
-        description="Lo que se ajusta una vez y usan el resto de pantallas: los datos extra de cada entidad, la carpeta de Google Drive y la plantilla del informe mensual."
+        description="Lo que se ajusta una vez y usan el resto de pantallas: los datos extra de cada entidad, la carpeta de Google Drive, la plantilla del informe mensual y las alertas del Dashboard."
       />
 
       <PageTabs
@@ -69,7 +73,9 @@ export default function ConfiguracionPage() {
 
       {pestana === 'campos' && <CamposEntidadModal embebido soloLectura={!puedeEditar} campos={campos} onChange={setCampos} />}
       {pestana === 'informe' && <PlantillaInformeConfig />}
+      {pestana === 'cobros' && <CobrosConfigPanel puedeEditar={puedeEditar} />}
       {pestana === 'correo' && <CorreoEnvioPanel modulo="CONTRATACION_PUBLICA" />}
+      {pestana === 'alertas' && <AlertasDashboardConfig puedeEditar={puedeEditar} />}
       {pestana === 'drive' && <CarpetaDrivePanel actual={carpeta} puedeEditar={puedeEditar} onGuardada={setCarpeta} />}
     </div>
   );

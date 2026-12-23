@@ -1,0 +1,51 @@
+/* Inventario «Por contrato» (2026-12-17, ronda 5): jerarquía contrato → puestos → armas, sobria y sin color decorativo.
+   El color solo significa algo: verde = vigente, ámbar = pendiente, gris = terminado o neutro, rojo = vencido o falta, azul = enlaces.
+   Contrato: fila blanca con el número en negrita; separado del siguiente por UNA línea de 1 px y 12 px de aire. Con el contrato abierto
+   lleva una barra azul marino a la izquierda; sus puestos van con sangría de 48 px sobre fondo gris muy suave. */
+.inv-tabla .inv-sep td { padding: 0; height: 12px; border: 0 !important; background: #fff; }
+.inv-tabla .inv-sep:hover td { background: #fff; }
+
+.inv-tabla tr.inv-contrato > td { background: #fff; border-top: 1px solid #d9dee5; border-bottom: 0; padding-top: 14px; padding-bottom: 12px; vertical-align: middle; }
+.inv-tabla tr.inv-contrato:hover > td { background: #f6f8fb; }
+.inv-tabla tr.inv-contrato:not(.fila-desplegable):hover > td { background: #fff; }
+.inv-tabla tr.inv-contrato--abierto > td:first-child { box-shadow: inset 3px 0 0 #1a2340; }
+.inv-tabla tr.inv-contrato .inv-contrato-num { font-size: 1rem; font-weight: 700; color: #1a202c; white-space: nowrap; }
+.inv-tabla tr.inv-contrato .inv-contrato-num--vacio { font-weight: 600; color: #8a93a2; }
+.inv-tabla tr.inv-contrato .inv-contrato-sub { display: block; font-size: 0.85rem; color: #4a5568; font-weight: 400; margin-top: 2px; }
+.inv-nowrap { white-space: nowrap; }
+
+.inv-tabla tr.inv-puesto > td { background: #f7f8fa; border-top: 0; border-bottom: 1px solid #edf0f4; padding-top: 10px; padding-bottom: 10px; }
+.inv-tabla tr.inv-puesto:hover > td { background: #f0f2f6; }
+.inv-tabla tr.inv-puesto > td:first-child { padding-left: 48px; }
+.inv-tabla tr.inv-puesto--ultimo > td { border-bottom: 0; }
+.inv-puesto-nombre { display: flex; align-items: baseline; gap: 10px; min-width: 0; }
+.inv-puesto-etiqueta { flex: none; font-size: 0.75rem; font-weight: 600; color: #8a93a2; }
+.inv-puesto-boton { background: none; border: 0; padding: 0; cursor: pointer; text-align: left; font: inherit; font-size: 0.9rem; font-weight: 600; color: #1a202c; }
+.inv-puesto-boton:hover { text-decoration: underline; }
+
+/* Cabecera clicable: la flecha es la compartida (components/common/chevronFila.css). */
+.inv-contrato-toggle { background: none; border: 0; padding: 0; cursor: pointer; display: flex; align-items: flex-start; gap: 12px; text-align: left; font: inherit; color: inherit; }
+.inv-contrato-toggle--fijo { cursor: default; }
+.inv-contrato-toggle:focus-visible { outline: 2px solid #1a2340; outline-offset: 3px; border-radius: 8px; }
+.inv-contrato-toggle .fila-chevron { margin-top: -2px; }
+
+/* Vigencia: una sola línea. */
+.inv-vigencia { white-space: nowrap; }
+.inv-vigencia--vigente { background: #dcf3e4; color: #1f6b3b; }
+.inv-vigencia--pendiente { background: #fbf3e4; color: #8a5a00; }
+.inv-vigencia--terminado { background: #eef0f3; color: #4a5568; }
+.inv-vigencia-fecha { font-size: 0.75rem; color: #6b7280; margin-top: 3px; white-space: nowrap; }
+.inv-por-inspeccionar { font-size: 0.78rem; color: #b7791f; white-space: nowrap; margin-top: 1px; }
+
+/* Ayuda de una línea arriba de una pestaña: neutra. */
+.inv-ayuda-pestana { margin: 0 0 14px; padding: 9px 14px; font-size: 0.88rem; color: #4a5568; background: #f7f8fa; border-left: 3px solid #cbd5e0; border-radius: 6px; display: flex; gap: 12px; align-items: baseline; flex-wrap: wrap; }
+.inv-ayuda-pestana a, .inv-ayuda-pestana .enlace-tabla { color: #2b6cb0; font-weight: 600; text-decoration: none; }
+
+/* La primera columna es fija (fondo opaco, styles.css «Columnas fijas»): aquí toma el color de su fila. */
+.tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-contrato > td:nth-child(1) { background: #fff; }
+.tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-contrato:hover > td:nth-child(1) { background: #f6f8fb; }
+.tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-contrato:not(.fila-desplegable):hover > td:nth-child(1) { background: #fff; }
+.tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-puesto > td:nth-child(1) { background: #f7f8fa; }
+.tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-puesto:hover > td:nth-child(1) { background: #f0f2f6; }
+/* El primer campo fijo conserva su barra de contrato abierto. */
+.tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-contrato--abierto > td:nth-child(1) { box-shadow: inset 3px 0 0 #1a2340; }

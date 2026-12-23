@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import {
-  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Clock, Cloud, CloudOff, Flag, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
+  AlertTriangle, BookOpen, Camera, CheckCircle2, ClipboardList, Clock, Cloud, CloudOff, Flag, ListChecks, Menu, MapPin, MessageSquarePlus, PenLine, Phone, Plus, Send, UploadCloud,
 } from 'lucide-react';
 import type {
   EstadoViaje, FotoPedida, MomentoFoto, OperacionCarga, PuntoCampo, TipoNovedad, ViajeCampo, CambioGuia,
@@ -18,7 +18,7 @@ import FotosSlot from './FotosSlot';
 import Hoja from './Hoja';
 import Procedimientos from './Procedimientos';
 import HojaLlegada from './HojaLlegada';
-import { HojaContenedor, HojaHacienda, HojaSello, TarjetaCarga, dondeVaElSello, type HojaCarga } from './CargaSellos';
+import { HojaContenedor, HojaHacienda, HojaSello, TarjetaCarga, type HojaCarga } from './CargaSellos';
 import Campo, { Req } from './Campo';
 import { AvisoBorrador, ViajeBorrador, guardarHojaAbierta, leerHojaAbierta, useBorrador } from './borrador';
 import { irAlCampo, useErrores } from './errores';
@@ -28,6 +28,7 @@ import AvisoMarcacion, { AlarmaMarcacion, PreparacionSalida } from './AvisoMarca
 import HojaMarcacion from './HojaMarcacion';
 import HojaParada from './HojaParada';
 import type { SeguimientoVista } from './useSeguimientoCampo';
+import { HojaMisViajes, TarjetaSiguienteViaje, siguienteViaje, type MisViajesDatos } from './MisViajes';
 
 /** Una foto lista para guardar: comprimida, con su hora y de dónde salió (cámara o galería). */
 export type FotoTomada = FotoElegida;
@@ -52,7 +53,7 @@ export interface VistaViaje {
   horaSalida: string | null;
   horaLlegada: string | null;
   puntos: (PuntoCampo & { marcado: string | null; pendiente: boolean })[];
-  puntosLibres: { texto: string; ocurridoEn: string }[];
+  puntosLibres: { clientUuid?: string; texto: string; ocurridoEn: string }[];
   novedades: { clientUuid: string; novedadTipo: TipoNovedad; texto?: string | null; ocurridoEn: string; pendiente: boolean }[];
   /** Lo que el custodio ya avisó sobre los datos del viaje (las que aún no subieron llevan `pendiente`). */
   observaciones: { clientUuid: string; texto: string; ocurridoEn: string; autorNombre?: string | null; pendiente: boolean }[];
@@ -66,7 +67,7 @@ export interface AccionesViaje {
   onFotoSlot: (momento: MomentoFoto, etiqueta: string, fotos: FotoTomada[]) => Promise<void>;
   onSalida: (texto?: string) => Promise<void>;
   /** «Llegamos»: la firma (si se firmó en la hoja), la llegada con el lugar que escribió el custodio y, si faltaron fotos, el motivo. */
-  onLlegada: (datos: { texto?: string; direccion?: string; ciudad?: string; firma?: { png: string; nombre: string; cedula: string; cargo: string } }) => Promise<void>;
+  onLlegada: (datos: { texto?: string; direccion?: string; ciudad?: string; firma?: { png: string; nombre: string; cedula: string; cargo: string }; sinFirmaMotivo?: string }) => Promise<void>;
   onPunto: (dato: { puntoId?: number; texto?: string }, foto: FotoTomada | null) => Promise<void>;
   onNovedad: (dato: { tipo: TipoNovedad; texto: string }, foto: FotoTomada | null) => Promise<void>;
   onFotoLibre: (foto: FotoTomada, comentario: string) => Promise<void>;
@@ -172,11 +173,11 @@ function HojaNovedad({ onClose, onGuardar, onError }: {
   const { foto, poner } = useFotoLocal();
   const comp = useCompartir();
   return (
-    <Hoja titulo="Novedad" onClose={onClose} bloqueada={guardando}>
+    <Hoja titulo="Incidente en ruta" onClose={onClose} bloqueada={guardando}>
       <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
       <AvisoBorrador control={control} />
-      <Campo id="novedad-tipo" etiqueta="Tipo de novedad" obligatorio error={errores['novedad-tipo']}>
-        <div className="cp-opciones" role="group" aria-label="Tipo de novedad" id="novedad-tipo" tabIndex={-1}>
+      <Campo id="novedad-tipo" etiqueta="Tipo de incidente" obligatorio error={errores['novedad-tipo']}>
+        <div className="cp-opciones" role="group" aria-label="Tipo de incidente" id="novedad-tipo" tabIndex={-1}>
           {NOVEDADES.map((n) => (
             <button key={n.valor} type="button" className="cp-opcion" aria-pressed={tipo === n.valor} onClick={() => { control.poner({ tipo: n.valor }); limpiar('novedad-tipo'); }}>{n.etiqueta}</button>
           ))}
@@ -189,14 +190,14 @@ function HojaNovedad({ onClose, onGuardar, onError }: {
       <CompartirAlGuardar control={comp} />
       <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={async () => {
         const fallos = [];
-        if (!tipo) fallos.push({ id: 'novedad-tipo', mensaje: 'Elige qué tipo de novedad es.' });
+        if (!tipo) fallos.push({ id: 'novedad-tipo', mensaje: 'Elige qué tipo de incidente es.' });
         if (tipo === 'OTRO' && !texto.trim()) fallos.push({ id: 'novedad-texto', mensaje: 'Describe qué pasó.' });
         if (fallos.length || !tipo) { fallar(fallos); return; }
         // Se comparte en este mismo toque (el navegador no deja después de un «await»); el guardado sigue su camino.
-        comp.compartir({ titulo: 'Novedad', hora: new Date().toISOString(), resumen: etiquetaNovedad(tipo), detalles: [{ etiqueta: 'Detalle', valor: texto }], foto: foto?.foto });
+        comp.compartir({ titulo: 'Incidente', hora: new Date().toISOString(), resumen: etiquetaNovedad(tipo), detalles: [{ etiqueta: 'Detalle', valor: texto }], foto: foto?.foto });
         setGuardando(true);
         try { if (await onGuardar({ tipo, texto: texto.trim() }, foto)) control.terminar(); } finally { setGuardando(false); }
-      }}><Send size={22} /> {guardando ? 'Enviando...' : 'Enviar novedad'}</button>
+      }}><Send size={22} /> {guardando ? 'Enviando...' : 'Enviar incidente'}</button>
     </Hoja>
   );
 }
@@ -331,6 +332,9 @@ function HojaFaltanFotos({ faltan, boton, onClose, onConfirmar }: {
   );
 }
 
+/** «Salimos» pide confirmación si falta más que esto para la hora programada. */
+const MINUTOS_SALIDA_TEMPRANA = 30;
+
 type HojaAbierta =
   | { tipo: 'punto'; punto: PuntoCampo }
   | { tipo: 'libre' }
@@ -357,7 +361,7 @@ export default function PantallaViaje(props: Parameters<typeof PantallaViajeInte
 }
 
 function PantallaViajeInterna({
-  vista, acciones, senal, seguimiento, nombreUsuario, onSalir, onError, alertas,
+  vista, acciones, senal, seguimiento, nombreUsuario, onSalir, onError, alertas, misViajes,
 }: {
   vista: VistaViaje;
   acciones: AccionesViaje;
@@ -368,13 +372,20 @@ function PantallaViajeInterna({
   onSalir: () => void;
   onError: (m: string) => void;
   alertas: ReactNode;
+  /** «Mis viajes de hoy»: la lista de viajes de la persona y cómo pasar a otro (null si no se conoce). */
+  misViajes?: MisViajesDatos | null;
 }) {
   const { viaje } = vista;
   const [mensaje, setMensaje] = useState('');
+  // Confirmación de lo último que se guardó (2026-12-22): el custodio ve «✓ Foto de salida guardada» y no duda si se envió.
+  const [confirmacion, setConfirmacion] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [errorFirmaSalida, setErrorFirmaSalida] = useState('');
   const [verDatos, setVerDatos] = useState(false);
   const [verProcedimientos, setVerProcedimientos] = useState(false);
+  const [verMisViajes, setVerMisViajes] = useState(false);
+  // «Salimos» mucho antes de la hora programada: se pide confirmar (puede ser un toque por error o el viaje equivocado).
+  const [confirmaTemprano, setConfirmaTemprano] = useState(false);
   const mensajeRef = useRef<HTMLDivElement>(null);
   // Aviso corto que no es un error (por ejemplo: «adjunta la foto a mano» después de compartir por WhatsApp).
   const [aviso, setAviso] = useState('');
@@ -445,6 +456,11 @@ function PantallaViajeInterna({
   }, [hoja, viaje.id]);
 
   useEffect(() => { if (mensaje) mensajeRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [mensaje]);
+  useEffect(() => {
+    if (!confirmacion) return;
+    const t = window.setTimeout(() => setConfirmacion(''), 3500);
+    return () => window.clearTimeout(t);
+  }, [confirmacion]);
 
   // Mientras se llena la marcación la alarma no suena (si se cierra sin enviar, vuelve a sonar a los 30 s).
   const { pausarAlarma } = seguimiento;
@@ -455,19 +471,25 @@ function PantallaViajeInterna({
   const avisar = (m: string) => { setMensaje(m); onError(m); };
   const cerrar = () => setHoja(null);
   // Guardar desde una hoja: la hoja se cierra siempre; devuelve si salió bien (si no, el borrador queda y el aviso se ve en el cuerpo).
-  const seguro = async (f: () => Promise<void>): Promise<boolean> => {
+  const seguro = async (f: () => Promise<void>, hecho?: string): Promise<boolean> => {
     let ok = true;
-    try { await f(); } catch { ok = false; setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); }
+    try { await f(); if (hecho) setConfirmacion(hecho); } catch (err) { console.error(err); ok = false; setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); }
     cerrar();
     return ok;
   };
-  const hacer = async (f: () => Promise<void>) => {
+  const hacer = async (f: () => Promise<void>, hecho?: string) => {
     setMensaje('');
     setOcupado(true);
-    try { await f(); } catch { setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
+    try { await f(); if (hecho) setConfirmacion(hecho); } catch (err) { console.error(err); setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
   };
 
-  const salimos = () => {
+  const salimos = (yaConfirmado = false) => {
+    // Más de 30 min antes de la hora programada: primero se confirma.
+    const salidaProgramada = viaje.fechaHoraSalida ? new Date(viaje.fechaHoraSalida).getTime() : NaN;
+    if (!yaConfirmado && Number.isFinite(salidaProgramada) && salidaProgramada - Date.now() > MINUTOS_SALIDA_TEMPRANA * 60_000) {
+      setConfirmaTemprano(true);
+      return;
+    }
     // El toque de «Salimos» es el permiso que el navegador exige para poder sonar la alarma después.
     void seguimiento.activarAlarma();
     setMensaje('');
@@ -480,7 +502,7 @@ function PantallaViajeInterna({
     }
     const faltan = faltanDe('SALIDA', pedidasSalida);
     if (faltan.length) { setHoja({ tipo: 'faltan', momento: 'SALIDA', faltan }); return; }
-    void hacer(() => acciones.onSalida());
+    void hacer(() => acciones.onSalida(), 'Salida registrada. La oficina ya sabe que salieron.');
   };
 
   /** Guarda contenedores, haciendas o sellos (con la foto del sello, si la hay): la hoja se cierra y avisa si salió bien. */
@@ -495,9 +517,6 @@ function PantallaViajeInterna({
     <TarjetaCarga
       vista={vista} ocupado={ocupado}
       onAbrir={(carga) => { setMensaje(''); setHoja({ tipo: 'carga', carga }); }}
-      onConfirmarOficina={(sellos) => {
-        void hacer(() => acciones.onCarga(sellos.map((s) => ({ op: 'SELLO' as const, id: s.id, tipo: s.tipo, numero: s.numero, contenedor: s.contenedor })), null));
-      }}
     />
   );
 
@@ -518,7 +537,7 @@ function PantallaViajeInterna({
       <FotosSlot
         key={pedido.nombre} pedido={pedido} fotos={fotosDe(momento, pedido.nombre)}
         deshabilitada={ocupado} viajeCreadoEn={viaje.creadoEn} onError={avisar}
-        onFotos={(fs) => { void hacer(() => acciones.onFotoSlot(momento, pedido.nombre, fs)); }}
+        onFotos={(fs) => { void hacer(() => acciones.onFotoSlot(momento, pedido.nombre, fs), `${fs.length > 1 ? 'Fotos guardadas' : 'Foto guardada'}: ${pedido.nombre}.`); }}
       />
     ));
 
@@ -566,7 +585,15 @@ function PantallaViajeInterna({
       <main className="cp-cuerpo">
         {alertas}
         {mensaje && <div className="cp-msg cp-msg--error" role="alert" ref={mensajeRef}>{mensaje}</div>}
+        {/* Cinta fija bajo la cabecera, sin captura de toques (no bloquea ningún botón y no tapa los de abajo): se ve aunque la persona haya bajado la pantalla. */}
+        {confirmacion && !hoja && <div className="cp-confirmacion" role="status" aria-live="polite">✓ {confirmacion}</div>}
         {aviso && <div className="cp-msg cp-msg--aviso" role="status">{aviso}</div>}
+
+        {misViajes && misViajes.viajes.length > 1 && (
+          <button type="button" className="cp-btn cp-btn--suave" onClick={() => setVerMisViajes(true)}>
+            <ListChecks size={22} /> Mis viajes de hoy ({misViajes.viajes.length})
+          </button>
+        )}
 
         {/* Datos del viaje (solo lectura, plegable) */}
         <section className="cp-card">
@@ -621,19 +648,55 @@ function PantallaViajeInterna({
               ))}
               {vista.puntosLibres.map((p, i) => <div key={i} className="cp-resumen-fila"><b>{horaEC(p.ocurridoEn)}</b><span>{p.texto}</span></div>)}
               {vista.novedades.map((n) => (
-                <div key={n.clientUuid} className="cp-resumen-fila"><b>{horaEC(n.ocurridoEn)}</b><span>Novedad: {etiquetaNovedad(n.novedadTipo)}{n.texto ? ` — ${n.texto}` : ''}</span></div>
+                <div key={n.clientUuid} className="cp-resumen-fila"><b>{horaEC(n.ocurridoEn)}</b><span>Incidente: {etiquetaNovedad(n.novedadTipo)}{n.texto ? ` — ${n.texto}` : ''}</span></div>
               ))}
               <div className="cp-resumen-fila"><b>{horaEC(vista.horaLlegada)}</b><span>Llegada</span></div>
             </div>
+            {viaje.cerradoSinFirmaMotivo && (
+              <div className="cp-msg cp-msg--aviso" role="status">
+                <strong>Se cerró sin la firma del cliente.</strong>
+                <div>Motivo: {viaje.cerradoSinFirmaMotivo}</div>
+              </div>
+            )}
+            {(viaje.seguimiento?.marcaciones ?? []).length > 0 && (
+              <div>
+                <h3 style={{ marginBottom: 4 }}>Marcaciones enviadas ({viaje.seguimiento?.marcaciones.length})</h3>
+                <div className="cp-resumen">
+                  {(viaje.seguimiento?.marcaciones ?? []).map((m) => (
+                    <div key={m.clientUuid} className="cp-resumen-fila"><b>{horaEC(m.ocurridoEn)}</b><span>{m.intacta ? 'Carga y sellos intactos' : 'Se encontró algo en la carga'}{m.texto ? ` — ${m.texto}` : ''}</span></div>
+                  ))}
+                </div>
+              </div>
+            )}
             <Dato etiqueta="Fotos" valor={String(vista.fotos.length)} />
-            {(vista.guia.sellos ?? []).map((s) => (
-              <Dato key={s.id} etiqueta={`Sello ${s.tipo}`} valor={[s.numero, dondeVaElSello(s, vista.guia.contenedores ?? [])].filter(Boolean).join(' · ')} />
-            ))}
+            {/* Los sellos van agrupados por contenedor; los viejos sin contenedor (varios contenedores) salen aparte. */}
+            {(() => {
+              const sellos = vista.guia.sellos ?? [];
+              const conts = vista.guia.contenedores ?? [];
+              const texto = (s: { tipo: string; numero: string }) => (s.numero ? `${s.tipo} ${s.numero}` : `${s.tipo} (sin número)`);
+              if (!conts.length) return sellos.map((s) => <Dato key={s.id} etiqueta="Sello" valor={texto(s)} />);
+              const sueltos = sellos.filter((s) => s.contenedor === null || s.contenedor === undefined || s.contenedor >= conts.length);
+              return (
+                <>
+                  {conts.map((c, i) => {
+                    const suyos = sellos.filter((s) => s.contenedor === i);
+                    return suyos.length ? <Dato key={`c${i}`} etiqueta={`Sellos del contenedor ${i + 1}${c.numero ? ` · ${c.numero}` : ''}`} valor={suyos.map(texto).join(' · ')} /> : null;
+                  })}
+                  {sueltos.length > 0 && <Dato etiqueta="Sellos sin contenedor asignado" valor={sueltos.map(texto).join(' · ')} />}
+                </>
+              );
+            })()}
             {vista.firmas.map((f) => (
               <Dato key={f.momento} etiqueta={f.momento === 'SALIDA' ? 'Firma en origen' : f.momento === 'LLEGADA' ? 'Firma en destino' : f.momento === 'EQUIPO:SALIDA' ? 'Custodio a cargo, al salir' : 'Custodio a cargo, al llegar'} valor={`${f.nombre}${f.cargo ? ` (${f.cargo})` : ''} · ${horaEC(f.firmadaEn)}`} />
             ))}
           </section>
         )}
+
+        {/* El que sigue: el custodio con dos viajes en el día pasa de uno al otro desde aquí. */}
+        {terminado && misViajes && (() => {
+          const sig = siguienteViaje(misViajes.viajes, viaje.id);
+          return sig ? <TarjetaSiguienteViaje datos={misViajes} siguiente={sig} /> : null;
+        })()}
 
         {/* 1. Salida */}
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && (
@@ -669,7 +732,7 @@ function PantallaViajeInterna({
             )}
             {botonDatos}
             <PreparacionSalida s={seguimiento} />
-            <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={salimos}><Flag size={26} /> Salimos</button>
+            <button type="button" className="cp-btn cp-btn--ok" disabled={ocupado} onClick={() => salimos()}><Flag size={26} /> Salimos</button>
           </section>
         )}
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && tarjetaCarga}
@@ -716,14 +779,14 @@ function PantallaViajeInterna({
 
               <button type="button" className="cp-btn" disabled={ocupado} onClick={() => setHoja({ tipo: 'libre' })}><Plus size={22} /> Punto no previsto</button>
               <div className="cp-fila-botones">
-                <button type="button" className="cp-btn cp-btn--peligro" disabled={ocupado} onClick={() => setHoja({ tipo: 'novedad' })}><AlertTriangle size={22} /> Novedad</button>
+                <button type="button" className="cp-btn cp-btn--peligro" disabled={ocupado} onClick={() => setHoja({ tipo: 'novedad' })}><AlertTriangle size={22} /> Incidente</button>
                 <button type="button" className="cp-btn" disabled={ocupado} onClick={() => setHoja({ tipo: 'foto' })}><Camera size={22} /> Foto</button>
               </div>
               {botonDatos}
 
               {vista.novedades.length > 0 && (
                 <div>
-                  <h3 style={{ marginBottom: 4 }}>Novedades enviadas</h3>
+                  <h3 style={{ marginBottom: 4 }}>Incidentes enviados</h3>
                   {vista.novedades.map((n) => (
                     <div key={n.clientUuid} className="cp-resumen-fila"><b>{horaEC(n.ocurridoEn)}</b><span>{etiquetaNovedad(n.novedadTipo)}{n.texto ? ` — ${n.texto}` : ''}{n.pendiente ? ' · por subir' : ''}</span></div>
                   ))}
@@ -761,31 +824,31 @@ function PantallaViajeInterna({
       {hoja?.tipo === 'punto' && (
         <HojaPunto
           punto={hoja.punto} onClose={cerrar} onError={avisar}
-          onGuardar={(foto) => seguro(() => acciones.onPunto({ puntoId: hoja.punto.id }, foto))}
+          onGuardar={(foto) => seguro(() => acciones.onPunto({ puntoId: hoja.punto.id }, foto), `Punto «${hoja.punto.nombre}» marcado${foto ? ' con foto' : ''}.`)}
         />
       )}
-      {hoja?.tipo === 'libre' && <HojaPuntoLibre onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onPunto({ texto }, null))} />}
+      {hoja?.tipo === 'libre' && <HojaPuntoLibre onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onPunto({ texto }, null), 'Punto no previsto guardado.')} />}
       {hoja?.tipo === 'llegada' && <HojaLlegada vista={vista} acciones={acciones} onClose={cerrar} onError={avisar} alertas={alertas} />}
       {hoja?.tipo === 'novedad' && (
-        <HojaNovedad onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onNovedad(dato, foto))} />
+        <HojaNovedad onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onNovedad(dato, foto), `Incidente enviado${foto ? ' con foto' : ''}.`)} />
       )}
       {hoja?.tipo === 'foto' && (
-        <HojaFotoLibre onClose={cerrar} onError={avisar} onGuardar={(foto, c) => seguro(() => acciones.onFotoLibre(foto, c))} />
+        <HojaFotoLibre onClose={cerrar} onError={avisar} onGuardar={(foto, c) => seguro(() => acciones.onFotoLibre(foto, c), 'Foto del recorrido guardada.')} />
       )}
       {hoja?.tipo === 'marcacion' && (
-        <HojaMarcacion onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onMarcacion(dato, foto))} />
+        <HojaMarcacion onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onMarcacion(dato, foto), `Marcación enviada${foto ? ' con foto' : ''}. La oficina ya la ve.`)} />
       )}
       {hoja?.tipo === 'parada' && (
-        <HojaParada motivos={seguimiento.paradaMotivos} onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onParada(dato, foto))} />
+        <HojaParada motivos={seguimiento.paradaMotivos} onClose={cerrar} onError={avisar} onGuardar={(dato, foto) => seguro(() => acciones.onParada(dato, foto), 'Parada avisada a la oficina.')} />
       )}
       {hoja?.tipo === 'destino' && (
         <HojaDestino llegada={viaje.llegada} onClose={cerrar} onGuardar={(d) => seguro(() => acciones.onCarga([{ op: 'DESTINO', ciudad: d.ciudad, direccion: d.direccion }], null))} />
       )}
       {hoja?.tipo === 'observacion' && (
-        <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto))} />
+        <HojaObservacion onClose={cerrar} onGuardar={(texto) => seguro(() => acciones.onObservacion(texto), 'Observación enviada a la oficina.')} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'sello' && (
-        <HojaSello vista={vista} id={hoja.carga.id} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
+        <HojaSello vista={vista} id={hoja.carga.id} contenedorInicial={hoja.carga.contenedor} onClose={cerrar} onError={avisar} onGuardar={guardarCarga} />
       )}
       {hoja?.tipo === 'carga' && hoja.carga.tipo === 'contenedor' && (
         <HojaContenedor vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarConCampos} />
@@ -794,14 +857,14 @@ function PantallaViajeInterna({
         <HojaHacienda vista={vista} indice={hoja.carga.indice} onClose={cerrar} onGuardar={guardarConCampos} />
       )}
       {hoja?.tipo === 'datos' && (
-        <DatosGuia grupos={gruposDeDatos(vista.grupos)} onClose={cerrar} onGuardar={(cambios) => { cerrar(); if (cambios.length) void hacer(() => acciones.onDatos(cambios)); }} />
+        <DatosGuia grupos={gruposDeDatos(vista.grupos)} onClose={cerrar} onGuardar={(cambios) => { cerrar(); if (cambios.length) void hacer(() => acciones.onDatos(cambios), 'Datos del viaje guardados.'); }} />
       )}
       {hoja?.tipo === 'firma' && (
         <FirmaPad
           titulo={hoja.momento === 'SALIDA' ? 'Firma de entrega en origen' : 'Firma de recepción en destino'}
           formulario="firma-salida"
           onClose={cerrar}
-          onGuardar={(f) => { const m = hoja.momento; cerrar(); void hacer(() => acciones.onFirma(m, f)); }}
+          onGuardar={(f) => { const m = hoja.momento; cerrar(); void hacer(() => acciones.onFirma(m, f), 'Firma guardada.'); }}
         />
       )}
       {hoja?.tipo === 'firma-acargo' && personaACargo && (
@@ -810,7 +873,7 @@ function PantallaViajeInterna({
           formulario="firma-acargo-salida"
           nombreFijo={personaACargo.nombre}
           onClose={cerrar}
-          onGuardar={(f) => { cerrar(); void hacer(() => acciones.onFirmaEquipo('SALIDA', f.png)); }}
+          onGuardar={(f) => { cerrar(); void hacer(() => acciones.onFirmaEquipo('SALIDA', f.png), 'Firma del custodio guardada.'); }}
         />
       )}
       {hoja?.tipo === 'faltan' && (
@@ -827,6 +890,19 @@ function PantallaViajeInterna({
         />
       )}
       {verProcedimientos && <Procedimientos onClose={() => setVerProcedimientos(false)} />}
+      {verMisViajes && misViajes && (
+        <HojaMisViajes datos={{ ...misViajes, onCambiar: (id) => { misViajes.onCambiar(id); } }} onClose={() => setVerMisViajes(false)} />
+      )}
+      {confirmaTemprano && (
+        <Hoja titulo="¿Ya salieron?" onClose={() => setConfirmaTemprano(false)}>
+          <div className="cp-msg cp-msg--aviso" role="status">
+            Este viaje está programado para el {fechaHoraEC(viaje.fechaHoraSalida)}. Faltan más de {MINUTOS_SALIDA_TEMPRANA} minutos.
+          </div>
+          <p className="cp-texto">Si tocas «Sí, salimos ahora», la oficina verá que el viaje ya está en camino y empezarán las marcaciones.</p>
+          <button type="button" className="cp-btn cp-btn--ok" onClick={() => { setConfirmaTemprano(false); salimos(true); }}><Flag size={24} /> Sí, salimos ahora</button>
+          <button type="button" className="cp-btn cp-btn--suave" onClick={() => setConfirmaTemprano(false)}>Todavía no</button>
+        </Hoja>
+      )}
       {hoja?.tipo === 'menu' && (
         <Hoja titulo="Menú" onClose={cerrar}>
           <p className="cp-texto">Sesión de <strong>{nombreUsuario}</strong></p>

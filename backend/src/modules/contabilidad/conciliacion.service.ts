@@ -9,6 +9,8 @@ import {
 } from './conciliacion.util';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
+import { GastosService } from './gastos.service';
+import { TIPO_CARGO_BANCO } from './gastos.util';
 
 const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
 const MARGEN_DIAS = 45;
@@ -21,6 +23,7 @@ const sumarDias = (dia: string, n: number) => {
 interface MovFila {
   id: number; extractoId: number; fila: number; fecha: string; descripcion: string; referencia: string; monto: number;
   estado: 'PENDIENTE' | 'CONCILIADO' | 'SIN_PAREJA'; nota: string; conciliadoAt: string | null;
+  notaLibre: string | null; notaAutor: string | null; notaAt: string | null;
 }
 
 export const ETIQUETA_TIPO: Record<TipoPareja, string> = {
@@ -36,7 +39,7 @@ export const ETIQUETA_TIPO: Record<TipoPareja, string> = {
 export class ConciliacionService implements OnModuleInit {
   private readonly logger = new Logger(ConciliacionService.name);
 
-  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService) {}
+  constructor(private readonly prisma: PrismaService, private readonly emisores: EmisoresService, private readonly gastos: GastosService) {}
 
   async onModuleInit() {
     try {
@@ -178,7 +181,7 @@ export class ConciliacionService implements OnModuleInit {
       })),
       ...custodias.map<UnidadPareja>((c) => ({
         clave: `PAGO_CUSTODIA:${c.ids.join('+')}`, tipo: 'PAGO_CUSTODIA', ids: c.ids, monto: r2(c.monto), fecha: c.fecha, referencia: c.referencia,
-        etiqueta: `${c.persona} · ${c.viajes} viaje(s)`, nombres: [c.persona],
+        etiqueta: `${c.persona} · ${c.viajes} ${c.viajes === 1 ? 'viaje' : 'viajes'}`, nombres: [c.persona],
       })),
       ...reposiciones.map<UnidadPareja>((r) => ({
         clave: `REPOSICION_CAJA:${r.id}`, tipo: 'REPOSICION_CAJA', ids: [r.id], monto: r2(r.monto), fecha: r.fecha, referencia: r.referencia,
@@ -189,10 +192,12 @@ export class ConciliacionService implements OnModuleInit {
 
   private async movimientos(companyId: number, extractoId: number): Promise<MovFila[]> {
     return this.prisma.$queryRaw<MovFila[]>`
-      SELECT "id", "extractoId", "fila", "fecha"::text AS "fecha", "descripcion", "referencia", "monto"::float8 AS "monto",
-        "estado", "nota", "conciliadoAt"::text AS "conciliadoAt"
-      FROM "ContabExtractoMov" WHERE "companyId" = ${companyId} AND "extractoId" = ${extractoId}
-      ORDER BY "fecha", "id"`;
+      SELECT m."id", m."extractoId", m."fila", m."fecha"::text AS "fecha", m."descripcion", m."referencia", m."monto"::float8 AS "monto",
+        m."estado", m."nota", m."conciliadoAt"::text AS "conciliadoAt",
+        m."notaLibre", u."fullName" AS "notaAutor", m."notaAt"::text AS "notaAt"
+      FROM "ContabExtractoMov" m LEFT JOIN "User" u ON u."id" = m."notaPor"
+      WHERE m."companyId" = ${companyId} AND m."extractoId" = ${extractoId}
+      ORDER BY m."fecha", m."id"`;
   }
 
   /** Etiquetas de lo ya emparejado, para mostrarlo en la lista. */
@@ -261,16 +266,22 @@ export class ConciliacionService implements OnModuleInit {
     }
     const parejas = await this.parejasDe(companyId, movs.filter((m) => m.estado === 'CONCILIADO').map((m) => m.id));
     const abs = (m: MovFila) => Math.abs(m.monto);
-    const suma = (f: (m: MovFila) => boolean) => r2(movs.filter(f).reduce((s, m) => s + abs(m), 0));
+    // Entró y salió por separado y el neto: sumar +1.000 y −115 como «$1.115» parecía dinero que entró (revisión 2026-12-22).
+    const flujo = (f: (m: MovFila) => boolean) => {
+      const lista = movs.filter(f);
+      const entro = r2(lista.filter((m) => m.monto > 0).reduce((s, m) => s + m.monto, 0));
+      const salio = r2(lista.filter((m) => m.monto < 0).reduce((s, m) => s + abs(m), 0));
+      return { cantidad: lista.length, monto: r2(entro + salio), entro, salio, neto: r2(entro - salio) };
+    };
     return {
       extracto: e,
       resumen: {
         movimientos: movs.length,
         creditos: r2(movs.filter((m) => m.monto > 0).reduce((s, m) => s + m.monto, 0)),
         debitos: r2(movs.filter((m) => m.monto < 0).reduce((s, m) => s + abs(m), 0)),
-        conciliado: { cantidad: movs.filter((m) => m.estado === 'CONCILIADO').length, monto: suma((m) => m.estado === 'CONCILIADO') },
-        pendiente: { cantidad: pendientes.length, monto: suma((m) => m.estado === 'PENDIENTE') },
-        sinPareja: { cantidad: movs.filter((m) => m.estado === 'SIN_PAREJA').length, monto: suma((m) => m.estado === 'SIN_PAREJA') },
+        conciliado: flujo((m) => m.estado === 'CONCILIADO'),
+        pendiente: flujo((m) => m.estado === 'PENDIENTE'),
+        sinPareja: flujo((m) => m.estado === 'SIN_PAREJA'),
         conPropuesta: pendientes.filter((m) => propuestas.get(m.id)?.mejor).length,
       },
       movimientos: movs.map((m) => {
@@ -315,6 +326,44 @@ export class ConciliacionService implements OnModuleInit {
   }
 
   /** Empareja un movimiento con uno o varios cobros/pagos. La suma debe ser exactamente el monto del movimiento. */
+  /**
+   * Cargo del banco sin comprobante (comisión, mantenimiento de cuenta): crea el gasto de contado «sin comprobante» a nombre del
+   * banco (el proveedor interno se crea solo) y lo concilia con este movimiento. No va al ATS (no tiene comprobante).
+   */
+  async registrarCargoBanco(companyId: number, userId: number, movId: number, descripcion?: string) {
+    const [m] = await this.prisma.$queryRaw<{ id: number; monto: number; estado: string; fecha: string; referencia: string; descripcion: string; banco: string; emisorId: number | null }[]>`
+      SELECT m."id", m."monto"::float8 AS "monto", m."estado", m."fecha"::text AS "fecha", m."referencia", m."descripcion", x."banco",
+        COALESCE(m."emisorId", x."emisorId") AS "emisorId"
+      FROM "ContabExtractoMov" m JOIN "ContabExtracto" x ON x."id" = m."extractoId"
+      WHERE m."id" = ${movId} AND m."companyId" = ${companyId}`;
+    if (!m) throw new NotFoundException('Movimiento no encontrado.');
+    if (m.estado !== 'PENDIENTE') throw new BadRequestException('Este movimiento ya está conciliado o marcado. Deshazlo primero.');
+    if (m.monto >= 0) throw new BadRequestException('Solo un débito (lo que salió del banco) se registra como gasto.');
+    if (!m.emisorId) throw new BadRequestException('El estado de cuenta no tiene empresa: elige la empresa al importarlo.');
+    const nombreBanco = (m.banco || '').trim().slice(0, 80) || 'Banco';
+    const clave = `BANCO-${nombreBanco.replace(/^banco\s+/i, '').toUpperCase().replace(/[^A-Z0-9]+/g, '-').replace(/^-|-$/g, '').slice(0, 40) || 'GENERAL'}`;
+    const [existente] = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT "id" FROM "ContabProveedor" WHERE "companyId" = ${companyId} AND "identificacion" = ${clave}`;
+    let proveedorId = existente?.id;
+    if (!proveedorId) {
+      const [nuevo] = await this.prisma.$queryRaw<{ id: number }[]>`
+        INSERT INTO "ContabProveedor" ("companyId", "tipoIdentificacion", "identificacion", "razonSocial", "categoriaDefecto", "createdBy")
+        VALUES (${companyId}, 'EXTERIOR', ${clave}, ${nombreBanco}, 'COMISIONES_BANCARIAS', ${userId}) RETURNING "id"`;
+      proveedorId = nuevo.id;
+    }
+    const monto = Math.abs(m.monto);
+    const texto = (descripcion ?? '').trim().slice(0, 200) || m.descripcion.trim().slice(0, 200) || 'Comisión bancaria';
+    const gasto = await this.gastos.crearGasto(companyId, userId, {
+      emisorId: m.emisorId, proveedorId, tipoComprobante: TIPO_CARGO_BANCO, numero: `CARGO-${m.fecha.slice(0, 10)}-${m.id}`,
+      fechaEmision: m.fecha.slice(0, 10), categoria: 'COMISIONES_BANCARIAS', sustento: '02', descripcion: texto,
+      subtotalExento: monto, formaPago: 'CONTADO', medioPago: 'TRANSFERENCIA', fechaPago: m.fecha.slice(0, 10), referenciaPago: (m.referencia || '').slice(0, 200),
+    });
+    const pago = gasto.pagos.find((p: { automatico: boolean }) => p.automatico) as { id: number } | undefined;
+    if (!pago) throw new BadRequestException('No se pudo registrar el gasto. Inténtalo de nuevo.');
+    await this.conciliar(companyId, userId, movId, [{ tipo: 'PAGO_GASTO', ids: [pago.id] }]);
+    return { ok: true, gastoId: gasto.id };
+  }
+
   async conciliar(companyId: number, userId: number, movId: number, parejasIn: { tipo?: string; ids?: number[] }[]) {
     if (!Array.isArray(parejasIn) || !parejasIn.length) throw new BadRequestException('Elige al menos un cobro o pago.');
     const parejas = parejasIn.map((p) => {
@@ -397,10 +446,27 @@ export class ConciliacionService implements OnModuleInit {
 
   async marcarSinPareja(companyId: number, userId: number, movId: number, nota?: string) {
     const texto = (nota ?? '').trim().slice(0, 300);
+    // Una sola nota por movimiento (2026-12-22): lo que se escribe al marcar «sin pareja» queda como la nota libre, que no se borra al deshacer.
     const r = await this.prisma.$executeRaw`
-      UPDATE "ContabExtractoMov" SET "estado" = 'SIN_PAREJA', "nota" = ${texto}, "conciliadoPor" = ${userId}, "conciliadoAt" = CURRENT_TIMESTAMP
+      UPDATE "ContabExtractoMov" SET "estado" = 'SIN_PAREJA', "nota" = '', "conciliadoPor" = ${userId}, "conciliadoAt" = CURRENT_TIMESTAMP,
+        "notaLibre" = CASE WHEN ${texto} <> '' THEN ${texto} ELSE "notaLibre" END,
+        "notaPor" = CASE WHEN ${texto} <> '' THEN ${userId}::int ELSE "notaPor" END,
+        "notaAt" = CASE WHEN ${texto} <> '' THEN CURRENT_TIMESTAMP ELSE "notaAt" END
       WHERE "id" = ${movId} AND "companyId" = ${companyId} AND "estado" = 'PENDIENTE'`;
     if (!r) throw new BadRequestException('Solo se marcan los movimientos pendientes.');
+    return { ok: true };
+  }
+
+  /**
+   * Nota libre del equipo en cualquier movimiento (pendiente, conciliado o sin pareja). Texto vacío = borrar la nota.
+   * Se guarda aparte de la nota del «sin pareja»: no se borra al conciliar ni al deshacer, y queda quién y cuándo la escribió.
+   */
+  async guardarNota(companyId: number, userId: number, movId: number, texto?: string) {
+    const t = (texto ?? '').trim().slice(0, 500);
+    const r = t
+      ? await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "nota" = '', "notaLibre" = ${t}, "notaPor" = ${userId}, "notaAt" = CURRENT_TIMESTAMP WHERE "id" = ${movId} AND "companyId" = ${companyId}`
+      : await this.prisma.$executeRaw`UPDATE "ContabExtractoMov" SET "nota" = '', "notaLibre" = NULL, "notaPor" = NULL, "notaAt" = NULL WHERE "id" = ${movId} AND "companyId" = ${companyId}`;
+    if (!r) throw new NotFoundException('No se encontró el movimiento.');
     return { ok: true };
   }
 

@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { getNominaArchivo, type Pago } from '../../services/contabilidad.service';
@@ -146,7 +147,7 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Rol de pago y matriz"
       descripcion="Lo que se paga en un período. Elige qué necesitas, mira cómo saldrá y descárgalo en PDF o Excel. Solo cuentan los viajes que llegaron."
       onClose={onClose}
@@ -186,10 +187,10 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
       {documento === 'persona' && (
         <div className="form-group">
           <label>Persona *</label>
-          <select value={cedula} onChange={(e) => setCedula(e.target.value)}>
+          <SelectPropio value={cedula} onChange={(e) => setCedula(e.target.value)}>
             <option value="">— Elegir persona —</option>
             {personas.map(([c, nombre]) => <option key={c} value={c}>{c.startsWith('n:') ? `${nombre} (sin cédula)` : `${nombre} (${c})`}</option>)}
-          </select>
+          </SelectPropio>
           {personas.length === 0 && (
             <p style={{ fontSize: '0.78rem', color: '#718096', margin: '4px 0 0' }}>No hay pagos en ese período.</p>
           )}
@@ -211,10 +212,10 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
 
       <div className="form-group">
         <label>Archivo *</label>
-        <select value={formato} onChange={(e) => setFormato(e.target.value as 'pdf' | 'excel')}>
+        <SelectPropio value={formato} onChange={(e) => setFormato(e.target.value as 'pdf' | 'excel')}>
           <option value="pdf">PDF (para imprimir o firmar)</option>
           <option value="excel">Excel (para filtrar y sumar)</option>
-        </select>
+        </SelectPropio>
       </div>
     </FormModal>
   );

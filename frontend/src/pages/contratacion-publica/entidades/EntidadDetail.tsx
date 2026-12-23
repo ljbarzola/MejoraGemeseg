@@ -1,7 +1,7 @@
-import { useState, useEffect, useMemo, useCallback } from 'react';
+import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
-  ArrowLeft, Plus, Pencil, Trash2, X, Send, Upload, FolderOpen, Search, BellRing,
+  ArrowLeft, Plus, Pencil, Trash2, X, Send, Upload, FolderOpen, Search, BellRing, Users,
 } from 'lucide-react';
 import {
   getSolicitudesDeEntidad,
@@ -26,6 +26,7 @@ import type {
 import { MESES_ES } from '../../../types/contratacion-publica';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import AQuienDelPedidoModal from '../../../components/documentos/AQuienDelPedidoModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import CPPageHeader from '../../../components/contratacion-publica/CPPageHeader';
 import EntregarModal from '../../../components/contratacion-publica/EntregarModal';
@@ -39,7 +40,6 @@ import {
   tituloMes,
 } from '../../../utils/entregasCp';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
-import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -48,6 +48,9 @@ import { useSortableTable } from '../../../hooks/useSortableTable';
 import PageTabs from '../../../components/common/PageTabs';
 import DocumentoModal from '../../../components/contratacion-publica/DocumentoModal';
 import EntidadResumen from './EntidadResumen';
+import NuevoDocumentoModal from '../../../components/documentos/NuevoDocumentoModal';
+import { getTiposDocumento } from '../../../services/documentos.service';
+import type { TipoDocumento } from '../../../types/documentos';
 
 // Columnas de la tabla de documentos que cada persona puede mostrar u ocultar.
 // "Documento" y "Acciones" son fijas. Área arranca oculta: casi nunca se llena
@@ -201,10 +204,20 @@ export default function EntidadDetail() {
   const [entregando, setEntregando] = useState<CPEntregaDocumento | null>(null);
   const [panel, setPanel] = useState<{ items: DocumentoRevisable[]; inicioId: number } | null>(null);
   const [confirmarEnviar, setConfirmarEnviar] = useState(false);
+  // «A quién» de todo el borrador (responsables por petición, 2026-12-21).
+  const [aQuien, setAQuien] = useState(false);
   const [confirmarEliminarSolicitud, setConfirmarEliminarSolicitud] = useState(false);
   const [confirmarQuitar, setConfirmarQuitar] = useState<CPEntregaDocumento | null>(null);
   const [confirmarRecordar, setConfirmarRecordar] = useState<CPEntregaDocumento | null>(null);
   const [avisoEnviado, setAvisoEnviado] = useState('');
+  // El aviso aparece junto al mes que se envió: se lleva a la vista para que no parezca que «no pasó nada».
+  const avisoRef = useRef<HTMLDivElement>(null);
+  useEffect(() => { if (avisoEnviado) avisoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [avisoEnviado]);
+  // «Nuevo documento» (maqueta v4, 2026-12-18): el mismo «Nuevo» de Documentos, con esta entidad ya elegida.
+  const [nuevoDoc, setNuevoDoc] = useState(false);
+  const [tiposDoc, setTiposDoc] = useState<TipoDocumento[]>([]);
+  const [recargarDocs, setRecargarDocs] = useState(0);
+  useEffect(() => { if (nuevoDoc && !tiposDoc.length) getTiposDocumento().then(setTiposDoc).catch((err) => console.error(err)); }, [nuevoDoc, tiposDoc.length]);
 
   // El aviso de "recordatorio enviado" se quita solo.
   useEffect(() => {
@@ -233,7 +246,7 @@ export default function EntidadDetail() {
   const abrirPanel = (e: CPEntregaDocumento) => {
     if (!solicitud) return;
     const items: DocumentoRevisable[] = filasDocs
-      .filter((d) => d.url)
+      .filter((d) => d.url || d.origen === 'NOTA')
       .map((d) => ({
         id: d.id,
         nombre: d.nombre,
@@ -245,6 +258,8 @@ export default function EntidadDetail() {
         vencida: d.vencida,
         origen: d.origen,
         url: d.url,
+        nota: d.notaEntrega ?? null,
+        renovacion: !!d.renovacion,
         motivoRechazo: d.motivoRechazo,
         entregadoPorNombre: d.entregadoPorNombre,
         entregadoAt: d.entregadoAt,
@@ -367,7 +382,7 @@ export default function EntidadDetail() {
                 )
               )}
               {canEdit && lista && (
-                <button className="auth-btn" onClick={() => setMostrarNueva(true)}>
+                <button className="auth-btn" onClick={() => setMostrarNueva(true)} title="Pedir los documentos de un mes (puede copiar el mes anterior)">
                   <Plus size={16} /> Nueva solicitud
                 </button>
               )}
@@ -392,8 +407,11 @@ export default function EntidadDetail() {
         />
       )}
 
+      {avisoEnviado && vista === 'resumen' && (
+        <div role="status" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem' }}>{avisoEnviado}</div>
+      )}
       {canEdit && vista === 'resumen' && (
-        <EntidadResumen entidadId={entidadId} onAbrirSolicitud={abrirSolicitud} onCambio={() => { void cargarLista(); }} />
+        <EntidadResumen entidadId={entidadId} onAbrirSolicitud={abrirSolicitud} onCambio={() => { void cargarLista(); }} recargarDocs={recargarDocs} onNuevoDocumento={() => setNuevoDoc(true)} />
       )}
 
       {vista === 'solicitudes' && (<>
@@ -470,14 +488,16 @@ export default function EntidadDetail() {
                       }}
                     />
                   )}
-                  {solicitud.entregas.length > 0 && (
-                    <ClearFiltersButton onClear={cfDocs.limpiar} disabled={!cfDocs.hayFiltros} />
-                  )}
                   {canEdit && (
                     <>
                       <button className="btn-secondary" onClick={() => setDocModal({ editando: null })}>
                         <Plus size={14} /> Agregar documento
                       </button>
+                      {solicitud.estado === 'BORRADOR' && solicitud.entregas.length > 0 && (
+                        <button type="button" className="btn-secondary" onClick={() => setAQuien(true)} title="Cambia las personas de todos los documentos de este pedido">
+                          <Users size={14} /> A quién
+                        </button>
+                      )}
                       {solicitud.estado === 'BORRADOR' && (
                         <button className="auth-btn" onClick={() => setConfirmarEnviar(true)}>
                           <Send size={14} /> Enviar solicitud
@@ -498,7 +518,7 @@ export default function EntidadDetail() {
               )}
 
               {avisoEnviado && (
-                <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem' }}>
+                <div ref={avisoRef} role="status" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem' }}>
                   {avisoEnviado}
                 </div>
               )}
@@ -630,20 +650,28 @@ export default function EntidadDetail() {
           inicioId={panel.inicioId}
           puedeRevisar={canEdit}
           onClose={() => setPanel(null)}
-          onAprobar={async (docId) => { aplicarSolicitud(await aprobarDocumento(docId)); }}
+          onAprobar={async (docId, datos) => { aplicarSolicitud(await aprobarDocumento(docId, datos)); }}
           onRechazar={async (docId, motivo) => { aplicarSolicitud(await rechazarDocumento(docId, motivo)); }}
         />
       )}
 
+      {aQuien && solicitud && (
+        <AQuienDelPedidoModal solicitud={solicitud} onClose={() => setAQuien(false)} onGuardado={() => { setAQuien(false); cargarSolicitud(solicitud.id); }} />
+      )}
       {confirmarEnviar && solicitud && (
         <ConfirmDialog
           title="Enviar solicitud"
-          message={`Se avisará, dentro del sistema y por correo, a las ${new Set(solicitud.entregas.flatMap((e) => e.responsables.map((r) => r.id))).size} persona(s) responsables de los ${solicitud.entregas.length} documento(s) de ${tituloMes(solicitud.anio, solicitud.mes)}. ¿Enviar?`}
+          message={((nP: number, nD: number) => `Se avisará en la app a ${nP === 1 ? 'la persona responsable' : `las ${nP} personas responsables`} de ${nD === 1 ? 'el documento' : `los ${nD} documentos`} de ${tituloMes(solicitud.anio, solicitud.mes)}. ¿Enviar?`)(new Set(solicitud.entregas.flatMap((e) => e.responsables.map((r) => r.id))).size, solicitud.entregas.length)}
           confirmLabel="Enviar solicitud"
           onCancel={() => setConfirmarEnviar(false)}
           onConfirm={() => {
             setConfirmarEnviar(false);
-            ejecutar(() => enviarSolicitud(solicitud.id), 'No se pudo enviar la solicitud.');
+            const nombres = [...new Set(solicitud.entregas.flatMap((e) => e.responsables.map((r) => r.nombre)))].join(', ');
+            void ejecutar(async () => {
+              const s = await enviarSolicitud(solicitud.id);
+              setAvisoEnviado(`Se envió a ${nombres}: cada persona recibió su aviso.`);
+              return s;
+            }, 'No se pudo enviar la solicitud.');
           }}
         />
       )}
@@ -651,7 +679,7 @@ export default function EntidadDetail() {
       {confirmarRecordar && (
         <ConfirmDialog
           title="Recordar al responsable"
-          message={`Se enviará un recordatorio de "${confirmarRecordar.nombre}", dentro del sistema y por correo, a: ${confirmarRecordar.responsables.map((r) => r.nombre).join(', ')}. ¿Enviar?`}
+          message={`Se enviará un recordatorio de "${confirmarRecordar.nombre}" (aviso en la app) a: ${confirmarRecordar.responsables.map((r) => r.nombre).join(', ')}. ¿Enviar?`}
           confirmLabel="Enviar recordatorio"
           onCancel={() => setConfirmarRecordar(null)}
           onConfirm={async () => {
@@ -704,6 +732,17 @@ export default function EntidadDetail() {
             setConfirmarQuitar(null);
             ejecutar(() => deleteDocumentoSolicitud(e.id), 'No se pudo quitar el documento.');
           }}
+        />
+      )}
+      {nuevoDoc && (
+        <NuevoDocumentoModal
+          tipos={tiposDoc}
+          puedeGuardar={canWrite('OPERACIONES') || canEdit}
+          puedeEntidad={canEdit}
+          preset={{ modo: 'pido', entidadId, alcance: 'ENTIDAD' }}
+          onClose={() => setNuevoDoc(false)}
+          onTipoCreado={(t) => setTiposDoc((l) => [...l.filter((x) => x.id !== t.id), t])}
+          onCreado={(r) => { setNuevoDoc(false); setAvisoEnviado(r.aviso); setRecargarDocs((n) => n + 1); void cargarLista(); }}
         />
       )}
     </div>

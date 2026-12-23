@@ -3,6 +3,8 @@ import './resumen.css';
 
 /** Clase de la franja de 6 cifras del Dashboard de Contabilidad (ver resumen.css). */
 export const KPIS_SEIS = 'conta-kpis-seis';
+/** Lo mismo con 7 cifras (se sumaron los gastos). */
+export const KPIS_SIETE = 'conta-kpis-siete';
 
 /**
  * Cifra corta para el centro de una dona (2026-12-07): «$85.40», «$477», «$3.1 mil», «$12 mil», «$1.25 M». El valor

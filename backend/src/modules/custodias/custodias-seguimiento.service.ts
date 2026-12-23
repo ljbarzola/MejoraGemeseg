@@ -383,9 +383,9 @@ export class CustodiasSeguimientoService {
         SeguimientoFila[]
       >`SELECT * FROM "CustodiaSeguimiento" WHERE "custodiaId" = ${viaje.id}`,
       this.prisma.$queryRaw<
-        { clientUuid: string; ocurridoEn: Date; datos: unknown }[]
+        { clientUuid: string; ocurridoEn: Date; datos: unknown; texto: string | null }[]
       >`
-        SELECT "clientUuid", "ocurridoEn", "datos" FROM "CustodiaEvento"
+        SELECT "clientUuid", "ocurridoEn", "datos", "texto" FROM "CustodiaEvento"
         WHERE "custodiaId" = ${viaje.id} AND "tipo" = 'MARCACION' ORDER BY "ocurridoEn" ASC, "id" ASC`,
     ]);
     const s = segFilas[0];
@@ -410,6 +410,8 @@ export class CustodiasSeguimientoService {
         ocurridoEn: m.ocurridoEn.toISOString(),
         intacta:
           leerJson<Record<string, unknown>>(m.datos, {}).intacta !== false,
+        // Lo que el custodio escribió en la marcación (sale en el resumen del viaje terminado).
+        texto: (m.texto ?? '').trim() || null,
       })),
       servidorEn: new Date().toISOString(),
     };
@@ -839,14 +841,28 @@ export class CustodiasSeguimientoService {
       : [];
     const telefonoDe = new Map(
       fichas.map((f) => [
-        f.cedula.toUpperCase(),
+        f.cedula.toUpperCase().replace(/\s+/g, ''),
         (f.telefono ?? '').trim() || null,
       ]),
     );
+    // La lista de Guardias (la que edita RRHH/Custodias) guarda el teléfono en `OpGuardia`; la ficha de Drive puede no tenerlo.
+    // Lo que falta en la ficha se completa desde ahí, por cédula (así «Llamar» sirve para quien sí tiene teléfono en Guardias).
+    const sinTelefono = todas.map((c) => c.toUpperCase().replace(/\s+/g, '')).filter((c) => !telefonoDe.get(c));
+    if (sinTelefono.length) {
+      const filas = await this.prisma.$queryRaw<{ cedula: string; telefono: string | null }[]>`
+        SELECT upper(regexp_replace("cedula", '\s+', '', 'g')) AS "cedula", "telefono"
+        FROM "OpGuardia"
+        WHERE "companyId" = ${companyId} AND "cedula" IS NOT NULL
+          AND upper(regexp_replace("cedula", '\s+', '', 'g')) = ANY(${sinTelefono}::text[])`;
+      for (const f of filas) {
+        const t = (f.telefono ?? '').trim();
+        if (t && !telefonoDe.get(f.cedula)) telefonoDe.set(f.cedula, t);
+      }
+    }
     for (const [id, p] of personas) {
       const tel =
         claveDe(p)
-          .map((c) => telefonoDe.get(c.toUpperCase()) ?? null)
+          .map((c) => telefonoDe.get(c.toUpperCase().replace(/\s+/g, '')) ?? null)
           .find(Boolean) ?? null;
       resultado.set(id, { nombre: p.nombre, telefono: tel });
     }
@@ -893,9 +909,28 @@ export class CustodiasSeguimientoService {
     for (const a of alertasFilas)
       abiertasPor.set(a.custodiaId, (abiertasPor.get(a.custodiaId) ?? 0) + 1);
     const telefonos = await this.telefonosDe(companyId, viajes);
+    // Viajes que llegaron en las últimas 48 h y se cerraron SIN la firma del cliente (con el motivo del custodio): la oficina
+    // los ve en Monitoreo aunque ya no vayan en camino (2026-12-22).
+    const sinFirma = await this.prisma.$queryRaw<
+      { custodiaId: number; numeroGuia: string; cliente: string; motivo: string; llegoEn: Date }[]
+    >`
+      SELECT "id" AS "custodiaId", "numeroGuia", "cliente", "cierreSinFirmaMotivo" AS "motivo",
+             COALESCE("fechaHoraLlegada", "updatedAt") AS "llegoEn"
+        FROM "Custodia"
+       WHERE "companyId" = ${companyId} AND "estado"::text = 'LLEGO' AND "cierreSinFirmaMotivo" IS NOT NULL
+         AND COALESCE("fechaHoraLlegada", "updatedAt") > now() - interval '48 hours'
+       ORDER BY COALESCE("fechaHoraLlegada", "updatedAt") DESC
+       LIMIT 20`.catch(() => []);
 
     return {
       ahora: ahora.toISOString(),
+      sinFirma: sinFirma.map((f) => ({
+        custodiaId: f.custodiaId,
+        numeroGuia: f.numeroGuia,
+        cliente: (f.cliente ?? '').trim(),
+        motivo: f.motivo,
+        llegoEn: new Date(f.llegoEn).toISOString(),
+      })),
       viajes: seguimientos
         .filter((s) => viajePorId.has(s.custodiaId))
         .map((s) => {

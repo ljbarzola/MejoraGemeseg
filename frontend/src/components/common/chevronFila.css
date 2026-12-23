@@ -1,0 +1,20 @@
+/* Flecha de abrir/cerrar una fila desplegable (2026-12-17): un solo estilo para Inventario → Por contrato y las tablas del
+   Dashboard de CP (TablaFiltrable). Botón de 32 px, icono de 18 px con trazo 2,5 en azul marino y fondo suave al pasar el ratón.
+   La fila entera es clicable (cursor de mano), no solo la flecha. */
+.fila-chevron {
+  flex: none; width: 32px; height: 32px; padding: 0;
+  display: inline-flex; align-items: center; justify-content: center;
+  border: 1px solid #d9dee5; border-radius: 8px; background: #fff; color: #1a2340; cursor: pointer;
+  transition: background 0.15s, border-color 0.15s;
+}
+.fila-chevron svg { stroke-width: 2.5; }
+.fila-desplegable { cursor: pointer; }
+.fila-desplegable:hover .fila-chevron, .fila-chevron:hover { background: #eef1f6; border-color: #b8c0cc; }
+.fila-chevron:focus-visible { outline: 2px solid #1a2340; outline-offset: 2px; }
+.tabla-informe tr.fila-desplegable:hover > td { background: #f6f8fb; }
+/* Lugar de la flecha cuando una fila no se abre (un solo hijo): mantiene alineado el texto. */
+.fila-chevron-hueco { flex: none; width: 32px; height: 32px; display: inline-block; }
+
+/* El botón de filtrar/ordenar va pegado a la etiqueta de la columna, no al borde derecho de la celda. */
+.cf-pegado th:has(> .cf-btn) { padding-right: 8px; }
+.cf-pegado .cf-btn { position: relative; right: auto; top: auto; transform: none; margin-left: 4px; vertical-align: middle; }

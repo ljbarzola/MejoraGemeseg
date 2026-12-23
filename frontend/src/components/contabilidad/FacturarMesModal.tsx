@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { AlertTriangle, CheckCircle2 } from 'lucide-react';
 import FormModal from '../common/FormModal';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -9,7 +10,7 @@ import {
   generarFacturasMes, getPropuestaMes,
   type ClientePropuesta, type GenerarMesResultado, type PropuestaMes,
 } from '../../services/contabilidad.service';
-import { ESTADO_FACTURA_LABEL, hoyIso, mensajeDe } from '../../utils/facturacion';
+import { ESTADO_FACTURA_LABEL, hoyIso, mensajeDe, plural } from '../../utils/facturacion';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -130,7 +131,7 @@ export default function FacturarMesModal({
           <div className="modal-body">
             <p style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, fontWeight: 700, color: resultado.creadas.length ? '#2f855a' : '#b7791f' }}>
               {resultado.creadas.length ? <CheckCircle2 size={18} /> : <AlertTriangle size={18} />}
-              {resultado.creadas.length} borrador(es) creado(s) por {dinero(r2(resultado.creadas.reduce((s, c) => s + c.total, 0)))} con IVA.
+              {resultado.creadas.length} {plural(resultado.creadas.length, 'borrador')} {plural(resultado.creadas.length, 'creado')} por {dinero(r2(resultado.creadas.reduce((s, c) => s + c.total, 0)))} con IVA.
             </p>
             <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>
               Quedan en «Facturas» como borrador. Revísalos y emítelos uno por uno cuando estén listos; no se envió nada al cliente ni al SRI.
@@ -154,12 +155,12 @@ export default function FacturarMesModal({
 
   const total = r2(subtotal + iva);
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Facturar el mes"
       descripcion="Propone una factura por cliente con sus contratos de servicio vigentes. Revisa, quita o ajusta los valores y confirma: se crean como borrador."
       onClose={onClose}
       onSubmit={crear}
-      submitLabel={`Crear ${aFacturar.length} borrador(es)`}
+      submitLabel={`Crear ${aFacturar.length} ${plural(aFacturar.length, 'borrador')}`}
       saving={creando}
       error={error}
       tamano="lg"
@@ -168,9 +169,9 @@ export default function FacturarMesModal({
       <div style={{ display: 'flex', gap: 12, alignItems: 'flex-end', flexWrap: 'wrap' }}>
         <div className="form-group" style={{ margin: 0, minWidth: 200 }}>
           <label htmlFor="fm-mes">Mes a facturar</label>
-          <select id="fm-mes" value={mes} onChange={(e) => setMes(e.target.value)} disabled={creando}>
+          <SelectPropio id="fm-mes" value={mes} onChange={(e) => setMes(e.target.value)} disabled={creando}>
             {meses.map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <p style={{ margin: 0, flex: 1, minWidth: 220, fontSize: 12.5, color: '#718096' }}>
           El valor mensual se toma de cada contrato (Ventas → Contratos) <strong>antes de IVA</strong> y se suma el 15 %.
@@ -186,7 +187,7 @@ export default function FacturarMesModal({
       ) : (
         <>
           {propuesta.clientes.length > 0 && (
-            <div className="tasks-table-wrapper" style={{ maxHeight: 'max(190px, calc(100vh - 500px))', overflow: 'auto' }}>
+            <div className="tasks-table-wrapper" style={{ maxHeight: 'max(260px, calc(100vh - 360px))', overflow: 'auto' }}>
               <table className="tasks-table tabla-compacta">
                 <thead>
                   <tr>
@@ -195,7 +196,7 @@ export default function FacturarMesModal({
                     <th>Contratos y valor antes de IVA <ColumnFilter cf={cf} col="contratos" orden={cf.ordenDe('contratos')} /></th>
                     <th style={{ textAlign: 'right' }}>Subtotal <ColumnFilter cf={cf} col="subtotal" orden={cf.ordenDe('subtotal')} /></th>
                     <th style={{ textAlign: 'right' }}>Con IVA</th>
-                    <th>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                    <th style={{ minWidth: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -213,13 +214,13 @@ export default function FacturarMesModal({
                             onChange={() => alternar(c.salesClientId)} aria-label={`Facturar a ${c.clienteNombre}`}
                           />
                         </td>
-                        <td style={{ minWidth: 170 }}>
+                        <td style={{ minWidth: 150 }}>
                           <span style={{ fontWeight: 600 }}>{c.clienteNombre}</span>
-                          {[...new Set([...(est === 'SIN_IDENTIFICACION' ? [AVISO_SIN_IDENTIFICACION] : []), ...c.avisos.filter((a) => !/^Falta (el )?RUC/i.test(a))])].map((a) => (
+                          {[...new Set(c.avisos.filter((a) => !/^Falta (el )?RUC/i.test(a)))].map((a) => (
                             <div key={a} style={{ fontSize: 11.5, color: '#b7791f' }}><AlertTriangle size={11} style={{ verticalAlign: -1 }} /> {a}</div>
                           ))}
                           {c.contratos.length > 0 && (
-                            <select
+                            <SelectPropio
                               value={empresas[c.salesClientId] ?? ''} disabled={apagado || creando} aria-label={`Empresa que factura a ${c.clienteNombre}`}
                               title="Empresa que factura a este cliente"
                               onChange={(e) => setEmpresas((m) => ({ ...m, [c.salesClientId]: e.target.value ? Number(e.target.value) : null }))}
@@ -227,10 +228,10 @@ export default function FacturarMesModal({
                             >
                               <option value="">Empresa…</option>
                               {activos.map((e) => <option key={e.id} value={e.id}>{e.nombre}</option>)}
-                            </select>
+                            </SelectPropio>
                           )}
                         </td>
-                        <td style={{ minWidth: 250 }}>
+                        <td style={{ minWidth: 210 }}>
                           {c.contratos.map((k) => {
                             const malo = !(valorDe(k.agreementId) > 0);
                             return (
@@ -240,7 +241,7 @@ export default function FacturarMesModal({
                                   type="number" min={0} step="0.01" value={valores[k.agreementId] ?? ''} disabled={apagado || creando}
                                   onChange={(e) => setValores((v) => ({ ...v, [k.agreementId]: e.target.value }))}
                                   aria-label={`Valor de ${k.titulo || `contrato ${k.agreementId}`} antes de IVA`}
-                                  style={{ width: 104, height: 32, padding: '4px 8px', fontSize: 13, textAlign: 'right', fontFamily: 'monospace', ...(malo && !apagado ? { borderColor: '#c53030', background: '#fff5f5' } : {}) }}
+                                  style={{ width: 92, height: 32, padding: '4px 8px', fontSize: 13, textAlign: 'right', fontFamily: 'monospace', ...(malo && !apagado ? { borderColor: '#c53030', background: '#fff5f5' } : {}) }}
                                 />
                               </div>
                             );
@@ -254,8 +255,11 @@ export default function FacturarMesModal({
                         </td>
                         <td style={{ textAlign: 'right', fontFamily: 'monospace' }}>{c.contratos.length ? dinero(sub) : '—'}</td>
                         <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{c.contratos.length ? dinero(r2(sub * (1 + IVA))) : '—'}</td>
-                        <td>
-                          <span className="status-badge" style={{ background: est === 'PARA_FACTURAR' ? '#2f855a1f' : est === 'SIN_IDENTIFICACION' ? '#b7791f1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : est === 'SIN_IDENTIFICACION' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
+                        <td style={{ minWidth: 110, maxWidth: 140 }}>
+                          <span className="status-badge" style={{ whiteSpace: 'normal', display: 'inline-block', lineHeight: 1.25, background: est === 'PARA_FACTURAR' ? '#2f855a1f' : est === 'SIN_IDENTIFICACION' ? '#b7791f1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : est === 'SIN_IDENTIFICACION' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
+                        
+                          {est === 'SIN_IDENTIFICACION' && <div style={{ fontSize: 11.5, marginTop: 4 }}><a href="/ventas/clientes" target="_blank" rel="noreferrer">Completar RUC o cédula</a></div>}
+                          {!apagado && c.contratos.length > 0 && hayValorMalo(c) && <div style={{ fontSize: 11.5, marginTop: 4, color: '#c53030' }}>Falta un valor · <a href="/ventas/contratos" target="_blank" rel="noreferrer">Completar en Contratos</a></div>}
                         </td>
                       </tr>
                     );
@@ -265,12 +269,12 @@ export default function FacturarMesModal({
             </div>
           )}
           <p style={{ margin: 0, fontSize: 13, color: '#4a5568' }}>
-            <strong>{aFacturar.length}</strong> borrador(es): subtotal <strong>{dinero(subtotal)}</strong> + IVA {dinero(iva)} = <strong>{dinero(total)}</strong>.
+            <strong>{aFacturar.length}</strong> {plural(aFacturar.length, 'borrador')}: subtotal <strong>{dinero(subtotal)}</strong> + IVA {dinero(iva)} = <strong>{dinero(total)}</strong>.
           </p>
           {propuesta.sinValor.length > 0 && (
             <div className="dash-aviso" role="status">
               <span>
-                <strong>{propuesta.sinValor.length} contrato(s) vigentes no entran porque no tienen valor mensual:</strong>{' '}
+                <strong>{propuesta.sinValor.length} {plural(propuesta.sinValor.length, 'contrato')} vigentes no entran porque no tienen valor mensual:</strong>{' '}
                 {propuesta.sinValor.map((s) => s.clienteNombre).join(', ')}. Complétalo en Ventas → Contratos y vuelve a abrir esta ventana.
               </span>
             </div>

@@ -57,7 +57,7 @@ interface CajaBase { id: number; emisorId: number | null; estado: string; montoF
 
 const UPLOADS = path.resolve(process.cwd(), 'uploads');
 
-const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", c."responsableUserId", c."responsableNombre", c."montoFondo"::float8 AS "montoFondo",
+const COLUMNAS_CAJA = Prisma.sql`c."id", c."nombre", c."emisorId", COALESCE(e."nombre", '') AS "emisorNombre", c."responsableUserId", c."responsableNombre", COALESCE((SELECT u."documentNumber" FROM "User" u WHERE u."id" = c."responsableUserId"), '') AS "responsableCedula", c."montoFondo"::float8 AS "montoFondo",
   c."estado", c."fechaApertura"::text AS "fechaApertura",
   COALESCE((SELECT SUM(m."total") FROM "ContabCajaChicaMovimiento" m WHERE m."cajaId" = c."id" AND m."estado" = 'PENDIENTE'), 0)::float8 AS "gastado",
   COALESCE((SELECT SUM(i."monto") FROM "ContabCajaChicaIngreso" i WHERE i."cajaId" = c."id" AND i."estado" = 'ACTIVO'), 0)::float8 AS "ingresos",
@@ -129,9 +129,9 @@ export class CajaChicaService implements OnModuleInit {
 
   async responsables(companyId: number) {
     const us = await this.prisma.user.findMany({
-      where: { companyId, isActive: true }, select: { id: true, fullName: true }, orderBy: { fullName: 'asc' },
+      where: { companyId, isActive: true }, select: { id: true, fullName: true, documentNumber: true }, orderBy: { fullName: 'asc' },
     });
-    return us.map((u) => ({ id: u.id, nombre: u.fullName }));
+    return us.map((u) => ({ id: u.id, nombre: u.fullName, cedula: u.documentNumber ?? '' }));
   }
 
   private conSaldo<T extends { montoFondo: number; gastado: number; ingresos: number }>(c: T) {
@@ -297,13 +297,13 @@ export class CajaChicaService implements OnModuleInit {
           throw new BadRequestException('La autorización del SRI tiene 10 dígitos (comprobante impreso) o 49 (electrónico), solo números.');
         }
         if (!autorizacion && TIPOS_CON_AUTORIZACION.includes(tipo)) throw new BadRequestException('Escribe el número de autorización del SRI.');
-        sustento = texto(dto.sustento, 4) || '02';
-        if (!SUSTENTOS[sustento]) throw new BadRequestException('El sustento tributario no es válido.');
         subtotal15 = dto.subtotal15 === undefined || dto.subtotal15 === null || (dto.subtotal15 as unknown) === '' ? 0 : this.numero(dto.subtotal15, 'Los subtotales deben ser números de $0 o más.');
         subtotal0 = dto.subtotal0 === undefined || dto.subtotal0 === null || (dto.subtotal0 as unknown) === '' ? 0 : this.numero(dto.subtotal0, 'Los subtotales deben ser números de $0 o más.');
         const t = totalesMovimiento(subtotal15, subtotal0);
         iva = t.iva;
         total = t.total;
+        sustento = texto(dto.sustento, 4) || (iva > 0 ? '01' : '02');
+        if (!SUSTENTOS[sustento]) throw new BadRequestException('El sustento tributario no es válido.');
         if (subtotal15 + subtotal0 <= 0) throw new BadRequestException('Escribe al menos una base mayor que cero.');
         // Duplicados: contra los gastos ya registrados y contra otros gastos menores pendientes.
         const [dupGasto] = await tx.$queryRaw<{ fechaEmision: string }[]>`

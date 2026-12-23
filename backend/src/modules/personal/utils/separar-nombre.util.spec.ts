@@ -56,6 +56,12 @@ describe('separarNombre', () => {
     expect(separarNombre('PEREZ GOMEZ JUAN', campos).exacto).toBe(false);
   });
 
+  it('lo que se guardó en la ficha (apellidos y nombres) manda sobre lo demás: lista y ficha coinciden', () => {
+    const campos = { apellidos: 'DE LA TORRE', nombres: 'ANA MARIA', [POSTULACION_STASH_KEY]: { Apellidos: 'DE LA', Nombres: 'TORRE ANA MARIA' } };
+
+    expect(separarNombre('DE LA TORRE ANA MARIA', campos)).toEqual({ apellidos: 'DE LA TORRE', nombres: 'ANA MARIA', exacto: true });
+  });
+
   it('funciona sin ficha guardada', () => {
     expect(separarNombre('PEREZ GOMEZ JUAN', null).apellidos).toBe('PEREZ GOMEZ');
     expect(separarNombre('PEREZ GOMEZ JUAN', undefined).nombres).toBe('JUAN');

@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
+import HoraInput, { HORA_VALIDA } from '../../../components/operaciones/HoraInput';
 import { Link } from 'react-router-dom';
-import { X } from 'lucide-react';
+import { Trash2, X } from 'lucide-react';
+import EliminarCodigoModal from '../config/EliminarCodigoModal';
 import { getCodigosTurnoBitacoras, guardarHorasTurno } from '../../../services/bitacoras.service';
 import type { CPCodigoTurno } from '../../../types/contratacion-publica';
 import { mensajeError } from '../../../utils/entregasCp';
@@ -30,6 +32,9 @@ export default function HorasTurnoModal({
   const [error, setError] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [guardado, setGuardado] = useState(false);
+  const [eliminando, setEliminando] = useState<CPCodigoTurno | null>(null);
+  const [recarga, setRecarga] = useState(0);
+  const [avisoElim, setAvisoElim] = useState('');
 
   useEffect(() => {
     getCodigosTurnoBitacoras()
@@ -44,7 +49,7 @@ export default function HorasTurnoModal({
         setFilas([]);
         setError(mensajeError(err, 'No se pudieron cargar los códigos de turno.'));
       });
-  }, []);
+  }, [recarga]);
 
   const cambiar = (id: number, campo: 'inicio' | 'fin', valor: string) => {
     setGuardado(false);
@@ -56,6 +61,11 @@ export default function HorasTurnoModal({
 
   const guardar = async () => {
     if (!filas) return;
+    const mala = filas.find((f) => (f.inicio && !HORA_VALIDA.test(f.inicio)) || (f.fin && !HORA_VALIDA.test(f.fin)));
+    if (mala) {
+      setError(`El turno ${mala.codigo.codigo} (${mala.codigo.nombre}) tiene una hora incompleta. Escríbela en formato de 24 horas, por ejemplo 07:00 o 19:30.`);
+      return;
+    }
     const mal = filas.find(incompleta);
     if (mal) {
       setError(`El turno ${mal.codigo.codigo} (${mal.codigo.nombre}) tiene solo una hora: completa la de inicio y la de fin, o deja las dos vacías.`);
@@ -104,6 +114,7 @@ export default function HorasTurnoModal({
                     <th>Turno</th>
                     <th style={{ width: 130 }}>Inicia</th>
                     <th style={{ width: 130 }}>Termina</th>
+                    {puedeEditar && <th style={{ width: 70 }}><span className="visually-hidden">Eliminar</span></th>}
                   </tr>
                 </thead>
                 <tbody>
@@ -113,14 +124,20 @@ export default function HorasTurnoModal({
                         <span className="status-badge" style={{ background: f.codigo.color || '#e2e8f0', color: '#1a202c' }}>{f.codigo.codigo}</span>{' '}
                         <span style={{ marginLeft: 6 }}>{f.codigo.nombre}</span>
                       </td>
-                      <td><input type="time" value={f.inicio} disabled={!puedeEditar || guardando} onChange={(e) => cambiar(f.codigo.id, 'inicio', e.target.value)} style={{ padding: '6px 8px', border: '2px solid var(--borde-input)', borderRadius: 8, width: '100%' }} /></td>
-                      <td><input type="time" value={f.fin} disabled={!puedeEditar || guardando} onChange={(e) => cambiar(f.codigo.id, 'fin', e.target.value)} style={{ padding: '6px 8px', border: '2px solid var(--borde-input)', borderRadius: 8, width: '100%' }} /></td>
+                      <td><HoraInput value={f.inicio} disabled={!puedeEditar || guardando} onChange={(v) => cambiar(f.codigo.id, 'inicio', v)} ariaLabel={`Inicio del turno ${f.codigo.codigo}`} style={{ width: '100%' }} /></td>
+                      <td><HoraInput value={f.fin} disabled={!puedeEditar || guardando} onChange={(v) => cambiar(f.codigo.id, 'fin', v)} ariaLabel={`Fin del turno ${f.codigo.codigo}`} placeholder="19:00" style={{ width: '100%' }} /></td>
+                      {puedeEditar && (
+                        <td>
+                          <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar este código" aria-label={`Eliminar el código ${f.codigo.codigo}`} disabled={guardando} onClick={() => setEliminando(f.codigo)}><Trash2 size={16} /></button>
+                        </td>
+                      )}
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           )}
+          {avisoElim && <p role="status" style={{ color: '#276749', fontWeight: 600, fontSize: '0.88rem', marginTop: 12 }}>{avisoElim}</p>}
           {guardado && <p style={{ color: '#276749', fontWeight: 600, fontSize: '0.88rem', marginTop: 12 }}>Horarios guardados. Las próximas revisiones los usan; para las bitácoras ya subidas, guarda su lectura de nuevo.</p>}
         </>
   );
@@ -131,12 +148,21 @@ export default function HorasTurnoModal({
     </button>
   );
 
+  const dialogoEliminar = eliminando && (
+    <EliminarCodigoModal
+      codigo={eliminando}
+      onClose={() => setEliminando(null)}
+      onDone={(m) => { setEliminando(null); setGuardado(false); setError(''); setRecarga((n) => n + 1); setAvisoElim(m); }}
+    />
+  );
+
   // Dentro de Configuración se muestra como una sección más; desde un botón, como ventana.
   if (embebido) {
     return (
       <div className="admin-section">
         {cuerpo}
         {botonGuardar && <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 14 }}>{botonGuardar}</div>}
+        {dialogoEliminar}
       </div>
     );
   }
@@ -149,6 +175,7 @@ export default function HorasTurnoModal({
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
         <div className="modal-body">{cuerpo}</div>
+        {dialogoEliminar}
         <div className="modal-footer" style={{ display: 'flex', justifyContent: 'flex-end', gap: 10, padding: '0 24px 20px' }}>
           <button type="button" className="btn-secondary" onClick={onClose}>{puedeEditar ? 'Cancelar' : 'Cerrar'}</button>
           {botonGuardar}

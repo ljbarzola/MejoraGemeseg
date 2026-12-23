@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { HandCoins, Plus } from 'lucide-react';
@@ -44,7 +45,7 @@ export default function CajaChicaPage() {
   }
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Caja chica"
@@ -80,7 +81,7 @@ export default function CajaChicaPage() {
                 <div className="cc-card-cab">
                   <div>
                     <h3>{c.nombre}</h3>
-                    <p className="cc-card-resp">{c.responsableNombre}</p>
+                    <p className="cc-card-resp">{c.responsableNombre}{c.responsableCedula ? ` · C.I. ${c.responsableCedula}` : ''}</p>
                     {variasMarcadas && c.emisorNombre && <p className="cc-card-resp" title="Empresa de la caja"><strong>{c.emisorNombre}</strong></p>}
                   </div>
                   <span className="gasto-pastilla" style={{ background: c.estado === 'ABIERTA' ? '#2f855a' : '#718096' }}>{c.estado === 'ABIERTA' ? 'Abierta' : 'Cerrada'}</span>

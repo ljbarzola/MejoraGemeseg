@@ -3,8 +3,10 @@ import { Plus, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../common/ConfirmDialog';
 import ErrorBanner from '../../common/ErrorBanner';
 import DateInput from '../../common/DateInput';
-import { diaLegible, hoyEcuador } from './fechas';
+import { contratoLegible, diaLegible, hoyEcuador } from './fechas';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
 import {
   asignarPuestoPersona, getAvisoQuitarPuesto, getPuestosAsignables, quitarPuestoPersona,
   type AvisoQuitarPuesto, type PersonaPadron, type PuestoAsignable, type PuestoPersona,
@@ -25,6 +27,7 @@ export default function PuestosPersonaBloque({
   /** Recibe la ficha ya actualizada (para que la lista de donde se abrió se recargue). */
   onCambio: (actualizada: PersonaPadron, mensaje: string) => void;
 }) {
+  const esCelular = useEsCelular();
   const [puestos, setPuestos] = useState<PuestoPersona[]>(persona.puestos ?? []);
   const [asignando, setAsignando] = useState(false);
   const [opciones, setOpciones] = useState<PuestoAsignable[] | null>(null);
@@ -149,6 +152,30 @@ export default function PuestosPersonaBloque({
           Sin puesto asignado.{puedeEditar ? ' Usa «Asignar puesto» para ponerla en un puesto de un contrato activo.' : ''}
         </p>
       ) : (
+        esCelular ? (
+          <div className="lista-tarjetas" data-testid="ficha-puestos-tabla">
+            {puestos.map((p) => (
+              <article key={p.asignacionId} className="lista-tarjeta">
+                <div className="lista-tarjeta-cab">
+                  <div className="lista-tarjeta-titulo">
+                    <div className="lista-tarjeta-nombre">{p.puesto}</div>
+                    <div className="lista-tarjeta-sub">{p.entidad}</div>
+                  </div>
+                </div>
+                <dl className="lista-tarjeta-datos">
+                  <div className="lista-tarjeta-par"><dt>Contrato</dt><dd>{contratoLegible(p.contrato) || '—'}</dd></div>
+                </dl>
+                {puedeEditar && (
+                  <div className="lista-tarjeta-acciones">
+                    <button type="button" className="btn-secondary" style={{ color: '#c53030' }} disabled={trabajando} onClick={() => void pedirQuitar(p)} aria-label={`Quitar el puesto ${p.puesto}`}>
+                      <Trash2 size={14} /> Quitar
+                    </button>
+                  </div>
+                )}
+              </article>
+            ))}
+          </div>
+        ) : (
         <div className="tasks-table-wrapper">
           <table className="tasks-table" data-testid="ficha-puestos-tabla">
             <thead>
@@ -158,7 +185,7 @@ export default function PuestosPersonaBloque({
               {puestos.map((p) => (
                 <tr key={p.asignacionId}>
                   <td><span className="truncate" title={p.entidad}>{p.entidad}</span></td>
-                  <td><span className="truncate" title={p.contrato}>{p.contrato}</span></td>
+                  <td><span className="truncate" title={contratoLegible(p.contrato)}>{contratoLegible(p.contrato)}</span></td>
                   <td><span className="truncate" title={p.puesto}>{p.puesto}</span></td>
                   {puedeEditar && (
                     <td className="col-acciones">
@@ -172,6 +199,7 @@ export default function PuestosPersonaBloque({
             </tbody>
           </table>
         </div>
+        )
       )}
 
       {asignando && (
@@ -193,7 +221,7 @@ export default function PuestosPersonaBloque({
                 <label htmlFor="asignar-contrato">Contrato</label>
                 <select id="asignar-contrato" value={contratoId} disabled={!entidadId} onChange={(e) => { setContratoId(e.target.value); setPuestoId(''); }}>
                   <option value="">{entidadId ? 'Elige el contrato…' : 'Primero la entidad'}</option>
-                  {contratos.map(([id, numero]) => <option key={id} value={id}>{numero}</option>)}
+                  {contratos.map(([id, numero]) => <option key={id} value={id}>{contratoLegible(numero)}</option>)}
                 </select>
               </div>
               <div className="form-group" style={{ margin: 0 }}>

@@ -1,0 +1,19 @@
+/* Tarjeta «Documentos» del Dashboard de Contratación Pública. */
+.doct-tarjeta { background: #fff; border: 1px solid var(--v-linea, #e2e8f0); border-radius: 14px; padding: 14px 18px; display: flex; flex-direction: column; gap: 10px; }
+.doct-cab { display: flex; align-items: center; gap: 10px; }
+.doct-cab h3 { margin: 0; font-size: 0.95rem; flex: 1; }
+.doct-icono { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border-radius: 8px; background: var(--v-fondo-suave, #f4f6fa); color: var(--azul-oscuro, #12375F); }
+.doct-enlace { font-size: 0.84rem; font-weight: 600; color: var(--azul-claro, #2b6cb0); text-decoration: none; }
+.doct-enlace:hover { text-decoration: underline; }
+.doct-cifras { display: flex; gap: 22px; flex-wrap: wrap; }
+.doct-cifra { display: flex; align-items: baseline; gap: 6px; text-decoration: none; color: var(--v-suave, #5a6678); font-size: 0.86rem; }
+.doct-cifra b { font-size: 1.4rem; color: var(--v-tinta, #1a202c); }
+.doct-tarjeta .rojo, .doct-tarjeta b.rojo { color: #c53030; }
+.doct-tarjeta .ambar, .doct-tarjeta b.ambar { color: #b7791f; }
+.doct-lista { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 4px; font-size: 0.85rem; }
+.doct-lista li { display: flex; justify-content: space-between; gap: 10px; }
+.doct-lista a { color: var(--azul-oscuro, #12375F); text-decoration: none; font-weight: 600; overflow-wrap: anywhere; }
+.doct-lista a:hover { text-decoration: underline; }
+.doct-lista span { white-space: nowrap; font-weight: 600; }
+.doct-prov { margin: 0; display: flex; flex-direction: column; gap: 2px; font-size: 0.86rem; font-weight: 600; }
+.doct-bien { margin: 0; font-size: 0.88rem; color: #276749; }

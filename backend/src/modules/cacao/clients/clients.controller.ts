@@ -21,15 +21,16 @@ import { CreateClientDto } from './dto/create-client.dto';
 import { UpdateClientDto } from './dto/update-client.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/clients')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoClientsController {
   constructor(private readonly service: CacaoClientsService) {}
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view') // RUC, correo y teléfono de los clientes: quien opera la báscula no los ve
   findAll(@Req() req: any) {
     return this.service.findAll(req.user.companyId);
   }

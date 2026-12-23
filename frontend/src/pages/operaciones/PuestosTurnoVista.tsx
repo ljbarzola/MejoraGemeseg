@@ -27,14 +27,19 @@ export default function PuestosTurnoVista() {
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
       <div style={{ maxWidth: 760 }}>
       <Tarjeta
-        titulo="Puestos por tipo de turno"
-        hint="Puestos de servicio de los contratos activos según su jornada, y los guardias que requieren. El tipo de turno se elige al crear o editar cada puesto."
+        titulo="Por jornada del puesto"
+        hint="Puestos de los contratos vigentes hoy (los mismos de «Hoy») según la jornada que se eligió en cada puesto, y su plantilla de guardias. En el Dashboard de Contratación Pública el reparto es «por horas contratadas en la orden», por eso puede dar otras cifras."
         accion={<button type="button" className="btn-secondary" style={{ padding: '6px 12px', fontSize: '0.85rem', whiteSpace: 'nowrap' }} onClick={() => navigate('/operaciones/contratos')}>Contratos →</button>}
       >
         <PuestosPorTurno tipos={datos.tipos} puestos={datos.puestos} guardias={datos.guardias} />
         <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#718096' }}>
-          {datos.contratosConPuestos} de {datos.contratos} contrato(s) activo(s) tienen puestos cargados.
+          {datos.contratosConPuestos} de {datos.contratos} contrato(s) vigente(s) hoy tienen puestos cargados.
         </p>
+        {(datos.puestosPorIniciar ?? 0) > 0 && (
+          <p data-testid="puestos-por-iniciar" style={{ margin: '6px 0 0', fontSize: 12.5, color: '#718096' }}>
+            No se cuentan {datos.puestosPorIniciar} {datos.puestosPorIniciar === 1 ? 'puesto' : 'puestos'} de contratos que empiezan más adelante: entran aquí el día que empiece su contrato.
+          </p>
+        )}
       </Tarjeta>
       </div>
       <FactorSupervisores />

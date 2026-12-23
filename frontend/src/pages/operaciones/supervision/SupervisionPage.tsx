@@ -14,10 +14,15 @@ import {
   getMisVisitasHoy,
   getPropuestaCronograma,
   getSinVisita,
+  getPuestosFijos,
+  getSupervisores,
   getYoSupervision,
+  guardarPerfilSupervisor,
 } from '../../../services/supervision.service';
 import type { CPContrato } from '../../../types/contratacion-publica';
-import type { CronogramaResumen, MisVisitasHoy, PropuestaCronograma, SinVisita, YoSupervision } from '../../../types/supervision';
+import type { CronogramaResumen, MisVisitasHoy, PropuestaCronograma, PuestoFijo, SinVisita, SupervisorFila, YoSupervision } from '../../../types/supervision';
+import BuscadorSelect, { type OpcionBuscador } from '../../../components/common/BuscadorSelect';
+import { getUser } from '../../../services/auth.service';
 import { proponerCiclo } from '../../../utils/cicloMensual';
 import RegistrarVisitaModal, { textoUbicacionVisita } from './RegistrarVisitaModal';
 import SupervisoresTab from './SupervisoresTab';
@@ -119,7 +124,10 @@ export default function SupervisionPage() {
         <MisVisitasHoyVista
           mis={mis}
           puedeRegistrar={puedeRegistrar}
+          puedeEditar={puedeEditar}
           onRegistrar={(puestoId, puestoNombre, fecha) => setVisitando({ puestoId, puestoNombre, fecha })}
+          onEnlazado={() => { mostrarAviso('Listo: tu usuario quedó enlazado a esa ficha de supervisor.'); getYoSupervision().then(setYo).catch(() => setYo(null)); cargar(); }}
+          onIrASupervisores={() => setParams({ pestana: 'supervisores' }, { replace: true })}
         />
       )}
 
@@ -252,21 +260,146 @@ function NuevoCronogramaModal({
   );
 }
 
+/** Elegir cualquier puesto (con entidad y contrato) para registrar una visita en él: solo quien administra Operaciones. */
+function ElegirPuestoParaVisita({ onElegido }: { onElegido: (puestoId: number, puestoNombre: string) => void }) {
+  const [abierto, setAbierto] = useState(false);
+  const [puestos, setPuestos] = useState<PuestoFijo[] | null>(null);
+  const [elegido, setElegido] = useState<number | string | ''>('');
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    if (!abierto || puestos) return;
+    getPuestosFijos()
+      .then(setPuestos)
+      .catch((err) => { console.error(err); setPuestos([]); setError(mensajeErrorSupervision(err, 'No se pudo cargar la lista de puestos.')); });
+  }, [abierto, puestos]);
+
+  const opciones: OpcionBuscador[] = (puestos ?? []).map((p) => ({ value: p.puestoId, label: p.puesto, detalle: `${p.entidad} · Contrato ${p.contrato}` }));
+  const elegirPuesto = () => {
+    const p = puestos?.find((x) => x.puestoId === elegido);
+    if (p) onElegido(p.puestoId, p.puesto);
+  };
+
+  if (!abierto) {
+    return <button type="button" className="auth-btn" onClick={() => setAbierto(true)} data-testid="registrar-visita-puesto"><ClipboardList size={16} /> Registrar una visita en un puesto</button>;
+  }
+  return (
+    <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: 12 }}>
+      {error && <div className="form-error" style={{ marginBottom: 8 }}>{error}</div>}
+      <div className="form-group" style={{ marginBottom: 10 }}>
+        <label htmlFor="visita-puesto">¿En qué puesto?</label>
+        <BuscadorSelect id="visita-puesto" value={elegido} options={opciones} onChange={setElegido} placeholder="Busca por puesto, entidad o contrato…" sinOpciones={puestos === null ? 'Cargando puestos…' : 'No hay puestos'} />
+      </div>
+      <div style={{ display: 'flex', gap: 10 }}>
+        <button type="button" className="auth-btn" disabled={!elegido} onClick={elegirPuesto}>Continuar</button>
+        <button type="button" className="btn-secondary" onClick={() => setAbierto(false)}>Cancelar</button>
+      </div>
+    </div>
+  );
+}
+
+/**
+ * «Mis visitas de hoy» de quien administra Operaciones y no tiene ficha de supervisor: elige a qué supervisor del padrón
+ * corresponde su usuario y queda enlazado (también se puede hacer desde la ficha de cada supervisor, pestaña «Supervisores»).
+ */
+function EnlazarMiUsuario({ onEnlazado, onIrASupervisores, onRegistrar }: { onEnlazado: () => void; onIrASupervisores: () => void; onRegistrar: (puestoId: number, puestoNombre: string) => void }) {
+  const errorRef = useRef<HTMLDivElement>(null);
+  const [libres, setLibres] = useState<SupervisorFila[] | null>(null);
+  const [elegido, setElegido] = useState<number | string | ''>('');
+  const [guardando, setGuardando] = useState(false);
+  const [error, setError] = useState('');
+
+  useEffect(() => {
+    getSupervisores()
+      .then((l) => setLibres(l.supervisores.filter((s) => !s.tieneUsuario)))
+      .catch((err) => { console.error(err); setLibres([]); setError(mensajeErrorSupervision(err, 'No se pudo cargar la lista de supervisores.')); });
+  }, []);
+  useEffect(() => {
+    if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
+
+  const enlazar = async () => {
+    const miId = getUser()?.id;
+    if (!elegido || !miId) return;
+    setGuardando(true);
+    setError('');
+    try {
+      await guardarPerfilSupervisor(Number(elegido), { userId: miId });
+      onEnlazado();
+    } catch (err) {
+      console.error(err);
+      setError(mensajeErrorSupervision(err, 'No se pudo enlazar tu usuario. Inténtalo de nuevo.'));
+      setGuardando(false);
+    }
+  };
+
+  const opciones: OpcionBuscador[] = (libres ?? []).map((s) => ({
+    value: s.id,
+    label: s.nombre,
+    detalle: [s.cedula ? `Cédula ${s.cedula}` : null, [s.provincia, s.ciudad].filter(Boolean).join(' · ') || null].filter(Boolean).join(' · ') || undefined,
+  }));
+
+  return (
+    <div className="admin-section" style={{ maxWidth: 560 }} data-testid="enlazar-mi-usuario">
+      <h3 style={{ margin: '0 0 6px', fontSize: '1rem' }}>Tu usuario no está enlazado a un supervisor</h3>
+      <p style={{ margin: '0 0 12px', fontSize: '0.88rem', color: '#4a5568' }}>
+        Aquí aparecen los puestos que visitas tú. Como administras Operaciones puedes registrar una visita en cualquier puesto, o
+        enlazar tu usuario a una ficha de supervisor para ver aquí sus puestos de hoy.
+      </p>
+      <div style={{ marginBottom: 14 }}>
+        <ElegirPuestoParaVisita onElegido={onRegistrar} />
+      </div>
+      {error && <div ref={errorRef} className="form-error" style={{ marginBottom: 10 }}>{error}</div>}
+      {libres === null ? (
+        <div className="loading-state">Cargando supervisores…</div>
+      ) : opciones.length === 0 ? (
+        <p style={{ margin: 0, fontSize: '0.86rem', color: '#718096' }}>
+          Todos los supervisores ya tienen usuario. Puedes cambiar el enlace desde la pestaña «Supervisores».
+        </p>
+      ) : (
+        <div className="form-group" style={{ marginBottom: 12 }}>
+          <label htmlFor="enlazar-supervisor">Soy este supervisor ({opciones.length} sin usuario)</label>
+          <BuscadorSelect id="enlazar-supervisor" value={elegido} options={opciones} onChange={setElegido} placeholder="Busca por nombre…" />
+        </div>
+      )}
+      <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+        {opciones.length > 0 && (
+          <button type="button" className="auth-btn" disabled={!elegido || guardando} onClick={enlazar}>
+            {guardando ? 'Enlazando…' : 'Enlazar mi usuario'}
+          </button>
+        )}
+        <button type="button" className="btn-secondary" onClick={onIrASupervisores}>Ver todos los supervisores</button>
+      </div>
+    </div>
+  );
+}
+
 /** «Mis visitas de hoy»: un resumen y una tarjeta corta por puesto (pensada para el celular). */
 function MisVisitasHoyVista({
   mis,
   puedeRegistrar,
+  puedeEditar,
   onRegistrar,
+  onEnlazado,
+  onIrASupervisores,
 }: {
   mis: MisVisitasHoy;
   puedeRegistrar: boolean;
+  puedeEditar: boolean;
   onRegistrar: (puestoId: number, puestoNombre: string, fecha: string) => void;
+  onEnlazado: () => void;
+  onIrASupervisores: () => void;
 }) {
   const visitados = mis.puntos.filter((p) => p.visitasHoy.length > 0).length;
   const atrasados = mis.puntos.reduce((n, p) => n + p.diasSinVisita.length, 0);
   // Primero lo que falta visitar hoy; lo ya visitado, al final.
   const puntos = [...mis.puntos].sort((a, b) => Number(a.visitasHoy.length > 0) - Number(b.visitasHoy.length > 0) || Number(b.planificadaHoy) - Number(a.planificadaHoy));
   if (mis.puntos.length === 0) {
+    // Quien administra Operaciones puede enlazarse él mismo a una ficha de supervisor (antes la pantalla lo mandaba a «pedir a
+    // Operaciones», que es justo él). Sin permiso de escribir se mantiene el aviso.
+    if (!mis.supervisor && puedeEditar) {
+      return <EnlazarMiUsuario onEnlazado={onEnlazado} onIrASupervisores={onIrASupervisores} onRegistrar={(id, nombre) => onRegistrar(id, nombre, mis.fecha)} />;
+    }
     return (
       <div className="empty-state">
         No tienes puestos asignados hoy.{!mis.supervisor && ' Pide a Operaciones que enlace tu usuario a tu ficha de supervisor.'}

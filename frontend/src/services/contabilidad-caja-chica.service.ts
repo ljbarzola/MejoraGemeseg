@@ -5,7 +5,7 @@ import { api } from './auth.service';
 export type EstadoCaja = 'ABIERTA' | 'CERRADA';
 export type EstadoMovimiento = 'PENDIENTE' | 'REPUESTO' | 'ANULADO';
 
-export interface Responsable { id: number; nombre: string }
+export interface Responsable { id: number; nombre: string; cedula?: string }
 
 export interface CajaChica {
   id: number;
@@ -15,6 +15,7 @@ export interface CajaChica {
   nombre: string;
   responsableUserId: number;
   responsableNombre: string;
+  responsableCedula?: string;
   montoFondo: number;
   estado: EstadoCaja;
   fechaApertura: string;

@@ -13,9 +13,10 @@ import { Section } from '../../../common/decorators/section.decorator';
 import { CacaoKardexService } from './kardex.service';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/kardex')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoKardexController {
   constructor(private readonly service: CacaoKardexService) {}
 

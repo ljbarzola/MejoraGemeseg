@@ -1,6 +1,7 @@
 import { useState } from 'react';
 import { updateCustodiaEstado } from '../../services/custodia.service';
 import { etiquetaEstadoViaje, useAhoraMinuto } from '../../utils/estadoViaje';
+import Selector from '../common/Selector';
 
 const VALORES = ['LISTO_PARA_CUSTODIAR', 'EN_CAMINO', 'LLEGO'];
 
@@ -33,7 +34,7 @@ export default function EstadoSelect({ custodiaId, estadoActual, fechaHoraSalida
   const current = estados.find((e) => e.value === estadoActual) || estados[0];
 
   return (
-    <select
+    <Selector
       value={estadoActual}
       onChange={(e) => handleChange(e.target.value)}
       disabled={loading}
@@ -53,6 +54,6 @@ export default function EstadoSelect({ custodiaId, estadoActual, fechaHoraSalida
       {estados.map((e) => (
         <option key={e.value} value={e.value}>{e.texto}</option>
       ))}
-    </select>
+    </Selector>
   );
 }

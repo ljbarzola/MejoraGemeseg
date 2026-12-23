@@ -14,10 +14,10 @@ export function unidadDeSerie(n: number): 'dia' | 'semana' | 'mes' {
   return n <= 14 ? 'dia' : n <= 92 ? 'semana' : 'mes';
 }
 
-/** Tramos [inicio, fin] (ISO) que cubren del día `desde` hasta ayer; semanas de lunes a domingo y meses recortados al periodo. */
+/** Tramos [inicio, fin] (ISO) que cubren del día `desde` hasta HOY (incluido, desde 2026-12-22); semanas de lunes a domingo y meses recortados al periodo. */
 export function serieDelPeriodo(desde: string, hoy: string, n: number) {
   const unidad = unidadDeSerie(n);
-  const finMs = aFechaUtc(hoy).getTime() - MS_DIA;
+  const finMs = aFechaUtc(hoy).getTime();
   const tramos: { inicio: string; fin: string; planificadas: number; cumplidas: number }[] = [];
   let t = aFechaUtc(desde).getTime();
   while (t <= finMs) {
@@ -57,8 +57,9 @@ export class CumplimientoService {
     const n = Math.min(Math.max(Math.trunc(dias) || 30, 1), 183);
     const hoy = hoyEcuador();
     const hoyMs = aFechaUtc(hoy).getTime();
-    const desde = aIsoFecha(new Date(hoyMs - n * MS_DIA));
-    const desdeAnterior = aIsoFecha(new Date(hoyMs - 2 * n * MS_DIA));
+    // El periodo de N días incluye HOY: una visita registrada hoy ya cuenta (antes terminaba ayer y la de hoy no se veía).
+    const desde = aIsoFecha(new Date(hoyMs - (n - 1) * MS_DIA));
+    const desdeAnterior = aIsoFecha(new Date(hoyMs - (2 * n - 1) * MS_DIA));
     const [plan, visitas] = await Promise.all([
       this.prisma.$queryRaw<
         {
@@ -81,11 +82,11 @@ export class CumplimientoService {
           LEFT JOIN "CPContrato" ct ON ct."id" = c."contratoId"
           LEFT JOIN "CPEntidadPublica" e ON e."id" = ct."entidadId"
           LEFT JOIN "User" u ON u."id" = p."supervisorUserId"
-         WHERE c."companyId" = ${companyId} AND d."fecha" >= ${desdeAnterior}::date AND d."fecha" < ${hoy}::date`,
+         WHERE c."companyId" = ${companyId} AND d."fecha" >= ${desdeAnterior}::date AND d."fecha" <= ${hoy}::date`,
       this.prisma.$queryRaw<{ puestoId: number; fecha: Date; estado: string | null; supervisor: string }[]>`
         SELECT v."puestoId", v."fecha", g."estado", v."supervisorNombre" AS supervisor FROM "CPSupervisionVisita" v
           LEFT JOIN "CPSupervisionVisitaGeo" g ON g."visitaId" = v."id"
-         WHERE v."companyId" = ${companyId} AND v."fecha" >= ${desdeAnterior}::date AND v."fecha" < ${hoy}::date`,
+         WHERE v."companyId" = ${companyId} AND v."fecha" >= ${desdeAnterior}::date AND v."fecha" <= ${hoy}::date`,
     ]);
     // Visitas por «puesto|día» con su ubicación (una visita fuera del puesto marca el día como «fuera»).
     const hechas = new Map<string, { fuera: boolean }>();
@@ -111,6 +112,8 @@ export class CumplimientoService {
     const faltantes: { puestoId: number; puesto: string; contrato: string | null; entidad: string | null; fecha: string; supervisor: string | null }[] = [];
     let planificadas = 0;
     let cumplidas = 0;
+    // Visitas planeadas para hoy que aún no se hicieron: el día no ha terminado, así que no cuentan como faltas (se informan aparte).
+    let pendientesHoy = 0;
     let planAnt = 0;
     let cumpAnt = 0;
     for (const f of plan) {
@@ -119,6 +122,10 @@ export class CumplimientoService {
       if (iso < desde) {
         planAnt++;
         if (hecha) cumpAnt++;
+        continue;
+      }
+      if (iso === hoy && !hecha) {
+        pendientesHoy++;
         continue;
       }
       const b = serie.find((x) => iso >= x.inicio && iso <= x.fin);
@@ -176,7 +183,8 @@ export class CumplimientoService {
     faltantes.sort((a, b) => b.fecha.localeCompare(a.fecha) || a.puesto.localeCompare(b.puesto));
     return {
       desde,
-      hasta: aIsoFecha(new Date(hoyMs - MS_DIA)),
+      hasta: hoy,
+      pendientesHoy,
       dias: n,
       total: { planificadas, cumplidas, sinVisita: planificadas - cumplidas, cumplimiento: pct(cumplidas, planificadas) },
       anterior: { planificadas: planAnt, cumplidas: cumpAnt, cumplimiento: pct(cumpAnt, planAnt) },

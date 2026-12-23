@@ -6,12 +6,14 @@ import { deleteStoredFile, readStoredFile, saveStoredFile } from '../../common/u
 import { diaDDMMAAAA, diaEcuador, diasDelMes, mesActualEcuador, resolverPeriodo } from '../../common/utils/viaje-fechas.util';
 import { r2 } from '../ventas/cotizador-precios.util';
 import { fechaValida, texto, TOLERANCIA } from './facturacion.service';
+import { liberarConciliacion, conciliadaSql } from './conciliacion-liberar.util';
 import { GASTOS_DDL } from './gastos.schema';
 import {
   CATEGORIAS_GASTO, MEDIOS_PAGO_GASTO, MEDIOS_TRANSPORTE, SUSTENTOS, TIPOS_COMPROBANTE, TIPOS_CON_AUTORIZACION, TIPOS_CON_SERIE, TIPOS_ID_PROVEEDOR,
   TOLERANCIA_IVA, ivaCalculado, leerFacturaXml, normalizarNumero, problemaIdentificacionProveedor, totalesGasto,
-  type SubtotalesGasto,
+  type FacturaXml, type SubtotalesGasto,
 } from './gastos.util';
+import { GASTOS_A_MIRAR, sugerirDesdeHistorial, type GastoHistorial } from './gastos-historial.util';
 import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
 import { nombresEmisores } from './emisores-nombres.util';
@@ -344,7 +346,7 @@ export class GastosService implements OnModuleInit {
     const g: GastoFila = { ...gBd, retencion: ret };
     const pagos = await db.$queryRaw<unknown[]>`
       SELECT "id", "fecha"::text AS "fecha", "monto"::float8 AS "monto", "medio", "referencia", "banco", "observaciones", "automatico",
-        "retencionId", "createdAt"::text AS "createdAt"
+        "retencionId", "createdAt"::text AS "createdAt", ${conciliadaSql('PAGO_GASTO', Prisma.sql`"ContabPagoGasto"."id"`)} AS "conciliado"
       FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} ORDER BY "fecha", "id"`;
     return { ...g, ...derivarGasto(g, diaEcuador(new Date())), pagos };
   }
@@ -377,8 +379,6 @@ export class GastosService implements OnModuleInit {
     if (fechaEmision > hoy) throw new BadRequestException('La fecha de emisión no puede ser futura.');
     if (fechaEmision < '2015-01-01') throw new BadRequestException('La fecha de emisión es demasiado antigua: revisa el año.');
 
-    const sustento = texto(dto.sustento, 4) || '02';
-    if (!SUSTENTOS[sustento]) throw new BadRequestException('El sustento tributario no es válido.');
     const categoria = texto(dto.categoria, 40) || 'OTROS';
     if (!CATEGORIAS_GASTO[categoria]) throw new BadRequestException('La categoría elegida no es válida.');
 
@@ -397,6 +397,9 @@ export class GastosService implements OnModuleInit {
         throw new BadRequestException(`El IVA ($${iva.toFixed(2)}) no cuadra con los subtotales: debería ser $${calculado.toFixed(2)}.`);
       }
     }
+    // Sin sustento (importación de XML o llamada directa): 01 si la compra lleva IVA y 02 si no; la pantalla obliga a elegirlo.
+    const sustento = texto(dto.sustento, 4) || (iva > 0 ? '01' : '02');
+    if (!SUSTENTOS[sustento]) throw new BadRequestException('El sustento tributario no es válido.');
     const tot = totalesGasto(montos, iva);
     if (tot.subtotal <= 0) throw new BadRequestException('Escribe al menos un subtotal mayor que cero.');
 
@@ -517,6 +520,7 @@ export class GastosService implements OnModuleInit {
             "subtotal" = ${d.subtotal}, "iva" = ${d.iva}, "total" = ${d.total}, "formaPago" = ${d.formaPago},
             "fechaVencimiento" = ${d.fechaVencimiento}::date, "updatedAt" = NOW()
           WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+        await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT "id" FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`);
         await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`;
         if (d.formaPago === 'CONTADO') await this.pagoContado(tx, companyId, userId, id, d, actual.emisorId);
       });
@@ -535,6 +539,7 @@ export class GastosService implements OnModuleInit {
       if (g.estado === 'ANULADO') throw new BadRequestException('Este gasto ya está anulado.');
       if (g.retencion) throw new BadRequestException(`Este gasto tiene la retención ${g.retencion.numero}: anúlala antes de anular el gasto.`);
       if (g.pagosManuales > 0) throw new BadRequestException('Este gasto tiene pagos registrados: deshazlos antes de anularlo.');
+      await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT "id" FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`);
       await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "gastoId" = ${id} AND "companyId" = ${companyId} AND "automatico"`;
       await tx.$executeRaw`
         UPDATE "ContabGasto" SET "estado" = 'ANULADO', "anuladoMotivo" = ${m}, "anuladoAt" = NOW(), "updatedAt" = NOW()
@@ -601,6 +606,11 @@ export class GastosService implements OnModuleInit {
     } catch (err) {
       throw new BadRequestException((err as Error).message);
     }
+    return this.vistaPreviaDatos(companyId, datos, emisorId);
+  }
+
+  /** Vista previa de una factura ya leída (la usan el XML suelto y la carga en lote). Nada se guarda. */
+  async vistaPreviaDatos(companyId: number, datos: FacturaXml, emisorId?: number) {
     const avisos = [...datos.avisos];
     const [prov] = await this.prisma.$queryRaw<{ id: number; razonSocial: string; diasCredito: number | null; categoriaDefecto: string }[]>`
       SELECT "id", "razonSocial", "diasCredito", "categoriaDefecto" FROM "ContabProveedor"
@@ -628,17 +638,55 @@ export class GastosService implements OnModuleInit {
     }
     if (datos.fechaEmision > diaEcuador(new Date())) avisos.push('La fecha de emisión del XML es futura: revísala.');
     const dias = datos.plazoDias ?? prov?.diasCredito ?? null;
+    const sugerenciaBase = prov ? await this.sugerenciaProveedor(companyId, prov.id) : sugerirDesdeHistorial([], '', datos.proveedor.razonSocial, CATEGORIAS_GASTO);
+    const sugerencia = sugerenciaBase.categoria || sugerenciaBase.motivo ? sugerenciaBase
+      : { ...sugerenciaBase, motivo: prov ? 'No hay sugerencia: este proveedor aún no tiene gastos registrados.' : 'No hay sugerencia: es un proveedor nuevo y todavía no hay historial.' };
+    const posiblesDuplicados = prov && !duplicado
+      ? await this.posiblesDuplicados(companyId, { proveedorId: prov.id, total: datos.importeTotal, fecha: datos.fechaEmision, numero: datos.numero })
+      : [];
     return {
       ...datos,
       avisos,
       proveedorExistente: prov ? { id: prov.id, razonSocial: prov.razonSocial } : null,
-      categoriaSugerida: prov?.categoriaDefecto || '',
+      categoriaSugerida: sugerencia.categoria,
+      sugerencia,
+      posiblesDuplicados,
       formaPagoSugerida: dias && dias > 0 ? 'CREDITO' : 'CONTADO',
       fechaVencimientoSugerida: dias && dias > 0 ? sumarDias(datos.fechaEmision, dias) : null,
       duplicado: duplicado ? { id: duplicado.id, fechaEmision: duplicado.fechaEmision } : null,
       /** Empresa cuyo RUC es el del comprador del XML (null si ninguna coincide). */
       emisorSugeridoId: delComprador?.id ?? null,
     };
+  }
+
+  // ───────────── Ayudas al registrar: sugerencia por historial y posible duplicado (2026-12-22) ─────────────
+
+  /** Categoría (y centro de costo y sustento, si coinciden) según los últimos gastos del proveedor, con el motivo. */
+  async sugerenciaProveedor(companyId: number, proveedorId: number) {
+    const [prov] = await this.prisma.$queryRaw<{ categoriaDefecto: string; razonSocial: string }[]>`
+      SELECT "categoriaDefecto", "razonSocial" FROM "ContabProveedor" WHERE "id" = ${proveedorId} AND "companyId" = ${companyId}`;
+    if (!prov) throw new NotFoundException('No se encontró el proveedor.');
+    const recientes = await this.prisma.$queryRaw<GastoHistorial[]>`
+      SELECT "categoria", "centroCosto", "sustento" FROM "ContabGasto"
+      WHERE "companyId" = ${companyId} AND "proveedorId" = ${proveedorId} AND "estado" <> 'ANULADO'
+      ORDER BY "fechaEmision" DESC, "id" DESC LIMIT ${GASTOS_A_MIRAR}`;
+    const sug = sugerirDesdeHistorial(recientes, prov.categoriaDefecto ?? '', prov.razonSocial, CATEGORIAS_GASTO);
+    return sug.categoria || sug.motivo ? sug : { ...sug, motivo: 'No hay sugerencia: este proveedor aún no tiene gastos registrados.' };
+  }
+
+  /**
+   * Gastos del mismo proveedor con el mismo total y una fecha a menos de 3 días, pero con otro número de comprobante:
+   * pueden ser el mismo gasto registrado dos veces. Solo avisa; no bloquea (el duplicado exacto ya se bloquea aparte).
+   */
+  async posiblesDuplicados(companyId: number, p: { proveedorId: number; total: number; fecha: string; numero?: string; excepto?: number }) {
+    if (!(p.proveedorId > 0) || !fechaValida(p.fecha) || !Number.isFinite(p.total) || p.total <= 0) return [];
+    return this.prisma.$queryRaw<{ id: number; numero: string; fechaEmision: string; total: number }[]>`
+      SELECT "id", "numero", "fechaEmision"::text AS "fechaEmision", "total"::float8 AS "total" FROM "ContabGasto"
+      WHERE "companyId" = ${companyId} AND "proveedorId" = ${p.proveedorId} AND "estado" <> 'ANULADO'
+        AND ABS("total" - ${r2(p.total)}::numeric) < 0.005
+        AND "fechaEmision" BETWEEN (${p.fecha}::date - 3) AND (${p.fecha}::date + 3)
+        AND "numero" <> ${p.numero ?? ''} AND "id" <> ${p.excepto ?? 0}
+      ORDER BY "fechaEmision" DESC, "id" DESC LIMIT 5`;
   }
 
   // ───────────── Pagos (cuentas por pagar) ─────────────
@@ -682,7 +730,10 @@ export class GastosService implements OnModuleInit {
       throw new BadRequestException(`Este valor viene de la retención ${p.retencionNumero ?? ''}: anula la retención para quitarlo.`.replace('  ', ' '));
     }
     if (p.automatico) throw new BadRequestException('El pago de un gasto de contado se cambia editando el gasto.');
-    await this.prisma.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "id" = ${pagoId} AND "companyId" = ${companyId}`;
+    await this.prisma.$transaction(async (tx) => {
+      await liberarConciliacion(tx, companyId, 'PAGO_GASTO', Prisma.sql`SELECT ${pagoId}::int`);
+      await tx.$executeRaw`DELETE FROM "ContabPagoGasto" WHERE "id" = ${pagoId} AND "companyId" = ${companyId}`;
+    });
     return this.detalleGasto(companyId, p.gastoId);
   }
 

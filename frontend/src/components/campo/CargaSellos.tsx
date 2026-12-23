@@ -3,7 +3,7 @@ import { Camera, ChevronRight, Package, Plus, Tag } from 'lucide-react';
 import type { CambioGuia, OperacionCarga } from '../../types/custodiaCampo';
 import {
   MAX_CONTENEDORES, MAX_HACIENDAS, MAX_NUMERO_SELLO, MAX_SELLOS, MAX_TIPO_SELLO, TIPOS_SELLO_DEFECTO,
-  type CampoGuia, type EstadoSello, type SelloGuia, type ValorCampo,
+  type CampoGuia, type SelloGuia, type ValorCampo,
 } from '../../types/custodiaGuia';
 import { nuevoUuid } from '../../utils/colaCampo';
 import { camposDeContenedor, camposDeHacienda, vacio } from '../../utils/guiaCampo';
@@ -15,6 +15,7 @@ import Hoja from './Hoja';
 import { AvisoBorrador, useBorrador } from './borrador';
 import CampoTextoDictado from './Dictado';
 import { Entrada } from './DatosGuia';
+import Selector from '../common/Selector';
 
 /**
  * La carga que llena el custodio desde el celular (2026-12-03): los contenedores y sus sellos (viajes de Puerto) y las
@@ -24,7 +25,8 @@ import { Entrada } from './DatosGuia';
 
 /** Qué hoja se abre desde la tarjeta (PantallaViaje la recuerda para volver a abrirla si la página se recarga). */
 export type HojaCarga =
-  | { tipo: 'sello'; id: string | null }
+  /** `contenedor`: el contenedor donde se agrega el sello nuevo (se elige al tocar «Agregar sello» dentro del contenedor). */
+  | { tipo: 'sello'; id: string | null; contenedor?: number }
   | { tipo: 'contenedor'; indice: number }
   | { tipo: 'hacienda'; indice: number };
 
@@ -36,63 +38,91 @@ export type GuardarCarga = (
 
 const MARCA_OTRO = '__otro__';
 
-const CHIP_ESTADO: Partial<Record<EstadoSello, { texto: string; clase: string }>> = {
-  POR_CONFIRMAR: { texto: 'De la oficina · por confirmar', clase: 'cp-chip cp-chip--aviso' },
-  CONFIRMADO: { texto: 'Confirmado', clase: 'cp-chip cp-chip--ok' },
-  CORREGIDO: { texto: 'Corregido', clase: 'cp-chip cp-chip--ok' },
-};
-
 /** La hacienda (o el contenedor) `i` tiene campos obligatorios sin llenar. */
 function faltaCampos(vista: VistaViaje, i: number, bloque: 'HACIENDA' | 'CONTENEDOR' = 'HACIENDA'): boolean {
   const { campos, valores } = (bloque === 'HACIENDA' ? camposDeHacienda : camposDeContenedor)(vista.viaje.tipo, vista.viaje.campos ?? [], vista.guia, i);
   return campos.some((c) => c.obligatorio && vacio(valores[String(c.id)]));
 }
 
-/** «Contenedor 2 · MSCU1234565» o «Todo el viaje». */
+/** «Contenedor 2 · MSCU1234565» o «Sin contenedor asignado» (sello viejo de un viaje con varios contenedores). */
 export function dondeVaElSello(s: Pick<SelloGuia, 'contenedor'>, contenedores: { numero: string }[]): string {
-  if (s.contenedor === null || s.contenedor === undefined) return contenedores.length ? 'Todo el viaje' : '';
+  if (s.contenedor === null || s.contenedor === undefined) return contenedores.length ? 'Sin contenedor asignado' : '';
   const c = contenedores[s.contenedor];
   return `Contenedor ${s.contenedor + 1}${c?.numero ? ` · ${c.numero}` : ''}`;
 }
 
 // ───────────────────────────── La tarjeta de la pantalla ─────────────────────────────
 
-export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
+export function TarjetaCarga({ vista, ocupado, onAbrir }: {
   vista: VistaViaje;
   ocupado: boolean;
   onAbrir: (h: HojaCarga) => void;
-  onConfirmarOficina: (sellos: SelloGuia[]) => void;
 }) {
   const tipo = vista.viaje.tipo;
   const contenedores = vista.guia.contenedores ?? [];
   const haciendas = vista.guia.haciendas ?? [];
   const sellos = vista.guia.sellos ?? [];
-  const porConfirmar = sellos.filter((s) => s.estado === 'POR_CONFIRMAR');
   const conFoto = (s: SelloGuia) => !!s.fotoUuid;
-  const conSellos = tipo === 'PUERTO';
+  // Cada sello va dentro de su contenedor. Los viejos que no se pueden ubicar (varios contenedores) salen aparte, sin perderse.
+  const sellosDe = (i: number) => sellos.filter((s) => s.contenedor === i);
+  const sinAsignar = sellos.filter((s) => s.contenedor === null || s.contenedor === undefined || s.contenedor >= contenedores.length);
+  const filaSello = (s: SelloGuia) => {
+    return (
+      <button key={s.id} type="button" className="cp-fila" disabled={ocupado} onClick={() => onAbrir({ tipo: 'sello', id: s.id })}>
+        <Tag size={22} aria-hidden="true" />
+        <span className="cp-fila-info">
+          <strong>{s.numero ? `${s.tipo} · ${s.numero}` : `${s.tipo} · sin número`}</strong>
+        </span>
+        {conFoto(s) && <Camera size={20} color="#15803d" aria-label="Tiene foto" />}
+        <ChevronRight size={20} aria-hidden="true" />
+      </button>
+    );
+  };
   const titulo = tipo === 'PUERTO' ? 'Contenedores y sellos' : tipo === 'HACIENDA' ? 'Haciendas' : 'Carga';
 
   return (
     <section className="cp-card" id="carga-sellos">
       <h2>{titulo}</h2>
-      <p className="cp-texto">Anota lo que ves en la carga. Lo que la oficina ya escribió aparece lleno: corrígelo si no coincide.</p>
+      <p className="cp-texto">Anota lo que ves en la carga. Si un dato ya aparece lleno y está mal, tócalo y corrígelo; si falta algo, agrégalo.</p>
 
       {tipo === 'PUERTO' && (
         <div className="cp-lista">
           <h3>Contenedores ({contenedores.length} de {MAX_CONTENEDORES})</h3>
-          {contenedores.map((c, i) => (
-            <button key={i} type="button" className="cp-fila" disabled={ocupado} onClick={() => onAbrir({ tipo: 'contenedor', indice: i })}>
-              <Package size={22} aria-hidden="true" />
-              <span className="cp-fila-info">
-                <strong>{i + 1}. {c.numero || 'Sin número'}</strong>
-                <small>{[c.choferNombre, c.placaCabezal, c.guia && `Guía ${c.guia}`, faltaCampos(vista, i, 'CONTENEDOR') && 'Faltan datos'].filter(Boolean).join(' · ') || 'Toca para completar'}</small>
-              </span>
-              <ChevronRight size={20} aria-hidden="true" />
-            </button>
-          ))}
+          {contenedores.map((c, i) => {
+            const delContenedor = sellosDe(i);
+            return (
+              <div key={i} className="cp-contenedor-bloque" data-testid={`contenedor-${i}`}>
+                <button type="button" className="cp-fila" disabled={ocupado} onClick={() => onAbrir({ tipo: 'contenedor', indice: i })}>
+                  <Package size={22} aria-hidden="true" />
+                  <span className="cp-fila-info">
+                    <strong>{i + 1}. {c.numero || 'Sin número'}</strong>
+                    <small>{[c.choferNombre, c.placaCabezal, c.guia && `Guía ${c.guia}`, faltaCampos(vista, i, 'CONTENEDOR') && 'Faltan datos'].filter(Boolean).join(' · ') || 'Toca para completar'}</small>
+                  </span>
+                  <ChevronRight size={20} aria-hidden="true" />
+                </button>
+                <div className="cp-lista cp-contenedor-sellos">
+                  <h4>Sellos de este contenedor ({delContenedor.length})</h4>
+                  {delContenedor.map(filaSello)}
+                  {delContenedor.length === 0 && <p className="cp-texto">Todavía no tiene sellos. Agrégalos uno por uno: pueden ser de cualquier tipo.</p>}
+                  <button type="button" className="cp-btn" disabled={ocupado || sellos.length >= MAX_SELLOS} onClick={() => onAbrir({ tipo: 'sello', id: null, contenedor: i })}>
+                    <Plus size={22} /> Agregar sello
+                  </button>
+                </div>
+              </div>
+            );
+          })}
           <button type="button" className="cp-btn" disabled={ocupado || contenedores.length >= MAX_CONTENEDORES} onClick={() => onAbrir({ tipo: 'contenedor', indice: contenedores.length })}>
             <Plus size={22} /> Agregar contenedor
           </button>
+          {sinAsignar.length > 0 && (
+            <div className="cp-contenedor-bloque cp-contenedor-bloque--aviso" data-testid="sellos-sin-contenedor">
+              <div className="cp-lista cp-contenedor-sellos">
+                <h4>Sellos sin contenedor asignado ({sinAsignar.length})</h4>
+                <p className="cp-texto">Se anotaron antes de que cada sello fuera de un contenedor. Toca cada uno y elige el suyo.</p>
+                {sinAsignar.map(filaSello)}
+              </div>
+            </div>
+          )}
         </div>
       )}
 
@@ -115,47 +145,18 @@ export function TarjetaCarga({ vista, ocupado, onAbrir, onConfirmarOficina }: {
         </div>
       )}
 
-      {conSellos && (
-      <div className="cp-lista">
-        <h3>Sellos ({sellos.length})</h3>
-        {porConfirmar.length > 0 && (
-          <div className="cp-msg cp-msg--aviso" role="status">
-            La oficina ya anotó {porConfirmar.length === 1 ? '1 sello' : `${porConfirmar.length} sellos`}. Revisa que coincidan con lo que ves.
-            <div><button type="button" disabled={ocupado} onClick={() => onConfirmarOficina(porConfirmar)}>Coinciden, confirmar</button></div>
-          </div>
-        )}
-        {sellos.map((s) => {
-          const chip = CHIP_ESTADO[s.estado];
-          const donde = dondeVaElSello(s, contenedores);
-          return (
-            <button key={s.id} type="button" className="cp-fila" disabled={ocupado} onClick={() => onAbrir({ tipo: 'sello', id: s.id })}>
-              <Tag size={22} aria-hidden="true" />
-              <span className="cp-fila-info">
-                <strong>{s.numero ? `${s.tipo} · ${s.numero}` : `${s.tipo} · sin número`}</strong>
-                <small>{donde}</small>
-                {chip && <span className={chip.clase}>{chip.texto}</span>}
-              </span>
-              {conFoto(s) && <Camera size={20} color="#15803d" aria-label="Tiene foto" />}
-              <ChevronRight size={20} aria-hidden="true" />
-            </button>
-          );
-        })}
-        {sellos.length === 0 && <p className="cp-texto">Todavía no hay sellos. Agrégalos uno por uno: pueden ser de cualquier tipo.</p>}
-        <button type="button" className="cp-btn cp-btn--primario" disabled={ocupado || sellos.length >= MAX_SELLOS} onClick={() => onAbrir({ tipo: 'sello', id: null })}>
-          <Plus size={22} /> Agregar sello
-        </button>
-      </div>
-      )}
     </section>
   );
 }
 
 // ───────────────────────────── Hoja: sello ─────────────────────────────
 
-export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
+export function HojaSello({ vista, id, contenedorInicial, onClose, onGuardar, onError }: {
   vista: VistaViaje;
   /** null = sello nuevo. */
   id: string | null;
+  /** Con un sello nuevo: el contenedor desde donde se tocó «Agregar sello». */
+  contenedorInicial?: number;
   onClose: () => void;
   onGuardar: GuardarCarga;
   onError: (m: string) => void;
@@ -169,7 +170,9 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
     tipo: sello ? (enLista(sello.tipo) ? tipos.find((x) => x.toLowerCase() === sello.tipo.toLowerCase())! : MARCA_OTRO) : '',
     otro: sello && !enLista(sello.tipo) ? sello.tipo : '',
     numero: sello?.numero ?? '',
-    contenedor: sello?.contenedor !== null && sello?.contenedor !== undefined ? String(sello.contenedor) : '',
+    contenedor: sello?.contenedor !== null && sello?.contenedor !== undefined
+      ? String(sello.contenedor)
+      : contenedorInicial !== undefined ? String(contenedorInicial) : contenedores.length === 1 ? '0' : '',
   };
   const control = useBorrador(`sello-${id ?? 'nuevo'}`, inicial);
   const { tipo, otro, numero, contenedor } = control.valor;
@@ -179,8 +182,11 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
 
   const tipoFinal = tipo === MARCA_OTRO ? otro.trim() : tipo;
   // El número o código es opcional: a veces el sello no tiene uno legible.
-  const falta = tipoFinal ? [] : [tipo === MARCA_OTRO ? 'qué tipo de sello es' : 'el tipo'];
-  const sinCambios = !!sello && !foto && tipoFinal === sello.tipo && numero.trim() === sello.numero && (contenedor === '' ? null : Number(contenedor)) === sello.contenedor;
+  const falta = [
+    ...(tipoFinal ? [] : [tipo === MARCA_OTRO ? 'qué tipo de sello es' : 'el tipo']),
+    // Cada sello va dentro de un contenedor.
+    ...(contenedores.length > 0 && contenedor === '' ? ['el contenedor'] : []),
+  ];
   const urlFotoActual = sello?.fotoUuid ? vista.fotos.find((f) => f.uuid === sello.fotoUuid)?.url ?? null : null;
 
   async function guardar() {
@@ -196,7 +202,7 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
         contenedor: contenedor === '' ? null : Number(contenedor),
         ...(fotoUuid ? { fotoUuid } : {}),
       }];
-      const ok = await onGuardar(ops, foto && fotoUuid ? { foto, uuid: fotoUuid, etiqueta: `Sello ${tipoFinal} ${numero.trim()}`.slice(0, 60) } : null);
+      const ok = await onGuardar(ops, foto && fotoUuid ? { foto, uuid: fotoUuid, etiqueta: `${contenedor !== '' ? `Contenedor ${Number(contenedor) + 1} · ` : ''}Sello ${tipoFinal} ${numero.trim()}`.trim().slice(0, 60) } : null);
       if (ok) control.terminar();
     } finally {
       setGuardando(false);
@@ -214,14 +220,11 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
     }
   }
 
-  const titulo = !sello ? 'Agregar sello' : sello.estado === 'POR_CONFIRMAR' ? 'Sello de la oficina' : 'Sello';
-  const boton = !sello ? 'Guardar sello' : sello.estado === 'POR_CONFIRMAR' && sinCambios ? 'Confirmar sello' : 'Guardar cambios';
+  const titulo = !sello ? 'Agregar sello' : 'Sello';
+  const boton = !sello ? 'Guardar sello' : 'Guardar cambios';
 
   return (
     <Hoja titulo={titulo} onClose={onClose} bloqueada={guardando}>
-      {sello?.estado === 'POR_CONFIRMAR' && (
-        <div className="cp-msg cp-msg--aviso">La oficina anotó este sello. Compáralo con el que ves: si coincide, confírmalo; si no, corrígelo.</div>
-      )}
       <p className="cp-leyenda">Los campos con <Req /> son obligatorios.</p>
       <AvisoBorrador control={control} />
 
@@ -242,11 +245,11 @@ export function HojaSello({ vista, id, onClose, onGuardar, onError }: {
         <input id="sello-numero" value={numero} onChange={(e) => control.poner({ numero: e.target.value })} maxLength={MAX_NUMERO_SELLO} placeholder="Ej: 123456" autoComplete="off" autoCapitalize="characters" />
       </Campo>
       {contenedores.length > 0 && (
-        <Campo id="sello-contenedor" etiqueta="Contenedor (opcional)">
-          <select id="sello-contenedor" value={contenedor} onChange={(e) => control.poner({ contenedor: e.target.value })}>
-            <option value="">Todo el viaje</option>
+        <Campo id="sello-contenedor" etiqueta="Contenedor donde va el sello" obligatorio>
+          <Selector id="sello-contenedor" value={contenedor} onChange={(e) => control.poner({ contenedor: e.target.value })}>
+            <option value="">Elegir contenedor…</option>
             {contenedores.map((c, i) => <option key={i} value={String(i)}>{i + 1} · {c.numero || 'sin número'}</option>)}
-          </select>
+          </Selector>
         </Campo>
       )}
       <FotoEnHoja etiqueta="Foto del sello (opcional)" foto={foto} urlActual={urlFotoActual} onFoto={poner} onError={onError} texto="Tomar foto del sello" />

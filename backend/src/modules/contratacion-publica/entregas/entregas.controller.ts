@@ -25,12 +25,16 @@ import { Section } from '../../../common/decorators/section.decorator';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { Actor, EntregasService } from './entregas.service';
 import {
+  AprobarEntregaDto,
   CreateEntregaDto,
+  CreatePedidoDto,
   CreateSolicitudDto,
+  CreateSolicitudSinRegistrarDto,
   EntregarDto,
   RechazarEntregaDto,
   SaveCarpetaEntregasDto,
   UpdateEntregaDto,
+  VincularSolicitudDto,
 } from './dto/entregas.dto';
 
 const SECCION = 'CONTRATACION_PUBLICA';
@@ -86,10 +90,37 @@ export class EntregasController {
   // Van antes de las rutas con :id para que "mis-documentos" y "por-revisar"
   // no se lean como un id.
 
+  // Sin @Section: lo usa cualquier persona que reciba un pedido, tenga o no acceso a Contratación Pública. El servicio
+  // solo devuelve los documentos de los que la persona es responsable.
   @Get('mis-documentos')
-  @Section(SECCION, 'view')
   async misDocumentos(@Req() req: AuthedRequest) {
     return this.service.misDocumentos(await this.actor(req));
+  }
+
+  // «Para mí» → Entregados: lo que ya entregó (por revisar o aprobado). Sin @Section, igual que mis-documentos.
+  @Get('mis-entregados')
+  async misEntregados(@Req() req: AuthedRequest) {
+    return this.service.misEntregados(await this.actor(req));
+  }
+
+  // Pedir un documento: cualquier persona (cada área pide lo suyo). Sin @Section: el servicio decide si el pedido puede
+  // ser de un proceso (solo personal de CP) o es general.
+  @Post('pedidos')
+  async crearPedido(@Body() dto: CreatePedidoDto, @Req() req: AuthedRequest) {
+    return this.service.crearPedido(dto, await this.actor(req));
+  }
+
+  // Lo que pedí yo (de cualquier área), para aprobarlo, rechazarlo o recordarlo.
+  @Get('pedidos/mios')
+  async pedidosMios(@Req() req: AuthedRequest) {
+    return this.service.listarPedidosMios(await this.actor(req));
+  }
+
+  // Todos los pedidos en curso de Contratación Pública, para su personal.
+  @Get('pedidos')
+  @Section(SECCION, 'write')
+  async pedidos(@Req() req: AuthedRequest) {
+    return this.service.listarPedidos(await this.actor(req));
   }
 
   @Get('por-revisar')
@@ -99,6 +130,13 @@ export class EntregasController {
   }
 
   // --- solicitudes mensuales ---
+
+  // Ficha de la entidad: lo pedido para ella (bloque «Documentos de esta entidad»).
+  @Get('entidades/:entidadId/pedidos')
+  @Section(SECCION, 'view')
+  async pedidosDeEntidad(@Param('entidadId', ParseIntPipe) entidadId: number, @Req() req: AuthedRequest) {
+    return this.service.pedidosDeEntidad(entidadId, await this.actor(req));
+  }
 
   @Get('entidades/:entidadId/solicitudes')
   @Section(SECCION, 'view')
@@ -117,6 +155,32 @@ export class EntregasController {
     @Req() req: AuthedRequest,
   ) {
     return this.service.crearSolicitud(entidadId, dto, await this.actor(req));
+  }
+
+  // Pedidos a nombre de una entidad que NO está registrada («Otra» en Por entregar › Nuevo documento).
+  @Get('solicitudes-sin-registrar')
+  @Section(SECCION, 'write')
+  async listarSinRegistrar(@Req() req: AuthedRequest) {
+    return this.service.listarSolicitudesSinRegistrar(await this.actor(req));
+  }
+
+  @Post('solicitudes-sin-registrar')
+  @Section(SECCION, 'write')
+  async crearSinRegistrar(
+    @Body() dto: CreateSolicitudSinRegistrarDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.service.crearSolicitudSinRegistrar(dto, await this.actor(req));
+  }
+
+  @Post('solicitudes/:id/vincular')
+  @Section(SECCION, 'write')
+  async vincular(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: VincularSolicitudDto,
+    @Req() req: AuthedRequest,
+  ) {
+    return this.service.vincularSolicitud(id, dto.entidadId, await this.actor(req));
   }
 
   @Get('solicitudes/:id')
@@ -177,12 +241,14 @@ export class EntregasController {
     return this.service.eliminarEntrega(id, await this.actor(req));
   }
 
+  // Entregar (subir archivo, ver lo entregado, historial, entregar): sin @Section, el servicio comprueba que la persona
+  // es responsable del documento (o personal de Contratación Pública).
   @Post('documentos/:id/archivo')
-  @Section(SECCION, 'view')
   @UseInterceptors(
     FileInterceptor('file', {
       storage: memoryStorage(),
-      limits: { fileSize: 15 * 1024 * 1024 },
+      // Tope duro; el límite real (10 MB, el mismo de «Subir documento») lo revisa el servicio con un mensaje en español.
+      limits: { fileSize: 25 * 1024 * 1024 },
     }),
   )
   async subirArchivo(
@@ -196,7 +262,6 @@ export class EntregasController {
 
   // Vista previa o descarga del archivo entregado (ver EntregasService.obtenerArchivo).
   @Get('documentos/:id/archivo')
-  @Section(SECCION, 'view')
   async verArchivo(
     @Param('id', ParseIntPipe) id: number,
     @Query('descargar') descargar: string | undefined,
@@ -220,7 +285,6 @@ export class EntregasController {
   }
 
   @Get('documentos/:id/historial')
-  @Section(SECCION, 'view')
   async historial(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
@@ -229,7 +293,6 @@ export class EntregasController {
   }
 
   @Post('documentos/:id/entregar')
-  @Section(SECCION, 'view')
   async entregar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: EntregarDto,
@@ -239,8 +302,9 @@ export class EntregasController {
   }
 
   // Vuelve a avisar, a mano, a los responsables de un documento pendiente o rechazado.
+  // Recordar, aprobar y rechazar: sin @Section; el servicio comprueba que la persona pidió el documento (o es personal
+  // de CP en un pedido de CP).
   @Post('documentos/:id/recordar')
-  @Section(SECCION, 'write')
   async recordar(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
@@ -249,16 +313,15 @@ export class EntregasController {
   }
 
   @Post('documentos/:id/aprobar')
-  @Section(SECCION, 'write')
   async aprobar(
     @Param('id', ParseIntPipe) id: number,
     @Req() req: AuthedRequest,
+    @Body() dto: AprobarEntregaDto,
   ) {
-    return this.service.aprobar(id, await this.actor(req));
+    return this.service.aprobar(id, await this.actor(req), dto);
   }
 
   @Post('documentos/:id/rechazar')
-  @Section(SECCION, 'write')
   async rechazar(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: RechazarEntregaDto,

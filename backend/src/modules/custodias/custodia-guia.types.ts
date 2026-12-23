@@ -31,7 +31,7 @@ export interface GuiaHacienda {
 /**
  * Un sello del viaje (2026-12-03). Los llena el custodio en el celular: hay de muchos tipos y no son fijos. Va en
  * `guia.sellos`. Un sello que la oficina ya había escrito en un campo-sello del contenedor (`etiquetas[..].esSello`)
- * no se copia aquí: se muestra como «por confirmar» y, cuando el custodio lo confirma, lo corrige o lo quita, se
+ * no se copia aquí: se muestra como un sello normal y, cuando el custodio lo corrige o lo quita, se
  * guarda aquí con el MISMO `id` (`campo:<campoId>:<n.º de contenedor>`) y manda sobre el de la oficina.
  */
 export interface GuiaSello {

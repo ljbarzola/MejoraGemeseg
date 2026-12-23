@@ -1,9 +1,11 @@
-import { useState, useEffect, Fragment } from 'react';
+import { useState, useEffect, useLayoutEffect, useRef, Fragment } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getUser, removeToken } from '../../services/auth.service';
 import { useCompany } from '../../contexts/ThemeContext';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
+import { getMisDocumentos, getPedidosMios, getPorRevisar } from '../../services/contratacion-publica.service';
+import { EVENTO_DOCUMENTOS } from '../../utils/documentosEvento';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
 import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
@@ -20,6 +22,8 @@ interface SubItem {
   separadorAntes?: boolean;
   /** Número rojo a la derecha del ítem (p. ej. las alarmas sin atender de Monitoreo); 0 o ausente = nada. */
   insignia?: number;
+  /** Nombre completo, cuando la etiqueta del menú va abreviada para caber (se ve al pasar el mouse). */
+  titulo?: string;
 }
 
 // «Planificación y Campo» (visitas de campo): ENCENDIDA el 2026-10-23 por decisión de la usuaria. Hasta entonces
@@ -50,7 +54,7 @@ export default function Sidebar() {
   const navigate = useNavigate();
   const location = useLocation();
   const { theme } = useCompany();
-  const { canView, canWrite, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
+  const { canView, tieneModulo, isSuperAdmin, sections, permissions, error: permError, reload: reloadPerms } = usePerm();
   const user = getUser();
   const { collapsed: collapsedPref, setCollapsed } = useSidebar();
   // Colapsar a iconos es una preferencia de escritorio (se guarda en
@@ -61,6 +65,65 @@ export default function Sidebar() {
   // En movil el sidebar es un cajon deslizante: arranca cerrado para no
   // tapar el contenido, y se cierra solo al navegar.
   const [mobileOpen, setMobileOpen] = useState(false);
+  // Con el menú plegado (solo íconos), el nombre de cada entrada se ve al pasar el mouse o al enfocarla con el teclado.
+  const [pista, setPista] = useState<{ texto: string; top: number } | null>(null);
+  // Con el menú plegado, un módulo con submenú abre al pasar el mouse (o al enfocarlo con el teclado) un submenú
+  // flotante con sus pantallas. Se mueve el mouse hacia él sin que se cierre (breve espera antes de cerrar).
+  const [flyout, setFlyout] = useState<{ clave: string; top: number } | null>(null);
+  const [flyoutTop, setFlyoutTop] = useState<number | null>(null);
+  const flyoutRef = useRef<HTMLDivElement>(null);
+  const disparadorRef = useRef<HTMLElement | null>(null);
+  const cierreRef = useRef<number | undefined>(undefined);
+  const ignorarFocoRef = useRef(false); // al volver el foco al módulo tras Esc, el submenú no debe reabrirse
+  const cancelarCierre = () => { if (cierreRef.current) window.clearTimeout(cierreRef.current); };
+  const cerrarPronto = () => { cancelarCierre(); cierreRef.current = window.setTimeout(() => setFlyout(null), 180); };
+  const abrirFlyout = (clave: string, el: HTMLElement) => {
+    cancelarCierre();
+    disparadorRef.current = el;
+    setPista(null);
+    setFlyoutTop(null);
+    setFlyout({ clave, top: el.getBoundingClientRect().top });
+  };
+  const pistaDe = (texto: string, grupo?: string) => {
+    if (!collapsed) return {};
+    if (grupo) {
+      return {
+        'aria-haspopup': 'true' as const,
+        'aria-expanded': flyout?.clave === grupo,
+        onMouseEnter: (e: React.MouseEvent<HTMLElement>) => abrirFlyout(grupo, e.currentTarget),
+        onMouseLeave: cerrarPronto,
+        onFocus: (e: React.FocusEvent<HTMLElement>) => {
+          if (ignorarFocoRef.current) { ignorarFocoRef.current = false; return; }
+          abrirFlyout(grupo, e.currentTarget);
+        },
+        onBlur: (e: React.FocusEvent<HTMLElement>) => {
+          if (!flyoutRef.current?.contains(e.relatedTarget as Node | null)) cerrarPronto();
+        },
+        onKeyDown: (e: React.KeyboardEvent<HTMLElement>) => {
+          if (e.key === 'Escape') { setFlyout(null); return; }
+          const haciaElSubmenu = e.key === 'ArrowRight' || e.key === 'ArrowDown' || (e.key === 'Tab' && !e.shiftKey);
+          if (!haciaElSubmenu || flyout?.clave !== grupo) return;
+          const primero = flyoutRef.current?.querySelector<HTMLElement>('button:not([disabled])');
+          if (primero) { e.preventDefault(); primero.focus(); }
+        },
+      };
+    }
+    return {
+      onMouseEnter: (e: React.MouseEvent<HTMLElement>) => { setFlyout(null); setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }); },
+      onMouseLeave: () => setPista(null),
+      onFocus: (e: React.FocusEvent<HTMLElement>) => { setFlyout(null); setPista({ texto, top: e.currentTarget.getBoundingClientRect().top + e.currentTarget.offsetHeight / 2 }); },
+      onBlur: () => setPista(null),
+    };
+  };
+  useEffect(() => { if (!collapsed) { setPista(null); setFlyout(null); } }, [collapsed]);
+  useEffect(() => { setFlyout(null); }, [location.pathname]);
+  useEffect(() => () => cancelarCierre(), []);
+  // Que el submenú flotante no se salga por abajo de la pantalla.
+  useLayoutEffect(() => {
+    if (!flyout || !flyoutRef.current) return;
+    const alto = flyoutRef.current.offsetHeight;
+    setFlyoutTop(Math.max(8, Math.min(flyout.top, window.innerHeight - alto - 8)));
+  }, [flyout]);
   const [personalOpen, setPersonalOpen] = useState(false);
   const [custodiosOpen, setCustodiosOpen] = useState(false);
   const [ventasOpen, setVentasOpen] = useState(false);
@@ -69,6 +132,18 @@ export default function Sidebar() {
   const [contabilidadOpen, setContabilidadOpen] = useState(() => location.pathname.startsWith('/contabilidad'));
   const [sistemasOpen, setSistemasOpen] = useState(false);
   const [marketingOpen, setMarketingOpen] = useState(() => location.pathname.startsWith('/marketing'));
+  // Grupos plegables del menú de Cacao (2026-12-18): por defecto solo se ve abierto el grupo de la pantalla donde estás;
+  // lo que cada persona abre o cierra se recuerda en este navegador.
+  const [gruposAbiertos, setGruposAbiertos] = useState<Record<string, boolean>>(() => {
+    try { return JSON.parse(localStorage.getItem('sidebar-grupos-cacao') || '{}'); } catch { return {}; }
+  });
+  const alternarGrupo = (grupo: string, abiertoAhora: boolean) => {
+    setGruposAbiertos((prev) => {
+      const next = { ...prev, [grupo]: !abiertoAhora };
+      try { localStorage.setItem('sidebar-grupos-cacao', JSON.stringify(next)); } catch { /* sin almacenamiento: solo dura la visita */ }
+      return next;
+    });
+  };
   const [gerenciaOpen, setGerenciaOpen] = useState(() => location.pathname.startsWith('/gerencia'));
   // Abiertos desde el inicio si se entra directo a una pantalla del módulo (si no, se ve cerrado y sin pista de dónde está cada cosa).
   const [contratacionPublicaOpen, setContratacionPublicaOpen] = useState(() => location.pathname.startsWith('/contratacion-publica'));
@@ -107,6 +182,38 @@ export default function Sidebar() {
   // Quien llega a una pantalla de la Bitácora (por un aviso de la campana, por ejemplo) la ve abierta en el menú.
   useEffect(() => { if (enBitacora) setBitacoraOpen(true); }, [enBitacora]);
 
+  // «Documentos» (para toda persona): cuántos documentos le pidieron y siguen por entregar. Se vuelve a leer al
+  // cambiar de pantalla, así baja al entregar uno. Sin sesión de empresa (super admin) no hay pedidos.
+  const [docsPorEntregar, setDocsPorEntregar] = useState(0);
+  const [recargaDocs, setRecargaDocs] = useState(0);
+  // «Documentos» avisa cuando entrega o recarga algo: así el número baja al entregar, sin cambiar de pantalla.
+  useEffect(() => {
+    const alCambiar = () => setRecargaDocs((n) => n + 1);
+    window.addEventListener(EVENTO_DOCUMENTOS, alCambiar);
+    return () => window.removeEventListener(EVENTO_DOCUMENTOS, alCambiar);
+  }, []);
+  useEffect(() => {
+    if (isSuperAdmin) return;
+    let vigente = true;
+    // La insignia suma lo que me toca entregar y lo que me toca aprobar (entregado y por revisar), 2026-12-21.
+    const esCP = canView('CONTRATACION_PUBLICA');
+    Promise.all([
+      getMisDocumentos().catch(() => []),
+      getPedidosMios().catch(() => []),
+      esCP ? getPorRevisar().catch(() => []) : Promise.resolve([]),
+    ])
+      .then(([mios, pedi, cp]) => {
+        if (!vigente) return;
+        const porRevisar = new Set([...pedi, ...cp].filter((f) => f.estado === 'ENTREGADO' && !f.borrador && f.puedeRevisar !== false).map((f) => f.id));
+        setDocsPorEntregar(mios.length + porRevisar.size);
+      })
+      .catch(() => vigente && setDocsPorEntregar(0));
+    return () => {
+      vigente = false;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [isSuperAdmin, location.pathname, recargaDocs]);
+
   // Alarmas de Custodias sin atender: la insignia de «Monitoreo». Las lee el componente global de la alarma.
   const monitoreo = useMonitoreo();
   const alarmasSinAtender = agruparAlertas(alarmasAbiertas(monitoreo.datos)).length;
@@ -117,8 +224,19 @@ export default function Sidebar() {
     navigate('/login');
   };
 
-  const isActive = (path: string) => location.pathname === path || location.pathname.startsWith(path + '/');
-  const isPersonalActive = location.pathname.startsWith('/rrhh');
+  // Un ítem con «?clave=valor» (atajo a una pestaña) solo se marca si la dirección trae ese mismo parámetro.
+  const isActive = (path: string) => {
+    const [ruta, consulta] = path.split('?');
+    if (consulta) {
+      const pedido = new URLSearchParams(consulta);
+      const actual = new URLSearchParams(location.search);
+      return location.pathname === ruta && Array.from(pedido.entries()).every(([k, v]) => actual.get(k) === v);
+    }
+    return location.pathname === path || location.pathname.startsWith(path + '/');
+  };
+  // El buzón y las encuestas del personal también cuelgan de /rrhh, pero no son del módulo Recursos Humanos.
+  const isPersonalActive = location.pathname.startsWith('/rrhh')
+    && location.pathname !== '/rrhh/quejas' && location.pathname !== '/rrhh/encuestas';
   const isVentasActive = location.pathname.startsWith('/ventas');
   const isCacaoActive = location.pathname.startsWith('/cacao');
   const isContabilidadActive = location.pathname.startsWith('/contabilidad');
@@ -128,17 +246,32 @@ export default function Sidebar() {
   const isCustodiasActive = enCustodias(location.pathname);
   const isBitacoraActive = location.pathname.startsWith('/bitacora');
 
-  const navItems = [
+  // Báscula de Cacao (2026-12-22): empleado de una empresa con Cacao que ve Cacao pero no maneja dinero
+  // (sin CACAO_PAGOS) y no tiene ningún otro módulo de trabajo. Para esa persona «Proyectos» solo sumaba ruido al
+  // menú (su día es Recepciones); se oculta la ENTRADA del menú, la pantalla y la ruta /projects siguen igual y
+  // sus tareas se siguen viendo en Inicio. Quien tenga otro módulo (Ventas, Contabilidad…) o sea admin/gerente
+  // sigue viendo «Proyectos».
+  const OTROS_MODULOS_DE_TRABAJO = ['RRHH', 'CONTABILIDAD', 'VENTAS', 'OPERACIONES', 'CUSTODIAS', 'CONTRATACION_PUBLICA', 'SISTEMAS', 'MARKETING', 'GERENCIA'];
+  const esBasculaCacao = !isSuperAdmin && user?.role === 'EMPLOYEE' && tieneModulo('CACAO') && canView('CACAO')
+    && !canView('CACAO_PAGOS') && !OTROS_MODULOS_DE_TRABAJO.some((s) => canView(s));
+
+  // «exacto»: se marca solo en esa dirección, no en las que cuelgan de ella (la gestión de quejas vive en /rrhh/quejas/gestion
+  // y es del submenú de Recursos Humanos: no debe marcar también al buzón de quien envía).
+  const navItems: { label: string; path: string; icon: string; show: boolean; exacto?: boolean; titulo?: string; insignia?: number }[] = [
     { label: 'Inicio', path: '/dashboard', icon: '⌂', show: true },
-    // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente.
-    { label: 'Buzón de Quejas y Sugerencias', path: '/rrhh/quejas', icon: '📮', show: canView('QUEJAS') },
-    { label: 'Encuestas', path: '/rrhh/encuestas', icon: '📝', show: canView('ENCUESTAS') },
-    { label: 'Proyectos', path: '/projects', icon: '📁', show: canView('PROJECTS') },
+    // Pedir y entregar documentos entre áreas (2026-12-17): para toda persona, sin permiso de módulo.
+    // Quien ve Contratación Pública lo tiene DENTRO de su módulo (2026-12-18, Leidy: CP es quien más asigna); una sola puerta por persona.
+    { label: 'Documentos', path: '/documentos', icon: '📥', show: !isSuperAdmin && !canView('CONTRATACION_PUBLICA'), insignia: docsPorEntregar },
+    // Buzón y Encuestas las asigna el super administrador a cada empresa; si las tiene, las ve toda su gente. Son lo que ve
+    // quien ENVÍA o RESPONDE; las de Recursos Humanos («Gestión de…») son para quien las atiende.
+    { label: 'Enviar una queja', titulo: 'Enviar una queja o sugerencia', path: '/rrhh/quejas', icon: '📨', show: canView('QUEJAS'), exacto: true },
+    { label: 'Mis encuestas', path: '/rrhh/encuestas', icon: '☑️', show: canView('ENCUESTAS'), exacto: true },
+    { label: 'Proyectos', path: '/projects', icon: '📁', show: canView('PROJECTS') && !esBasculaCacao },
     { label: 'Administración', path: '/admin', icon: '👥', show: canView('ADMIN') },
     { label: 'Empresas', path: '/admin/companies', icon: '🏢', show: isSuperAdmin && canView('COMPANIES') },
     { label: 'Mi Empresa', path: '/admin/company-settings', icon: '🎨', show: !isSuperAdmin && canView('COMPANY_SETTINGS') },
     { label: 'Permisos', path: '/admin/permissions', icon: '🔐', show: isSuperAdmin },
-    { label: 'Permisos Usuarios', path: '/admin/user-permissions', icon: '🔑', show: !isSuperAdmin && canView('ADMIN') },
+    { label: 'Permisos de Usuarios', path: '/admin/user-permissions', icon: '🔑', show: !isSuperAdmin && canView('ADMIN') },
   ];
 
   // Se marca UN solo ítem: el de la ruta más específica. «Administración» (/admin) es prefijo de
@@ -146,7 +279,7 @@ export default function Sidebar() {
   // (mismo problema que ya estaba resuelto en los submenús, ver renderSubItems).
   const itemsVisibles = navItems.filter((item) => item.show);
   const rutaPrincipalActiva = itemsVisibles
-    .filter((i) => isActive(i.path))
+    .filter((i) => (i.exacto ? location.pathname === i.path : isActive(i.path)))
     .reduce<string | null>((best, i) => (best === null || i.path.length > best.length ? i.path : best), null);
 
   // Bitácora (2026-10-27): módulo propio con submenú. Por defecto NADIE tiene hoja, y cada persona ve solo lo
@@ -172,8 +305,8 @@ export default function Sidebar() {
     { label: 'Reclutamiento', path: '/rrhh/reclutamiento', icon: '🎯' },
     { label: 'Personal Administrativo', path: '/rrhh/administrativo', icon: '📋' },
     { label: 'Capacitaciones', path: '/rrhh/capacitaciones', icon: '🎓' },
-    { label: 'Gestión de Quejas y Sugerencias', path: '/rrhh/quejas/gestion', icon: '📮' },
-    { label: 'Gestión de Encuestas', path: '/rrhh/encuestas/gestion', icon: '📝' },
+    { label: 'Gestionar quejas', titulo: 'Gestionar quejas y sugerencias', path: '/rrhh/quejas/gestion', icon: '📥' },
+    { label: 'Gestionar encuestas', path: '/rrhh/encuestas/gestion', icon: '🗳️' },
   ];
 
   const custodiosItems = [
@@ -216,28 +349,40 @@ export default function Sidebar() {
     { label: 'Configuración', path: '/ventas/configuracion', icon: '⚙️' },
   ];
 
-  // Cacao: el Dashboard va primero (regla de todos los módulos) y luego el orden en que fluye el negocio,
-  // agrupado como Ventas: Compra → Venta. Configuración (calidades, unidades y plazos de la empresa) va al
-  // final, bajo una línea. Desde 2026-10-23 Cacao tiene su propio menú desplegable; antes era una sola
-  // entrada y todo se navegaba desde el Dashboard. Las URLs no cambiaron.
+  // Cacao: el Dashboard va primero (regla de todos los módulos) y luego tres grupos en el orden en que fluye el
+  // negocio: Acopio (lo que entra y se guarda), Pagos a proveedores (el dinero que se paga) y Ventas (lo que se
+  // vende y se cobra). Reportes, Configuración y Guía van al final. Desde 2026-12-18 el dinero tiene su propio
+  // permiso (CACAO_PAGOS): quien solo tiene CACAO ve Acopio y Ventas sin pagos ni cobros. Las URLs no cambiaron;
+  // «Lotes» ya muestra el inventario y el kárdex de cada lote.
+  const pagosCacao = canView('CACAO_PAGOS');
   const cacaoItems: SubItem[] = [
     { label: 'Dashboard', path: '/cacao', icon: '📊' },
-    { label: 'Proveedores', path: '/cacao/suppliers', icon: '🤝', grupo: 'Compra' },
+    { label: 'Proveedores', path: '/cacao/suppliers', icon: '🤝', grupo: 'Acopio' },
     { label: 'Recepciones', path: '/cacao/receptions', icon: '🚚' },
-    { label: 'Lotes', path: '/cacao/lots', icon: '📦' },
-    { label: 'Fijaciones de precio', path: '/cacao/price-fixings', icon: '💲' },
-    { label: 'Liquidaciones', path: '/cacao/settlements', icon: '🧾' },
-    { label: 'Cuentas por pagar', path: '/cacao/payables', icon: '📤' },
-    { label: 'Clientes', path: '/cacao/clients', icon: '🏢', grupo: 'Venta' },
-    { label: 'Embarques', path: '/cacao/shipments', icon: '🚢' },
-    { label: 'Cuentas por cobrar', path: '/cacao/receivables', icon: '💵' },
-    { label: 'Reportes', path: '/cacao/reportes', icon: '📈', grupo: 'Análisis' },
-    { label: 'Configuración', path: '/cacao/configuracion', icon: '⚙️', separadorAntes: true },
+    { label: 'Lotes e inventario', path: '/cacao/lots', icon: '📦' },
+    ...(pagosCacao
+      ? [
+          { label: 'Liquidaciones', path: '/cacao/settlements', icon: '🧾', grupo: 'Pagos a proveedores' },
+          { label: 'Anticipos', path: '/cacao/anticipos', icon: '🪙' },
+          { label: 'Cuentas por pagar', path: '/cacao/payables', icon: '📤' },
+          { label: 'Fijaciones de precio', path: '/cacao/price-fixings', icon: '💲' },
+        ]
+      : []),
+    // Clientes (RUC, correo, teléfono), Embarques y Configuración son del permiso de dinero: quien opera la báscula no los ve.
+    ...(pagosCacao
+      ? [
+          { label: 'Clientes', path: '/cacao/clients', icon: '🏢', grupo: 'Ventas' },
+          { label: 'Embarques', path: '/cacao/shipments', icon: '🚢' },
+          { label: 'Cuentas por cobrar', path: '/cacao/receivables', icon: '💵' },
+        ]
+      : []),
+    { label: 'Reportes', path: '/cacao/reportes', icon: '📈', separadorAntes: true },
+    ...(pagosCacao ? [{ label: 'Configuración', path: '/cacao/configuracion', icon: '⚙️' }] : []),
     { label: 'Guía del módulo', path: '/cacao/guia', icon: '📖' },
   ];
 
   // Contabilidad (2026-11-16): el dinero de las custodias, con su propio permiso. Por ahora solo cubre eso.
-  const contabilidadSubItems = [
+  const contabilidadItemsTodos: SubItem[] = [
     { label: 'Dashboard', path: '/contabilidad', icon: '📊' },
     // Grupos del submenú (2026-12-10): títulos pequeños con el `grupo` genérico de los ítems.
     { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾', grupo: 'Facturación y cobro' },
@@ -250,6 +395,20 @@ export default function Sidebar() {
     { label: 'Plan de cuentas', path: '/contabilidad/plan-cuentas', icon: '📒', grupo: 'Contabilidad general' },
     { label: 'Configuración', path: '/contabilidad/configuracion', icon: '⚙️', separadorAntes: true },
   ];
+  // Contabilidad la puede usar una empresa que no es de seguridad (p. ej. una acopiadora, 2026-12-18): «Pagos» son los
+  // pagos de custodia (chofer y custodios por viaje), así que solo sale si la empresa tiene Custodias. Para Gemeseg no cambia nada.
+  // Si se quita el ítem que abría un grupo, el título pasa al siguiente para que el grupo no desaparezca.
+  const contabilidadSubItems: SubItem[] = (() => {
+    if (tieneModulo('CUSTODIAS')) return contabilidadItemsTodos;
+    const salida: SubItem[] = [];
+    let grupoPendiente: string | undefined;
+    for (const item of contabilidadItemsTodos) {
+      if (item.path === '/contabilidad/pagos') { grupoPendiente = item.grupo; continue; }
+      salida.push(grupoPendiente && !item.grupo ? { ...item, grupo: grupoPendiente } : item);
+      grupoPendiente = undefined;
+    }
+    return salida;
+  })();
 
   // Contratación Pública: Entidades con sus entregas de documentos y su Configuración (campos de la
   // entidad y carpeta de Drive). Informes y Textos Institucionales siguen ocultos (ver
@@ -263,11 +422,13 @@ export default function Sidebar() {
     { label: 'Entidades', path: '/contratacion-publica/entidades', icon: '🏛️', grupo: 'Clientes' },
     // Contratos con sus puestos y turnos (2026-11-16): Contratación Pública los crea y Operaciones ve lo mismo.
     { label: 'Contratos', path: '/contratacion-publica/contratos', icon: '📑' },
-    { label: 'Por entregar', path: '/contratacion-publica/mis-documentos', icon: '📥', grupo: 'Documentos del mes' },
-    // Solo el personal de Contratación Pública aprueba; el resto tiene "Por entregar".
-    ...(canWrite('CONTRATACION_PUBLICA')
-      ? [{ label: 'Por aprobar', path: '/contratacion-publica/por-revisar', icon: '🔎' }]
-      : []),
+    // Lo que Operaciones tiene entregado en cada puesto, solo para ver (2026-12-17).
+    { label: 'Inventario', path: '/contratacion-publica/inventario', icon: '🎒' },
+    // Documentos dentro de CP (2026-12-18, Leidy): la MISMA página de /documentos, con cabecera de CP y la insignia de
+    // pendientes; para quien ve CP no hay ítem en el menú principal. «Documentos de la empresa» y «Pedidos» salieron.
+    { label: 'Documentos', path: '/contratacion-publica/documentos', icon: '📥', grupo: 'Cumplimiento', insignia: docsPorEntregar },
+    // «Por aprobar» de CP salió (2026-12-18): revisaba las mismas entregas que Documentos → «Por aprobar», donde la revisión
+    // de la IA ya sale en «Revisar» (y su etiqueta en la fila). La ruta vieja redirige.
     { label: 'Configuración', path: '/contratacion-publica/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 
@@ -287,6 +448,7 @@ export default function Sidebar() {
           { label: 'Bitácoras', path: '/operaciones/bitacoras', icon: '📒', grupo: 'Seguimiento' },
           { label: 'Supervisión', path: '/operaciones/supervision', icon: '🧭' },
           { label: 'Inventario', path: '/operaciones/inventario', icon: '🎒', grupo: 'Armas y dotación' },
+          // «Documentos de la empresa» salió (2026-12-18): se entra por «Documentos» del menú principal.
           // Los guardias se ven desde Operaciones (fecha de ingreso y estado se pueden corregir); la ficha completa sigue en Recursos Humanos.
           { label: 'Guardias', path: '/operaciones/guardias', icon: '👮', grupo: 'Personal' },
           { label: 'Configuración', path: '/operaciones/configuracion', icon: '⚙️', separadorAntes: true },
@@ -348,20 +510,68 @@ export default function Sidebar() {
   // Dentro de un submenú se marca UN solo ítem: el de la ruta más específica. Sin esto,
   // «Dashboard» (/ventas) quedaba marcado también en /ventas/leads, porque es prefijo de ella;
   // lo mismo pasaba con «Lista de Operaciones» (/custodias) y sus hermanas.
-  const renderSubItems = (items: SubItem[], depth: number = 0) => {
+  // Lo que muestra el submenú flotante del menú plegado: las mismas pantallas que el menú abierto (RRHH junta «Guardias»).
+  const datosFlyout: Record<string, { titulo: string; items: SubItem[] }> = {
+    gerencia: { titulo: 'Gerencia', items: gerenciaSubItems },
+    rrhh: {
+      titulo: 'Recursos Humanos',
+      items: [
+        ...personalMainItems,
+        ...custodiosItems.map((c, i) => (i === 0 ? { ...c, grupo: 'Guardias' } : c)),
+        { label: 'Configuración', path: '/rrhh/configuracion', icon: '⚙️', separadorAntes: true },
+      ],
+    },
+    contabilidad: { titulo: 'Contabilidad', items: contabilidadSubItems },
+    ventas: { titulo: 'Ventas y CRM', items: ventasItems },
+    cacao: { titulo: 'Cacao', items: cacaoItems },
+    operaciones: { titulo: 'Operaciones', items: operacionesItems },
+    custodias: { titulo: 'Custodias', items: custodiasItems },
+    contratacion: { titulo: 'Contratación Pública', items: contratacionPublicaItems },
+    sistemas: { titulo: 'Sistemas', items: sistemasSubItems },
+    marketing: { titulo: 'Marketing', items: marketingSubItems },
+    bitacora: { titulo: 'Bitácora', items: bitacoraItems },
+  };
+
+  const renderSubItems = (items: SubItem[], depth: number = 0, plegables: boolean = false) => {
     const activePath = items
       .filter((i) => isActive(i.path))
       .reduce<string | null>((best, i) => (best === null || i.path.length > best.length ? i.path : best), null);
-    return items.map((child) => (
+    // Grupo de cada ítem (para los menús plegables): el último título visto; un separador cierra el grupo.
+    const grupoDe = new Map<string, string | null>();
+    let grupoActual: string | null = null;
+    for (const it of items) {
+      if (it.separadorAntes) grupoActual = null;
+      if (it.grupo) grupoActual = it.grupo;
+      grupoDe.set(it.path, grupoActual);
+    }
+    // Pantalla bloqueada, sin acceso o que no existe (ningún ítem del menú le corresponde; el Dashboard solo la cubre por prefijo): el
+    // primer grupo —Acopio— queda abierto en vez de plegarse todos. En una pantalla real (aunque no sea de un grupo) todo sigue igual.
+    const primerGrupo = items.find((i) => i.grupo)?.grupo;
+    const sinPantalla = activePath === null || (activePath === items[0]?.path && location.pathname !== activePath);
+    const abierto = (g: string) => gruposAbiertos[g] ?? (sinPantalla ? g === primerGrupo : items.some((i) => i.path === activePath && grupoDe.get(i.path) === g));
+    return items.map((child) => {
+      const g = grupoDe.get(child.path) ?? null;
+      const plegado = plegables && g !== null && !abierto(g);
+      return (
       <Fragment key={child.path}>
       {child.separadorAntes && <div className="sidebar-sub-separador" role="separator" />}
-      {child.grupo && <div className="sidebar-sub-grupo" role="presentation">{child.grupo}</div>}
-      <button
+      {child.grupo && (plegables ? (
+        <button
+          type="button"
+          className="sidebar-sub-grupo sidebar-sub-grupo-btn"
+          aria-expanded={abierto(child.grupo)}
+          onClick={() => alternarGrupo(child.grupo as string, abierto(child.grupo as string))}
+        >
+          <span>{child.grupo}</span>
+          <span className="sidebar-sub-grupo-flecha" aria-hidden="true">{abierto(child.grupo) ? '▾' : '▸'}</span>
+        </button>
+      ) : <div className="sidebar-sub-grupo" role="presentation">{child.grupo}</div>)}
+      {!plegado && <button
         className={`sidebar-link sidebar-link-sub ${child.path === activePath ? 'sidebar-link-active' : ''}`}
         onClick={child.disabled ? undefined : () => navigate(child.path)}
         disabled={child.disabled}
         aria-disabled={child.disabled}
-        title={child.disabled ? 'Próximamente' : undefined}
+        title={child.disabled ? 'Próximamente' : child.titulo ?? child.label}
         style={{
           fontSize: '0.82rem',
           padding: `7px 6px 7px ${16 + depth * 16}px`,
@@ -373,9 +583,10 @@ export default function Sidebar() {
         {!!child.insignia && child.insignia > 0 && (
           <span className="sidebar-insignia" role="status" aria-label={`${child.insignia} sin atender`}>{child.insignia > 99 ? '99+' : child.insignia}</span>
         )}
-      </button>
+      </button>}
       </Fragment>
-    ));
+      );
+    });
   };
 
   return (
@@ -429,10 +640,14 @@ export default function Sidebar() {
             key={item.path}
             className={`sidebar-link ${item.path === rutaPrincipalActiva ? 'sidebar-link-active' : ''}`}
             onClick={() => navigate(item.path)}
-            title={collapsed ? item.label : undefined}
+            title={!collapsed ? item.titulo : undefined}
+            {...pistaDe(item.label)}
           >
             <span className="sidebar-icon">{item.icon}</span>
             {!collapsed && <span className="sidebar-label">{item.label}</span>}
+            {!collapsed && !!item.insignia && item.insignia > 0 && (
+              <span className="sidebar-insignia" role="status" aria-label={`${item.insignia} por entregar`}>{item.insignia > 99 ? '99+' : item.insignia}</span>
+            )}
           </button>
         ))}
 
@@ -448,7 +663,7 @@ export default function Sidebar() {
                   if (!gerenciaOpen) navigate('/gerencia');
                 }
               }}
-              title={collapsed ? 'Gerencia' : undefined}
+              {...pistaDe('Gerencia', 'gerencia')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -479,7 +694,7 @@ export default function Sidebar() {
                   if (!personalOpen) navigate('/rrhh');
                 }
               }}
-              title={collapsed ? 'Recursos Humanos' : undefined}
+              {...pistaDe('Recursos Humanos', 'rrhh')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -530,7 +745,7 @@ export default function Sidebar() {
                   if (!contabilidadOpen) navigate('/contabilidad');
                 }
               }}
-              title={collapsed ? 'Contabilidad' : undefined}
+              {...pistaDe('Contabilidad', 'contabilidad')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -563,7 +778,7 @@ export default function Sidebar() {
                   setVentasOpen(!ventasOpen);
                 }
               }}
-              title={collapsed ? 'Ventas' : undefined}
+              {...pistaDe('Ventas', 'ventas')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -597,7 +812,7 @@ export default function Sidebar() {
                   if (!cacaoOpen) navigate('/cacao');
                 }
               }}
-              title={collapsed ? 'Cacao' : undefined}
+              {...pistaDe('Cacao', 'cacao')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -613,7 +828,7 @@ export default function Sidebar() {
 
             {!collapsed && cacaoOpen && (
               <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
-                {renderSubItems(cacaoItems)}
+                {renderSubItems(cacaoItems, 0, true)}
               </div>
             )}
           </>
@@ -631,7 +846,7 @@ export default function Sidebar() {
                   if (!operacionesOpen) navigate(inicioOperaciones);
                 }
               }}
-              title={collapsed ? 'Operaciones' : undefined}
+              {...pistaDe('Operaciones', 'operaciones')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -665,7 +880,7 @@ export default function Sidebar() {
                   if (!custodiasOpen) navigate(inicioCustodias);
                 }
               }}
-              title={collapsed ? 'Custodias' : undefined}
+              {...pistaDe('Custodias', 'custodias')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -699,7 +914,7 @@ export default function Sidebar() {
                   if (!contratacionPublicaOpen) navigate('/contratacion-publica');
                 }
               }}
-              title={collapsed ? 'Contratación Pública' : undefined}
+              {...pistaDe('Contratación Pública', 'contratacion')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -733,7 +948,7 @@ export default function Sidebar() {
                   if (!sistemasOpen) navigate(sistemasInicio);
                 }
               }}
-              title={collapsed ? 'Sistemas' : undefined}
+              {...pistaDe('Sistemas', 'sistemas')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -767,7 +982,7 @@ export default function Sidebar() {
                   if (!marketingOpen) navigate('/marketing');
                 }
               }}
-              title={collapsed ? 'Marketing' : undefined}
+              {...pistaDe('Marketing', 'marketing')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -798,7 +1013,7 @@ export default function Sidebar() {
                   if (!bitacoraOpen && !isBitacoraActive) navigate(bitacoraItems[0].path);
                 }
               }}
-              title={collapsed ? 'Bitácora' : undefined}
+              {...pistaDe('Bitácora', 'bitacora')}
               style={{ justifyContent: 'space-between' }}
             >
               <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
@@ -826,21 +1041,49 @@ export default function Sidebar() {
           <div className="sidebar-user" onClick={() => navigate('/profile')}>
             <div className="sidebar-avatar">{user.fullName.charAt(0)}</div>
             <div className="sidebar-user-info">
-              <div className="sidebar-user-name">{user.fullName}</div>
+              <div className="sidebar-user-name" title={user.fullName}>{user.fullName}</div>
               {/* El CARGO de la persona, no su rol del sistema. "EMPLOYEE"
                    debajo del nombre no le decía nada a nadie. Si todavía no
                    tiene cargo cargado se muestra el correo, que al menos
                    sirve para saber con qué cuenta se entró. */}
-              <div className="sidebar-user-role">{user.position || user.email}</div>
+              {user.position
+                ? <div className="sidebar-user-role">{user.position}</div>
+                : <div className="sidebar-user-correo" title={user.email}>{user.email}</div>}
             </div>
           </div>
         )}
-        <button className="sidebar-logout" onClick={handleLogout} title="Cerrar sesión">
+        <button className="sidebar-logout" onClick={handleLogout} title={collapsed ? undefined : 'Cerrar sesión'} {...pistaDe('Cerrar sesión')}>
           <span className="sidebar-icon">⏻</span>
           {!collapsed && <span className="sidebar-label">Salir</span>}
         </button>
       </div>
     </aside>
+    {collapsed && pista && <div className="sidebar-pista" role="tooltip" style={{ top: pista.top }}>{pista.texto}</div>}
+    {collapsed && flyout && datosFlyout[flyout.clave] && (
+      <div
+        ref={flyoutRef}
+        className="sidebar-flyout"
+        role="navigation"
+        aria-label={datosFlyout[flyout.clave].titulo}
+        style={{ top: flyoutTop ?? flyout.top, visibility: flyoutTop === null ? 'hidden' : 'visible' }}
+        onMouseEnter={cancelarCierre}
+        onMouseLeave={cerrarPronto}
+        onBlur={(e) => {
+          if (!flyoutRef.current?.contains(e.relatedTarget as Node | null) && e.relatedTarget !== disparadorRef.current) cerrarPronto();
+        }}
+        onKeyDown={(e) => {
+          if (e.key === 'Escape') {
+            e.stopPropagation();
+            ignorarFocoRef.current = true;
+            setFlyout(null);
+            disparadorRef.current?.focus();
+          }
+        }}
+      >
+        <div className="sidebar-flyout-titulo">{datosFlyout[flyout.clave].titulo}</div>
+        {renderSubItems(datosFlyout[flyout.clave].items)}
+      </div>
+    )}
     </>
   );
 }

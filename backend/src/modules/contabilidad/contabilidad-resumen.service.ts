@@ -108,6 +108,7 @@ export class ContabilidadResumenService {
            - COALESCE((SELECT SUM(n."iva") FROM "ContabNotaCredito" n WHERE n."companyId" = ${companyId} AND to_char(n."fecha", 'YYYY-MM') = ${mesActual}
               AND (${emisor}::int[] IS NULL OR n."emisorId" = ANY(${emisor}::int[]))), 0))::float8 AS "ventas",
           COALESCE((SELECT SUM(g."iva") FROM "ContabGasto" g WHERE g."companyId" = ${companyId} AND g."estado" <> 'ANULADO' AND to_char(g."fechaEmision", 'YYYY-MM') = ${mesActual}
+              AND g."sustento" IN ('01', '03', '06')
               AND (${emisor}::int[] IS NULL OR g."emisorId" = ANY(${emisor}::int[]))), 0)::float8 AS "compras"`,
       this.conta.getDashboard(companyId, undefined, '2020-01-01', hoy, {}, emisorIds).then((x: any) => Number(x?.kpis?.por_pagar_usd ?? 0)).catch(() => 0),
     ]);
@@ -118,13 +119,13 @@ export class ContabilidadResumenService {
     const activo = [
       { clave: 'cartera', etiqueta: 'Cartera por cobrar', monto: r2(cartera.totales.total), nota: 'Lo que los clientes deben hoy por facturas emitidas.' },
       { clave: 'caja', etiqueta: 'Caja chica', monto: caja, nota: 'Efectivo que queda en las cajas chicas abiertas.' },
-      { clave: 'bancos', etiqueta: 'Bancos (movimientos conciliados)', monto: bancos, nota: 'Neto de los movimientos de extractos ya conciliados: no es el saldo del banco.' },
+      { clave: 'bancos', etiqueta: 'Bancos (lo conciliado hasta hoy)', monto: bancos, nota: 'Suma neta (entradas menos salidas) de todos los movimientos ya conciliados, de todos los estados de cuenta y sin importar el periodo elegido. No es el saldo del banco.' },
     ];
     const pasivo = [
       { clave: 'proveedores', etiqueta: 'Cuentas por pagar a proveedores', monto: r2(proveedores[0]?.saldo ?? 0), nota: 'Saldo de los comprobantes de gasto sin pagar.' },
       { clave: 'personal', etiqueta: 'Por pagar al personal de custodia', monto: r2(Math.max(0, personal)), nota: 'Viajes ya hechos que todavía no se pagan.' },
       { clave: 'retenciones', etiqueta: 'Retenciones por pagar al SRI', monto: r2(retenciones[0]?.total ?? 0), nota: `Retenciones emitidas desde el ${diaDDMMAAAA(primerDiaAnterior)}: se asumen sin declarar.` },
-      { clave: 'iva', etiqueta: 'IVA del mes por pagar', monto: ivaMes, nota: 'IVA de ventas del mes menos IVA de compras; estimado.' },
+      { clave: 'iva', etiqueta: 'IVA del mes por pagar', monto: ivaMes, nota: 'IVA de ventas del mes menos el IVA de compras que da crédito tributario (sustento 01, 03 y 06); estimado.' },
     ];
     const sum = (l: { monto: number }[]) => r2(l.reduce((s, x) => s + x.monto, 0));
     return {

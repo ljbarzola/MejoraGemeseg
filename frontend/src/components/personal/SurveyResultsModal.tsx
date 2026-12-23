@@ -105,7 +105,7 @@ function IndividualResponseCard({ response, questions }: { response: SurveyIndiv
           <span style={{ color: '#718096', fontSize: '0.78rem' }}>{response.respondentEmail}</span>
         )}
         <span style={{ color: '#a0aec0', fontSize: '0.75rem', marginLeft: 'auto' }}>
-          {new Date(response.submittedAt).toLocaleString('es-EC')}
+          {new Date(response.submittedAt).toLocaleString('es-EC', { hour12: false, timeZone: 'America/Guayaquil' })}
         </span>
       </div>
       {(
@@ -261,14 +261,23 @@ export default function SurveyResultsModal({ surveyId, onClose, onChanged }: Pro
                       <p style={{ fontSize: '0.85rem', color: 'var(--azul-oscuro)', margin: '0 0 6px' }}>
                         Promedio: <strong>{q.average !== null ? q.average.toFixed(1) : '—'}</strong> / 5
                       </p>
-                      <div style={{ display: 'flex', gap: '4px' }}>
-                        {[1, 2, 3, 4, 5].map((n) => (
-                          <div key={n} style={{ textAlign: 'center', fontSize: '0.72rem', color: '#718096' }}>
-                            <div>{n}</div>
-                            <div>{q.distribution?.[n] || 0}</div>
+                      {/* Una barra por valor, igual que en las preguntas de opción única; el 1 y el 5 dicen qué significan. */}
+                      {[1, 2, 3, 4, 5].map((n) => {
+                        const cuantas = q.distribution?.[n] || 0;
+                        const maxVal = Math.max(1, ...[1, 2, 3, 4, 5].map((k) => q.distribution?.[k] || 0));
+                        const nota = n === 1 ? q.etiquetas?.[0]?.trim() : n === 5 ? q.etiquetas?.[1]?.trim() : '';
+                        return (
+                          <div key={n} style={{ marginBottom: '6px' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', fontSize: '0.8rem', marginBottom: '2px' }}>
+                              <span>{n}{nota ? <span style={{ color: '#718096' }}> · {nota}</span> : null}</span>
+                              <span style={{ color: '#718096' }}>{cuantas}</span>
+                            </div>
+                            <div style={{ background: '#f1f5f9', borderRadius: '4px', height: '8px' }}>
+                              <div style={{ width: `${(cuantas / maxVal) * 100}%`, background: '#2b6cb0', height: '100%', borderRadius: '4px' }} />
+                            </div>
                           </div>
-                        ))}
-                      </div>
+                        );
+                      })}
                     </div>
                   )}
 

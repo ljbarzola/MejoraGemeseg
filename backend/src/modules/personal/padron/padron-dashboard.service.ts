@@ -10,6 +10,8 @@ import {
   DocumentoLeido,
   TIPO_DOCUMENTO_ETIQUETA,
   documentosClaveFaltantes,
+  periodosComoPersonas,
+  PeriodoLaboralFila,
   porcentajeRotacion,
   rangoDeMes,
 } from './padron.util';
@@ -104,6 +106,13 @@ export class PadronDashboardService {
       });
       const asigPorClave = new Map(asignaciones.map((a) => [a.cedula, a.entidad]));
 
+      // Movimientos del mes por PERIODO laboral (igual que «Altas y salidas» del Perfil): quien salió y volvió cuenta su salida pasada
+      // y su reingreso. Así el Resumen y el Perfil dan la misma rotación. `personas` (una fila por persona) sigue para lo de «hoy».
+      const periodosBd = await this.prisma.$queryRaw<PeriodoLaboralFila[]>`
+        SELECT "personaId", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", to_char("fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", "motivoSalidaId"
+          FROM "PersonaPeriodoLaboral" WHERE "companyId" = ${companyId}`;
+      const filasPeriodo = periodosComoPersonas(personas, periodosBd);
+
       const cierre = rango.hasta;
       const activoEn = (p: PersonaDash, dia: string) => {
         if (p.fechaIngreso && p.fechaIngreso > dia) return false;
@@ -126,10 +135,10 @@ export class PadronDashboardService {
         return { colocaciones, provincia, tipo };
       };
 
-      const activosInicio = personas.filter((p) => activoEn(p, rango.cierreAnterior));
-      const activosCierre = personas.filter((p) => activoEn(p, cierre));
-      const ingresos = personas.filter((p) => p.fechaIngreso && p.fechaIngreso >= rango.desde && p.fechaIngreso <= cierre);
-      const salidas = personas.filter((p) => p.fechaSalida && p.fechaSalida >= rango.desde && p.fechaSalida <= cierre);
+      const activosInicio = filasPeriodo.filter((p) => activoEn(p, rango.cierreAnterior));
+      const activosCierre = filasPeriodo.filter((p) => activoEn(p, cierre));
+      const ingresos = filasPeriodo.filter((p) => p.fechaIngreso && p.fechaIngreso >= rango.desde && p.fechaIngreso <= cierre);
+      const salidas = filasPeriodo.filter((p) => p.fechaSalida && p.fechaSalida >= rango.desde && p.fechaSalida <= cierre);
       const cuenta = (p: PersonaDash) => (p.motivoSalidaId ? (motivoPorId.get(p.motivoSalidaId)?.cuentaRotacion ?? true) : true);
       const salidasQueCuentan = salidas.filter(cuenta);
       const promedio = (activosInicio.length + activosCierre.length) / 2;
@@ -171,8 +180,9 @@ export class PadronDashboardService {
         return [...new Set(c.map((x) => `${x.entidad} · ${x.contrato}`))];
       });
 
-      // Documentación digital: sobre el personal activo hoy.
-      const activosHoy = personas.filter((p) => p.activo);
+      // Documentación digital: sobre el personal de seguridad en servicio hoy (la misma base que la franja «con carpeta» de
+      // Guardias; el personal administrativo tiene su propia carpeta en Personal Administrativo).
+      const activosHoy = personas.filter((p) => p.activo && p.areaOrg !== 'ADMINISTRATIVO');
       const lectura = (
         await this.prisma.$queryRaw<{ terminadaEn: Date; conCarpeta: number; sinCarpeta: number; llamadasDrive: number; completa: boolean }[]>`
           SELECT "terminadaEn", "conCarpeta", "sinCarpeta", "llamadasDrive", "completa" FROM "RrhhDriveLectura"
@@ -292,7 +302,7 @@ export class PadronDashboardService {
         porCompletar: {
           sinFechaIngreso: personas.filter((p) => p.activo && !p.fechaIngreso).length,
           bajasSinFechaSalida: personas.filter((p) => !p.activo && !p.fechaSalida).length,
-          salidasSinMotivo: personas.filter((p) => p.fechaSalida && !p.motivoSalidaId).length,
+          salidasSinMotivo: filasPeriodo.filter((p) => p.fechaSalida && !p.motivoSalidaId).length, // por salida (periodo), igual que «Sin motivo registrado» de Altas y salidas
           sinCargo: personas.filter((p) => p.activo && !p.cargo).length,
         },
       };

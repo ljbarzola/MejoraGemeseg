@@ -32,7 +32,7 @@ export default function ConfirmDialog({
 }: ConfirmDialogProps) {
   return (
     <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onCancel}>
-      <div className="modal" style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
+      <div className="modal" role="dialog" aria-modal="true" aria-label={title} style={{ maxWidth: '440px' }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             {danger && <AlertTriangle size={18} color="#c53030" />}
@@ -41,7 +41,7 @@ export default function ConfirmDialog({
         </div>
         <div className="modal-body">
           {/* <div> y no <p>: varios mensajes traen listas (<ul>) y un <ul> dentro de <p> es HTML inválido. */}
-          <div style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>{message}</div>
+          <div className="dialogo-texto" style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>{message}</div>
         </div>
         {/* type="button" en los dos botones: si el diálogo se abre dentro de un formulario (p. ej. la ficha), un botón sin tipo lo enviaría también. */}
         <div className="modal-actions">

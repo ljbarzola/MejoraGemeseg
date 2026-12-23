@@ -1,0 +1,292 @@
+/* Revisión de pantallas generales (2026-12-22): aviso sin acceso, barra de guardar, tarjetas en celular,
+   controles propios y campana agrupada. Un solo archivo para no tocar styles.css, que comparten varias ramas. */
+
+/* ───────────── «No tienes acceso» / «Esta página no existe» (PantallaSinAcceso.tsx) ───────────── */
+.pantalla-aviso { min-height: 70vh; display: flex; align-items: center; justify-content: center; padding: 24px; }
+.pantalla-aviso-caja { max-width: 440px; text-align: center; background: #fff; border: 1px solid #e2e8f0; border-radius: 16px; padding: 32px 28px; box-shadow: 0 8px 24px rgba(16, 15, 49, 0.06); }
+.pantalla-aviso-icono { width: 52px; height: 52px; margin: 0 auto 14px; border-radius: 50%; display: grid; place-items: center; background: #edf2f7; color: var(--azul-oscuro); }
+.pantalla-aviso h1 { font-size: 1.2rem; color: #1a202c; margin: 0 0 8px; }
+.pantalla-aviso p { color: #718096; font-size: 0.92rem; line-height: 1.5; margin: 0 0 20px; }
+.pantalla-aviso-acciones { display: flex; gap: 10px; justify-content: center; flex-wrap: wrap; }
+
+/* ───────────── Controles propios (selector, casilla, opción) ─────────────
+   Mismo borde, radio y color de foco que los campos de texto de la app; ya no se ve el control del navegador. */
+select.select-propio {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  padding: 11px 38px 11px 14px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 12px;
+  font: inherit; font-size: 0.92rem; color: #1a202c; cursor: pointer; outline: none; max-width: 100%; box-sizing: border-box;
+  background: #fff url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='14' height='14' viewBox='0 0 24 24' fill='none' stroke='%234a5568' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 12px center / 14px;
+  transition: border-color 0.2s;
+}
+select.select-propio:hover { border-color: #cbd5e0; }
+select.select-propio:focus, .select-propio:focus-visible { border-color: var(--azul-claro, #3182ce); }
+select.select-propio:disabled { opacity: 0.6; cursor: not-allowed; }
+.form-group select.select-propio, .modal-body select.select-propio { width: 100%; }
+
+input.check-propio, input.radio-propio {
+  appearance: none; -webkit-appearance: none; -moz-appearance: none;
+  flex: none; width: 20px; height: 20px; margin: 0; padding: 0; border: 2px solid #a0aec0; background: #fff; cursor: pointer;
+  display: inline-grid; place-content: center; vertical-align: middle; transition: background 0.12s, border-color 0.12s;
+}
+input.check-propio { border-radius: 6px; }
+input.radio-propio { border-radius: 50%; }
+input.check-propio:hover, .radio-propio:hover { border-color: var(--azul-claro, #3182ce); }
+input.check-propio:checked { background: var(--azul-oscuro, #1a365d) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5 10 17.5 19 7'/%3E%3C/svg%3E") center / 14px no-repeat; border-color: var(--azul-oscuro, #1a365d); }
+input.radio-propio:checked { border-color: var(--azul-oscuro, #1a365d); background: radial-gradient(circle, var(--azul-oscuro, #1a365d) 0 45%, #fff 50%); }
+input.check-propio:focus-visible, .radio-propio:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+input.check-propio:disabled, .radio-propio:disabled { opacity: 0.5; cursor: not-allowed; }
+.form-group input.check-propio, .form-group input.radio-propio { width: 20px; }
+
+/* ───────────── Tarjetas en celular (tablas que no caben en 390 px) ───────────── */
+.solo-movil { display: none !important; }
+.tarjetas-movil { flex-direction: column; gap: 10px; }
+.tarjeta-movil { background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px 14px; box-shadow: 0 1px 3px rgba(16, 15, 49, 0.05); min-width: 0; }
+.tarjeta-movil-cab { display: flex; align-items: flex-start; justify-content: space-between; gap: 8px; }
+.tarjeta-movil-titulo { font-weight: 700; color: #1a202c; font-size: 0.95rem; line-height: 1.3; overflow-wrap: anywhere; min-width: 0; }
+.tarjeta-movil-sub { color: #718096; font-size: 0.82rem; margin-top: 2px; overflow-wrap: anywhere; }
+.tarjeta-movil-fichas { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; align-items: center; }
+.tarjeta-movil-datos { display: grid; grid-template-columns: auto 1fr; gap: 3px 12px; margin: 10px 0 0; font-size: 0.82rem; }
+.tarjeta-movil-datos dt { color: #718096; }
+.tarjeta-movil-datos dd { margin: 0; color: #2d3748; overflow-wrap: anywhere; }
+.tarjeta-movil-acciones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.tarjeta-movil-vacia { text-align: center; color: #a0aec0; padding: 24px 12px; font-size: 0.9rem; }
+@media (max-width: 700px) {
+  .solo-movil { display: block !important; }
+  .tarjetas-movil.solo-movil { display: flex !important; }
+  .solo-escritorio { display: none !important; }
+}
+
+/* ───────────── Permisos de usuarios ───────────── */
+.permisos-leyenda { margin: -4px 0 14px; color: #4a5568; font-size: 0.86rem; }
+/* Barra de guardar pegada al pie: se queda visible aunque la matriz sea larga. Los botones flotantes (llave y chat)
+   quedan a la derecha, por eso la barra deja libres los últimos ~170 px. */
+.permisos-barra {
+  position: sticky; bottom: 0; z-index: 5; display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
+  margin: 20px -20px -20px; padding: 12px 190px 12px 20px; background: #fff; border-top: 1px solid #e2e8f0;
+  box-shadow: 0 -6px 14px rgba(16, 15, 49, 0.06); border-radius: 0 0 12px 12px;
+}
+.permisos-barra-estado { color: #718096; font-size: 0.84rem; }
+.permisos-barra-estado.sucio { color: #b7791f; font-weight: 600; }
+.permisos-volver { display: inline-flex; align-items: center; gap: 6px; border: 0; background: none; color: var(--azul-oscuro); font: inherit; font-weight: 600; font-size: 0.9rem; padding: 4px 0 12px; cursor: pointer; }
+.permisos-modulos { display: flex; flex-direction: column; gap: 8px; }
+.permisos-modulo { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; overflow: hidden; }
+.permisos-modulo.abierto { border-color: #bee3f8; box-shadow: 0 2px 8px rgba(66, 153, 225, 0.12); }
+.permisos-modulo-cab { display: flex; align-items: center; gap: 10px; width: 100%; padding: 12px; border: 0; background: none; font: inherit; text-align: left; cursor: pointer; min-height: 48px; }
+.permisos-modulo-icono { font-size: 1.1rem; flex: none; width: 24px; text-align: center; }
+.permisos-modulo-nombre { flex: 1; min-width: 0; font-weight: 600; color: #1a202c; font-size: 0.9rem; overflow-wrap: anywhere; }
+.permisos-modulo-flecha { flex: none; color: #a0aec0; transition: transform 0.15s; }
+.permisos-modulo.abierto .permisos-modulo-flecha { transform: rotate(90deg); }
+.permisos-chip { flex: none; font-size: 0.7rem; font-weight: 700; padding: 3px 8px; border-radius: 999px; }
+.permisos-chip.no { background: #edf2f7; color: #718096; }
+.permisos-chip.ve { background: #ebf8ff; color: #2b6cb0; }
+.permisos-chip.edita { background: #dcfce7; color: #166534; }
+.permisos-modulo-acciones { border-top: 1px solid #edf2f7; padding: 4px 14px 8px; background: #f8fafc; }
+.permisos-modulo-nota { font-size: 0.76rem; color: #718096; margin: 8px 0 0; }
+.permisos-accion { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; }
+.permisos-accion + .permisos-accion { border-top: 1px solid #edf2f7; }
+.permisos-accion strong { display: block; font-size: 0.88rem; color: #1a202c; }
+.permisos-accion small { color: #718096; font-size: 0.76rem; }
+.permisos-accion .cfg-switch { width: 44px; height: 24px; }
+.permisos-accion .cfg-switch span::after { width: 20px; height: 20px; top: 2px; left: 2px; }
+.permisos-accion .cfg-switch input:checked + span::after { transform: translateX(20px); }
+@media (max-width: 700px) {
+  /* Deja libre la derecha para la llave y el chat (no se mueven): los botones van en dos filas a la izquierda. */
+  .permisos-barra { margin: 16px -16px -16px; padding: 10px 132px 10px 16px; gap: 8px; }
+  .permisos-barra .auth-btn { flex: 1 1 100%; padding: 11px 12px; }
+  .permisos-barra .btn-secondary { flex: 0 0 auto; padding: 9px 16px; }
+  .permisos-barra-estado { font-size: 0.78rem; }
+}
+
+/* ───────────── Campana de notificaciones (NotificationsBell) ───────────── */
+.campana-panel {
+  position: absolute; top: 52px; right: 0; width: min(360px, calc(100vw - 24px)); max-height: min(520px, calc(100vh - 80px)); overflow-y: auto;
+  background: #fff; border-radius: 12px; box-shadow: 0 10px 30px rgba(0, 0, 0, 0.2); border: 1px solid #e2e8f0;
+  scrollbar-width: thin; scrollbar-color: #cbd5e0 transparent;
+}
+.campana-cabecera {
+  position: sticky; top: 0; z-index: 2; display: flex; align-items: center; justify-content: space-between; gap: 8px;
+  padding: 10px 14px; background: #fff; border-bottom: 1px solid #edf2f7; font-size: 0.85rem; color: var(--azul-oscuro);
+}
+.campana-marcar { background: none; border: 0; color: var(--azul-oscuro); font-size: 0.74rem; cursor: pointer; padding: 4px 0; text-decoration: underline; }
+.campana-vacio { padding: 18px; text-align: center; color: #94a3b8; font-size: 0.82rem; }
+.campana-grupo { padding: 6px 14px; background: #f7fafc; color: #718096; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.06em; text-transform: uppercase; border-bottom: 1px solid #edf2f7; }
+.campana-item { display: flex; align-items: flex-start; gap: 6px; padding: 10px 14px; border-bottom: 1px solid #f1f5f9; cursor: pointer; background: #fff; }
+.campana-item:hover, .campana-item:focus-visible { background: #f7fafc; outline: none; }
+.campana-item.sin-leer { background: #eff6ff; }
+.campana-punto { width: 7px; height: 7px; border-radius: 50%; background: #2563eb; margin-top: 6px; flex: none; }
+.campana-item-texto { flex: 1; min-width: 0; }
+.campana-item-titulo { font-size: 0.82rem; font-weight: 600; color: #1e293b; display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.campana-contador { font-size: 0.68rem; font-weight: 700; background: #fed7d7; color: #9b2c2c; border-radius: 999px; padding: 1px 7px; }
+.campana-item-mensaje { font-size: 0.8rem; color: #4a5568; margin-top: 2px; overflow-wrap: anywhere; }
+.campana-item-hora { font-size: 0.7rem; color: #94a3b8; margin-top: 4px; }
+.campana-ver-mas { display: block; width: 100%; padding: 12px; border: 0; background: #f7fafc; color: var(--azul-oscuro); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.campana-ver-mas:hover { background: #edf2f7; }
+
+/* ───────────── Mi Empresa en celular: columnas apiladas ───────────── */
+@media (max-width: 700px) {
+  .mi-empresa-cols { grid-template-columns: minmax(0, 1fr) !important; gap: 20px !important; }
+  .mi-empresa-acciones { flex-wrap: wrap; justify-content: stretch !important; }
+  .mi-empresa-acciones > button { flex: 1 1 140px; }
+}
+
+/* Barra de búsqueda + botón principal que se apilan en celular (Administración). */
+@media (max-width: 700px) {
+  .filter-bar--apilable { flex-wrap: wrap; gap: 10px; }
+  .filter-bar--apilable .filter-bar-fields { flex: 1 1 100%; min-width: 0; }
+  .filter-bar--apilable .admin-search { width: 100%; box-sizing: border-box; }
+  .filter-bar--apilable .filter-bar-actions { flex: 1 1 100%; display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+  .filter-bar--apilable .filter-bar-actions .auth-btn { flex: 1; }
+}
+
+/* ═════════════ Ronda 3 (2026-12-22) ═════════════ */
+
+/* Selector propio: los estilos están en components/common/controlesPropios.css (un solo Selector para toda la app). */
+
+/* Cuadro de texto largo: el control de redimensionar del navegador se cambia por uno propio, discreto. */
+textarea { resize: vertical; }
+textarea::-webkit-resizer {
+  background: linear-gradient(135deg, transparent 0 52%, #a0aec0 52% 60%, transparent 60% 74%, #a0aec0 74% 82%, transparent 82%);
+  border-radius: 0 0 10px 0;
+}
+
+/* ───────────── Botón con contorno (acción secundaria que no debe verse apagada) ───────────── */
+.btn-contorno {
+  display: inline-flex; align-items: center; gap: 8px; padding: 12px 22px; background: #fff; color: var(--azul-oscuro);
+  border: 2px solid var(--azul-oscuro); border-radius: 12px; font: inherit; font-size: 0.95rem; font-weight: 600; cursor: pointer; transition: background 0.2s, color 0.2s;
+}
+.btn-contorno:hover { background: var(--azul-oscuro); color: #fff; }
+.btn-contorno:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+
+/* ───────────── Avisos (toast): abajo a la derecha, por encima de los botones flotantes (llave y chat) ─────────────
+   Arriba tapaban la campana de notificaciones (General) y los botones de la cabecera de cada pantalla (Custodias), así que
+   quedan abajo (integración 2026-12). */
+.toast-contenedor { bottom: 96px; right: 20px; }
+@media (max-width: 768px) {
+  .toast-contenedor { left: 12px; right: 12px; bottom: 92px; max-width: none !important; }
+}
+
+/* ───────────── Menú lateral ───────────── */
+/* Con y sin flecha las entradas empiezan en el mismo punto: el grupo ícono+texto de las que llevan flecha usaba 10 px de
+   separación y las demás 12 px. */
+.sidebar-link > span[style*="gap"] { gap: 12px !important; min-width: 0; }
+.sidebar-link-sub > span[style*="gap"] { gap: 8px !important; }
+/* Correo cuando la persona aún no tiene cargo: tal cual está escrito (sin mayúsculas) y completo, en varias líneas si hace falta. */
+.sidebar-user-correo { font-size: 0.72rem; color: rgba(255, 255, 255, 0.6); overflow-wrap: anywhere; line-height: 1.25; }
+.sidebar-user-info { min-width: 0; }
+/* Nombre de cada entrada al pasar el mouse con el menú plegado (solo íconos). */
+.sidebar-pista {
+  position: fixed; left: 70px; transform: translateY(-50%); z-index: 210; pointer-events: none; white-space: nowrap;
+  background: #1a202c; color: #fff; font-size: 0.8rem; font-weight: 600; padding: 6px 10px; border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}
+.sidebar-pista::before { content: ''; position: absolute; left: -5px; top: 50%; transform: translateY(-50%); border: 5px solid transparent; border-left: 0; border-right-color: #1a202c; }
+
+/* ───────────── Campana ───────────── */
+.campana-panel { max-height: min(560px, calc(100dvh - 76px)); overscroll-behavior: contain; padding-bottom: 2px; }
+.campana-marcar {
+  background: #fff; border: 1px solid #cbd5e0; border-radius: 8px; padding: 5px 10px; font: inherit; font-size: 0.74rem; font-weight: 600;
+  color: var(--azul-oscuro); text-decoration: none; white-space: nowrap; transition: background 0.15s, border-color 0.15s;
+}
+.campana-marcar:hover { background: #edf2f7; border-color: #a0aec0; }
+.campana-marcar:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+
+/* ───────────── Login: espacio fijo para la marca ───────────── */
+.auth-marca { height: 84px; display: flex; align-items: center; justify-content: center; margin-bottom: 8px; }
+.auth-marca .auth-logo { max-height: 72px; width: auto; margin: 0; }
+
+/* ───────────── Quejas ───────────── */
+.queja-nota-anonima { display: block; margin-top: 6px; color: #975a16; background: #fffaf0; border: 1px solid #fbd38d; border-radius: 8px; padding: 6px 10px; font-size: 0.78rem; line-height: 1.35; }
+.queja-zona-eliminar { margin-top: 18px; padding-top: 14px; border-top: 1px dashed #e2e8f0; display: flex; }
+.queja-eliminar { display: inline-flex; align-items: center; gap: 6px; background: none; border: 0; padding: 4px 0; font: inherit; font-size: 0.82rem; font-weight: 600; color: #c53030; cursor: pointer; }
+.queja-eliminar:hover { text-decoration: underline; }
+.buzon-pasos li > span:last-child { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.buzon-pasos li small { color: #718096; font-size: 0.78rem; line-height: 1.3; }
+
+/* ───────────── Encuestas: constructor ───────────── */
+.enc-pregunta { border: 1px solid #e2e8f0; border-radius: 12px; padding: 12px; margin-bottom: 10px; background: #fff; }
+.enc-pregunta-cab { display: flex; align-items: center; gap: 10px; }
+.enc-pregunta-num { flex: none; width: 26px; height: 26px; border-radius: 50%; background: var(--azul-oscuro); color: #fff; font-size: 0.78rem; font-weight: 700; display: grid; place-items: center; }
+.enc-pregunta-texto { flex: 1; min-width: 0; width: 100%; box-sizing: border-box; }
+.enc-pregunta-fila { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; padding-left: 36px; }
+.enc-pregunta-tipo { flex: 0 1 240px; min-width: 180px; }
+.enc-pregunta-obl { display: inline-flex; align-items: center; gap: 6px; font-size: 0.84rem; color: #2d3748; white-space: nowrap; }
+.enc-quitar, .enc-icono-borrar {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px; background: #fff5f5; color: #c53030; border: 1px solid #feb2b2;
+  border-radius: 8px; cursor: pointer; font: inherit; font-size: 0.78rem; font-weight: 600; padding: 6px 10px; margin-left: auto; transition: background 0.15s;
+}
+.enc-quitar:hover, .enc-icono-borrar:hover { background: #fed7d7; }
+.enc-icono-borrar { margin-left: 0; padding: 0; width: 36px; height: 36px; flex: none; }
+.enc-opciones { margin: 10px 0 0 36px; display: flex; flex-direction: column; gap: 6px; }
+.enc-opcion { display: flex; align-items: center; gap: 8px; }
+.enc-opcion input { flex: 1; min-width: 0; padding: 8px 12px !important; font-size: 0.88rem !important; }
+.enc-agregar-opcion { align-self: flex-start; background: none; border: 0; color: #2b6cb0; font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; padding: 4px 0; }
+.enc-agregar-opcion:hover { text-decoration: underline; }
+.enc-escala { margin: 10px 0 0 36px; }
+.enc-escala-ayuda { margin: 0 0 8px; font-size: 0.78rem; color: #718096; }
+.enc-escala-campos { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.enc-escala-campos label { display: flex; flex-direction: column; gap: 4px; font-size: 0.78rem; color: #4a5568; font-weight: 600; }
+.enc-escala-campos input { padding: 8px 12px !important; font-size: 0.88rem !important; font-weight: 400; }
+.escala-etiquetas { display: flex; justify-content: space-between; gap: 12px; margin-top: 6px; font-size: 0.78rem; color: #718096; max-width: 260px; }
+@media (max-width: 640px) {
+  .enc-pregunta-fila, .enc-opciones, .enc-escala { padding-left: 0; margin-left: 0; }
+  .enc-escala-campos { grid-template-columns: 1fr; }
+  .enc-quitar { margin-left: 0; }
+}
+
+/* ───────────── Celular: la banda de arriba y el final de la página ───────────── */
+@media (max-width: 768px) {
+  /* Los botones flotantes (llave y chat) no se mueven: el contenido deja libre el final para poder subirlo por encima de ellos. */
+  .main-content { padding-bottom: 96px; }
+}
+.form-group > .selector-propio { margin-bottom: 12px; }
+
+/* ═════════════ Ronda 4 (2026-12-22) ═════════════ */
+
+/* ───────────── Selector de color propio ───────────── */
+.selector-color { width: 44px; height: 34px; padding: 3px; border: 2px solid #e2e8f0; border-radius: 8px; background: #fff; cursor: pointer; flex: none; transition: border-color 0.2s; }
+.selector-color:hover { border-color: #cbd5e0; }
+.selector-color:focus-visible, .selector-color[aria-expanded="true"] { border-color: var(--azul-claro, #3182ce); outline: none; }
+.selector-color-muestra { display: block; width: 100%; height: 100%; border-radius: 4px; box-shadow: inset 0 0 0 1px rgba(15, 23, 42, 0.15); }
+.selector-color-panel {
+  position: fixed; z-index: 2600; width: 224px; box-sizing: border-box; display: grid; grid-template-columns: repeat(6, 1fr); gap: 6px; padding: 10px;
+  background: #fff; border: 1px solid #cbd5e0; border-radius: 12px; box-shadow: 0 10px 28px rgba(16, 15, 49, 0.18);
+}
+.selector-color-opcion { height: 28px; border-radius: 6px; border: 1px solid rgba(15, 23, 42, 0.18); cursor: pointer; display: grid; place-items: center; padding: 0; }
+.selector-color-opcion:hover { transform: scale(1.08); }
+.selector-color-opcion:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 2px; }
+.selector-color-ayuda { grid-column: 1 / -1; margin: 2px 0 0; font-size: 0.72rem; color: #718096; }
+
+/* ───────────── Menú plegado: submenú flotante de cada módulo ───────────── */
+.sidebar-flyout {
+  position: fixed; left: 64px; z-index: 210; min-width: 230px; max-width: 290px; max-height: calc(100vh - 16px); overflow-y: auto; box-sizing: border-box;
+  background: var(--azul-oscuro); color: #fff; padding: 8px 8px 10px; border-radius: 0 12px 12px 0; box-shadow: 8px 8px 24px rgba(0, 0, 0, 0.35);
+  border: 1px solid rgba(255, 255, 255, 0.1); border-left: 0; scrollbar-width: thin;
+}
+.sidebar-flyout-titulo { padding: 6px 12px 8px; font-size: 0.78rem; font-weight: 700; letter-spacing: 0.04em; color: rgba(255, 255, 255, 0.6); border-bottom: 1px solid rgba(255, 255, 255, 0.12); margin-bottom: 6px; }
+.sidebar-flyout .sidebar-link { width: 100%; }
+.sidebar-flyout .sidebar-link-sub { padding-left: 12px !important; }
+.sidebar-flyout .sidebar-link-sub.sidebar-link-active { padding-left: 9px !important; }
+@media (max-width: 768px) { .sidebar-flyout { display: none; } }
+
+/* ───────────── Etapas de quejas: cada acción con su nombre ───────────── */
+.etapa-btn { display: inline-flex; align-items: center; gap: 5px; padding: 5px 9px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #4a5568; font: inherit; font-size: 0.74rem; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.etapa-btn:hover { background: #f7fafc; border-color: #cbd5e0; }
+.etapa-btn--activo { background: #fffbeb; border-color: #f6e05e; color: #744210; cursor: default; }
+.etapa-btn--quitar { color: #c53030; border-color: #fed7d7; }
+.etapa-btn--quitar:hover { background: #fff5f5; border-color: #feb2b2; }
+.etapa-cierra { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; color: #4a5568; font-weight: 600; cursor: pointer; white-space: nowrap; }
+.etapa-icono { display: inline-grid; place-items: center; width: 28px; height: 28px; border: 1px solid #e2e8f0; border-radius: 8px; background: #fff; color: #4a5568; cursor: pointer; padding: 0; }
+.etapa-icono:hover:not(:disabled) { background: #f7fafc; border-color: #cbd5e0; }
+.etapa-icono:disabled { opacity: 0.35; cursor: default; }
+
+/* ───────────── Celular: pista de que el menú sigue más abajo ───────────── */
+@media (max-width: 768px) {
+  /* Sombra que aparece arriba/abajo del menú mientras haya más entradas fuera de la vista (se quita sola al llegar al borde). */
+  .sidebar-mobile-open .sidebar-nav {
+    background:
+      linear-gradient(var(--azul-oscuro) 30%, rgba(0, 0, 0, 0)) center top / 100% 38px no-repeat local,
+      linear-gradient(rgba(0, 0, 0, 0), var(--azul-oscuro) 70%) center bottom / 100% 38px no-repeat local,
+      radial-gradient(farthest-side at 50% 0, rgba(255, 255, 255, 0.42), rgba(255, 255, 255, 0)) center top / 100% 16px no-repeat scroll,
+      radial-gradient(farthest-side at 50% 100%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0)) center bottom / 100% 16px no-repeat scroll;
+  }
+}

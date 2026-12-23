@@ -1,0 +1,176 @@
+/* ══════════════════════════════════════════════════════════════════
+   Cacao · Liquidaciones, cuentas por pagar y por cobrar, anticipos (2026-12-21, rediseño UX/UI).
+   Complementa `cacao-ux.css` (no lo modifica): barra de la lista de liquidaciones, filas repetibles de la
+   ventana «Nueva liquidación», tabla de descuentos por lote y piezas de las ventanas de pago.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ---------- Barra de la lista de liquidaciones: botones del tamaño de la barra y de ancho fijo ---------- */
+.filter-bar--cacao .filter-bar-actions .cp-btn-barra { padding: 8px 14px; font-size: 0.85rem; border-radius: 10px; white-space: nowrap; min-height: 38px; box-sizing: border-box; line-height: 1.2; }
+.filter-bar--cacao .filter-bar-actions .cp-btn-barra--aprobar { min-width: 196px; }
+.filter-bar--cacao .filter-bar-actions .btn-secondary.cp-btn-barra:not(.cp-btn-barra--aprobar) { min-width: 166px; }
+
+/* Casilla «aprobar» + botón «Ver» en la columna de acciones: un hueco fijo para que «Ver» no baile. */
+.cp-acciones-fila { display: inline-flex; align-items: center; gap: 10px; }
+.cp-acciones-fila input[type='checkbox'] { width: 16px; height: 16px; margin: 0; accent-color: var(--azul-claro); cursor: pointer; flex: 0 0 auto; }
+.cp-acciones-hueco { display: inline-block; width: 16px; flex: 0 0 auto; }
+
+/* ---------- Filas repetibles de la ventana (lotes a liquidar, formas de pago) ---------- */
+.cp-lote-fila { display: grid; grid-template-columns: minmax(0, 1fr) 170px 92px 36px; gap: 10px; align-items: center; }
+.cp-lote-fila--cab { font-size: 0.74rem; font-weight: 600; color: #718096; margin-bottom: -2px; }
+.cp-lote-fila .form-group { margin: 0; }
+.cp-lote-fila .icon-btn, .cp-plan-fila .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.cp-lote-fila .btn-secondary:not(.icon-btn) { white-space: nowrap; padding: 7px 12px; font-size: 0.8rem; }
+.cp-fila-error { grid-column: 1 / -1; margin: -4px 0 0; font-size: 0.75rem; color: #c53030; font-weight: 600; }
+.cp-plan-fila { display: grid; grid-template-columns: minmax(0, 1fr) 190px 36px; gap: 10px; align-items: center; }
+.cp-plan-fila .form-group { margin: 0; }
+.cp-plan-estado { margin: 0; font-size: 0.8rem; font-weight: 600; }
+.cp-plan-estado--ok { color: #276749; }
+.cp-plan-estado--mal { color: #c53030; }
+
+/* ---------- Descuentos por lote (tabla con cajitas editables) ---------- */
+.cp-lotes-tabla-caja { overflow-x: auto; border: 1px solid #edf0f4; border-radius: 10px; }
+.cp-lotes-tabla { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.cp-lotes-tabla th { text-align: left; font-size: 0.72rem; font-weight: 600; color: #718096; padding: 8px 10px; background: #f8fafc; border-bottom: 1px solid #edf0f4; white-space: nowrap; }
+.cp-lotes-tabla td { padding: 8px 10px; border-bottom: 1px solid #f0f2f5; vertical-align: top; }
+.cp-lotes-tabla tr:last-child td { border-bottom: 0; }
+.cp-lotes-tabla :is(th, td).cc-num { text-align: right; }
+.cp-lotes-tabla td.cc-num { padding-top: 14px; }
+.cp-lotes-tabla td:first-child { padding-top: 14px; }
+.cp-lotes-tabla .cp-celda-input { display: flex; align-items: center; justify-content: flex-end; gap: 4px; }
+.cc-modal .cp-lotes-tabla .cp-celda-input input {
+  width: 66px; height: 34px; min-height: 34px; box-sizing: border-box; padding: 4px 8px; text-align: right; font-size: 0.84rem;
+  border: 1.5px solid var(--borde-input); border-radius: 8px; background: #fff; font-variant-numeric: tabular-nums; font-family: inherit;
+}
+.cc-modal .cp-lotes-tabla .cp-celda-input input:focus { border-color: var(--azul-claro); outline: none; box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.12); }
+.cc-modal .cp-lotes-tabla .cp-celda-input input.cp-cambiado { border-color: #d69e2e; background: #fffdf5; }
+.cp-lotes-tabla .cp-celda-input span { font-size: 0.75rem; color: #718096; }
+.cp-celda-pie { display: block; text-align: right; font-size: 0.7rem; color: #718096; line-height: 1.3; margin-top: 2px; }
+.cp-celda-pie--kg { color: #a0aec0; }
+.cp-lotes-tabla .cp-restablecer { width: 30px; height: 30px; padding: 0; display: inline-flex; align-items: center; justify-content: center; margin-top: 2px; }
+
+/* ---------- Ventana de pago / cobro / anticipo ---------- */
+.cp-cuenta-resumen { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 18px; margin: 0 0 12px; padding: 10px 14px; border-radius: 10px; background: #f7fafc; border: 1px solid #edf0f4; font-size: 0.84rem; color: #4a5568; }
+.cp-cuenta-resumen strong { color: #1a202c; font-weight: 700; }
+.cp-cuenta-resumen .cp-cuenta-cifra { font-variant-numeric: tabular-nums; }
+
+.cp-saldo { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; padding: 12px 16px; border-radius: 10px; background: #f7fafc; border: 1px solid #edf0f4; margin-bottom: 4px; }
+.cp-saldo span { font-size: 0.8rem; font-weight: 600; color: #4a5568; }
+.cp-saldo strong { font-size: 1.25rem; font-weight: 700; color: #276749; font-variant-numeric: tabular-nums; }
+
+.cp-anulado { color: #a0aec0; }
+.cp-anulado .cc-num { text-decoration: line-through; }
+
+@media (max-width: 640px) {
+  /* Celular: el lote ocupa su fila; la cantidad, «Usar todo» y la papelera van juntas en la de abajo. */
+  .cp-lote-fila { grid-template-columns: minmax(0, 1fr) auto 36px; gap: 8px; }
+  .cp-lote-fila--cab { display: none; }
+  .cp-lote-fila > .form-group:first-child { grid-column: 1 / -1; }
+  .cp-lote-fila > .btn-secondary:not(.icon-btn) { justify-self: start; }
+  .cp-plan-fila { grid-template-columns: minmax(0, 1fr) 36px; }
+  .cp-plan-fila > .form-group:first-child { grid-column: 1 / -1; }
+}
+
+/* ---------- Detalle de liquidación: tabla de lotes en una línea por celda ---------- */
+.cp-tabla-detalle .tasks-table th, .cp-tabla-detalle .tasks-table td { white-space: nowrap; }
+.cp-tabla-detalle .cp-celda-pie { text-align: right; }
+
+/* ---------- Barra de Liquidaciones: botones de selección agrupados (2026-12-21, ronda 2) ---------- */
+.cp-seleccion { display: inline-flex; align-items: center; gap: 8px; }
+@media (max-width: 768px) {
+  /* Buscador y selector $/qq en la misma fila; los dos botones de selección en la siguiente, a medias; el resto debajo. */
+  .filter-bar.filter-bar--liq .filter-bar-fields { flex-wrap: nowrap; gap: 8px; }
+  .filter-bar.filter-bar--liq .filter-bar-fields > label { flex: 1 1 0 !important; min-width: 0; }
+  .filter-bar.filter-bar--liq .cp-seleccion { display: flex; flex: 1 1 100%; gap: 8px; }
+  .filter-bar.filter-bar--liq .filter-bar-actions .cp-seleccion .cp-btn-barra { flex: 1 1 0; min-width: 0; padding: 7px 8px; font-size: 0.8rem; line-height: 1.15; white-space: normal; text-align: center; }
+}
+
+/* ---------- Descuentos por lote: ayuda, cabeceras alineadas y versión para celular (ronda 2) ---------- */
+.cp-lotes-tabla th.cc-num { text-align: right; }
+.cp-lotes-tabla th .cp-ayuda-icono { vertical-align: -2px; margin-left: 2px; color: #a0aec0; cursor: help; }
+.cp-lotes-tabla td.cp-celda-accion { text-align: right; padding-top: 14px; }
+.cp-leyenda { margin: 10px 0 0; display: grid; gap: 4px; font-size: 0.78rem; color: #718096; }
+.cp-leyenda > div { display: flex; gap: 6px; align-items: baseline; }
+.cp-leyenda dt { font-weight: 600; color: #4a5568; flex: 0 0 auto; }
+.cp-leyenda dt::after { content: ':'; }
+.cp-leyenda dd { margin: 0; }
+
+@media (max-width: 640px) {
+  /* Cada lote se lee como una tarjeta de dos columnas (etiqueta arriba de cada dato), no como una tabla que se corta. */
+  .cp-lotes-tabla-caja { overflow: visible; border: 0; }
+  .cp-lotes-tabla, .cp-lotes-tabla tbody { display: block; }
+  .cp-lotes-tabla thead { display: none; }
+  .cp-lotes-tabla tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px 14px; padding: 12px; margin-bottom: 8px; border: 1px solid #edf0f4; border-radius: 10px; }
+  .cp-lotes-tabla tr:last-child td { border-bottom: 0; }
+  .cp-lotes-tabla td, .cp-lotes-tabla td.cc-num, .cp-lotes-tabla td:first-child { display: block; padding: 0; border: 0; text-align: left; }
+  .cp-lotes-tabla td:first-child { grid-column: 1 / -1; }
+  .cp-lotes-tabla td[data-etq]::before { content: attr(data-etq); display: block; font-size: 0.72rem; font-weight: 600; color: #718096; margin-bottom: 3px; }
+  .cp-lotes-tabla .cp-celda-pie { text-align: left; }
+  .cp-lotes-tabla .cp-celda-input { justify-content: flex-start; }
+  .cc-modal .cp-lotes-tabla .cp-celda-input input { width: 100%; }
+  .cp-lotes-tabla td.cp-celda-accion { grid-column: 1 / -1; text-align: right; }
+  .cp-leyenda > div { flex-direction: column; gap: 0; }
+
+  /* Pie de la ventana más bajo: resumen en una sola línea y botones sin tanto aire. */
+  .cc-liq-modal .modal-actions { padding-top: 8px; padding-bottom: 10px; gap: 8px; }
+  .cc-liq-modal .form-modal-resumen { gap: 12px; flex-wrap: nowrap; }
+  .cc-liq-modal .cc-resumen-item strong { font-size: 0.88rem; }
+  .cc-liq-modal .cc-resumen-item span { font-size: 0.66rem; }
+  .cc-liq-modal .modal-actions > button { padding: 8px 14px; font-size: 0.88rem; }
+}
+
+/* ---------- Ronda 3: resumen de descuentos de la liquidación y tabla de lotes sin barra horizontal ---------- */
+.cp-resumen-desc { margin-top: 14px; }
+.cp-resumen-desc h4 { margin: 0 0 6px; font-size: 0.8rem; font-weight: 700; color: #2d3748; }
+.cp-desc-tabla { width: 100%; border-collapse: collapse; font-size: 0.84rem; border: 1px solid #edf0f4; border-radius: 10px; overflow: hidden; }
+.cp-desc-tabla th { text-align: left; font-size: 0.72rem; font-weight: 600; color: #718096; padding: 7px 10px; background: #f8fafc; border-bottom: 1px solid #edf0f4; white-space: nowrap; }
+.cp-desc-tabla td { padding: 7px 10px; border-bottom: 1px solid #f0f2f5; font-variant-numeric: tabular-nums; }
+.cp-desc-tabla :is(th, td).cc-num { text-align: right; }
+.cp-desc-tabla tbody tr:last-child td { border-bottom: 0; }
+.cp-desc-tabla tfoot td { background: #f8fafc; border-top: 1px solid #e2e8f0; border-bottom: 0; font-weight: 600; color: #1a202c; }
+.cp-desc-tabla .cp-pct { color: #718096; font-size: 0.76rem; font-weight: 400; }
+/* La tabla de descuentos editables cabe en la ventana grande (970 px) sin barra horizontal: menos aire entre columnas. */
+.cc-liq-modal .cp-lotes-tabla th, .cc-liq-modal .cp-lotes-tabla td { padding-left: 6px; padding-right: 6px; }
+.cc-liq-modal .cp-lotes-tabla th { white-space: normal; line-height: 1.2; vertical-align: bottom; }
+.cc-liq-modal .cp-lotes-tabla .cp-celda-input input { width: 58px; padding: 4px 6px; }
+@media (max-width: 640px) {
+  .cp-desc-tabla, .cp-desc-tabla tbody, .cp-desc-tabla tfoot { display: block; border: 0; }
+  .cp-desc-tabla thead { display: none; }
+  .cp-desc-tabla tr { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 14px; padding: 10px 12px; margin-bottom: 8px; border: 1px solid #edf0f4; border-radius: 10px; }
+  .cp-desc-tabla td, .cp-desc-tabla tfoot td { display: block; padding: 0; border: 0; background: none; text-align: left; }
+  .cp-desc-tabla td:first-child { grid-column: 1 / -1; }
+  .cp-desc-tabla td[data-etq]::before { content: attr(data-etq); display: block; font-size: 0.72rem; font-weight: 600; color: #718096; margin-bottom: 2px; }
+}
+
+/* ---------- Anticipos: «Anular» como botón con texto, siempre dentro de la ventana (ronda 3) ---------- */
+.cp-anular { color: #c53030; white-space: nowrap; }
+
+/* ---------- Ronda 4: una sola tabla de descuentos (con su fila de totales) y anticipo alineado con las cifras ---------- */
+.cp-lotes-tabla tfoot td { background: #f8fafc; border-top: 1px solid #e2e8f0; border-bottom: 0; padding-top: 8px; font-weight: 600; color: #1a202c; vertical-align: top; }
+.cp-lotes-tabla tfoot td.cc-num { padding-top: 8px; }
+.cp-lotes-tabla tfoot .cp-celda-pie { font-weight: 400; }
+.cc-modal #liq-anticipo { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; font-size: 0.95rem; }
+.cc-modal #liq-anticipo::placeholder { font-weight: 500; color: #a0aec0; }
+@media (max-width: 640px) {
+  .cp-lotes-tabla tfoot { display: block; }
+  .cp-lotes-tabla tfoot tr { background: #f8fafc; }
+  .cp-lotes-tabla tfoot td, .cp-lotes-tabla tfoot td.cc-num { display: block; padding: 0; border: 0; background: none; text-align: left; }
+  .cp-lotes-tabla tfoot td:first-child { grid-column: 1 / -1; }
+  .cp-lotes-tabla tfoot td.cp-tfoot-vacio { display: none; }
+  .cp-lotes-tabla tfoot td[aria-hidden]:not([data-etq]) { display: none; }
+  .cp-lotes-tabla tfoot td[data-etq]::before { content: attr(data-etq); display: block; font-size: 0.72rem; font-weight: 600; color: #718096; margin-bottom: 3px; }
+
+  /* Pie de la ventana de liquidación más bajo: «Falta: …» en letra más chica (2026-12-22: ya no va en una sola línea que se desliza, porque cortaba las etiquetas; baja a otra fila). */
+  .cc-liq-modal .modal-actions { row-gap: 6px; }
+  .modal.cc-modal.cc-liq-modal .modal-actions > .form-falta { flex: 1 1 100%; flex-wrap: wrap; max-height: 5.2em; overflow-x: hidden; overflow-y: auto; font-size: 0.74rem; line-height: 1.2; padding-bottom: 2px; }
+  .cc-liq-modal .form-falta-grupo { flex-wrap: wrap; flex: 1 1 auto; }
+  .cc-liq-modal .form-falta-item { white-space: nowrap; padding: 0 7px; }
+}
+
+/* ---------- Ronda 4: enlaces de texto con el estilo de la app, sean <a> o <button> (aviso de éxito, ayudas de campo) ---------- */
+button.enlace-tabla { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 600; color: var(--azul-claro); cursor: pointer; text-decoration: none; }
+button.enlace-tabla:hover { color: var(--azul-oscuro); }
+.cc-exito .enlace-tabla { white-space: nowrap; }
+
+/* Ronda 5: el resumen del pie de «Nueva liquidación» (Peso neto · Descuentos · A pagar) va siempre en una sola línea. */
+.cc-liq-modal .form-modal-resumen { flex-wrap: nowrap; flex-shrink: 0; }
+.cc-liq-modal .cc-resumen-item { white-space: nowrap; }

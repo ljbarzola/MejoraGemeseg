@@ -27,6 +27,18 @@ export interface EconomiaContrato {
   variacionEmisionCur: number | null;
   variacionDesembolso: number | null;
   estadoArea: string | null;
+  /** Solo lectura: las armas del inventario de Operaciones asignadas a los puestos de esta orden (se actualiza sola al mover armas). */
+  armasAsignadas?: ArmasAsignadas;
+}
+
+export interface ArmasAsignadas {
+  puestos: number;
+  puestosConArma: number;
+  total: number;
+  /** Por tipo de arma (revólver, pistola, escopeta, otra). */
+  porTipo: Record<string, number>;
+  /** Por clase (letal, letal móvil, traumática, fogueo, sin clasificar). */
+  porClase: Record<string, number>;
 }
 
 const CAMPOS_ENTEROS = ['armaLetal', 'armaMovil', 'armaFogueo', 'armaTraumatica', 'sinArma', 'decomiso'] as const;
@@ -65,6 +77,31 @@ export class CPContratoEconomiaService {
     if (!c) throw new NotFoundException('Contrato no encontrado');
   }
 
+  /** Las armas de Operaciones asignadas a los puestos de la orden. Si el inventario no responde, queda en cero (nunca rompe la ficha). */
+  private async armasAsignadas(companyId: number, contratoId: number): Promise<ArmasAsignadas> {
+    const r: ArmasAsignadas = { puestos: 0, puestosConArma: 0, total: 0, porTipo: { REVOLVER: 0, PISTOLA: 0, ESCOPETA: 0, OTRA: 0 }, porClase: { LETAL: 0, LETAL_MOVIL: 0, TRAUMATICA: 0, FOGUEO: 0, SIN_CLASE: 0 } };
+    try {
+      const [{ n }] = await this.prisma.$queryRawUnsafe<{ n: number }[]>(`SELECT COUNT(*)::int AS n FROM "CPPuestoServicio" WHERE "contratoId" = $1 AND "companyId" = $2`, contratoId, companyId);
+      r.puestos = Number(n) || 0;
+      const filas = await this.prisma.$queryRawUnsafe<{ puestoId: number; clase: string; categoria: string | null }[]>(
+        `SELECT a."puestoId", a.clase, a.categoria FROM "InvArma" a JOIN "CPPuestoServicio" p ON p.id = a."puestoId"
+          WHERE p."contratoId" = $1 AND p."companyId" = $2 AND a."companyId" = $2 AND a.estado <> 'BAJA'`,
+        contratoId, companyId,
+      );
+      const conArma = new Set<number>();
+      for (const f of filas) {
+        conArma.add(f.puestoId);
+        r.total += 1;
+        r.porTipo[f.clase in r.porTipo ? f.clase : 'OTRA'] += 1;
+        r.porClase[f.categoria && f.categoria in r.porClase ? f.categoria : 'SIN_CLASE'] += 1;
+      }
+      r.puestosConArma = conArma.size;
+    } catch {
+      /* sin inventario: se muestra en cero */
+    }
+    return r;
+  }
+
   async obtener(companyId: number, contratoId: number): Promise<EconomiaContrato> {
     await this.contrato(companyId, contratoId);
     const filas = await this.prisma.$queryRawUnsafe<any[]>(`SELECT * FROM "CPContratoEconomia" WHERE "contratoId" = $1 AND "companyId" = $2`, contratoId, companyId);
@@ -92,6 +129,7 @@ export class CPContratoEconomiaService {
       variacionEmisionCur: f?.variacionEmisionCur ?? null,
       variacionDesembolso: f?.variacionDesembolso ?? null,
       estadoArea: f?.estadoArea ?? null,
+      armasAsignadas: await this.armasAsignadas(companyId, contratoId),
     };
   }
 

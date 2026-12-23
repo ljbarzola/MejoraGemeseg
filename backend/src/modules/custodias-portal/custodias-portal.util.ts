@@ -189,12 +189,15 @@ export function alcanceDelCliente(
 ): {
   companyId: number;
   clienteId: number;
+  /** Un viaje anulado no lo ve el cliente (2026-12-22). */
+  estado: { not: 'ANULADO' };
 } {
   const ok = (n: unknown): n is number =>
     typeof n === 'number' && Number.isInteger(n) && n > 0;
   return {
     companyId: ok(c.companyId) ? c.companyId : -1,
     clienteId: ok(c.salesClientId) ? c.salesClientId : -1,
+    estado: { not: 'ANULADO' },
   };
 }
 

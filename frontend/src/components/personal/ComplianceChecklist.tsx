@@ -8,6 +8,7 @@ import AssignOrApproveModal from './AssignOrApproveModal';
 import { REVIEW_COLORS, STALE_COLOR } from './reviewStatus';
 import CopyLinkButton from '../common/CopyLinkButton';
 import DateInput from '../common/DateInput';
+import { diaDe, fechaDia, hoyEcuador } from './padron/fechas';
 
 interface Props {
   compliance: any;
@@ -51,19 +52,12 @@ const ESTADO_STYLES: Record<RequisitoEstadoUI, { bg: string; border: string; bad
 
 /** Formato de fecha de este módulo: DD/MM/YYYY, nunca ISO crudo (RECOMENDACIONES_UX_UI §5). */
 function formatFecha(value?: string | Date | null): string | null {
-  if (!value) return null;
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return null;
-  const dd = String(date.getDate()).padStart(2, '0');
-  const mm = String(date.getMonth() + 1).padStart(2, '0');
-  return `${dd}/${mm}/${date.getFullYear()}`;
+  // Vencimiento y emisión son de «solo día»: sin pasar por la zona horaria (si no, 31/12 se ve 30/12).
+  return diaDe(value) ? fechaDia(value) : null;
 }
 
 function toDateInputValue(value?: string | Date | null): string {
-  if (!value) return '';
-  const date = new Date(value);
-  if (Number.isNaN(date.getTime())) return '';
-  return date.toISOString().slice(0, 10);
+  return diaDe(value) ?? '';
 }
 
 // Mismo esquema de color que ESTADO_STYLES (verde/ámbar/rojo ya usados en este
@@ -87,7 +81,7 @@ function ExpiryEditor({ doc, onSaved, allowAiExtract }: { doc: any; onSaved?: ()
   const [aiError, setAiError] = useState('');
   const [aiSuggestion, setAiSuggestion] = useState<{ confianza: 'alta' | 'media' | 'baja'; notas: string | null } | null>(null);
 
-  const isExpired = !!doc.expiryDate && new Date(doc.expiryDate) < new Date();
+  const isExpired = !!doc.expiryDate && (diaDe(doc.expiryDate) ?? '9999') < hoyEcuador();
   const formattedExpiry = formatFecha(doc.expiryDate);
 
   const handleExtract = async () => {
@@ -415,7 +409,7 @@ export default function ComplianceChecklist({ compliance, onReviewed, readOnly, 
                 {doc.fileName && (
                   <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: '2px' }}>
                     📄 {doc.fileName}
-                    {doc.uploadedAt && ` · ${new Date(doc.uploadedAt).toLocaleDateString('es-EC')}`}
+                    {doc.uploadedAt && ` · ${fechaDia(doc.uploadedAt)}`}
                   </div>
                 )}
                 {doc.review?.status === 'RECHAZADO' && doc.review.reason && (
@@ -426,7 +420,7 @@ export default function ComplianceChecklist({ compliance, onReviewed, readOnly, 
                 {doc.review?.reviewedBy && (
                   <div style={{ fontSize: '0.72rem', color: '#a0aec0', marginTop: '2px' }}>
                     Revisado por {doc.review.reviewedBy}
-                    {doc.review.reviewedAt && ` · ${new Date(doc.review.reviewedAt).toLocaleDateString('es-EC')}`}
+                    {doc.review.reviewedAt && ` · ${fechaDia(doc.review.reviewedAt)}`}
                   </div>
                 )}
                 {allowExpiryEdit && doc.driveFileId && (
@@ -499,7 +493,7 @@ export default function ComplianceChecklist({ compliance, onReviewed, readOnly, 
                     </div>
                     {file.uploadedAt && (
                       <div style={{ fontSize: '0.75rem', color: '#b7791f', marginTop: '2px' }}>
-                        Subido: {new Date(file.uploadedAt).toLocaleDateString('es-EC')}
+                        Subido: {fechaDia(file.uploadedAt)}
                       </div>
                     )}
                     {file.review?.status === 'RECHAZADO' && file.review.reason && (

@@ -11,7 +11,14 @@ Flujo: Recepcion → Liquidacion → Aprobacion → Fijacion → Kardex → Emba
 3. **El Dashboard es el primer submodulo.**
 
 ## Submodulos (menu lateral, en orden)
-Dashboard · **Compra:** Proveedores, Recepciones, Lotes, Fijaciones de precio, Liquidaciones, Cuentas por pagar · **Venta:** Clientes, Embarques, Cuentas por cobrar · **Analisis:** Reportes · Configuracion (Calidades, Unidades de medida, Plazos, Motivos, Puntos de acopio, Pagos) y Guia.
+Dashboard · **Acopio:** Proveedores, Recepciones, «Lotes e inventario» (el kardex vive en el detalle del lote; `KardexList.tsx` sigue sin publicar) · **Pagos a proveedores** (solo con `CACAO_PAGOS`): Liquidaciones, Anticipos, Cuentas por pagar, Fijaciones de precio · **Ventas:** Clientes, Embarques, Cuentas por cobrar (esta ultima con `CACAO_PAGOS`) · Reportes · Configuracion (Calidades, Unidades de medida, Plazos, Motivos, Puntos de acopio, Pagos) y Guia. Sidebar: `cacaoItems` en `Sidebar.tsx` (reordenado 2026-12-18; las rutas `/cacao/*` no cambiaron, salvo la nueva `/cacao/anticipos`).
+
+## Permiso de dinero: `CACAO_PAGOS` (2026-12-18)
+- Seccion aparte que se SUMA a `CACAO` (hace falta tener las dos): cubre Liquidaciones, Anticipos (incl. `GET /cacao/anticipos/resumen`), Cuentas por pagar (y solicitudes de pago), Cuentas por cobrar, Fijaciones, los reportes de dinero y la pestana «Dinero» del dashboard. Se queda en `CACAO`: proveedores, recepciones, lotes, kardex, clientes, embarques, configuracion, `settlements/available-lots` y el inventario de Reportes.
+- Nace cerrada por defecto (`SECCIONES_CERRADAS_POR_DEFECTO`) y se activa por empresa. Migracion unica `cacao-pagos-seccion-2026-12` (`permissions/cacao-pagos-seccion.schema.ts`, registrada en `MigracionDatos`): quien tenia `CACAO` recibe `CACAO_PAGOS` al mismo nivel (a quien dependia de «sin fila = permitido» se le crea fila explicita). `setCompanySections` agrega `CACAO_PAGOS` solo cuando `CACAO` se activa por primera vez.
+- Datos mezclados: la lista de proveedores omite `advanceBalance` sin `CACAO_PAGOS`; el dashboard se partio en `GET /cacao/dashboard` (acopio), `/dinero` (pagos), `/compras` (sin dinero) y `/compras-dinero` (con dinero); el agente (`ai-cacao.queries.ts`) recibe `conDinero` y los intents de dinero (`cacao_por_pagar|liquidaciones|precios|anticipos|reglas`) exigen `CACAO_PAGOS` en `INTENT_SECTION`. **Actualizado 2026-12-18:** sin `CACAO_PAGOS` no se ve NINGUN monto. Servidor: `common/sin-dinero.interceptor.ts` (+ `sin-dinero.util.ts`, lista `CLAVES_DE_DINERO`) quita costos, precios, margenes y saldos de lotes, kardex, embarques, clientes, calidades, configuracion, recepciones y `available-lots`; `POST /cacao/shipments` exige `CACAO_PAGOS` escritura; calidades y configuracion ignoran campos de precio sin ese permiso; el agente IA recibe `conDinero`. Recepcion sin permiso: se registra sin precio (calidad de precio fijo = precio de la calidad; provisional = precio 0) y quien maneja pagos usa «Poner precio» (`POST /cacao/receptions/:id/precio`, `receptions.service.ponerPrecio`: solo si no esta liquidada y el kardex tiene una sola entrada). Frontend: `useTablaCacao` filtra columnas con `dinero: true`; Embarques muestra estado «Registrado»; Configuracion oculta pestanas Plazos y Pagos y precios de Calidades. Selects: clase `select-flecha` (`components/common/select-flecha.css`). Sidebar de Cacao: grupos plegables (por defecto abierto solo el de la pantalla actual; se recuerda en localStorage `sidebar-grupos-cacao`).
+- Frontend: `usePerm().tieneModulo(seccion)` (la empresa tiene el modulo, sin mirar el permiso de la persona) y `canView("CACAO_PAGOS")` para esconder lo de dinero.
+- **Contabilidad para una acopiadora (2026-12-18, solo pantalla):** con `tieneModulo` Contabilidad esconde lo de Gemeseg si la empresa no tiene el modulo: sin `CUSTODIAS`, el item «Pagos» del menu, la pestana «Pagos de custodia», «Tarifas» y las tarjetas de personal de custodia/KPI en el resumen; sin `VENTAS`, la pestana «Por facturar» y el KPI «Por facturar»; sin `VENTAS`/`OPERACIONES`/`CONTRATACION_PUBLICA`, «Facturar el mes» y la pestana «Contratos»; «Viajes por cobrar» sin `CUSTODIAS`. Gemeseg tiene todo y no cambia. Detalle de dueno: `contabilidad.md`.
 
 
 ## Unidades
@@ -82,7 +89,7 @@ El despliegue no corre migraciones: todo cambio de esquema de Cacao va **aditivo
 - **`paymentPlan`** (JSON `[{method: CASH|TRANSFER|CHECK|CREDIT, amount}]`, opcional): debe sumar exactamente lo que se debe pagar (tolerancia 0,005) o 400. Informativo: no se conecta con el pago real.
 
 ## Dashboard y Reportes
-- **Dashboard (`/cacao`):** cifras (inventario, exposicion sin fijar, liquidaciones por aprobar, CxP, CxC) y seccion **Compras** con selector de periodo propio (`GET /cacao/dashboard/compras?desde&hasta`, AAAA-MM-DD, max 400 dias). «Compra» = peso neto × costo del lote (no lo liquidado). Calculo en `dashboard/compras.util.ts`; devuelve tambien `setup` y `pendingApproval*`.
+- **Dashboard (`/cacao`)** con dos pestanas y un selector de periodo compartido: **Acopio** (En bodega hoy, Recibido, Entregas, Sin liquidar, Tickets manuales; Top 5 proveedores por kg, calidad, recibido en el tiempo, detalle sin dinero; `GET /cacao/dashboard` + `/compras`) y **Dinero** (solo `CACAO_PAGOS`; `?pestana=dinero`: Por pagar, Por cobrar, Por aprobar, Compra del periodo, Inventario valorado; Top 5 por compra, precio por quintal, «Precios por fijar» —la antigua «exposicion sin fijar», ya no es cifra principal—, ultimos embarques, detalle con dinero; `/dinero` + `/compras-dinero`). Cache `dashboard:acopio:<id>` y `dashboard:dinero:<id>` (se invalidan juntas en recepciones, embarques y kardex). «Compra» = peso neto × costo del lote (no lo liquidado). Calculo en `dashboard/compras.util.ts`.
 - **Reportes** (`/cacao/reportes`, `reportes/reportes.util.ts`): CxP/CxC por antiguedad, Ventas por cliente, Inventario (lotes abiertos). Dashboard y reportes deben cuadrar entre si; lo anulado no cuenta.
 
 ## Rutas frontend
@@ -148,3 +155,134 @@ Tampoco construido: SRI/facturacion electronica, archivo bancario, conciliacion,
 - **Super admin sin empresa:** `CacaoEmpresaInterceptor` en los controladores de Cacao responde 403 con mensaje (no probado de punta a punta).
 - **Listas (frontend):** clase `filter-bar--cacao` + `pages/cacao/cacao-tablas.css` (barra usable a 390 px); el estado de Liquidaciones y Lotes se filtra solo por la cabecera. «Pagar» del gerente abre `SoloAdminDialog`.
 - **Decisiones abiertas:** `kardex/KardexList.tsx` es codigo muerto (publicar o borrar); que el servidor aplique el precio fijo de la calidad al crear la recepcion.
+
+## Ronda 2 (2026-12-18, hallazgos de revision como admin de Mikacao)
+- Marca por empresa: Inicio (tarjeta «Refiere un cliente» solo con `tieneModulo('VENTAS')`, nombre de la empresa), Proyectos/Nueva tarea (cabecera con `useCompany().theme.name`), chat (`ChatDrawer.nombreAgente`: «Agente <empresa>» salvo Gemeseg; `ai.service.nombreMarcaDeEmpresa` hace lo mismo en el texto que recibe el modelo), Oficina de agentes (`ia-oficina.service.ts` filtra `areas` con `SECCION_DE_AREA`).
+- «Reportar a Sistemas»: `SistemasDriveService.uploadFile` nunca falla por configuracion: carpeta propia → subcarpeta con el nombre de la empresa dentro de la carpeta de Sistemas de Gemeseg → `StoredFile` (`/api/sistemas/adjuntos/<uuid>.<ext>`, controlador `sistemas-adjuntos.controller.ts`, publico con nombre aleatorio). Sin credenciales de Drive en local solo se probo la ultima via.
+- Proveedores arranca sin «Condiciones» ni «Banco» para que quepa con Acciones a 1530 px. Mi Empresa: grids `auto-fit` y `PanelConfig` con acciones que envuelven (cabe a 390 px); la vista previa del logo ya no lo pinta blanco con `filter`.
+
+## Ordenar para lanzar con Mikacao (2026-12-21)
+- **Ticket sin proveedor.** `CacaoSupplier.esGenerico` (boolean, default false; columna creada al arrancar + indice unico parcial por empresa): cada empresa tiene, cuando lo necesita, un proveedor «Sin proveedor» (`common/proveedor-generico.util.ts`, `proveedorSinProveedor`). `POST /cacao/receptions` acepta `sinProveedor: true` (sin `supplierId`); elegir el generico a mano da 400. El generico **no sale** en `GET /cacao/suppliers` (ni en los selectores), no se edita ni se elimina, no recibe anticipos, y **no se liquida** (`create` y `available-lots` dan 400 con «Asignale el proveedor real…»). `POST /cacao/receptions/:id/proveedor { supplierId }` (ADMIN o MANAGER) lo asigna: solo si el ticket sigue en el generico y no esta anulado; guarda `proveedorAsignadoAt/By`; cambia el proveedor de la recepcion y asi el lote pasa a ser liquidable por ese proveedor. Pantalla: casilla «Sin proveedor todavia» en Nueva recepcion; etiqueta «Sin proveedor» + boton «Asignar» en Recepciones y un aviso con el conteo arriba de la lista. El Excel de tickets acepta la identificacion vacia (queda sin proveedor). El Dashboard cuenta los «Top proveedores» con el generico incluido (sale como «Sin proveedor»); los «Primeros pasos» no lo cuentan.
+- **Calificacion %** (un solo porcentaje por ticket que descuenta peso, como en el sistema anterior): `CacaoReception.calificacionPct` (nullable = 0) y `CacaoSettlementLot.ratingPct`. `calcularLoteLiquidacion(..., ratingPct = 0)`: descuento kg = humedad + impurezas + calificacion; la suma de los tres porcentajes debe ser < 100. La liquidacion propone la del ticket (`measured.ratingPct`, promedio ponderado por peso) y se edita por lote; el «castigo $/kg» sigue aparte. No hay configuracion por calidad (decision: lo mas simple). Excel de tickets: columna «Calificacion (%)».
+- **Cliente con RUC o cedula:** `CacaoClient.idType` (RUC|CEDULA|PASAPORTE|OTRO) e `idNumber` (mayusculas, unico por empresa: 409 con el nombre del otro; vacio = sin dato). Los selectores de proveedor y cliente muestran «nombre · identificacion». Tambien se corrigio que un cliente sin correo daba un error generico (el correo vacio ahora se acepta).
+- **Carga de arranque** (preparada, NO ejecutada en produccion): `backend/scripts/cargar-mikacao-agrosoft.mjs` lee los .tsv exportados desde fuera del repo (`--datos`) y es idempotente (calidades por nombre, proveedores y clientes por identificacion, tickets por numero, anticipos por referencia `SALDO-INICIAL-AGROSOFT`). `--vista-previa` escribe md+csv sin tocar base; sin `--aplicar` es un ensayo que se deshace; con `--aplicar` guarda todo en una transaccion. Los tickets abiertos entran **sin precio** (costo $0, se pone despues con «Poner precio»), con origen del sistema anterior y los de «Consumidor final» sin proveedor. Probado contra una copia local con una empresa EJEMPLO: dos corridas no duplican nada.
+- Pendiente de decidir: aplicar `system-guide.util.ts` (bloque CACAO) con lo de arriba (archivo compartido, no se toco); precio de los 28 tickets; si se cargan los 4 anticipos de proveedores de servicios (`--con-servicios`).
+
+## Rediseño UX/UI (2026-12-21)
+- **Sistema visual propio del módulo:** `pages/cacao/ui.tsx` (Seccion, Rejilla de 12 columnas, Campo, Calculado, Casilla, ResumenItem, Ficha/Par, Tarjeta, Estado, Codigo) + `cacao-ux.css` (clases `cc-*`). Toda pantalla nueva de Cacao las usa; no volver a `status-badge` con colores inline, emojis ni títulos en mayúsculas.
+- **Formularios = ventana:** `FormModal` con `className="cc-modal"` (campos de 40 px, cuerpo con scroll, cabecera y botones fijos) y `resumen` (dato calculado fijo junto a los botones; prop aditiva de `FormModal`). Nueva recepción, nueva liquidación y nuevo embarque son ventanas sobre su lista; las rutas viejas `/cacao/*/new` redirigen a la lista con `?nueva=1`.
+- **Tablas:** ids/códigos con `<Codigo>` (monoespaciada, sin sangría); cifras con `derecha: true` (derecha + números tabulares) y `formatNum` (en-US: 1,234.5). Estados con `<Estado tono>`; `estadoLiquidacion`/`estadoCuenta` traen `tono`. «Exportar» (sin la palabra Excel).
+- **Precio en $/qq o $/kg** (`precioUnidad.tsx`): se elige en el campo (recordado por navegador, por defecto $/qq) y se muestra la conversión; SIEMPRE se guarda $/kg. Usado en Nueva recepción, «Poner precio» y liquidación.
+- **Báscula sin ser administrador:** `POST /cacao/receptions` solo exige CACAO escritura (antes rol ADMIN). Sin CACAO_PAGOS el servidor sigue quitando precio y diferencial.
+- **Compra del periodo e Inventario valorado** = lo que se paga: peso neto × (1 − humedad − impurezas − calificación medidas) × costo (`descuentoMedidoPct`, mismo cálculo que pre-llena la liquidación). El precio promedio por quintal sigue siendo el pactado. «Valor» de Lotes usa `valorPagableLote` para coincidir. El kárdex (costo contable) no cambia.
+
+### Ronda 2 (2026-12-21, tras revisión independiente)
+- **Precio $/qq:** `aKg` redondea a 4 decimales y `SetReceptionPriceDto` redondea en el servidor (antes se rechazaba como «datos no válidos»). Los DTO de recepción y liquidación llevan mensajes en español que nombran el campo.
+- **Promedios y valorización:** los promedios de precio del tablero (KPI, por proveedor, gráfica por periodo) cuentan SOLO entregas con precio. Reportes → Inventario usa la misma fórmula que el tablero (`valorPagableLote`), y su costo promedio solo cuenta los lotes con precio.
+- **Piezas nuevas:** `SelectorCacao` (lista en portal, nunca se corta en una ventana; opciones deshabilitadas con motivo; no se abre al recibir foco), `useAvisoExito()` en `ui.tsx` (aviso de éxito único), `.cc-casilla`, sin flechitas numéricas en `.cc-modal`/`.cc-sin-flechas`.
+- **Tablas:** `useTablaCacao` fija la columna de acciones a la derecha (`cc-tabla`) y en ≤640 px muestra tarjetas. Las columnas secundarias van con `ocultaPorDefecto`.
+- **Textos:** «Cerrar entrega» → «No liquidar» (estado «No se liquida»); «Monto total» → «Valor del cacao» / «A pagar (descontado el anticipo)».
+- **Permisos (compartido):** un EMPLEADO sin fila de permiso ya no entra a Administración ni a Mi Empresa (`empleadoSinFilaEnSeccionBase`, en el servicio y en el guard). Una pantalla sin acceso muestra «No tienes acceso…» y una dirección inexistente muestra «Esta pantalla no existe», ambas dentro del menú. Quien de los módulos de trabajo solo tiene Cacao arranca en `/cacao`.
+
+### Ronda 3 (2026-12-21)
+- **Botones por rol:** cada pantalla muestra solo lo que el servidor permite.
+  - Proveedores, clientes y configuración se editan solo con rol ADMIN.
+  - Recepciones: Asignar, No liquidar y Reabrir los usan admin y gerente; Poner precio y Liquidar, un admin con Pagos; Corregir, Anular e Importar, admin.
+  - Los datos bancarios del proveedor están en `CLAVES_DE_DINERO`: sin CACAO_PAGOS no se ven ni se guardan.
+- **Cédula / RUC:** 10 o 13 dígitos cuando el tipo es Cédula o RUC; los clientes con país distinto de Ecuador quedan exentos. La regla vive en `common/identificacion.util.ts` y en `pages/cacao/identificacion.ts`.
+- **Compra del periodo y precio promedio:** descuentan el castigo que aplicó la liquidación vigente (`castigoPorLote`, en `common/liquidado.util.ts`).
+- **Recepciones:**
+  - la acción principal de cada fila es la que falta (Asignar → Poner precio → Liquidar); «Liquidar» abre la liquidación con el proveedor, el lote y el periodo ya puestos;
+  - la ventana Nueva recepción muestra el descuento real que se aplicará al liquidar.
+- **Nombres:** Margen → «Ganancia sobre costo» (venta ÷ costo − 1). Pagar / Historial.
+- **Arranque:** `usePermissions` marca a quién pertenecen los permisos cargados; justo después de iniciar sesión cuenta como «cargando», así que la báscula arranca en Cacao.
+
+### Ronda 4 (2026-12-21)
+- **Valor del lote — una sola fuente** (`common/valor-lote.util.ts`): lo ya liquidado vale lo que dice la liquidación (con su castigo y sus descuentos); lo que falta liquidar se valora provisional (peso × (1 − descuentos medidos) × precio).
+  - El costo por kg recibido valora el saldo en bodega (`valorActual`) y reparte la «Compra del periodo» entre las entregas (`compraReal`).
+  - Lo usan el tablero, Lotes y Reportes. `valorEstado` (LIQUIDADO/PARCIAL/PROVISIONAL) rotula la cifra.
+- **Báscula (sin CACAO_PAGOS):** no ve ni lee Clientes, Embarques ni Configuración (`SoloConPagos.tsx` y `@Section('CACAO_PAGOS')` en esas lecturas).
+  - Calidades, unidades y puntos siguen abiertos para registrar.
+- **Ayudas:** `Ayuda` es un globo propio que se abre al tocarla o al pasar el ratón, no un `title`.
+- **Tabla:** la columna de acciones se oculta cuando ninguna fila tiene acciones; en el celular las tarjetas ya no van dentro de otra caja.
+- **Arranque:** en una empresa con Cacao activo, todo el que ve Cacao arranca en /cacao, excepto el super administrador.
+
+## Ronda 5 de UX (2026-12-21)
+- **Regla única de valor:** cada kg de un lote vale `costoKg` de `common/valor-lote.util.ts` (lo liquidado = monto de la liquidación; lo pendiente = precio × peso pagable, sin humedad, impurezas ni calificación medidas). El lote, el kárdex (`valorarKardex`, se recalcula al leer; las filas guardadas no cambian), el costo y la ganancia de los embarques (findAll y create), el inventario del panel y Reportes → Inventario usan ese número. Verificado: 30 lotes, 0 descuadres lote/kárdex.
+- Inventario: el panel y Reportes dicen «Valorado: X kg de Y kg · Z kg sin precio todavía»; Reportes por calidad tiene la columna «Sin precio» y el costo promedio solo de kg con precio.
+- Embarques: no se pueden elegir lotes sin precio o sin proveedor (front + `validarLotesEmbarcables` en servidor); el detalle avisa si la ganancia no es real; unidad por defecto qq; calidad por lote.
+- Báscula (sin Pagos) aterriza en /cacao/receptions; ve el lote creado y «Para corregir una entrega, pide al administrador».
+- Liquidar: desde/hasta se proponen con las fechas de los lotes elegidos (solo filtran si la persona los escribe).
+- RUC repetido se avisa al salir del campo (lista cargada). Anticipo anulado muestra su motivo.
+- UI: `Ayuda` se pega al icono y no tapa el pie del modal; botones de fila mín. 100 px; Pagar/Historial en casillas fijas; sin sombra en la columna fija; Guía y detalles dejan 52 px para los botones flotantes; pesos con `formatKg`; gráfica de precio con eje desde el mínimo (`ejeDesdeMinimo`).
+
+## Ronda 6 de UX (2026-12-22)
+- **Costo real del lote** = `costoKgReal` (6 decimales, de valor-lote.util): es el que se muestra en Lotes y en el detalle del lote, y Valor = kg × costo real. El precio acordado se muestra aparte como «Precio pactado» (columna oculta en Lotes). Un lote sin precio dice «Sin precio», no «$0.00».
+- **Ganancia sobre costo:** una sola fórmula, `common/ganancia.util.ts` (servidor) y `gananciaSobreCosto` en `utils.ts` (navegador), con montos al centavo por línea. `valorarEmbarques` se usa en la lista de embarques y en «Últimos embarques» del panel; Reportes toma `totalSale`/`totalCost` de la lista. El formulario calcula igual que el servidor.
+- **Quintal:** un solo factor (`KG_POR_QUINTAL` = 45.359237, igual en el frontend y en el backend), que en pantalla siempre se muestra como «45.36 kg». `aKg` redondea a 10 decimales (con 4, $260/qq daba $2,599.99). «Usar todo» redondea a 2 decimales; si lo pedido cae a menos de media centésima de unidad del saldo, el servidor embarca el lote entero.
+- El inventario del panel suma cada lote ya redondeado al centavo, igual que Reportes (antes había 1 centavo de diferencia).
+- **Botones flotantes (decisión de Leidy):** no se mueven ni se esconden. Las páginas de Cacao dejan 110 px libres abajo (90 px en el celular).
+- La báscula (sin Pagos) ve el panel en kg y no ve «Proyectos» en el menú (`esBasculaCacao` en Sidebar.tsx). Anticipo descontado: «Descontado en LIQ-…» (`advances.service` list, reparto en orden de antigüedad, solo informativo).
+- **Pendiente:** el 404 de `/companies/domain/<dominio>` en el login cuando la empresa no tiene dominio. Toca el módulo companies, que es compartido.
+
+## Ronda 7 de UX (2026-12-22)
+- **El costo por kg va con 4 decimales en la fuente** (`calcularValorLote`). Toda cifra en dinero es kg × ese costo, al centavo: lote, kárdex, embarque, panel y Reportes. Así cualquier fila cuadra a mano. Contra: un lote liquidado puede diferir de su liquidación en centavos (LOTE-22: 9,030.78 frente a 9,030.84).
+- **Kárdex:** el unitario sale con `formatUnitario` (4 decimales) y los kg con 4 decimales.
+- **Precio pactado frente a costo real:**
+  - Lotes: costo real, con «pactado» debajo.
+  - Recepciones: columna «Precio pactado», con una ayuda.
+  - Selector de lote del embarque: «costo real … (pactado …)».
+  - Detalle del embarque: columnas Costo real, Costo, Venta y Ganancia por lote.
+  - El quintal se muestra siempre como 45.3592 kg.
+- **Embarques:** la lista muestra Venta, Costo y Ganancia en $, con el % debajo; Peso pasó a columna oculta. EMB-0033, que da $2,599.99, es un dato de antes del arreglo de la ronda 6 y se deja tal cual.
+- **Liquidación:** calificación y rebaja van en una sola columna, «Calidad»; las cantidades se rotulan «Peso bruto» y «Peso pagable».
+- **Panel, «Precios por fijar»:** si no hay fijaciones, dice cuántos kg están sin precio y cuántos tienen precio provisional (`inventoryKgSinPrecio` e `inventoryKgProvisional`).
+- **Regla de Leidy para las tablas:** con su encabezado ocupan como máximo el alto de la pantalla (`cc-tabla-caja`, cabecera fija). Si hay más filas, se desliza dentro de la tabla. El margen inferior es solo el que hace falta para los flotantes.
+- **Corregir recepción** (solo admin), desde el menú «⋯» de la fila. Se puede cambiar peso bruto, tara, humedad, impurezas, calidad y proveedor, siempre con motivo.
+  - Queda en el historial; los datos nuevos van en la columna `extra` de CacaoReceptionCorrection, que se crea al arrancar.
+  - Se bloquea si la recepción ya está liquidada (hay que rechazar o anular la liquidación), si el lote ya salió en un embarque o tiene una fijación, o si el ticket se pesó por tandas.
+- La liquidación pagada se rotula «Pago #N · Pagado», y el historial del pago muestra el anticipo descontado. Calidades muestra 0 % como «Sin descuento». «Saldo en bodega» es el peso actual del lote.
+- Los diálogos de motivo muestran «Falta: Motivo» y traen ejemplos. Las gráficas usan `formatoEje` (separador de miles). El formato de números es en-US, igual que en Contabilidad y Ventas.
+
+### Ajuste post ronda 7 (2026-12-22): lote liquidado = lo pagado al centavo
+- `ValorLote` lleva `costoKg` (4 decimales, para mostrar) y `costoKgExacto`. `costoKgValorar`/`valorSaldo` (valor-lote.util): un lote LIQUIDADO se valora con el exacto (lote, panel, embarques); los demás siguen con el de 4 decimales.
+- `valorarKardex`: en un lote liquidado, la última línea (la de saldo) absorbe los centavos: su saldo es el valor exacto y su movimiento la diferencia con el saldo anterior.
+- Comprobado por API: 10 lotes liquidados, valor = total de la liquidación (con salidas: pagado − salidas = saldo); Σ lotes = Σ kárdex = panel = 136,242.82.
+- `GET /companies/domain/:d` responde 200 con `null` si ninguna empresa usa el dominio (antes 404 en el login); `getCompanyByDomain` devuelve `Company | null`.
+
+### Ronda 8 (2026-12-22)
+- **Centavos:** el precio por kg se guarda con 10 decimales (set-price DTO; la pantalla ya mandaba 10) y el castigo de la liquidación también. Monto = kg pagables × $/kg exacto, redondeado al centavo una sola vez (= kg ÷ 45.359237 × $/qq). Todo lote (liquidado o no) se valora con `costoKgExacto` (`costoKgValorar`); el de 4 decimales solo se muestra. Kárdex: movimientos y saldos con el costo exacto; la última fila (por id) absorbe los centavos. Kárdex ordenado por id (orden en que se calcularon los saldos; la fecha del embarque no lleva hora).
+- Lotes expone `costoKgEmbarque` (6 decimales, el que guarda shipments.service); el borrador del embarque lo usa y aplica la misma regla de «lote completo», así borrador = guardado.
+- Datos guardados no se reescribieron. Cambian solo valores calculados al leer: lotes provisionales LOTE-03 (+0.06), 10 (+0.25), 18 (−0.02), 36 (−0.01).
+- **Kárdex sin precio:** «Sin precio» y «—» (`unitarioKardex`/`valorKardex` en utils). Inventario: `textoSinPrecio` («sin contar N kg sin precio») en panel, Lotes (línea nueva) y Reportes; Reportes suma lotes al centavo como el panel.
+- **RUC/cédula:** `common/identificacion.util.ts` y su copia del front: cédula módulo 10, RUC persona natural (cédula + establecimiento), sociedades solo forma (provincia, tercer dígito, establecimiento ≠ 000; el módulo 11 NO se exige porque el SRI emite RUC nuevos que no lo cumplen). Repetido → 409 «Este RUC ya es de X», junto al campo.
+- **Unidad de precio:** `useUnidadPrecio` = cómo se VEN los precios (preferencia por usuario `columnas:cacao-unidad-precio`), `useUnidadEscritura` = unidad de un formulario. `SelectorUnidadPrecio` en Recepciones, Lotes y Embarques; la liquidación usa la de escritura.
+- Estados: «En aprobación» (liquidación PENDING, `porAprobarKg`/`valorEnAprobacion`), «Excluida» (antes «No liquidar» como estado).
+- Gerente: sigue viendo Administración y Permisos (decisión de Leidy de la ronda 5); no se cambió.
+
+### Ronda 9 (2026-12-22)
+- **Liquidación al centésimo:** `calcularLoteLiquidacion` guarda el peso pagable redondeado a 2 decimales y los descuentos = bruto − pagable (antes 4 decimales y descuentos sumados). Mismo cálculo en `SettlementForm.getLotBreakdown`. Liquidaciones viejas no se reescribieron; el detalle muestra descuentos = bruto − neto ya redondeados.
+- `formatKg` muestra siempre 2 decimales fijos («884.50 kg»); pesadas del lote y neto de la recepción también.
+- **Precio en la unidad pactada:** `unidadPactada`/`precioPactadoPartes` en `precioUnidad.tsx`: si el $/kg es redondo al centavo se pactó por kilo y se muestra «$4.40/kg ≈ $199.58/qq»; si lo redondo es el $/qq, al revés. Detalle y formulario de liquidación.
+- **Fijaciones:** la fijación nace FIJADA en un paso; `GET /cacao/price-fixings/por-fijar` = lotes abiertos con precio provisional, sin liquidar, sin fijación vigente y de calidad sin precio fijo. El servidor rechaza fijar lotes liquidados/pagados/por aprobar. Vistas Por fijar / Fijadas / Borradas / Todas, selector $/qq–$/kg, un solo botón de ICE. El panel («por fijar») se calcula con la misma regla desde los lotes (ya no hay fijaciones OPEN nuevas). La fijación del LOTE-48 (pagado) quedó borrada con motivo.
+- **Tablas:** `cc-tabla` usa `table-layout: auto` (los anchos son preferencia, no tope): ninguna columna queda bajo la de Acciones fija.
+- **RUC:** aviso ámbar no bloqueante de dígito verificador (módulo 11) en sociedades/públicas; el repetido sale bajo el campo al escribir. Solo front.
+- Desplegables nativos → `SelectorCacao` (modo `sinBusqueda`); «Anular recepción» apagado si está liquidada; Proveedores con title/aria-label; kárdex en celular a dos columnas.
+
+### Ronda 10 (2026-12-22)
+- **Guía repetida:** mismo proveedor + misma guía (sin mayúsculas ni espacios, recepción no anulada) → 409 salvo `confirmDuplicateGuide: true`; también al corregir o asignar proveedor. `GET /cacao/receptions/guia-repetida` avisa al escribir. No bloquea (una guía puede venir en dos pesadas).
+- **Validación numérica:** `receptions/validacionRecepcion.ts` valida antes de enviar con el límite en el campo; DTO con mensajes en español. Humedad e impurezas hasta 100 % (antes 30/20 en pantalla); descuentos > 100 % rechazados; precio ≤ $30/kg; diferencial ±100000 $/T. `apiErrorMessage` muestra los mensajes en español del servidor.
+- **Fijación:** `diferencia` = (fijado − liquidado con rebaja) × kg a pagar de sus liquidaciones vigentes; informativa. `/price-fixings/por-fijar/excluidos` da el motivo de los lotes que no se ofrecen (`SelectorCacao` prop `soloAlBuscar`). `por-fijar` trae `valorInventario` (valorSaldo) = misma base que el panel; la lista tiene columna «Valor» con total. Clave de tabla `fijaciones-3`.
+- **Nombres:** «Peso neto» = bruto − tara de báscula; «Peso a pagar» = después de humedad, impurezas y calificación (antes «pagable»/«neto»). El PDF es la impresión del detalle.
+- **Pagar** pide fecha (`DateInput`, hoy por defecto, no futura); se guarda como `createdAt` del pago al mediodía UTC (no hay columna aparte).
+- **Tablas:** si las columnas no caben, la caja se limita al alto visible (84 px libres para los flotantes) para que la barra horizontal se vea, con sombra en Acciones. Páginas de cacao con 124 px abajo en el celular.
+- Kárdex: kg con 2 decimales, unitario con 4; el total sale del costo exacto y la ayuda lo explica (kg × unitario visible puede diferir unos centavos).
+- Pendiente ajeno: ColumnPickerMenu (columna que vuelve se va al final) se corrige en la rama de RRHH; no se tocó aquí.
+
+### Ronda 11 (2026-12-22)
+- **Umbrales en un solo lugar:** `common/limites.ts` (backend) y `pages/cacao/limites.ts` (front), deben coincidir: peso habitual ≤ 50,000 kg, precio ≥ $50/qq, tope duro 1,000,000 kg. Fuera de lo habitual → 409 `VALOR_INUSUAL` salvo `confirmUnusual: true` (nueva, corregir, poner precio; no compara calidades de precio fijo). Aviso en `receptions/valorInusual.tsx`.
+- **Ir al primer error:** `pages/cacao/irAlPrimerError.ts` (`useIrAlPrimerError`) en los 9 formularios de cacao: al pulsar guardar apagado o Enter, centra y enfoca el primer campo inválido.
+- Ayuda única de «Precio pactado» en `pages/cacao/textos.ts`.
+- **Pagos:** fecha no anterior a la de la liquidación (`validarPagoNoAnterior` en `payment.dto.ts`, `payables/fechaMinimaPago.ts`). «Pagar» solo para ADMIN en la pantalla (el servidor ya lo exigía); el gerente solicita/autoriza.
+- **Embarque:** al cambiar la unidad convierte el precio (guarda el $/kg exacto, el total no cambia) y también las cantidades de los lotes, con aviso.
+- **Tablas:** sombra visible `data-hay-mas` mientras hay columnas a la derecha; cabeceras con ancho mínimo 92 px y el ⓘ pegado a la última palabra. Fijaciones `fijaciones-4` («Frente a lo liquidado» oculta por defecto); el total por fijar solo en «Por fijar» y «Todas».

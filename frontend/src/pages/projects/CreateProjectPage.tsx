@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import { useCompany } from '../../contexts/ThemeContext';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -26,6 +27,7 @@ const projectSchema = z
 type ProjectForm = z.infer<typeof projectSchema>;
 
 export default function CreateProjectPage() {
+  const { theme } = useCompany();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -61,7 +63,7 @@ export default function CreateProjectPage() {
     <div className="page-container">
       <div className="page-card">
         <div className="page-header">
-          <p className="page-eyebrow">GEMESEG</p>
+          <p className="page-eyebrow">{theme.name.toUpperCase()}</p>
           <h1>Crear proyecto</h1>
           <p className="page-subtitle">
             Crea un nuevo proyecto para organizar el trabajo de tu equipo

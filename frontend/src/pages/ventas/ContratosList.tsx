@@ -242,7 +242,7 @@ export default function ContratosList() {
         title="Documentación"
         description="Genera documentos desde tus plantillas o sube uno que ya tienes hecho, por ejemplo un contrato firmado en PDF."
         ayuda={
-          <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setShowHelp(true)}
+          <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setShowHelp(true)}
             title="Cómo funciona Documentación" aria-label="Cómo funciona Documentación">
             <HelpCircle size={18} />
           </button>

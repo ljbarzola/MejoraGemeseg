@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import HoraInput from '../common/HoraInput';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { updateCustodiaEstado } from '../../services/custodia.service';
@@ -90,7 +91,7 @@ export default function MarcarEstadoModal({
         </div>
         <div className="form-group">
           <label htmlFor="marcar-hora">{textoHora} *</label>
-          <input id="marcar-hora" type="time" value={hora} onChange={(e) => setHora(e.target.value)} />
+          <HoraInput id="marcar-hora" value={hora} onChange={setHora} />
         </div>
       </div>
       {futura && <span className="field-error" role="alert">La hora no puede ser futura.</span>}

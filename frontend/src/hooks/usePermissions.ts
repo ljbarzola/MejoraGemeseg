@@ -48,6 +48,8 @@ interface PermissionsState {
   loading: boolean;
   /** No se pudieron cargar los permisos (y no hay una carga buena anterior que mostrar). */
   error: boolean;
+  /** De quién son estos permisos. Justo después del login el estado todavía es el de «sin sesión» (2026-12-21). */
+  userId?: number | null;
 }
 
 const EMPTY: PermissionsState = {
@@ -78,6 +80,8 @@ export function usePermissions() {
       setState({ ...EMPTY, loading: false });
       return;
     }
+    // La última carga buena de OTRA persona no sirve de respaldo para esta.
+    if (lastGood.current && lastGood.current.userId !== (user.id ?? null)) lastGood.current = null;
     for (let intento = 0; ; intento++) {
       try {
         const data = await getMyPermissions();
@@ -92,6 +96,7 @@ export function usePermissions() {
           fixedSections: data.fixedSections || [],
           loading: false,
           error: false,
+          userId: user.id ?? null,
         };
         lastGood.current = next;
         setState(next);
@@ -104,7 +109,7 @@ export function usePermissions() {
           await esperar(REINTENTOS_MS[intento]);
           continue;
         }
-        setState(lastGood.current ?? { ...EMPTY, loading: false, error: true });
+        setState(lastGood.current ?? { ...EMPTY, loading: false, error: true, userId: user.id ?? null });
         return;
       }
     }
@@ -135,13 +140,31 @@ export function usePermissions() {
     return perm ? perm.canWrite : true;
   }, [state]);
 
+  // ¿La EMPRESA tiene este módulo activo? (no mira los permisos de la persona). Contabilidad lo usa para esconder lo que
+  // solo tiene sentido en una empresa con Custodias o con Ventas (2026-12-18). El super administrador lo ve todo.
+  const tieneModulo = useCallback((section: string) => {
+    if (state.isSuperAdmin) return true;
+    return state.sections.includes(section);
+  }, [state]);
+
   // Ruta de aterrizaje real de este usuario: la primera seccion que de
   // verdad puede ver. null = no puede ver ninguna, y entonces hay que
   // mostrarle un mensaje en vez de redirigirlo a algun lado.
-  const landingRoute = useMemo(() => {
-    if (state.loading) return null;
-    return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
-  }, [state.loading, canView]);
+  // Recién iniciada la sesión, el estado aún es el de antes del login: se trata como «cargando» para que la raíz
+  // no decida la pantalla de inicio con permisos vacíos (la báscula caía en el Inicio general y no en Cacao).
+  const usuarioActual = getUser();
+  const desfasado = !!usuarioActual && state.userId !== (usuarioActual.id ?? null);
+  const cargando = state.loading || desfasado;
 
-  return { ...state, canView, canWrite, landingRoute, reload: load };
+  const landingRoute = useMemo(() => {
+    if (cargando) return null;
+    // En una empresa de acopio (tiene Cacao activo) quien ve Cacao arranca en el Dashboard de Cacao, no en el Inicio
+    // general: báscula, gerente y dueño (2026-12-21). Contabilidad u otro módulo de apoyo no lo cambia. El super
+    // administrador (ve todo) y las empresas sin Cacao siguen como antes.
+    // Quien no maneja dinero (la báscula) trabaja en Recepciones: arranca ahí, no en el panel.
+    if (!state.isSuperAdmin && state.sections.includes('CACAO') && canView('CACAO')) return canView('CACAO_PAGOS') ? '/cacao' : '/cacao/receptions';
+    return LANDING_ROUTES.find((r) => canView(r.section))?.path ?? null;
+  }, [cargando, canView]);
+
+  return { ...state, loading: cargando, canView, canWrite, tieneModulo, landingRoute, reload: load };
 }

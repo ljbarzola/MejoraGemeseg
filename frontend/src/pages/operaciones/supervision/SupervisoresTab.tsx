@@ -7,6 +7,7 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { asignarPuestos, getPuestosFijos, getSupervisores } from '../../../services/supervision.service';
 import type { PuestoFijo, SupervisorFila } from '../../../types/supervision';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import SupervisorDetalleModal from './SupervisorDetalleModal';
 import { mensajeErrorSupervision } from './supervisionUi';
 import './supervision.css';
@@ -105,7 +106,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
           <div className='dash-kpi' style={{ ['--kpi' as string]: '#2f855a' }}>
             <span className='dash-kpi-t'>Puestos con supervisor</span>
             <span className='dash-kpi-v'>{cubiertos}</span>
-            <span className='dash-kpi-d'>de {puestos.length} puestos activos</span>
+            <span className='dash-kpi-d'>de {puestos.length} puestos vigentes hoy</span>
           </div>
           <button type='button' className='dash-kpi' style={{ ['--kpi' as string]: '#c53030' }} onClick={() => sinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
             <span className='dash-kpi-t'>Puestos sin supervisor</span>
@@ -115,7 +116,11 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
           <div className='dash-kpi' style={{ ['--kpi' as string]: '#b7791f' }}>
             <span className='dash-kpi-t'>Con usuario de la app</span>
             <span className='dash-kpi-v'>{enlazados}</span>
-            <span className='dash-kpi-d'>Pueden registrar visitas</span>
+            <span className='dash-kpi-d'>
+              {puedeEditar && enlazados < supervisores.length
+                ? `${supervisores.length - enlazados} sin usuario (abre su ficha)`
+                : 'Pueden registrar visitas'}
+            </span>
           </div>
         </div>
       )}
@@ -269,7 +274,7 @@ function SinSupervisorPanel({
                   <th>Puesto <ColumnFilter cf={cf} col="puesto" orden={cf.ordenDe('puesto')} /></th>
                   <th>Tipo <ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>
                   <th>Provincia <ColumnFilter cf={cf} col="provincia" orden={cf.ordenDe('provincia')} /></th>
-                  {puedeEditar && <th style={{ minWidth: 300 }}>Asignar a</th>}
+                  {puedeEditar && <th style={{ minWidth: 330 }}>Asignar a</th>}
                 </tr>
               </thead>
               <tbody>
@@ -285,23 +290,19 @@ function SinSupervisorPanel({
                       <td>{p.provincia}</td>
                       {puedeEditar && (
                         <td>
-                          <div style={{ display: 'flex', gap: 6 }}>
-                            <select
-                              aria-label={`Supervisor de ${p.puesto}`}
-                              value={elegidos[p.puestoId] ?? ''}
-                              onChange={(e) => setElegidos((x) => ({ ...x, [p.puestoId]: e.target.value }))}
-                              style={{ flex: 1, minWidth: 0 }}
-                            >
-                              <option value="">— Elegir supervisor —</option>
-                              {misma.length > 0 && (
-                                <optgroup label={`De ${p.provincia}`}>
-                                  {misma.map((s) => <option key={s.id} value={s.id}>{s.nombre} ({s.puestos} puestos)</option>)}
-                                </optgroup>
-                              )}
-                              <optgroup label={misma.length > 0 ? 'De otras zonas' : 'Supervisores'}>
-                                {otras.map((s) => <option key={s.id} value={s.id}>{s.nombre}{s.provincia ? ` · ${s.provincia}` : ''} ({s.puestos})</option>)}
-                              </optgroup>
-                            </select>
+                          <div className="sup-asignar">
+                            <div className="sup-asignar-lista">
+                              <SelectorPropio
+                                id={`sup-${p.puestoId}`}
+                                value={elegidos[p.puestoId] ?? ''}
+                                onChange={(v) => setElegidos((x) => ({ ...x, [p.puestoId]: v }))}
+                                placeholder="Elegir supervisor…"
+                                options={[
+                                  ...misma.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.cedula ? `CI ${s.cedula} · ` : ''}De ${p.provincia} · ${s.puestos} puestos` })),
+                                  ...otras.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.cedula ? `CI ${s.cedula} · ` : ''}${s.provincia ? `${s.provincia} · ` : ''}${s.puestos} puestos` })),
+                                ]}
+                              />
+                            </div>
                             <button type="button" className="auth-btn" disabled={!elegidos[p.puestoId] || ocupado === p.puestoId} onClick={() => void asignar(p)}>
                               {ocupado === p.puestoId ? '...' : 'Asignar'}
                             </button>

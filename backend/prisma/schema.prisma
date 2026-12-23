@@ -421,6 +421,9 @@ model CacaoSupplier {
   bankAccountNumber String?
   bankAccountHolder String?
   rating            Int? // 1 a 5
+  // Proveedor genérico «Sin proveedor» (2026-12-21): recibe los tickets que llegan sin proveedor hasta que se
+  // les asigna el real. Uno por empresa, creado cuando hace falta. Columna creada al arrancar.
+  esGenerico        Boolean @default(false)
   companyId    Int
   createdAt    DateTime          @default(now())
   updatedAt    DateTime          @updatedAt
@@ -513,6 +516,9 @@ model CacaoClient {
   contact     String?
   email       String?
   phone       String?
+  // RUC o cédula (2026-12-21). Columnas creadas al arrancar.
+  idType      String?
+  idNumber    String?
   companyId   Int
   createdAt   DateTime          @default(now())
   updatedAt   DateTime          @updatedAt
@@ -664,6 +670,12 @@ model CacaoReception {
   // Entrega en consignación: se le paga al proveedor después de venderla (2026-11-10). Solo es una
   // marca para listas e informe; no cambia las reglas de liquidar. Columna creada al arrancar.
   consigned        Boolean       @default(false)
+  // Calificación en % (2026-12-21): un solo porcentaje por ticket que descuenta peso al liquidar, además de
+  // humedad e impurezas (null = 0). Quién y cuándo se asignó el proveedor real a un ticket «Sin proveedor».
+  // Columnas creadas al arrancar, ver cacao-config.schema.ts.
+  calificacionPct     Float?
+  proveedorAsignadoAt DateTime?
+  proveedorAsignadoBy Int?
   // Cómo entró el ticket (2026-12-07): MANUAL (digitado) | IMPORTED (importado o sincronizado) | SCANNED
   // (escaneado). Las anteriores a este cambio quedan MANUAL. Una recepción que no es manual está protegida:
   // su peso no se edita y solo se corrigen tara y descuentos, con motivo. Columna creada al arrancar.
@@ -716,6 +728,8 @@ model CacaoSettlementLot {
   humidityPct       Float?
   impurityPct       Float?
   qualityPunishment Float?
+  // Calificación % aplicada al peso (2026-12-21). Columna creada al arrancar.
+  ratingPct         Float?
   netKg             Float?
   amount            Float?
   lot               CacaoLot        @relation(fields: [lotId], references: [id])
@@ -1010,6 +1024,8 @@ enum CustodiaEstado {
   LISTO_PARA_CUSTODIAR
   EN_CAMINO
   LLEGO
+  // Viaje anulado con motivo (2026-12-22): sigue visible, no cuenta para el cobro ni para las cifras.
+  ANULADO
 }
 
 model Custodia {
@@ -1051,6 +1067,12 @@ model Custodia {
   custodioACargo   String?
   // Fase C (2026-12-03): cada cuántos minutos marca el custodio en este viaje (null = el de la empresa).
   intervaloMarcacionMin Int?
+  // Anulación con motivo y cierre sin firma del cliente (2026-12-22). Columnas nulas, creadas al arrancar.
+  anuladoMotivo         String?
+  anuladoEn             DateTime?
+  anuladoPor            Int?
+  anuladoEstadoPrevio   String?
+  cierreSinFirmaMotivo  String?
   companyId        Int
   company          Company        @relation(fields: [companyId], references: [id], onDelete: Cascade)
   createdBy        Int
@@ -1823,9 +1845,7 @@ model Notification {
 }
 
 // Ficha personal editable desde la app (no desde Drive). Es la fuente de la
-// verdad para el .json de "Datos_Personales" que syncEntidadesFolder crea o
-// sobrescribe en la carpeta del guardia en cada sincronización — el archivo
-// en Drive es un espejo de solo lectura, nunca se lee de vuelta.
+// verdad de la ficha; la sincronización de Drive no escribe nada en la carpeta.
 model GuardiaFichaPersonal {
   id                         Int       @id @default(autoincrement())
   cedula                     String
@@ -2833,7 +2853,13 @@ model CPEntidadCampo {
 // no existe una plantilla fija por entidad.
 model CPSolicitudMensual {
   id        Int       @id @default(autoincrement())
-  entidadId Int
+  // Nulo = pedido SIN entidad registrada: general de la empresa (entidadNombre vacío) o de un proceso por participar
+  // (entidadNombre = nombre escrito, p. ej. una subasta). No crea CPEntidadPublica ni cuenta en entidades, procesos
+  // proyectados ni mapa.
+  entidadId Int?
+  entidadNombre String?
+  // Área que pide cuando NO es Contratación Pública (RRHH a Operaciones…); nulo = Contratación Pública.
+  areaPide      String?
   anio      Int
   mes       Int
   // BORRADOR | ENVIADA. En BORRADOR nadie recibe avisos todavía.
@@ -2844,7 +2870,7 @@ model CPSolicitudMensual {
   createdAt DateTime  @default(now())
   updatedAt DateTime  @updatedAt
 
-  entidad  CPEntidadPublica     @relation(fields: [entidadId], references: [id], onDelete: Cascade)
+  entidad  CPEntidadPublica?    @relation(fields: [entidadId], references: [id], onDelete: Cascade)
   company  Company              @relation(fields: [companyId], references: [id], onDelete: Cascade)
   entregas CPEntregaDocumento[]
 
@@ -2870,6 +2896,9 @@ model CPEntregaDocumento {
   motivoRechazo        String?
   // Quién entregó y quién revisó: instantánea de id y nombre, sin FK, para
   // que el historial no dependa de que el usuario siga existiendo.
+  // Quién pidió el documento (instantánea): es quien lo aprueba o rechaza. Nulo en pedidos anteriores (los revisa CP).
+  pedidoPorId          Int?
+  pedidoPorNombre      String?
   entregadoPorId       Int?
   entregadoPorNombre   String?
   entregadoAt          DateTime?

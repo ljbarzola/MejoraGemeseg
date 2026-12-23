@@ -29,12 +29,14 @@ const ETIQUETA = { alta: 'Urgente', media: 'Atender', baja: 'Revisar' } as const
 const MAX_VISIBLES = 4;
 
 export default function PanelPendientes({
-  cargar, titulo = 'Pendientes y recomendaciones', recarga,
+  cargar, titulo = 'Pendientes y recomendaciones', recarga, maxVisibles = MAX_VISIBLES,
 }: {
   /** Pide la lista al servidor. Cambia `recarga` (p. ej. el filtro de empresas) para volver a pedirla. */
   cargar: () => Promise<{ pendientes: PendienteFila[]; revisadas?: number }>;
   titulo?: string;
   recarga?: unknown;
+  /** Cuántos se ven sin pulsar «Ver los restantes» (por defecto 4). */
+  maxVisibles?: number;
 }) {
   const navigate = useNavigate();
   const [lista, setLista] = useState<PendienteFila[] | null>(null);
@@ -52,7 +54,7 @@ export default function PanelPendientes({
   };
   useEffect(pedir, [recarga]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const visibles = lista ? (todos ? lista : lista.slice(0, MAX_VISIBLES)) : [];
+  const visibles = lista ? (todos ? lista : lista.slice(0, maxVisibles)) : [];
   const hint = lista
     ? lista.length === 0 ? 'Nada pendiente por ahora' : `${lista.length} ${lista.length === 1 ? 'tema por atender' : 'temas por atender'}${revisadas ? ` de ${revisadas} revisados` : ''}`
     : 'Revisando…';
@@ -90,9 +92,9 @@ export default function PanelPendientes({
           ))}
         </ul>
       )}
-      {lista && lista.length > MAX_VISIBLES && (
+      {lista && lista.length > maxVisibles && (
         <button type="button" className="btn-secondary" onClick={() => setTodos((v) => !v)} style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          {todos ? <><ChevronUp size={14} /> Ver menos</> : <><ChevronDown size={14} /> Ver los {lista.length - MAX_VISIBLES} restantes</>}
+          {todos ? <><ChevronUp size={14} /> Ver menos</> : <><ChevronDown size={14} /> Ver los {lista.length - maxVisibles} restantes</>}
         </button>
       )}
     </Tarjeta>

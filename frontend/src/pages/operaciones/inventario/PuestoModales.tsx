@@ -6,7 +6,8 @@ import { CLASE_ARMA_LABEL, ITEMS_INSPECCION } from '../../../types/inventario';
 import ColumnFilter, { FilaSinResultados } from '../../../components/common/ColumnFilter';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
-import { useGruposPuestos, useScrollAlError } from './ArmaModales';
+import { opcionesDePuestos, useGruposPuestos, useScrollAlError } from './ArmaModales';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
 import InspeccionEstado from './InspeccionEstado';
 import { InspeccionArmaModal } from './InspeccionArmaForm';
 import Rastrillo from './Rastrillo';
@@ -63,7 +64,7 @@ export function PuestoDetalleModal({
         <div className="modal-body">
           <div style={{ fontSize: '0.85rem', color: '#718096' }}>{[puesto.entidad, puesto.contratoNumero ? `Contrato ${puesto.contratoNumero}${puesto.contratoTerminado ? ' (terminado)' : ''}` : null].filter(Boolean).join(' · ')}</div>
           {aviso && <div role="status" style={{ padding: '8px 12px', borderRadius: 8, background: '#f0fff4', border: '1px solid #9ae6b4', color: '#22543d', fontSize: '0.88rem' }}>{aviso}</div>}
-          {puesto.contratoTerminado && !vacio && (
+          {puedeEscribir && puesto.contratoTerminado && !vacio && (
             <div className="form-error" style={{ background: '#fffaf0', borderColor: '#fbd38d', color: '#c05621', display: 'flex', gap: 8, alignItems: 'center' }}>
               <AlertTriangle size={16} /> El contrato terminó y el puesto todavía tiene armas o dotación: retíralos con «Retirar todo».
             </div>
@@ -161,7 +162,7 @@ export function PuestoDetalleModal({
 // ───────────────────────── Mover un arma asignada ─────────────────────────
 
 /** Pasar un arma que ya está asignada a otro guardia u otro puesto, sin devolverla al rastrillo. */
-export function MoverArmaModal({ arma, onClose, onSaved }: { arma: Arma; onClose: () => void; onSaved: (aviso: string) => void }) {
+export function MoverArmaModal({ arma, onClose, onSaved, asignar = false }: { arma: Arma; onClose: () => void; onSaved: (aviso: string) => void; /** Arma sin puesto: el formulario dice «Asignar a un puesto» en vez de «Mover». */ asignar?: boolean }) {
   const [guardia, setGuardia] = useState({ nombre: arma.guardiaNombre ?? '', cedula: arma.guardiaCedula ?? '' });
   const [puestoId, setPuestoId] = useState(arma.puestoId ? String(arma.puestoId) : '');
   const [motivo, setMotivo] = useState('');
@@ -179,7 +180,7 @@ export function MoverArmaModal({ arma, onClose, onSaved }: { arma: Arma; onClose
     try {
       await moverArma(arma.id, { puestoId: puestoId ? Number(puestoId) : null, guardiaCedula: guardia.cedula || null, guardiaNombre: guardia.nombre || null, motivo: motivo.trim() || null });
       const puesto = grupos.flatMap((g) => g.puestos).find((p) => String(p.id) === puestoId);
-      onSaved(`Movida: ${arma.serie} ahora está con ${[guardia.nombre, puesto ? `puesto ${puesto.texto}` : null].filter(Boolean).join(' · ')}.`);
+      onSaved(`${asignar ? 'Asignada' : 'Movida'}: ${arma.serie} ahora está con ${[guardia.nombre, puesto ? `puesto ${puesto.texto}` : null].filter(Boolean).join(' · ')}.`);
     } catch (err) {
       setError(mensajeError(err, 'No se pudo mover el arma.'));
     } finally {
@@ -190,7 +191,7 @@ export function MoverArmaModal({ arma, onClose, onSaved }: { arma: Arma; onClose
   return (
     <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
-        <Cabecera texto={`Mover el arma ${arma.serie}`} onClose={onClose} />
+        <Cabecera texto={asignar ? `Asignar el arma ${arma.serie} a un puesto` : `Mover el arma ${arma.serie}`} onClose={onClose} />
         <form onSubmit={guardar} noValidate>
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
@@ -203,14 +204,15 @@ export function MoverArmaModal({ arma, onClose, onSaved }: { arma: Arma; onClose
             </div>
             <div className="form-group" style={{ margin: 0 }}>
               <label>Puesto</label>
-              <select value={puestoId} onChange={(e) => setPuestoId(e.target.value)}>
-                <option value="">-- Sin puesto --</option>
-                {grupos.map((g) => (
-                  <optgroup key={g.etiqueta} label={g.etiqueta}>
-                    {g.puestos.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-                  </optgroup>
-                ))}
-              </select>
+              <BuscadorSelect
+                id="mover-puesto"
+                value={puestoId ? Number(puestoId) : ''}
+                options={opcionesDePuestos(grupos)}
+                onChange={(v) => setPuestoId(v === '' ? '' : String(v))}
+                placeholder="Busca por puesto, entidad o contrato…"
+                vacio="Sin puesto"
+                sinOpciones="No hay puestos"
+              />
             </div>
             <div className="form-group" style={{ margin: 0 }}>
               <label>Motivo (opcional)</label>
@@ -219,7 +221,7 @@ export function MoverArmaModal({ arma, onClose, onSaved }: { arma: Arma; onClose
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving || !eligio}>{saving ? 'Moviendo...' : 'Mover el arma'}</button>
+            <button type="submit" className="auth-btn" disabled={saving || !eligio}>{saving ? (asignar ? 'Asignando...' : 'Moviendo...') : asignar ? 'Asignar el arma' : 'Mover el arma'}</button>
           </div>
         </form>
       </div>

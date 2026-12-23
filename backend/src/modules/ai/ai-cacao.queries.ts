@@ -68,6 +68,10 @@ const ETIQUETA_ENTREGA: Record<string, string> = {
   CERRADA: 'cerrada sin liquidar',
 };
 
+// Lo que se le dice al asistente cuando quien pregunta no tiene el permiso de dinero de Cacao (CACAO_PAGOS).
+const SIN_PERMISO_DINERO =
+  'Quien pregunta no tiene el permiso de Pagos y cobros de Cacao: no se consultaron ni se pueden dar cifras de dinero (liquidaciones, cuentas por pagar, anticipos, precios). Solo hay datos de acopio. Si pregunta por dinero, dile que no tiene acceso y que se lo pida a quien administra los permisos.';
+
 // Estados de una cuenta por pagar que todavía se le debe al proveedor.
 const POR_PAGAR = ['PENDING', 'PARTIAL'];
 
@@ -109,10 +113,11 @@ export class AiCacaoQueries {
   // ---------------------------------------------------------------------------------------------
   // Panorama
   // ---------------------------------------------------------------------------------------------
-  async resumen(companyId: number): Promise<string> {
+  async resumen(companyId: number, conDinero = true): Promise<string> {
     const hoy = diaHoyEcuador();
     const hace30 = new Date(`${hoy}T00:00:00.000Z`);
     hace30.setUTCDate(hace30.getUTCDate() - 29);
+    // Sin el permiso de dinero (CACAO_PAGOS) no se consulta nada de pagos: ni se lee ni se cuenta.
     const [recepciones, abiertos, porAprobar, cuentas, anticipos] = await Promise.all([
       this.prisma.cacaoReception.aggregate({
         where: { companyId, voidedAt: null, date: { gte: hace30 } },
@@ -124,13 +129,15 @@ export class AiCacaoQueries {
         _count: { id: true },
         _sum: { netWeight: true },
       }),
-      this.prisma.cacaoSettlement.aggregate({
-        where: { companyId, status: 'PENDING' },
-        _count: { id: true },
-        _sum: { totalAmount: true },
-      }),
-      this.cuentasAbiertas(companyId),
-      saldosAnticipos(this.prisma, companyId),
+      conDinero
+        ? this.prisma.cacaoSettlement.aggregate({
+            where: { companyId, status: 'PENDING' },
+            _count: { id: true },
+            _sum: { totalAmount: true },
+          })
+        : Promise.resolve(null),
+      conDinero ? this.cuentasAbiertas(companyId) : Promise.resolve([]),
+      conDinero ? saldosAnticipos(this.prisma, companyId) : Promise.resolve(new Map<number, number>()),
     ]);
 
     const vencidas = cuentas.filter((c) => c.vence < hoy);
@@ -144,16 +151,20 @@ export class AiCacaoQueries {
       this.encabezado(),
       `Recepciones de los últimos 30 días (desde ${formatoDia(diaDesde(hace30))}): ${recepciones._count.id}, con ${pesoTexto(recepciones._sum.netWeight ?? 0)} de peso neto.`,
       `Lotes abiertos hoy: ${abiertos._count.id}, con ${pesoTexto(abiertos._sum.netWeight ?? 0)} en inventario.`,
-      `Liquidaciones por aprobar: ${porAprobar._count.id}${porAprobar._count.id > 0 ? ` por ${dinero(porAprobar._sum.totalAmount ?? 0)} en total` : ''}.`,
-      `Cuentas por pagar con saldo: ${cuentas.length}, por ${dinero(saldoTotal)} en total; vencidas: ${vencidas.length}${vencidas.length > 0 ? ` por ${dinero(saldoVencido)}` : ''}.`,
-      `Anticipos a proveedores sin descontar: ${dinero(saldoAnticipos)}.`,
+      ...(porAprobar
+        ? [
+            `Liquidaciones por aprobar: ${porAprobar._count.id}${porAprobar._count.id > 0 ? ` por ${dinero(porAprobar._sum.totalAmount ?? 0)} en total` : ''}.`,
+            `Cuentas por pagar con saldo: ${cuentas.length}, por ${dinero(saldoTotal)} en total; vencidas: ${vencidas.length}${vencidas.length > 0 ? ` por ${dinero(saldoVencido)}` : ''}.`,
+            `Anticipos a proveedores sin descontar: ${dinero(saldoAnticipos)}.`,
+          ]
+        : [SIN_PERMISO_DINERO]),
     ].join('\n');
   }
 
   // ---------------------------------------------------------------------------------------------
   // Un proveedor: cuánto se le debe, su saldo de anticipos, liquidaciones y entregas recientes
   // ---------------------------------------------------------------------------------------------
-  async proveedor(companyId: number, nombre?: string): Promise<string> {
+  async proveedor(companyId: number, nombre?: string, conDinero = true): Promise<string> {
     if (!nombre) {
       return 'Falta el nombre del proveedor. Pídele a la persona que diga cuál (parte del nombre o su número de identificación).';
     }
@@ -196,14 +207,16 @@ export class AiCacaoQueries {
             rating: true,
           },
         }),
-        this.cuentasAbiertas(companyId, prov.id),
-        saldosAnticipos(this.prisma, companyId, [prov.id]),
-        this.prisma.cacaoSettlement.findMany({
-          where: { companyId, supplierId: prov.id },
-          orderBy: { date: 'desc' },
-          take: 5,
-          select: { date: true, status: true, totalAmount: true, advanceApplied: true },
-        }),
+        conDinero ? this.cuentasAbiertas(companyId, prov.id) : Promise.resolve([]),
+        conDinero ? saldosAnticipos(this.prisma, companyId, [prov.id]) : Promise.resolve(new Map<number, number>()),
+        conDinero
+          ? this.prisma.cacaoSettlement.findMany({
+              where: { companyId, supplierId: prov.id },
+              orderBy: { date: 'desc' },
+              take: 5,
+              select: { date: true, status: true, totalAmount: true, advanceApplied: true },
+            })
+          : Promise.resolve([]),
         this.prisma.cacaoReception.findMany({
           where: { companyId, supplierId: prov.id, voidedAt: null },
           orderBy: { date: 'desc' },
@@ -225,21 +238,25 @@ export class AiCacaoQueries {
     const lineas = [
       this.encabezado(),
       `Proveedor: ${prov.name}${prov.idNumber ? ` (identificación ${prov.idNumber})` : ''}.`,
-      cuentas.length === 0
-        ? 'Cuentas por pagar con saldo: ninguna; no se le debe nada ahora.'
-        : `Se le debe ${dinero(saldoDeuda)} en ${cuentas.length} cuenta(s) por pagar:`,
-      ...cuentas.map(
-        (c) =>
-          `- ${dinero(c.saldo)} de ${dinero(c.total)} (pagado ${dinero(c.pagado)}), vence el ${formatoDia(c.vence)}${c.vence < hoy ? ` — VENCIDA hace ${diasEntre(c.vence, hoy)} día(s)` : ''}.`,
-      ),
-      `Saldo de anticipos disponible para descontarle: ${dinero(Math.max(0, saldos.get(prov.id) ?? 0))}.`,
-      liquidaciones.length === 0
-        ? 'Liquidaciones: ninguna registrada.'
-        : 'Últimas liquidaciones:',
-      ...liquidaciones.map(
-        (l) =>
-          `- ${formatoDia(l.date)}: ${ESTADO_LIQUIDACION[l.status] ?? l.status}, valor del cacao ${dinero(l.totalAmount)}${l.advanceApplied > 0 ? `, anticipo descontado ${dinero(l.advanceApplied)}` : ''}.`,
-      ),
+      ...(conDinero
+        ? [
+            cuentas.length === 0
+              ? 'Cuentas por pagar con saldo: ninguna; no se le debe nada ahora.'
+              : `Se le debe ${dinero(saldoDeuda)} en ${cuentas.length} cuenta(s) por pagar:`,
+            ...cuentas.map(
+              (c) =>
+                `- ${dinero(c.saldo)} de ${dinero(c.total)} (pagado ${dinero(c.pagado)}), vence el ${formatoDia(c.vence)}${c.vence < hoy ? ` — VENCIDA hace ${diasEntre(c.vence, hoy)} día(s)` : ''}.`,
+            ),
+            `Saldo de anticipos disponible para descontarle: ${dinero(Math.max(0, saldos.get(prov.id) ?? 0))}.`,
+            liquidaciones.length === 0
+              ? 'Liquidaciones: ninguna registrada.'
+              : 'Últimas liquidaciones:',
+            ...liquidaciones.map(
+              (l) =>
+                `- ${formatoDia(l.date)}: ${ESTADO_LIQUIDACION[l.status] ?? l.status}, valor del cacao ${dinero(l.totalAmount)}${l.advanceApplied > 0 ? `, anticipo descontado ${dinero(l.advanceApplied)}` : ''}.`,
+            ),
+          ]
+        : [SIN_PERMISO_DINERO]),
       recepciones.length === 0
         ? 'Entregas: ninguna registrada.'
         : 'Últimas entregas:',
@@ -372,7 +389,7 @@ export class AiCacaoQueries {
   // ---------------------------------------------------------------------------------------------
   // Recepciones recientes
   // ---------------------------------------------------------------------------------------------
-  async recepciones(companyId: number, rango?: string): Promise<string> {
+  async recepciones(companyId: number, rango?: string, conDinero = true): Promise<string> {
     const r = rangoDesdeParam(rango, diaHoyEcuador());
     const filas = await this.prisma.cacaoReception.findMany({
       where: {
@@ -407,7 +424,7 @@ export class AiCacaoQueries {
           liquidadoKg: f.lotId === null ? 0 : (liquidado.get(f.lotId) ?? 0),
           closedAt: f.closedAt,
         });
-        return `- ${formatoDia(f.date)} · ${f.supplier.name}: ${pesoTexto(f.netWeight)}${f.lot?.quality?.name ? `, ${f.lot.quality.name}` : ''}, precio provisional ${dinero(f.provisionalPrice)}/kg${f.lot ? `, lote ${f.lot.code}` : ''}${f.consigned ? ', en consignación' : ''}; ${ETIQUETA_ENTREGA[estado]}.`;
+        return `- ${formatoDia(f.date)} · ${f.supplier.name}: ${pesoTexto(f.netWeight)}${f.lot?.quality?.name ? `, ${f.lot.quality.name}` : ''}${conDinero ? `, precio provisional ${dinero(f.provisionalPrice)}/kg` : ''}${f.lot ? `, lote ${f.lot.code}` : ''}${f.consigned ? ', en consignación' : ''}; ${ETIQUETA_ENTREGA[estado]}.`;
       }),
     ]
       .join('\n')
@@ -417,7 +434,7 @@ export class AiCacaoQueries {
   // ---------------------------------------------------------------------------------------------
   // Lotes (inventario): abiertos por defecto
   // ---------------------------------------------------------------------------------------------
-  async lotes(companyId: number, estado?: string): Promise<string> {
+  async lotes(companyId: number, estado?: string, conDinero = true): Promise<string> {
     const e = normalizar(estado ?? '');
     const status = e.startsWith('cerr') ? 'CLOSED' : 'OPEN';
     const filas = await this.prisma.cacaoLot.findMany({
@@ -434,10 +451,10 @@ export class AiCacaoQueries {
     const valor = filas.reduce((s, f) => s + f.netWeight * f.averageCost, 0);
     return [
       this.encabezado(),
-      `Lotes ${nombre}: ${filas.length}${status === 'OPEN' ? `, con ${pesoTexto(peso)} y un valor de inventario de ${dinero(valor)} a costo de lote` : ''}; del más reciente al más antiguo.`,
+      `Lotes ${nombre}: ${filas.length}${status === 'OPEN' ? `, con ${pesoTexto(peso)}${conDinero ? ` y un valor de inventario de ${dinero(valor)} a costo de lote` : ''}` : ''}; del más reciente al más antiguo.`,
       ...filas.slice(0, MAX_LINEAS).map(
         (f) =>
-          `- ${f.code} · ${f.quality.name}: ${pesoTexto(f.netWeight)}, costo promedio ${dinero(f.averageCost)}/kg, creado el ${fechaEcuador(f.createdAt)}${f.dryWeight != null ? `, peso seco ${kg(f.dryWeight)}` : ''}.`,
+          `- ${f.code} · ${f.quality.name}: ${pesoTexto(f.netWeight)}${conDinero ? `, costo promedio ${dinero(f.averageCost)}/kg` : ''}, creado el ${fechaEcuador(f.createdAt)}${f.dryWeight != null ? `, peso seco ${kg(f.dryWeight)}` : ''}.`,
       ),
     ]
       .join('\n')

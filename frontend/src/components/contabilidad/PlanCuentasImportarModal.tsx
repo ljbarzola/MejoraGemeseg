@@ -66,7 +66,7 @@ export default function PlanCuentasImportarModal({
   const hayMas = (n: number) => (n > 300 ? <p className="gasto-ayuda">Se muestran las primeras 300 de {n}.</p> : null);
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Importar plan de cuentas"
       descripcion={`Sube la hoja con las cuentas de ${empresaNombre}. Antes de guardar verás qué se agrega y qué cambia; no se borra ninguna cuenta.`}
       onClose={onClose}

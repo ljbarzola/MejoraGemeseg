@@ -21,6 +21,8 @@ import { PadronService } from './padron/padron.service';
 import { DocumentReviewService } from './services/document-review.service';
 import { DocumentExtractionService } from './services/document-extraction.service';
 import { ReclutamientoIaService } from './services/reclutamiento-ia.service';
+import { ReclutamientoCandidatosGuardadosService } from './services/reclutamiento-candidatos-guardados.service';
+import { ReclutamientoDescartadosService } from './services/reclutamiento-descartados.service';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
 import { Section, NoSectionCheck } from '../../common/decorators/section.decorator';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -59,6 +61,8 @@ export class DriveController {
     private readonly documentReviewService: DocumentReviewService,
     private readonly documentExtractionService: DocumentExtractionService,
     private readonly reclutamientoIaService: ReclutamientoIaService,
+    private readonly candidatosGuardados: ReclutamientoCandidatosGuardadosService,
+    private readonly candidatosDescartados: ReclutamientoDescartadosService,
     private readonly permissionsService: PermissionsService,
     private readonly padron: PadronService,
   ) {}
@@ -310,8 +314,36 @@ export class DriveController {
 
   @Post('reclutamiento/sync')
   @Section('RRHH', 'write')
-  syncReclutamientoCandidates(@Req() req: any) {
-    return this.driveService.syncReclutamientoCandidates(req.user.companyId);
+  async syncReclutamientoCandidates(@Req() req: any) {
+    const resultado = await this.driveService.syncReclutamientoCandidates(req.user.companyId);
+    // Cada sincronización completa deja la lista guardada (se reemplaza entera: no se duplica). Si trae un aviso (Drive falló o no hay
+    // carpeta configurada) NO se guarda, para no borrar la última lista buena con una vacía.
+    if (!resultado.warning) await this.candidatosGuardados.guardar(req.user.companyId, resultado.candidatos);
+    return resultado;
+  }
+
+  /** Última lista de candidatos sincronizada (la pantalla la pide al abrir; así no se pierde al recargar ni al cambiar de navegador). */
+  @Get('reclutamiento/candidatos-guardados')
+  obtenerCandidatosGuardados(@Req() req: any) {
+    return this.candidatosGuardados.obtener(req.user.companyId);
+  }
+
+  /** Candidatos descartados por RRHH (solo una marca con su motivo: no toca Drive ni envía correos). */
+  @Get('reclutamiento/descartados')
+  listarDescartados(@Req() req: any) {
+    return this.candidatosDescartados.listar(req.user.companyId);
+  }
+
+  @Post('reclutamiento/candidatos/:folderId/descartar')
+  @Section('RRHH', 'write')
+  descartarCandidato(@Param('folderId') folderId: string, @Body() body: { motivo?: string }, @Req() req: any) {
+    return this.candidatosDescartados.descartar(req.user.companyId, req.user.userId, folderId, body?.motivo);
+  }
+
+  @Post('reclutamiento/candidatos/:folderId/reactivar')
+  @Section('RRHH', 'write')
+  reactivarCandidato(@Param('folderId') folderId: string, @Req() req: any) {
+    return this.candidatosDescartados.reactivar(req.user.companyId, folderId);
   }
 
   @Post('reclutamiento/sync-puestos')
@@ -532,6 +564,9 @@ export class DriveController {
     @Param('folderId') folderId: string,
     @Req() req: any,
   ) {
+    if (await this.candidatosDescartados.estaDescartado(req.user.companyId, folderId)) {
+      throw new BadRequestException('Este candidato está descartado. Reactívalo para poder contratarlo.');
+    }
     const contratacion = await this.driveService.contratarCandidato(
       req.user.companyId,
       folderId,

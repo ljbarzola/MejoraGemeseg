@@ -36,7 +36,7 @@ export const ESTADO_ARMA_LABEL: Record<EstadoArma, string> = {
 export const ESTADO_PERMISO_LABEL: Record<EstadoPermiso, string> = {
   SIN_PERMISO: 'Sin permiso registrado',
   VIGENTE: 'Vigente',
-  POR_VENCER: 'Por vencer',
+  POR_VENCER: 'Vigente, por vencer',
   VENCIDO: 'Vencido',
 };
 export const ESTADO_MANTENIMIENTO_LABEL: Record<EstadoMantenimiento, string> = {
@@ -476,6 +476,10 @@ export interface PuestoInventario {
   contratoEstado: string | null;
   contratoFechaFin: string | null;
   contratoTerminado: boolean;
+  /** Contrato activo que todavía no empieza (su fecha de inicio es futura). */
+  contratoPorIniciar?: boolean;
+  /** Orden sin fechas reales («POR COMPLETAR…»): no está terminada, sus fechas son de relleno. */
+  contratoSinFechas?: boolean;
   entidad: string;
   tipoEntidad: string | null;
   armas: Arma[];
@@ -530,4 +534,62 @@ export interface PlanCaducidad {
   fecha: string;
   articulos: CaducidadArticulo[];
   totales: { vencidas: number; vencen30: number; vencen90: number; vigentes: number; reponer: number };
+}
+
+/** Arma entregada que no está en ningún puesto de la aplicación (vista de Contratación Pública). */
+export interface ArmaSinPuesto {
+  id: number;
+  serie: string;
+  clase: ClaseArma;
+  marca: string | null;
+  modelo: string | null;
+  calibre: string | null;
+  puestoNombre: string | null;
+  ciudad: string | null;
+  guardiaNombre: string | null;
+  contratoNumero: string | null;
+  entidad: string | null;
+  observacion: string | null;
+  /** Versión corta para la tabla; la completa (`observacion`) va en el tooltip. */
+  observacionCorta?: string | null;
+}
+
+/** Armas por tipo y por contrato para la pestaña Inventario del Dashboard de Contratación Pública (solo lectura). */
+export interface InventarioCPContrato {
+  contratoId: number;
+  numero: string | null;
+  entidad: string;
+  tipoEntidad: string | null;
+  region: string;
+  terminado: boolean;
+  /** Contrato activo que todavía no empieza: sus armas no cuentan en «órdenes vigentes» del Dashboard. */
+  porIniciar?: boolean;
+  sinFechas: boolean;
+  total: number;
+  /** Armas de cada clase (REVOLVER, PISTOLA, ESCOPETA, OTRA). */
+  porClase: Record<string, number>;
+  /** Armas de cada clase de poder (LETAL, LETAL_MOVIL, TRAUMATICA, FOGUEO, SIN_CLASE). */
+  porCategoria: Record<string, number>;
+  armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string }[];
+}
+
+export interface InventarioCP {
+  tipos: { clase: string; entregadas: number; libres: number; fuera: number; sinPuesto: number }[];
+  /** Lo mismo por clase de poder (letal, letal móvil, traumática, fogueo, sin clasificar). */
+  categorias: { categoria: string; entregadas: number; libres: number; fuera: number; sinPuesto: number }[];
+  /** fuera = en el rastrillo pero fuera de servicio; sinPuesto = entregadas sin puesto en la app. */
+  totales: { entregadas: number; libres: number; fuera: number; sinPuesto: number; contratos: number };
+  contratos: InventarioCPContrato[];
+}
+
+/** Arma libre en el rastrillo (armería de Gemeseg), tal como la ve Contratación Pública. `operativa` = cuenta como «Libres en rastrillo». */
+export interface ArmaRastrillo {
+  id: number;
+  serie: string;
+  clase: ClaseArma;
+  marca: string | null;
+  modelo: string | null;
+  calibre: string | null;
+  operativa: boolean;
+  motivos: string[];
 }

@@ -20,15 +20,15 @@ function Fila({ etiqueta, v, color }: { etiqueta: string; v: { si: number; total
  * Tarjeta «Capacitación» (2026-12-10): inducción, Nivel I y II, y entrenamientos vencidos y por vencer, por persona.
  * Verde = avance (más es mejor); rojo = vencido; ámbar = por vencer. Mismo significado que en el resto de la app.
  */
-export default function CapacitacionCard({ cap, planVencidas }: { cap: ResumenCapacitacion; planVencidas: number | null }) {
+export default function CapacitacionCard({ cap, planVencidas, enServicio }: { cap: ResumenCapacitacion; planVencidas: number | null; enServicio?: number }) {
   const sinNada = !cap.induccion && !cap.nivelI && !cap.nivelII && !cap.vencidos && !cap.porVencer;
   return (
     <Tarjeta
       hoy
       titulo="Capacitación"
       hint={sinNada
-        ? 'Inducción, certificados Nivel I y II y entrenamientos de cada guardia. Se llenará cuando se registren por persona.'
-        : `Sobre ${cap.personas} personas con datos de capacitación.`}
+        ? 'Se llenará cuando se registren por persona.'
+        : `Sobre quienes tienen el dato registrado: ${cap.personas}${enServicio ? ` de ${enServicio} en servicio` : ''}.`}
     >
       <Fila etiqueta="Inducción completa" v={cap.induccion} color="#2f855a" />
       <Fila etiqueta="Nivel I certificado" v={cap.nivelI} color="#2f855a" />

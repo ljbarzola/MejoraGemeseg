@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { Plus, X } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
@@ -139,7 +140,7 @@ function Formulario({ p, onClose, onEmitida }: { p: PropuestaRetencion; onClose:
   const hayDiasFuera = !!fecha && !fechaFuera && Math.round((Date.parse(fecha) - Date.parse(g.fechaEmision)) / 86400000) > 5;
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Emitir retención"
       descripcion={`Retención ${p.siguienteNumero}${p.emisorNombre ? ` de ${p.emisorNombre}` : ''} sobre el comprobante ${g.numero}. La empresa es la del gasto.`}
       onClose={onClose}
@@ -155,7 +156,7 @@ function Formulario({ p, onClose, onEmitida }: { p: PropuestaRetencion; onClose:
         <div><dt>Proveedor</dt><dd>{g.proveedorNombre}<div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.proveedorIdentificacion}</div></dd></div>
         <div><dt>Comprobante</dt><dd>{cat?.tiposComprobante[g.tipoComprobante] ?? 'Comprobante'}<div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.numero}</div></dd></div>
         <div><dt>Emisión</dt><dd>{textoDia(g.fechaEmision)}</dd></div>
-        <div><dt>Sin IVA · IVA · Total</dt><dd style={{ fontFamily: 'monospace' }}>{dinero(g.subtotal)} · {dinero(g.iva)} · <strong>{dinero(g.total)}</strong></dd></div>
+        <div><dt>Subtotal (sin IVA) · IVA · Total</dt><dd style={{ fontFamily: 'monospace' }}>{dinero(g.subtotal)} · {dinero(g.iva)} · <strong>{dinero(g.total)}</strong></dd></div>
       </dl>
 
       <div className="form-row">
@@ -186,11 +187,11 @@ function Formulario({ p, onClose, onEmitida }: { p: PropuestaRetencion; onClose:
           const c = l.codigoId === '' ? undefined : porId.get(l.codigoId);
           return (
             <div className="ret-linea" key={l.key}>
-              <select id={`ret-codigo-${l.key}`} value={l.codigoId} aria-label={`Código de renta ${i + 1}`}
+              <SelectPropio id={`ret-codigo-${l.key}`} value={l.codigoId} aria-label={`Código de renta ${i + 1}`}
                 onChange={(e) => cambiar(l.key, { codigoId: e.target.value ? Number(e.target.value) : '' })}>
                 <option value="">Renta: elige un código…</option>
                 {renta.map((r) => <option key={r.id} value={r.id}>{r.codigo} · {r.descripcion} · {pct(r.porcentaje)}</option>)}
-              </select>
+              </SelectPropio>
               <input id={`ret-base-${l.key}`} value={l.base} inputMode="decimal" aria-label={`Base de renta ${i + 1}`} placeholder="Ej: 100.00"
                 className={numeroDe(l.base) === null || (rentaExcede && i === 0) ? 'gasto-campo-error' : undefined}
                 onChange={(e) => cambiar(l.key, { base: e.target.value })} />
@@ -210,11 +211,11 @@ function Formulario({ p, onClose, onEmitida }: { p: PropuestaRetencion; onClose:
         </div>
 
         <div className="ret-linea">
-          <select id="ret-iva-codigo" value={ivaCodigo} aria-label="Porcentaje de retención de IVA" disabled={p.baseIva <= 0}
+          <SelectPropio id="ret-iva-codigo" value={ivaCodigo} aria-label="Porcentaje de retención de IVA" disabled={p.baseIva <= 0}
             onChange={(e) => setIvaCodigo(e.target.value ? Number(e.target.value) : '')}>
             <option value="">{p.baseIva <= 0 ? 'Sin retención de IVA (el comprobante no tiene IVA)' : 'Sin retención de IVA'}</option>
             {iva.map((r) => <option key={r.id} value={r.id}>IVA {pct(r.porcentaje)}{r.descripcion ? ` · ${r.descripcion}` : ''}</option>)}
-          </select>
+          </SelectPropio>
           <input id="ret-iva-base" value={ivaBase} inputMode="decimal" aria-label="Base de IVA" placeholder="Ej: 15.00" disabled={!ivaCod}
             className={ivaCod && (ivaBaseNum === null || ivaExcede) ? 'gasto-campo-error' : undefined} onChange={(e) => setIvaBase(e.target.value)} />
           <span className="ret-num">{ivaCod ? pct(ivaCod.porcentaje) : '—'}</span>

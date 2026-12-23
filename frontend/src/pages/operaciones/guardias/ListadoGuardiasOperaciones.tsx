@@ -10,6 +10,7 @@ import AvisoDatosPendientes from '../../../components/datos-pendientes/AvisoDato
 import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import BajaGuardiaModal, { type DatosBaja } from '../../../components/personal/padron/BajaGuardiaModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import '../../../components/custodias/listas/listas.css';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
@@ -20,6 +21,7 @@ import { filtroDeValores, type FiltrosColumna } from '../../../utils/columnFilte
 import { mensajeError } from '../../../utils/entregasCp';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
+import CustodiasComoFunciona from '../../../components/custodias/CustodiasComoFunciona';
 import {
   darDeBajaGuardiaListado,
   getGuardiasListado,
@@ -39,14 +41,22 @@ const diaLegible = (iso?: string | null) => {
 // «Ingreso» casi siempre está vacío: empieza oculta (se activa en «Columnas») y así «Nombre» se ve completo.
 const COLUMNAS = [
   { key: 'cedula', label: 'Cédula', ancho: 118 },
-  { key: 'cargo', label: 'Cargo', ancho: 140 },
-  { key: 'telefono', label: 'Teléfono', ancho: 134 },
+  { key: 'cargo', label: 'Cargo', ancho: 106 },
+  { key: 'telefono', label: 'Teléfono', ancho: 130 },
   { key: 'custodio', label: 'Custodio', ancho: 140 },
-  { key: 'puestos', label: 'Puesto actual', ancho: 200 },
-  { key: 'pin', label: 'PIN app', ancho: 112 },
-  { key: 'ingreso', label: 'Ingreso', ancho: 122 },
-  { key: 'estado', label: 'Estado', ancho: 215 },
+  { key: 'puestos', label: 'Puesto actual', ancho: 176 },
+  { key: 'pin', label: 'PIN app', ancho: 132 },
+  { key: 'ingreso', label: 'Ingreso', ancho: 120 },
+  { key: 'estado', label: 'Estado', ancho: 124 },
 ];
+
+/** «PIN app»: vale el de la app del guardia o el de la app de Custodias (el de «Configuración › Custodios con PIN»). */
+const tienePinAlguno = (g: GuardiaListado) => !!(g.tienePin || g.tienePinCustodia);
+const textoPin = (g: GuardiaListado) => {
+  const enCustodiasTexto = window.location.pathname.startsWith('/custodias');
+  const apps = [g.tienePin ? 'app del guardia' : '', g.tienePinCustodia ? 'app de Custodias' : ''].filter(Boolean);
+  return apps.length ? `Tiene PIN para la ${apps.join(' y la ')}` : enCustodiasTexto ? `Todavía no tiene PIN. Se le da en Configuración › Custodios con PIN; entra desde ${window.location.origin}/campo` : 'Todavía no tiene PIN';
+};
 
 /** «Salió el 08/12/2026 · Renuncia» (si falta el motivo o la fecha real, usa lo que haya). */
 const textoSalida = (g: GuardiaListado) => {
@@ -94,7 +104,7 @@ export default function ListadoGuardiasOperaciones() {
     { key: 'telefono', etiqueta: 'Teléfono', tipo: 'texto', getValue: (g) => g.telefono ?? '' },
     { key: 'custodio', etiqueta: 'Custodio', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.esCustodio ? { valor: 'SI', etiqueta: 'Sí' } : { valor: 'NO', etiqueta: 'No' }) },
     { key: 'puestos', etiqueta: 'Puesto actual', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
-    { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.tienePin ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
+    { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (tienePinAlguno(g) ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
     { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaIngreso },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVO', 'BAJA'],
@@ -116,7 +126,7 @@ export default function ListadoGuardiasOperaciones() {
       telefono: (g) => g.telefono ?? '',
       custodio: (g) => (g.esCustodio ? 1 : 0),
       puestos: (g) => g.puestos.join(', '),
-      pin: (g) => (g.tienePin ? 1 : 0),
+      pin: (g) => (tienePinAlguno(g) ? 1 : 0),
       ingreso: (g) => g.fechaIngreso ?? '',
       estado: (g) => (g.activo ? 0 : 1),
     },
@@ -177,24 +187,27 @@ export default function ListadoGuardiasOperaciones() {
   };
 
   const accionesSecundarias: RowAction[] = [
-    { label: 'Traer de puestos y viajes', icon: <Workflow size={16} />, onClick: () => setConfirmandoSembrar(true), hint: 'Agrega a quienes ya figuran en puestos, horarios y viajes' },
+    { label: 'Agregar personal de puestos y viajes', icon: <Workflow size={16} />, onClick: () => setConfirmandoSembrar(true), hint: 'Suma a quienes ya aparecen en puestos, horarios y viajes y todavía no están en la lista' },
   ];
 
   const total = guardias?.length ?? 0;
+  // En Custodias la ayuda es la de Custodias (el encabezado de Operaciones abriría la de Operaciones).
+  const ayudaCustodias = enCustodias ? <CustodiasComoFunciona pantalla="guardias" /> : null;
   const acciones: ReactNode = puedeEscribir ? (
     <>
-      <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Traer de puestos y viajes', className: 'btn-secondary' }} />
+      {ayudaCustodias}
+      <RowActionsMenu actions={accionesSecundarias} label="Más acciones de guardias" boton={{ texto: 'Agregar personal de puestos y viajes', className: 'btn-secondary' }} />
       <button type="button" className="auth-btn" onClick={() => setFormulario({ editando: null })} disabled={trabajando}>Nueva persona</button>
     </>
-  ) : undefined;
+  ) : ayudaCustodias;
 
   return (
     <div className="page-container">
       <OperacionesPageHeader
         eyebrow={location.pathname.startsWith('/custodias') ? 'Custodias' : 'Operaciones'}
         title="Guardias"
-        pantalla="guardias"
-        description="Es el mismo listado de personal que mantiene RRHH; aquí se ve solo el personal de seguridad (guardias y supervisores). Es la lista que se usa para elegir guardias en puestos, viajes, bitácoras e inventario. Aquí puedes editar toda la ficha de una persona (haz clic en su nombre). Las altas y bajas quedan registradas con su fecha y motivo, y cada baja abre su trámite de salida igual que en RRHH."
+        pantalla={enCustodias ? undefined : 'guardias'}
+        description="El personal de seguridad (guardias y supervisores): la misma lista que mantiene RRHH y de donde se elige a quién poner en puestos y viajes. Haz clic en un nombre para editar su ficha."
         actions={acciones}
       />
 
@@ -235,7 +248,7 @@ export default function ListadoGuardiasOperaciones() {
             <p style={{ margin: '0 0 12px' }}>Todavía no hay guardias en la lista.</p>
             {puedeEscribir && (
               <div style={{ display: 'flex', gap: 8, justifyContent: 'center', flexWrap: 'wrap' }}>
-                <button type="button" className="auth-btn" onClick={() => setConfirmandoSembrar(true)}>Traer de puestos y viajes</button>
+                <button type="button" className="auth-btn" onClick={() => setConfirmandoSembrar(true)}>Agregar personal de puestos y viajes</button>
                 <button type="button" className="btn-secondary" onClick={() => setFormulario({ editando: null })}>Nueva persona</button>
               </div>
             )}
@@ -245,7 +258,7 @@ export default function ListadoGuardiasOperaciones() {
             <table
               className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas} data-testid="guardias-listado-tabla"
               // «Nombre» se queda con lo que sobra, pero nunca menos de 170px: en pantallas angostas la tabla se desplaza dentro de su marco.
-              style={{ minWidth: 230 + 64 + visibles.reduce((t, k) => t + (COLUMNAS.find((c) => c.key === k)?.ancho ?? 0), 0) }}
+              style={{ minWidth: 190 + 64 + visibles.reduce((t, k) => t + (COLUMNAS.find((c) => c.key === k)?.ancho ?? 0), 0) }}
             >
               <thead>
                 <tr>
@@ -266,7 +279,7 @@ export default function ListadoGuardiasOperaciones() {
                   const acc = accionesFila(g);
                   return (
                     <tr key={g.id} style={{ opacity: g.activo ? 1 : 0.6 }}>
-                      <td><span style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'block', minWidth: 0 }}><NombreFichaEnlace onClick={() => setFormulario({ editando: g })} title={`Abrir la ficha de ${g.nombre}`}>{g.nombre}</NombreFichaEnlace></span></td>
+                      <td><span className="guardia-nombre" style={{ fontWeight: 700, color: 'var(--azul-oscuro)', display: 'block', minWidth: 0 }}><NombreFichaEnlace onClick={() => setFormulario({ editando: g })} title={`Abrir la ficha de ${g.nombre}`}>{g.nombre}</NombreFichaEnlace></span></td>
                       {visibles.map((k) => {
                         if (k === 'cargo') return <td key={k}>{g.cargo ? <span className="truncate" title={g.cargo}>{g.cargo}</span> : <span style={{ color: '#a0aec0' }}>Sin cargo</span>}</td>;
                         if (k === 'cedula') return g.cedula ? <td key={k} style={{ fontFamily: 'monospace', fontWeight: 600 }}>{g.cedula}</td> : <td key={k}><span style={{ color: '#a0aec0' }}>Sin cédula</span></td>;
@@ -279,7 +292,7 @@ export default function ListadoGuardiasOperaciones() {
                         if (k === 'puestos') return <td key={k}><span className="truncate" title={g.puestos.join(', ')}>{g.puestos.length === 0 ? <span style={{ color: '#a0aec0' }}>—</span> : g.puestos.length === 1 ? g.puestos[0] : `${g.puestos[0]} +${g.puestos.length - 1}`}</span></td>;
                         if (k === 'pin') return (
                           <td key={k}>
-                            <span className="status-badge" style={g.tienePin ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{g.tienePin ? 'Sí' : 'No'}</span>
+                            <span className="status-badge" title={textoPin(g)} style={tienePinAlguno(g) ? { background: '#c6f6d5', color: '#276749' } : { background: '#edf2f7', color: '#718096' }}>{tienePinAlguno(g) ? 'Tiene PIN' : 'Sin PIN'}</span>
                           </td>
                         );
                         if (k === 'ingreso') return <td key={k}>{g.fechaIngreso ? diaLegible(g.fechaIngreso) : <span style={{ color: '#a0aec0' }}>—</span>}</td>;
@@ -325,9 +338,9 @@ export default function ListadoGuardiasOperaciones() {
 
       {confirmandoSembrar && (
         <ConfirmDialog
-          title="Traer de puestos y viajes"
+          title="Agregar personal de puestos y viajes"
           message="Se agregará a la lista quien ya figura como guardia en los puestos, los horarios y los viajes de custodia y todavía no está. Nadie se repite (se compara por cédula o, sin cédula, por nombre) y lo que ya está en la lista no cambia."
-          confirmLabel="Traer guardias"
+          confirmLabel="Agregar personal"
           onConfirm={() => void sembrar()}
           onCancel={() => setConfirmandoSembrar(false)}
         />

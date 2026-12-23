@@ -111,4 +111,32 @@ export const GASTOS_DDL: string[] = [
   EXCEPTION
     WHEN duplicate_object THEN NULL;
   END $$`,
+  // 2026-12-22: comprobantes recibidos que no son una factura de compra (retenciones que nos hacen los clientes y notas de crédito de proveedores),
+  // cargados en lote desde el SRI. Una clave de acceso se guarda una sola vez por empresa.
+  `CREATE TABLE IF NOT EXISTS "ContabComprobanteRecibido" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "emisorId" INTEGER,
+    "claveAcceso" TEXT NOT NULL,
+    "tipo" TEXT NOT NULL,
+    "numero" TEXT NOT NULL DEFAULT '',
+    "fechaEmision" DATE,
+    "contraparteIdentificacion" TEXT NOT NULL DEFAULT '',
+    "contraparteNombre" TEXT NOT NULL DEFAULT '',
+    "documentoRelacionado" TEXT NOT NULL DEFAULT '',
+    "subtotal" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "iva" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "total" DECIMAL(14,2) NOT NULL DEFAULT 0,
+    "estado" TEXT NOT NULL DEFAULT 'PENDIENTE',
+    "motivo" TEXT NOT NULL DEFAULT '',
+    "facturaId" INTEGER,
+    "gastoId" INTEGER,
+    "xml" TEXT,
+    "createdBy" INTEGER,
+    "createdAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMPTZ NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "ContabComprobanteRecibido_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "ContabComprobanteRecibido_clave_key" ON "ContabComprobanteRecibido"("companyId", "claveAcceso")`,
+  `CREATE INDEX IF NOT EXISTS "ContabComprobanteRecibido_estado_idx" ON "ContabComprobanteRecibido"("companyId", "estado", "tipo")`,
 ];

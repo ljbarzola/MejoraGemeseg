@@ -15,20 +15,20 @@ import {
 } from '../phone.const';
 
 export class UpdateUserDto {
-  @IsString()
+  @IsString({ message: 'Escribe el nombre completo' })
   @IsOptional()
   fullName?: string;
 
-  @IsEmail()
+  @IsEmail({}, { message: 'Escribe un correo válido, por ejemplo nombre@empresa.com' })
   @IsOptional()
   email?: string;
 
-  @IsString()
-  @MinLength(6)
+  @IsString({ message: 'Escribe la contraseña' })
+  @MinLength(8, { message: 'La contraseña debe tener al menos 8 caracteres' })
   @IsOptional()
   password?: string;
 
-  @IsEnum(UserRole)
+  @IsEnum(UserRole, { message: 'Elige un rol válido' })
   @IsOptional()
   role?: UserRole;
 

@@ -1,4 +1,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AyudaTermino from './AyudaTermino';
+import { opcionesSustento, tiposElegibles } from './opcionesCatalogo';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import ProveedorFormModal from './ProveedorFormModal';
@@ -22,7 +25,8 @@ export default function CajaChicaMovimientoModal({
   const cat = useCatalogosGastos();
   const hoy = hoyIso();
   const apertura = caja.fechaApertura.slice(0, 10);
-  const [con, setCon] = useState(true);
+  // Empieza como gasto simple (un taxi, un peaje): con factura pide proveedor, comprobante y valores, y casi nunca se tiene.
+  const [con, setCon] = useState(false);
   const [fecha, setFecha] = useState(hoy);
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [categoria, setCategoria] = useState('');
@@ -33,7 +37,7 @@ export default function CajaChicaMovimientoModal({
   const [tipo, setTipo] = useState('01');
   const [numero, setNumero] = useState('');
   const [autorizacion, setAutorizacion] = useState('');
-  const [sustento, setSustento] = useState('02');
+  const [sustento, setSustento] = useState('');
   const [base15, setBase15] = useState('');
   const [base0, setBase0] = useState('');
   const [monto, setMonto] = useState('');
@@ -72,6 +76,7 @@ export default function CajaChicaMovimientoModal({
     if (!descripcion.trim()) f.push({ id: 'cc-desc', etiqueta: 'Descripción' });
     if (con) {
       if (!proveedorId) f.push({ id: 'cc-proveedor', etiqueta: 'Proveedor' });
+      if (!sustento) f.push({ id: 'cc-sustento', etiqueta: 'Sustento' });
       if (!numero.trim()) f.push({ id: 'cc-numero', etiqueta: 'Número' });
       else if (!numeroOk) f.push({ id: 'cc-numero', etiqueta: 'Número', tipo: 'revisar' });
       if (pideAutorizacion && !autLimpia) f.push({ id: 'cc-aut', etiqueta: 'Autorización' });
@@ -112,18 +117,24 @@ export default function CajaChicaMovimientoModal({
 
   return (
     <>
-      <FormModal
+      <FormModal avisarAlDescartar
         title="Registrar gasto menor"
         descripcion={`Sale de «${caja.nombre}». En caja quedan ${dinero(caja.saldo)}.`}
         onClose={onClose} onSubmit={guardar} submitLabel="Guardar gasto menor" saving={guardando} error={error}
         tamano="lg" alineado faltan={faltan} onIrACampo={() => setIntentado(true)}
       >
-        <label className="form-check" htmlFor="cc-con" style={{ display: 'flex', alignItems: 'center', gap: 8, fontWeight: 600, cursor: 'pointer' }}>
-          <input id="cc-con" type="checkbox" checked={con} onChange={(e) => setCon(e.target.checked)} style={{ width: 'auto', margin: 0 }} />
-          Tiene factura o nota de venta
-        </label>
-        <p className="gasto-ayuda" style={{ marginTop: -6 }}>
-          {con ? 'Se registrará como gasto de la empresa al reponer el fondo y irá al ATS.' : 'Un gasto sin comprobante (propina, peaje, parqueo). Quedará anotado en la reposición pero no va al ATS.'}
+        <div className="cc-tipo" role="group" aria-label="Tipo de gasto">
+          <button type="button" className={`cc-tipo-btn${!con ? ' activo' : ''}`} aria-pressed={!con} onClick={() => setCon(false)}>
+            <strong>Sin factura</strong>
+            <span>Peaje, taxi, propina, parqueo</span>
+          </button>
+          <button type="button" className={`cc-tipo-btn${con ? ' activo' : ''}`} aria-pressed={con} onClick={() => setCon(true)}>
+            <strong>Con factura</strong>
+            <span>Factura o nota de venta</span>
+          </button>
+        </div>
+        <p className="gasto-ayuda">
+          {con ? 'Se registrará como gasto de la empresa al reponer el fondo y irá al ATS (el reporte de compras para el SRI).' : 'Solo se anota qué fue y cuánto. Queda en la reposición de la caja, pero no va al reporte de compras del SRI (ATS).'}
         </p>
 
         <div className="form-row">
@@ -136,10 +147,10 @@ export default function CajaChicaMovimientoModal({
           </div>
           <div className="form-group">
             <label htmlFor="cc-categoria">Categoría *</label>
-            <select id="cc-categoria" className={marca('cc-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            <SelectPropio id="cc-categoria" className={marca('cc-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
               <option value="">Elegir...</option>
               {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            </SelectPropio>
           </div>
         </div>
 
@@ -148,17 +159,17 @@ export default function CajaChicaMovimientoModal({
             <div className="form-row">
               <div className="form-group" style={{ flex: 2 }}>
                 <label htmlFor="cc-proveedor">Proveedor *</label>
-                <select id="cc-proveedor" className={marca('cc-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
+                <SelectPropio id="cc-proveedor" className={marca('cc-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
                   <option value="">{proveedores === null ? 'Cargando...' : 'Elegir proveedor...'}</option>
                   {(proveedores ?? []).filter((p) => p.activo || String(p.id) === proveedorId).map((p) => <option key={p.id} value={p.id}>{`${p.razonSocial} · ${p.identificacion}`}</option>)}
-                </select>
+                </SelectPropio>
                 <p className="gasto-ayuda">¿No está en la lista? <button type="button" className="gasto-inline-btn" onClick={() => setNuevoProveedor(true)}>Crear proveedor</button></p>
               </div>
               <div className="form-group">
                 <label htmlFor="cc-tipo">Tipo de comprobante *</label>
-                <select id="cc-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-                  {cat ? Object.entries(cat.tiposComprobante).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
-                </select>
+                <SelectPropio id="cc-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+                  {cat ? tiposElegibles(cat.tiposComprobante, tipo).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
+                </SelectPropio>
               </div>
             </div>
             <div className="form-row">
@@ -175,10 +186,11 @@ export default function CajaChicaMovimientoModal({
                 <p className={autMala ? 'gasto-ayuda gasto-ayuda--error' : 'gasto-ayuda'}>{autMala ? 'Son 10 dígitos (impreso) o 49 (electrónico), solo números.' : 'En la electrónica es la clave de acceso.'}</p>
               </div>
               <div className="form-group">
-                <label htmlFor="cc-sustento">Sustento tributario *</label>
-                <select id="cc-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
-                  {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
-                </select>
+                <label htmlFor="cc-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, pregunta a tu contador.</AyudaTermino></label>
+                <SelectPropio id="cc-sustento" className={`${marca('cc-sustento') ?? ''} sel-propio--largo`.trim()} value={sustento} onChange={(e) => setSustento(e.target.value)}>
+                  <option value="">Elegir...</option>
+                  {cat ? opcionesSustento(cat.sustentos) : <option value={sustento}>{sustento}</option>}
+                </SelectPropio>
               </div>
             </div>
             <div className="form-group">
@@ -188,11 +200,11 @@ export default function CajaChicaMovimientoModal({
             <div className="gasto-seccion">Valores (sin IVA)</div>
             <div className="gasto-montos">
               <div className="form-group">
-                <label htmlFor="cc-base15">Base 15 %</label>
+                <label htmlFor="cc-base15">Base 15 % <AyudaTermino titulo="Base 15 %">Lo que cuesta sin IVA y lleva IVA del 15 %. Es lo más común en facturas de compra.</AyudaTermino></label>
                 <input id="cc-base15" className={marca('cc-base15', b15 === null)} value={base15} onChange={(e) => setBase15(e.target.value)} inputMode="decimal" placeholder="0.00" autoComplete="off" />
               </div>
               <div className="form-group">
-                <label htmlFor="cc-base0">Base 0 %</label>
+                <label htmlFor="cc-base0">Base 0 % <AyudaTermino titulo="Base 0 %">Lo que cuesta sin IVA y no lleva IVA: por ejemplo, alimentos básicos, medicinas o libros.</AyudaTermino></label>
                 <input id="cc-base0" className={b0 === null ? 'gasto-campo-error' : undefined} value={base0} onChange={(e) => setBase0(e.target.value)} inputMode="decimal" placeholder="0.00" autoComplete="off" />
               </div>
             </div>

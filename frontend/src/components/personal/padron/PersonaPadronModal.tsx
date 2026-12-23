@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { AlertTriangle, Briefcase, ExternalLink, FileText, FolderOpen, GraduationCap, User } from 'lucide-react';
 import FormModal, { type FaltaFormulario } from '../../common/FormModal';
 import DateInput from '../../common/DateInput';
+import Selector from '../../common/Selector';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
 import {
   crearPersonaPadron, editarPersonaPadron, getCargos, getPeriodosPersona, ponerCedulaPadron,
@@ -21,7 +22,7 @@ import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../custodias/EmpleadoSelect';
 import AvisoCampo from '../../custodias/AvisoCampo';
-import { avisoCedula } from '../../../utils/validacionDatos';
+import { avisoCedula, avisoCorreo, avisoTelefono } from '../../../utils/validacionDatos';
 import './ficha-persona.css';
 
 /** Misma regla que la ficha personal: las claves internas (ID-…, TEMP-…, SC-…) no son una cédula. */
@@ -214,10 +215,32 @@ export default function PersonaPadronModal({
 
   // Cédula que se escribe en la edición (solo si aún no tiene): mismas reglas del antiguo «Poner cédula».
   const poneCedula = edicion && !persona!.cedula && !cedulaPuesta;
-  const problemaCedula = !poneCedula || !cedula ? null
+  // Se escribe en el alta (hasta que la persona ya se agregó) y, en la edición, solo si aún no tiene.
+  const escribeCedula = (!edicion && !creada) || poneCedula;
+  // Lo que el servidor rechazaría: se avisa al salir del campo (no solo al guardar) y mientras tanto «Agregar» queda en espera.
+  // Una cédula de 10 números con el último dígito mal es un error; otro largo o un pasaporte son solo un aviso ámbar (avisoCedula).
+  const problemaCedula = !escribeCedula || !cedula ? null
     : /^(ID|TEMP|SC)-/i.test(cedula) ? 'No puede empezar con «ID-», «TEMP-» ni «SC-»: son claves internas, no un documento.'
-    : cedula.length < 5 ? `Faltan ${5 - cedula.length} caracteres: debe tener al menos 5.` : null;
+    : cedula.length < 5 ? `Faltan ${5 - cedula.length} caracteres: debe tener al menos 5.`
+    : /^\d{10}$/.test(cedula) ? avisoCedula(cedula) : null;
+  // El mensaje del campo sale al salir de él (o al pulsar «Revisar: Cédula»); escribir de nuevo lo oculta hasta la próxima salida.
+  const [cedulaRevisada, setCedulaRevisada] = useState(false);
+  const mostrarProblemaCedula = cedulaRevisada && !!problemaCedula;
+  // Correo y teléfono: igual que la cédula, el mensaje sale al salir del campo y queda marcado en el propio campo (nunca impide guardar).
+  const [camposRevisados, setCamposRevisados] = useState<Record<string, boolean>>({});
+  const revisar = (k: string, v: boolean) => setCamposRevisados((p) => (p[k] === v ? p : { ...p, [k]: v }));
+  const avisoDeCampo = (k: string, valor: string): string | null => {
+    if (!camposRevisados[k]) return null;
+    return k === 'email' ? avisoCorreo(valor) : k === 'telefono' ? avisoTelefono(valor) : null;
+  };
 
+  // ¿Hay algo escrito que se perdería? Se compara con lo que había al terminar de cargar la ficha.
+  const foto = () => JSON.stringify([esCustodio, apellidos, nombres, cedula, cargo, fechaIngreso, notas, sexo, estadoCivil, lugarResidencia, ultimoEntrenamiento, entrenamientoVence, nivelI, nivelII, bachiller, nivelIFecha, nivelIIFecha, campos]);
+  const fotoInicial = useRef<string | null>(null);
+  useEffect(() => { if (fichaLista) fotoInicial.current = foto(); // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fichaLista]);
+  // Cierra (✕, Cancelar, Esc o clic afuera) con la pregunta «¿Descartar lo escrito?» de FormModal (`conCambios`).
+  const hayCambios = fotoInicial.current !== null && foto() !== fotoInicial.current;
   const faltan: FaltaFormulario[] = [];
   if (problemaCedula) faltan.push({ id: 'persona-cedula', etiqueta: 'Cédula o documento', tipo: 'revisar' });
   if (!apellidos.trim()) faltan.push({ id: 'persona-apellidos', etiqueta: 'Apellidos' });
@@ -330,21 +353,25 @@ export default function PersonaPadronModal({
         {f.type === 'DATE' ? (
           <DateInput id={id} value={campos[f.key] ?? ''} onChange={(v) => poner(f.key, v)} min="1900-01-01" />
         ) : f.type === 'LIST' ? (
-          <select id={id} value={campos[f.key] ?? ''} onChange={(e) => poner(f.key, e.target.value)}>
+          <Selector id={id} value={campos[f.key] ?? ''} onChange={(e) => poner(f.key, e.target.value)}>
             <option value="">Sin dato</option>
             {campos[f.key] && !(f.options ?? []).includes(campos[f.key]) && <option value={campos[f.key]}>{campos[f.key]}</option>}
             {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
-          </select>
+          </Selector>
         ) : (
           <input
             id={id}
             type={f.type === 'NUMBER' ? 'number' : f.key === 'telefono' ? 'tel' : 'text'}
             value={campos[f.key] ?? ''}
             maxLength={f.key === 'telefono' ? 30 : undefined}
-            onChange={(e) => poner(f.key, e.target.value)}
+            onChange={(e) => { revisar(f.key, false); poner(f.key, e.target.value); }}
+            onBlur={() => revisar(f.key, true)}
+            aria-invalid={!!avisoDeCampo(f.key, campos[f.key] ?? '')}
+            aria-describedby={avisoDeCampo(f.key, campos[f.key] ?? '') ? `${id}-error` : undefined}
             autoComplete="off"
           />
         )}
+        {avisoDeCampo(f.key, campos[f.key] ?? '') && <span id={`${id}-error`} role="alert" className="ficha-error-campo">{avisoDeCampo(f.key, campos[f.key] ?? '')}</span>}
       </div>
     );
   };
@@ -386,14 +413,23 @@ export default function PersonaPadronModal({
     SECCIONES.forEach((s) => { const el = document.getElementById(s.id); if (el) obs.observe(el); });
     return () => obs.disconnect();
   }, [fichaLista]);
+  const navRef = useRef<HTMLElement>(null);
+  useEffect(() => {
+    // En el celular las pestañas se deslizan: la activa se acerca sola (solo dentro de la barra, sin mover la ficha).
+    const nav = navRef.current;
+    const boton = nav?.querySelector<HTMLElement>('button.activa');
+    if (!nav || !boton || nav.scrollWidth <= nav.clientWidth) return;
+    nav.scrollTo({ left: boton.offsetLeft - (nav.clientWidth - boton.offsetWidth) / 2, behavior: 'smooth' });
+  }, [seccionActiva]);
   const irA = (id: string) => { setSeccionActiva(id); document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }); };
 
   const carpeta = persona?.carpeta;
-
   return (
+    <>
     <FormModal
       title={edicion ? 'Ficha de la persona' : 'Nueva persona'}
       onClose={onClose}
+      onIrACampo={(id) => { if (id === 'persona-cedula') setCedulaRevisada(true); }}
       onSubmit={guardar}
       submitLabel={edicion ? 'Guardar cambios' : 'Agregar al listado'}
       saving={saving}
@@ -402,6 +438,7 @@ export default function PersonaPadronModal({
       faltan={faltan}
       alineado
       soloLectura={soloLectura}
+      conCambios={!soloLectura && hayCambios}
     >
       <fieldset disabled={soloLectura} style={{ display: 'contents', border: 0, padding: 0, margin: 0 }}>
       <div className="ficha-cabecera" ref={cabeceraRef}>
@@ -427,7 +464,7 @@ export default function PersonaPadronModal({
         )}
       </div>
 
-      <nav className="ficha-nav" aria-label="Secciones de la ficha">
+      <nav className="ficha-nav" ref={navRef} aria-label="Secciones de la ficha">
         {SECCIONES.map((s) => (
           <button key={s.id} type="button" className={seccionActiva === s.id ? 'activa' : ''} aria-current={seccionActiva === s.id ? 'true' : undefined} onClick={() => irA(s.id)}>{s.texto}</button>
         ))}
@@ -459,33 +496,42 @@ export default function PersonaPadronModal({
             id="persona-cedula" type="text" maxLength={20} autoComplete="off"
             value={cedulaVista}
             // Cédula, pasaporte u otro documento: letras, números y guion, en mayúsculas.
-            onChange={(e) => setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase())}
+            onChange={(e) => { setCedulaRevisada(false); setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase()); }}
+            onBlur={() => setCedulaRevisada(true)}
             placeholder="Cédula, pasaporte u otro documento"
             disabled={!!creada || (edicion && (!!persona!.cedula || cedulaPuesta))}
-            aria-invalid={!!problemaCedula}
+            aria-invalid={mostrarProblemaCedula}
+            aria-describedby={mostrarProblemaCedula ? 'persona-cedula-error' : undefined}
           />
-          {problemaCedula && <span style={{ fontSize: '0.75rem', color: '#c53030' }}>{problemaCedula}</span>}
-          {poneCedula && cedula && !problemaCedula && <AvisoCampo aviso={avisoCedula(cedula)} />}
+          {mostrarProblemaCedula && <span id="persona-cedula-error" role="alert" className="ficha-error-campo">{problemaCedula}</span>}
+          {escribeCedula && cedula && !problemaCedula && <AvisoCampo aviso={avisoCedula(cedula)} />}
         </div>
         <div className="form-group">
           <label htmlFor="persona-ficha-email">
             Correo de contacto{correoRequerido && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}
           </label>
-          <input id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} onChange={(e) => poner('email', e.target.value)} autoComplete="off" />
+          <input
+            id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} autoComplete="off"
+            onChange={(e) => { revisar('email', false); poner('email', e.target.value); }}
+            onBlur={() => revisar('email', true)}
+            aria-invalid={!!avisoDeCampo('email', campos.email ?? '')}
+            aria-describedby={avisoDeCampo('email', campos.email ?? '') ? 'persona-ficha-email-error' : undefined}
+          />
+          {avisoDeCampo('email', campos.email ?? '') && <span id="persona-ficha-email-error" role="alert" className="ficha-error-campo">{avisoDeCampo('email', campos.email ?? '')}</span>}
         </div>
         <div className="form-group">
           <label htmlFor="persona-sexo">Sexo</label>
-          <select id="persona-sexo" value={sexo} onChange={(e) => setSexo(e.target.value as typeof sexo)}>
+          <Selector id="persona-sexo" value={sexo} onChange={(e) => setSexo(e.target.value as typeof sexo)}>
             <option value="">Sin dato</option>
             {SEXOS.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="persona-estado-civil">Estado civil</label>
-          <select id="persona-estado-civil" value={estadoCivil} onChange={(e) => setEstadoCivil(e.target.value as typeof estadoCivil)}>
+          <Selector id="persona-estado-civil" value={estadoCivil} onChange={(e) => setEstadoCivil(e.target.value as typeof estadoCivil)}>
             <option value="">Sin dato</option>
             {ESTADOS_CIVILES.map((s) => <option key={s} value={s}>{s}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="persona-residencia">Lugar de residencia</label>
@@ -503,11 +549,11 @@ export default function PersonaPadronModal({
       <FichaSeccion id="ficha-sec-laborales" icon={<Briefcase size={14} />} title="Laborales" subtitle="Cargo y fecha de ingreso son obligatorios. Los demás se usan para autocompletar la generación de contratos.">
         <div className="form-group">
           <label htmlFor="persona-cargo">Cargo *</label>
-          <select id="persona-cargo" value={cargo} onChange={(e) => setCargo(e.target.value)} disabled={cargandoCargos}>
+          <Selector id="persona-cargo" value={cargo} onChange={(e) => setCargo(e.target.value)} disabled={cargandoCargos}>
             <option value="">{cargandoCargos ? 'Cargando cargos…' : 'Selecciona un cargo…'}</option>
             {cargoActualFueraDeLista && <option value={cargo}>{cargo}</option>}
             {cargosSeguridad.map((c) => <option key={c.id} value={c.nombre}>{c.nombre}</option>)}
-          </select>
+          </Selector>
         </div>
         <div className="form-group">
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
@@ -661,5 +707,6 @@ export default function PersonaPadronModal({
       </FichaSeccion>
       </fieldset>
     </FormModal>
+    </>
   );
 }

@@ -35,7 +35,9 @@ export interface VariablesRecordatorio {
 
 /** Reemplaza {cliente}, {numero}… Lo que no es una variable conocida se deja tal cual. */
 export function rellenarPlantilla(plantilla: string, v: VariablesRecordatorio): string {
-  return plantilla.replace(/\{(cliente|numero|saldo|total|vence|dias|empresa)\}/g, (_m, k: keyof VariablesRecordatorio) => v[k]);
+  const texto = plantilla.replace(/\{(cliente|numero|saldo|total|vence|dias|empresa)\}/g, (_m, k: keyof VariablesRecordatorio) => v[k]);
+  // «día(s)» de las plantillas: «1 día» o «3 días» según los días de la factura.
+  return texto.replace(/ día\(s\)/g, Number(v.dias) === 1 ? ' día' : ' días');
 }
 
 /** «3,10,20» → [3, 10, 20] (enteros 1..365, sin repetir, de menor a mayor). Ignora lo que no es un número. */

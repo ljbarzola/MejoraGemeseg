@@ -1,3 +1,4 @@
+import '../../pages/contabilidad/contabilidad-ux.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDownToLine, Ban, Download, HandCoins, Paperclip, Pencil, Receipt, Trash2, Wallet, XCircle } from 'lucide-react';
@@ -7,17 +8,18 @@ import ErrorBanner from '../common/ErrorBanner';
 import ConfirmDialog from '../common/ConfirmDialog';
 import FormModal from '../common/FormModal';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import ExportTableButton from '../common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
-import FiltroEmpresas from './FiltroEmpresas';
 import CajaChicaFormModal from './CajaChicaFormModal';
 import CajaChicaMovimientoModal from './CajaChicaMovimientoModal';
 import CajaChicaReponerModal from './CajaChicaReponerModal';
 import CajaChicaIngresoModal from './CajaChicaIngresoModal';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
 import { useToast } from '../../contexts/ToastContext';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
@@ -26,7 +28,7 @@ import {
   type CajaChicaDetalle as Detalle, type EstadoMovimiento, type IngresoCaja, type MovimientoCaja,
 } from '../../services/contabilidad-caja-chica.service';
 import { useCatalogosGastos } from '../../utils/gastos';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
 import '../../pages/contabilidad/gastos.css';
 import '../../pages/contabilidad/cajachica.css';
@@ -53,9 +55,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'sustento', label: 'Sustento' },
   { key: 'autorizacion', label: 'Autorización' },
 ];
-const POR_DEFECTO = ['descripcion', 'proveedor', 'comprobante', 'categoria', 'total', 'estado', 'adjunto'];
+const POR_DEFECTO = ['descripcion', 'comprobante', 'categoria', 'total', 'estado', 'adjunto'];
 const ANCHO: Record<string, number> = {
-  descripcion: 210, proveedor: 180, comprobante: 250, categoria: 140, subtotal: 100, iva: 90, total: 100, estado: 100, reposicion: 100, adjunto: 110, sustento: 90, autorizacion: 170,
+  descripcion: 210, proveedor: 180, comprobante: 175, categoria: 140, subtotal: 100, iva: 90, total: 100, estado: 100, reposicion: 100, adjunto: 110, sustento: 90, autorizacion: 170,
 };
 const NUM = new Set(['subtotal', 'iva', 'total']);
 
@@ -96,6 +98,9 @@ export default function CajaChicaDetalle({
   const columnPrefs = useColumnPreferences('contabilidad-caja-chica', POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns('contabilidad-caja-chica', ['fecha', ...visibles, 'acciones']);
+  const refTarjetasMov = useTablaTarjetas();
+  const refTarjetasIng = useTablaTarjetas();
+  const refTarjetasRep = useTablaTarjetas();
 
   const cf = useColumnFilters<MovimientoCaja>(movimientos, [
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (m) => m.fecha },
@@ -181,16 +186,14 @@ export default function CajaChicaDetalle({
   ];
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad · Caja chica"
         onVolver={onVolver}
         title={caja?.nombre ?? 'Caja chica'}
-        description={caja ? `${caja.emisorNombre ? `Empresa: ${caja.emisorNombre} · ` : ''}Responsable: ${caja.responsableNombre}${abierta ? '' : ' · Caja cerrada'}` : undefined}
+        description={caja ? `${caja.emisorNombre ? `Empresa: ${caja.emisorNombre} · ` : ''}Responsable: ${caja.responsableNombre}${caja.responsableCedula ? ` (C.I. ${caja.responsableCedula})` : ''}${abierta ? '' : ' · Caja cerrada'}` : undefined}
         actions={(
           <>
-            {/* Esta caja es de una sola empresa: el filtro no la cambia, pero queda a mano como en el resto de Contabilidad. */}
-            <FiltroEmpresas />
             {puedeEscribir && caja && (<>
             {masCaja.length > 0 && <RowActionsMenu actions={masCaja} boton={{ texto: 'Más acciones', className: 'btn-secondary' }} />}
             {abierta && (
@@ -222,7 +225,7 @@ export default function CajaChicaDetalle({
             <KpiFila>
               <Contador titulo="Fondo" valor={dinero(caja.montoFondo)} color="#2b6cb0" detalle={`Abierta el ${textoDia(caja.fechaApertura)}`} />
               {caja.ingresos > 0 && <Contador titulo="Ingresos" valor={dinero(caja.ingresos)} color="#0e7490" detalle="Entraron fuera de la reposición" />}
-              <Contador titulo="Gastado sin reponer" valor={dinero(caja.gastado)} color="#b7791f" detalle={`${caja.pendientes} gasto(s) pendientes`} />
+              <Contador titulo="Gastado sin reponer" valor={dinero(caja.gastado)} color="#b7791f" detalle={`${caja.pendientes} ${plural(caja.pendientes, 'gasto')} pendientes`} />
               <Contador titulo="Saldo en caja" valor={dinero(caja.saldo)} color={caja.saldo <= caja.montoFondo * 0.2 ? '#c53030' : '#2f855a'} detalle={caja.ingresos > 0 ? 'Fondo + ingresos − gastado' : 'Efectivo que queda'} />
               <Contador titulo="Reposiciones" valor={caja.reposiciones} color="#6b46c1" detalle={caja.ultimaReposicion ? `Última el ${textoDia(caja.ultimaReposicion)}` : 'Aún ninguna'} />
             </KpiFila>
@@ -240,6 +243,7 @@ export default function CajaChicaDetalle({
                 <div className="filter-bar-actions">
                   <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                     fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+                  <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
                   <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
                   <ExportTableButton titulo={`Caja chica ${caja.nombre}`} columns={[{ key: 'fecha', label: 'Fecha' }, ...COLUMNAS]}
                     defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valor} />
@@ -251,7 +255,7 @@ export default function CajaChicaDetalle({
                 {movimientos.length === 0 ? (
                   <div className="empty-state"><div>{abierta ? 'Aún no hay gastos menores. Registra el primero con «Registrar gasto menor».' : 'Esta caja no tuvo gastos menores.'}</div></div>
                 ) : (
-                  <div className="tasks-table-wrapper">
+                  <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetasMov}>
                     <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                       <thead>
                         <tr>
@@ -304,7 +308,7 @@ export default function CajaChicaDetalle({
               {(caja.ingresosLista ?? []).length === 0 ? (
                 <div className="empty-state"><div>{abierta ? 'Aún no hay ingresos. Usa «Registrar ingreso» cuando entre dinero a la caja fuera de la reposición.' : 'Esta caja no tuvo ingresos.'}</div></div>
               ) : (
-                <div className="tasks-table-wrapper" data-tablas-vivas="off">
+                <div className="tasks-table-wrapper tabla-tarjetas" data-tablas-vivas="off" ref={refTarjetasIng}>
                   <table className="tasks-table">
                     <thead>
                       <tr>
@@ -338,7 +342,7 @@ export default function CajaChicaDetalle({
               {caja.reposicionesLista.length === 0 ? (
                 <div className="empty-state"><div>Todavía no se ha repuesto el fondo. Cuando juntes gastos menores, usa «Reponer fondo».</div></div>
               ) : (
-                <div className="tasks-table-wrapper" data-tablas-vivas="off">
+                <div className="tasks-table-wrapper tabla-tarjetas" data-tablas-vivas="off" ref={refTarjetasRep}>
                   <table className="tasks-table">
                     <thead>
                       <tr>
@@ -394,7 +398,7 @@ export default function CajaChicaDetalle({
         <CajaChicaIngresoModal caja={caja} onClose={() => setIngresando(false)} onHecho={() => { setIngresando(false); setVista('ingresos'); refrescar('Ingreso registrado'); }} />
       )}
       {anulandoIng && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title="Anular ingreso"
           descripcion={`«${anulandoIng.concepto}» (${dinero(anulandoIng.monto)}) dejará de sumar al saldo de la caja. El registro se conserva.`}
           onClose={() => setAnulandoIng(null)}
@@ -413,7 +417,7 @@ export default function CajaChicaDetalle({
         </FormModal>
       )}
       {anulando && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title="Anular gasto menor"
           descripcion={`«${anulando.descripcion || anulando.proveedorNombre}» (${dinero(anulando.total)}) dejará de descontar de la caja. El registro se conserva.`}
           onClose={() => setAnulando(null)}

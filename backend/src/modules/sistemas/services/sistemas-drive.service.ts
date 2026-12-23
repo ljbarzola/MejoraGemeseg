@@ -1,3 +1,4 @@
+import { randomUUID } from 'crypto';
 import { Injectable, Logger, BadRequestException } from '@nestjs/common';
 
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -8,6 +9,9 @@ import { Readable } from 'stream';
 import { extractDriveFolderId } from '../../../common/utils/drive-link.util';
 
 const ALLOWED_EXTENSIONS = ['.png', '.jpg', '.jpeg', '.gif', '.webp', '.pdf', '.doc', '.docx', '.xls', '.xlsx', '.txt'];
+
+/** Prefijo de la clave en `StoredFile` de los adjuntos que no pudieron ir a Drive. */
+export const PREFIJO_ADJUNTOS = 'sistemas/adjuntos/';
 
 @Injectable()
 export class SistemasDriveService {
@@ -113,16 +117,14 @@ export class SistemasDriveService {
     }
   }
 
-  async uploadFile(companyId: number, file: Express.Multer.File): Promise<{ url: string; nombre: string }> {
-    const config = await this.prisma.sistemasDriveConfig.findUnique({
-      where: { companyId },
-    });
-    if (!config) {
-      throw new BadRequestException(
-        'No hay carpeta de Drive configurada para Sistemas. Configúrala desde Soporte Técnico.',
-      );
-    }
-
+  /**
+   * Guarda el adjunto de «Reportar a Sistemas». NUNCA falla por falta de configuración (2026-12-18):
+   *  1. Si la empresa tiene su carpeta de Drive, va ahí.
+   *  2. Si no, va a la carpeta de Sistemas de Gemeseg, en una subcarpeta con el nombre de la empresa.
+   *  3. Si tampoco se puede (sin carpeta, sin credenciales de Drive o Drive falla), se guarda en la base
+   *     (`StoredFile`) y se abre con /api/sistemas/adjuntos/<código>. Solo un archivo no permitido da error.
+   */
+  async uploadFile(companyId: number | null, file: Express.Multer.File): Promise<{ url: string; nombre: string }> {
     const ext = path.extname(file.originalname).toLowerCase();
     if (!ALLOWED_EXTENSIONS.includes(ext)) {
       throw new BadRequestException(
@@ -130,18 +132,78 @@ export class SistemasDriveService {
       );
     }
 
+    try {
+      const propia = companyId
+        ? await this.prisma.sistemasDriveConfig.findUnique({ where: { companyId } })
+        : null;
+      if (propia) {
+        return await this.subirADrive(extractDriveFolderId(propia.driveFolderId), file);
+      }
+      const gemeseg = await this.prisma.company.findFirst({ where: { slug: 'gemeseg' }, select: { id: true } });
+      const carpetaGemeseg = gemeseg
+        ? await this.prisma.sistemasDriveConfig.findUnique({ where: { companyId: gemeseg.id } })
+        : null;
+      if (carpetaGemeseg && gemeseg && gemeseg.id !== companyId) {
+        const empresa = companyId
+          ? await this.prisma.company.findUnique({ where: { id: companyId }, select: { name: true } })
+          : null;
+        const drive = this.getDriveClient();
+        const padre = extractDriveFolderId(carpetaGemeseg.driveFolderId);
+        const subcarpeta = await this.subcarpetaPorNombre(drive, padre, empresa?.name ?? 'Sin empresa');
+        return await this.subirADrive(subcarpeta, file);
+      }
+    } catch (err) {
+      this.logger.warn(`Adjunto de Sistemas: no se pudo subir a Drive (${(err as Error).message}); se guarda en la base.`);
+    }
+    return this.guardarEnBase(file);
+  }
+
+  private async subirADrive(folderId: string, file: Express.Multer.File): Promise<{ url: string; nombre: string }> {
     const drive = this.getDriveClient();
-    const sanitizedFolderId = extractDriveFolderId(config.driveFolderId);
     const res = await drive.files.create({
-      requestBody: { name: file.originalname, parents: [sanitizedFolderId] },
+      requestBody: { name: file.originalname, parents: [folderId] },
       media: { mimeType: file.mimetype, body: Readable.from(file.buffer) },
       fields: 'id',
       supportsAllDrives: true,
     });
-
     const id = res.data.id as string;
     const url = `https://drive.google.com/file/d/${id}/view`;
     this.logger.log(`Archivo subido a Drive: ${file.originalname} → ${url}`);
     return { url, nombre: file.originalname };
+  }
+
+  /** La subcarpeta con el nombre de la empresa dentro de la carpeta padre; la crea si no existe. */
+  private async subcarpetaPorNombre(drive: any, padreId: string, nombre: string): Promise<string> {
+    const limpio = nombre.replace(/[\\/'"]/g, ' ').trim() || 'Sin empresa';
+    const existente = await drive.files.list({
+      q: `'${padreId}' in parents and mimeType = 'application/vnd.google-apps.folder' and name = '${limpio}' and trashed = false`,
+      fields: 'files(id)',
+      pageSize: 1,
+      supportsAllDrives: true,
+      includeItemsFromAllDrives: true,
+    });
+    const id = existente.data.files?.[0]?.id as string | undefined;
+    if (id) return id;
+    const creada = await drive.files.create({
+      requestBody: { name: limpio, mimeType: 'application/vnd.google-apps.folder', parents: [padreId] },
+      fields: 'id',
+      supportsAllDrives: true,
+    });
+    return creada.data.id as string;
+  }
+
+  private async guardarEnBase(file: Express.Multer.File): Promise<{ url: string; nombre: string }> {
+    const ext = path.extname(file.originalname).toLowerCase();
+    const archivo = `${randomUUID()}${ext}`;
+    await this.prisma.storedFile.create({
+      data: {
+        key: `${PREFIJO_ADJUNTOS}${archivo}`,
+        data: new Uint8Array(file.buffer),
+        contentType: file.mimetype || 'application/octet-stream',
+        size: file.buffer.length,
+      },
+    });
+    this.logger.log(`Adjunto de Sistemas guardado en la base: ${file.originalname} → ${archivo}`);
+    return { url: `/api/sistemas/adjuntos/${archivo}`, nombre: file.originalname };
   }
 }

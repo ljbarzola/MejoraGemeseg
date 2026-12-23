@@ -1,11 +1,13 @@
 import { useState, useEffect } from 'react';
-import { Trash2, Pencil } from 'lucide-react';
+import { Trash2, Pencil, Plus } from 'lucide-react';
 import { getUnitConfig, createUnitConfig, updateUnitConfig, deleteUnitConfig } from '../../../services/cacao.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
-import FormModal from '../../../components/common/FormModal';
+import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
-import { apiErrorMessage } from '../utils';
+import { apiErrorMessage, formatKg } from '../utils';
+import { Seccion, Rejilla, Campo, Casilla, Estado } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
+import '../cacao-tablas.css';
 
 const FORM_VACIO = { name: '', displayName: '', kgPerUnit: '', isDefault: false };
 
@@ -23,8 +25,6 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
   const [saving, setSaving] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<number | null>(null);
   // Quien no puede editar ve los botones igual y, al usarlos, se le explica a quién acudir (no se esconden).
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
-  const requiere = (accion: string, fn: () => void) => (puedeEditar ? fn() : setSoloAdmin(accion));
 
   const load = () => {
     setLoading(true);
@@ -89,20 +89,54 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
     }
   }
 
+  const faltan: FaltaFormulario[] = [];
+  if (!form.displayName.trim()) faltan.push({ id: 'uni-nombre', etiqueta: 'Nombre' });
+  if (form.kgPerUnit.trim() === '') faltan.push({ id: 'uni-peso', etiqueta: 'Peso por unidad' });
+
+  // «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const t = useTablaCacao<any>({
+    clave: 'unidades',
+    filas: unidades,
+    idFila: (u) => u.id,
+    anchoAcciones: 100,
+    principal: { key: 'nombre', ancho: 240, label: 'Nombre', clase: 'tasks-table-title', filtro: { tipo: 'texto', getValue: (u) => u.displayName }, orden: (u) => u.displayName, celda: (u) => u.displayName },
+    columnas: [
+      { key: 'peso', ancho: 150, anchoExacto: true, derecha: true, label: 'Peso por unidad', filtro: { tipo: 'numero', getValue: (u) => Number(u.kgPerUnit), formato: (n: number) => formatKg(n) }, orden: (u) => Number(u.kgPerUnit), excel: { titulo: 'Peso por unidad (kg)' }, celda: (u) => formatKg(u.kgPerUnit) },
+      {
+        key: 'porDefecto', ancho: 190, anchoExacto: true, label: 'Por defecto',
+        filtro: { tipo: 'valores', getValues: (u) => (u.isDefault ? 'Por defecto' : 'No') }, orden: (u) => (u.isDefault ? 0 : 1),
+        excel: { valor: (u) => (u.isDefault ? 'Sí' : 'No') },
+        celda: (u) => (u.isDefault ? (
+          <Estado tono="ok">Por defecto</Estado>
+        ) : puedeEditar ? (
+          <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => marcarPorDefecto(u.id)}>Marcar por defecto</button>
+        ) : (
+          <span className="cc-vacio">—</span>
+        )),
+      },
+    ],
+    acciones: puedeEditar ? (u) => (
+      <div className="tools-actions-cell">
+        <button className="btn-secondary icon-btn" onClick={() => startEdit(u)} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
+        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setConfirmandoEliminar(u.id)} disabled={u.isDefault} title={u.isDefault ? 'No se puede eliminar la unidad por defecto' : 'Eliminar unidad'} aria-label="Eliminar unidad"><Trash2 size={14} /></button>
+      </div>
+    ) : undefined,
+  });
+
   return (
     <>
       <div className="config-intro">
         <p>
           Define cuánto pesa un saco en tu empresa. La unidad marcada «Por defecto» es la que se usa al registrar
-          recepciones y embarques en sacos. Las toneladas (1.000 kg), los quintales (100 libras, 45,36 kg) y los kilogramos no necesitan configuración.
+          recepciones y embarques en sacos. Las toneladas (1.000 kg), los quintales (100 libras, 45,3592 kg) y los kilogramos no necesitan configuración.
         </p>
-        <button className="auth-btn" onClick={() => requiere('cree la unidad de medida', () => { resetForm(); setShowForm(true); })}>+ Nueva unidad</button>
+        {puedeEditar && <button className="auth-btn" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => { resetForm(); setShowForm(true); }}><Plus size={15} aria-hidden /> Nueva unidad</button>}
       </div>
 
       {sinSaco && (
-        <div style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '13px', color: '#975a16', marginBottom: '16px' }}>
-          Todavía no configuraste el peso del saco, así que no se puede registrar ni embarcar en sacos. Crea una unidad con
-          lo que pesa tu saco (por ejemplo 70 kg): la primera que crees queda como la unidad por defecto.
+        <div className="cc-aviso">
+          <strong>Falta el peso del saco.</strong>
+          <span>{puedeEditar ? 'Así no se puede registrar ni embarcar en sacos. Crea una unidad con lo que pesa tu saco (por ejemplo 70 kg): la primera que crees queda como la unidad por defecto.' : 'Así no se puede registrar ni embarcar en sacos. Pide a un administrador de tu empresa que cree la unidad con lo que pesa el saco.'}</span>
         </div>
       )}
 
@@ -117,23 +151,21 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           error={error}
           onClose={resetForm}
           onSubmit={handleSubmit}
+          tamano="sm"
+          className="cc-modal"
+          faltan={faltan}
         >
-          <div className="form-row">
-            <div className="form-group">
-              <label htmlFor="uni-nombre">Nombre *</label>
-              <input id="uni-nombre" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Saco estándar" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="uni-peso">Peso por unidad (kg) *</label>
-              <input id="uni-peso" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 70" value={form.kgPerUnit} onChange={(e) => setForm({ ...form, kgPerUnit: e.target.value })} />
-            </div>
-          </div>
-          <div className="form-group">
-            <label style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <input type="checkbox" checked={form.isDefault} onChange={(e) => setForm({ ...form, isDefault: e.target.checked })} />
-              Usar como unidad por defecto
-            </label>
-          </div>
+          <Seccion titulo="Unidad">
+            <Rejilla>
+              <Campo etiqueta="Nombre" htmlFor="uni-nombre" obligatorio ancho={12}>
+                <input id="uni-nombre" type="text" maxLength={80} autoComplete="off" placeholder="Ej: Saco estándar" value={form.displayName} onChange={(e) => setForm({ ...form, displayName: e.target.value })} />
+              </Campo>
+              <Campo etiqueta="Peso por unidad (kg)" htmlFor="uni-peso" obligatorio ancho={6}>
+                <input id="uni-peso" type="number" inputMode="decimal" step="0.01" min="0" placeholder="Ej: 70" value={form.kgPerUnit} onChange={(e) => setForm({ ...form, kgPerUnit: e.target.value })} />
+              </Campo>
+              <Casilla checked={form.isDefault} onChange={(v) => setForm({ ...form, isDefault: v })}>Usar como unidad por defecto</Casilla>
+            </Rejilla>
+          </Seccion>
         </FormModal>
       )}
 
@@ -141,41 +173,12 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
         {loading ? (
           <div className="loading-state">Cargando unidades...</div>
         ) : unidades.length === 0 ? (
-          <div className="empty-state">Aún no hay unidades configuradas. Si recibes o vendes en sacos, crea una con lo que pesa tu saco (por ejemplo 70 kg).</div>
+          <div className="empty-state">{puedeEditar ? 'Aún no hay unidades configuradas. Si recibes o vendes en sacos, crea una con lo que pesa tu saco (por ejemplo 70 kg).' : 'Aún no hay unidades configuradas. Un administrador de tu empresa debe crear la que pesa el saco.'}</div>
         ) : (
-          <div className="tasks-table-wrapper">
-            <table className="tasks-table">
-              <thead>
-                <tr>
-                  <th>Nombre</th>
-                  <th>Peso por unidad</th>
-                  <th>Por defecto</th>
-                  <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
-                </tr>
-              </thead>
-              <tbody>
-                {unidades.map((u) => (
-                  <tr key={u.id}>
-                    <td className="tasks-table-title">{u.displayName}</td>
-                    <td>{u.kgPerUnit} kg</td>
-                    <td>
-                      {u.isDefault ? (
-                        <span className="status-badge" style={{ backgroundColor: '#c6f6d5', color: '#276749' }}>Por defecto</span>
-                      ) : (
-                        <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => requiere('cambie la unidad por defecto', () => marcarPorDefecto(u.id))}>Marcar por defecto</button>
-                      )}
-                    </td>
-                    <td className="col-acciones">
-                      <div className="tools-actions-cell">
-                        <button className="btn-secondary icon-btn" onClick={() => requiere('edite la unidad de medida', () => startEdit(u))} title="Editar" aria-label="Editar"><Pencil size={14} /></button>
-                        <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => requiere('elimine la unidad de medida', () => setConfirmandoEliminar(u.id))} disabled={u.isDefault} title={u.isDefault ? 'No se puede eliminar la unidad por defecto' : 'Eliminar unidad'} aria-label="Eliminar unidad"><Trash2 size={14} /></button>
-                      </div>
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <>
+            <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 10 }}>{t.selectorColumnas}</div>
+            {t.tabla}
+          </>
         )}
       </div>
 
@@ -189,7 +192,6 @@ export default function UnidadesPanel({ puedeEditar }: { puedeEditar: boolean })
           onCancel={() => setConfirmandoEliminar(null)}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
   );
 }

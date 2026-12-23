@@ -1,0 +1,41 @@
+/*
+ * Regla de Leidy (2026-12-22): los botones flotantes (la llave y el chat) NO se mueven ni se esconden. En Operaciones, las
+ * pantallas terminan un poco más arriba y dejan espacio libre abajo para que esos botones no tapen las acciones de la última
+ * fila. Lo marca OperacionesPageHeader con `data-op-pagina` (solo páginas de Operaciones).
+ */
+.page-container:has([data-op-pagina]) {
+  padding-bottom: 76px; /* lo justo para que la llave y el chat no tapen la última fila ni sus acciones */
+}
+/* La propia página marcada (Inventario de CP) */
+.page-container[data-op-pagina] { padding-bottom: 76px; }
+
+/*
+ * Afinado por Leidy (2026-12-22): sin hueco grande entre la tabla y los botones de abajo. La tabla, con su encabezado, mide
+ * como MÁXIMO el alto de la pantalla; si tiene más filas, se desliza por dentro con el encabezado fijo, y fuera de la tabla
+ * se desliza la página. (La regla general de las tablas deja 220 px menos; aquí se sube hasta el alto de la ventana.)
+ */
+.page-container:has([data-op-pagina]) .tasks-table-wrapper.tabla-viva:not([data-viva-en-modal]),
+.page-container[data-op-pagina] .tasks-table-wrapper.tabla-viva:not([data-viva-en-modal]) {
+  max-height: calc(100vh - 24px);
+}
+
+/* Lo mismo para las ventanas: terminan más arriba (el pie con «Guardar» queda libre de la llave y del chat). */
+.page-container:has([data-op-pagina]) .modal-overlay {
+  padding-bottom: 80px;
+}
+.page-container:has([data-op-pagina]) .modal-overlay .modal {
+  max-height: calc(100vh - 116px);
+}
+
+/*
+ * Ronda 3 (2026-12-22): las franjas de aviso («Completar», «Ver…») dejan libre el borde derecho, donde queda la llave y el chat
+ * cuando la página está bajada; así el enlace del aviso nunca queda justo debajo de un botón flotante.
+ */
+@media (min-width: 700px) {
+  .page-container:has([data-op-pagina]) .cp3-avisos li { margin-right: 84px; }
+}
+
+/* Celular (ronda 6, 2026-12-22): un título largo sin espacios («Contrato EJEMPLO-O6-001») no ensancha la página: se parte donde haga falta. */
+@media (max-width: 640px) {
+  .page-container:has([data-op-pagina]) h1 { overflow-wrap: anywhere; min-width: 0; font-size: clamp(1.35rem, 6.4vw, 1.8rem); }
+}

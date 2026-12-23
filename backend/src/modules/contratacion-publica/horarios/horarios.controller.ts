@@ -67,6 +67,13 @@ export class CPHorariosController {
     return this.service.create(dto, req.user.companyId, req.user.userId);
   }
 
+  // Guardias en dos puestos el mismo día dentro de este horario (solo avisa).
+  @Get(':id/choques')
+  @Section('OPERACIONES', 'view')
+  choques(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.service.choques(id, req.user.companyId);
+  }
+
   @Get(':id/relacionados')
   @Section('OPERACIONES', 'view')
   relacionados(@Param('id', ParseIntPipe) id: number, @Req() req: any) {

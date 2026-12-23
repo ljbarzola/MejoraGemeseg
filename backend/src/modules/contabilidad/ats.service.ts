@@ -108,7 +108,7 @@ export class AtsService {
       // Proveedor
       if (g.proveedorTipoId === 'EXTERIOR') {
         proveedoresMalos.set(g.proveedorId, { nombre: g.proveedorNombre, id: g.proveedorIdentificacion, gastos: (proveedoresMalos.get(g.proveedorId)?.gastos ?? 0) + 1,
-          motivo: 'es un proveedor del exterior: los pagos al exterior no se incluyen en este ATS. Decláralos aparte en el DIMM.' });
+          motivo: 'es un proveedor del exterior: los pagos al exterior no se incluyen en este ATS. Decláralos aparte en el programa DIMM del SRI (donde se cargan los anexos antes de enviarlos).' });
         bien = false;
       } else {
         const prob = problemaIdentificacionProveedor(g.proveedorTipoId, g.proveedorIdentificacion);
@@ -282,7 +282,7 @@ export class AtsService {
       aviso('VENTAS', 'Retenciones recibidas', `${retencionesOtroMes} ${retencionesOtroMes === 1 ? 'retención recibida corresponde' : 'retenciones recibidas corresponden'} a facturas de otro mes: se declaran en una fila del cliente sin comprobantes del mes.`, '/contabilidad/cobros');
     }
     if (facturas.length) {
-      aviso('VENTAS', `Facturas internas del mes (${facturas.length})`, 'Las facturas de esta app son internas, sin validez tributaria: se reportan como emitidas en físico (tipoEmision F). Las facturas electrónicas emitidas por fuera de esta app no están en este ATS: agrégalas aparte.', ENLACE_FACTURAS);
+      aviso('VENTAS', `Facturas internas del mes (${facturas.length})`, 'Las facturas de esta app son internas, sin validez tributaria: se reportan como emitidas en físico (no como facturas electrónicas). Las facturas electrónicas emitidas por fuera de esta app no están en este ATS: agrégalas aparte.', ENLACE_FACTURAS);
     }
 
     // ───── Anulados (retenciones emitidas anuladas en el mes con autorización) ─────

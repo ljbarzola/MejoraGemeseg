@@ -3,6 +3,7 @@ import { BellRing, CheckCircle2, MapPin, MapPinOff, Mic, MonitorSmartphone, Paus
 import { ahoraServidorMs, formatoCuenta, segundosHasta } from '../../utils/seguimientoCampo';
 import { horaEC } from '../../utils/formatoCampo';
 import type { SeguimientoVista } from './useSeguimientoCampo';
+import '../common/controlesPropios.css';
 
 /** «Ahora» en milisegundos, que se actualiza cada segundo solo mientras la pantalla se ve. */
 function useAhora(activo: boolean): number {
@@ -174,7 +175,7 @@ export default function AvisoMarcacion({ s, ocupado, onMarcar, onParada }: {
         </div>
         {s.pantalla.soportada && (
           <label className="cp-interruptor">
-            <input type="checkbox" checked={s.pantalla.quiere} onChange={s.pantalla.alternar} />
+            <input type="checkbox" className="chk-propio" checked={s.pantalla.quiere} onChange={s.pantalla.alternar} />
             <span>Mantener pantalla encendida</span>
           </label>
         )}

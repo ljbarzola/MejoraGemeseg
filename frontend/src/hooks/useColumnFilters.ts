@@ -61,6 +61,8 @@ function ordenarFilas<T>(filas: T[], c: ColumnaFiltro<T>, dir: SortDirection): T
 export interface ControlFiltros {
   /** ¿Esta columna tiene filtro declarado? (Si no, `<ColumnFilter>` no dibuja nada.) */
   tiene: (key: string) => boolean;
+  /** Las columnas con filtro declarado, en su orden (la hoja «Filtrar y ordenar» del celular las lista). */
+  columnas: () => { key: string; etiqueta: string; tipo: TipoFiltroColumna }[];
   etiqueta: (key: string) => string;
   tipo: (key: string) => TipoFiltroColumna | undefined;
   /** El filtro activo de la columna, o undefined. */
@@ -69,6 +71,8 @@ export interface ControlFiltros {
   fijar: (key: string, valor: FiltroValor | null) => void;
   /** 'valores': las casillas, con su conteo (calculado al pedirlas: solo se piden con el menú abierto). */
   opciones: (key: string) => OpcionValor[];
+  /** 'fecha': nombre de la opción «solo sin fecha», si la columna la ofrece. */
+  sinFecha?: (key: string) => string | undefined;
   /** 'numero': el menor y el mayor valor que hay en la tabla. */
   rango: (key: string) => { min: number; max: number } | null;
   /** Lo que dice el filtro activo («Cotizada», «Este mes»…), para el título del botón. */
@@ -181,8 +185,10 @@ export function useColumnFilters<T>(
     limpiar,
     fijar,
     tiene: (key) => !!col(key),
+    columnas: () => columnasRef.current.map((c) => ({ key: c.key, etiqueta: c.etiqueta, tipo: c.tipo })),
     etiqueta: (key) => col(key)?.etiqueta ?? key,
     tipo: (key) => col(key)?.tipo,
+    sinFecha: (key) => col(key)?.sinFecha,
     filtro: (key) => {
       const c = col(key);
       const f = filtrosRef.current[key];

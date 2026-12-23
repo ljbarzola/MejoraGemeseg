@@ -340,7 +340,12 @@ export class IaOficinaService {
       generado: new Date(ahora).toISOString(),
       puedeVerContenido: acceso.puedeVerContenido,
       puedeEditarPrecios: acceso.puedeEditarPrecios,
-      areas: [...AREAS_OFICINA],
+      // Una empresa cliente solo ve las salas de los módulos que tiene activos (sin salas vacías de Ventas, Marketing, etc.).
+      areas: AREAS_OFICINA.filter((area) => {
+        if (!seccionesActivas) return true;
+        const req = SECCION_DE_AREA[area];
+        return !req || req.some((s) => seccionesActivas.has(s));
+      }),
       agentes,
       resumen: {
         trabajando: agentes.filter((a) => a.estado === 'trabajando').length,

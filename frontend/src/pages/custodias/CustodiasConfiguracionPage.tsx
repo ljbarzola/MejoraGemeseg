@@ -180,7 +180,7 @@ export default function CustodiasConfiguracion() {
   }, [pestana, seccion, config]);
 
   const botonAyuda = (
-    <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona la configuración de Custodias">
+    <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona la configuración de Custodias">
       <HelpCircle size={18} />
     </button>
   );
@@ -218,8 +218,7 @@ export default function CustodiasConfiguracion() {
         description="Lo que se ajusta una vez: cómo se arma el viaje, el seguimiento, lo que se envía al cliente, los custodios con PIN y el espacio de las fotos."
         actions={botonAyuda}
       />
-      <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" />
-      <div style={{ height: 12 }} />
+      <PageTabs label="Configuración de Custodias" tabs={PESTANAS} value={pestana} onChange={cambiar} estilo="ventana" compacto style={{ marginBottom: 14 }} />
 
       {soloLectura && <p className="page-title-help" style={{ margin: '4px 0 8px' }}>Tienes acceso de solo lectura.</p>}
       <ErrorBanner mensaje={error} />

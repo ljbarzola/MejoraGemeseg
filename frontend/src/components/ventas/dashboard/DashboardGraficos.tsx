@@ -199,16 +199,41 @@ export function Medidor({ valor, color, titulo, aria }: { valor: number | null; 
 // Área / línea por periodo (por semana)
 // ---------------------------------------------------------------------------------------------
 
-export function AreaGrafico({ puntos, color = '#2b6cb0', aria }: { puntos: { etiqueta: string; valor: number }[]; color?: string; aria: string }) {
+export function AreaGrafico({ puntos, color = '#2b6cb0', aria, etiquetas = 'todas', formato, formatoEje, ejeDesdeMinimo = false }: {
+  puntos: { etiqueta: string; valor: number }[]; color?: string; aria: string;
+  /** «clave»: solo se escribe el valor del primer punto, del último y del más alto (no se montan ni se cortan en el borde). */
+  etiquetas?: 'todas' | 'clave';
+  /** Cómo se escribe el valor sobre cada punto (por defecto, tal cual). */
+  formato?: (n: number) => string;
+  /** Cómo se escribe cada cifra del eje vertical (p. ej. con separador de miles). Si se da, el margen izquierdo crece para que no se corte; si no, todo queda como antes. */
+  formatoEje?: (n: number) => string;
+  /** El eje vertical arranca cerca del valor más bajo (no en 0): sirve para precios, que casi no se mueven. Por defecto, en 0. */
+  ejeDesdeMinimo?: boolean;
+}) {
   const id = useId().replace(/:/g, '');
-  const W = 360, H = 130, pl = 26, pr = 10, pt = 14, pb = 24;
+  const W = 360, H = 130, pr = 10, pb = 24;
+  // Con el valor escrito sobre los puntos hace falta más aire arriba para que no se corte.
+  const pt = etiquetas === 'clave' ? 22 : 14;
   const max = Math.max(1, ...puntos.map((p) => p.valor));
-  const tope = Math.max(2, Math.ceil(max / 2) * 2);
+  let base = 0;
+  let tope = Math.max(2, Math.ceil(max / 2) * 2);
+  if (ejeDesdeMinimo && puntos.length > 0) {
+    const min = Math.min(...puntos.map((p) => p.valor));
+    const margen = (max - min) * 0.25 || max * 0.05 || 1;
+    base = Math.max(0, Math.floor(min - margen));
+    tope = base + 2 * Math.max(1, Math.ceil((Math.ceil(max + margen / 2) - base) / 2));
+  }
+  const guias = [base, (base + tope) / 2, tope];
+  const textoEje = (g: number) => (formatoEje ? formatoEje(g) : Number.isInteger(g) ? String(g) : '');
+  const pl = formatoEje ? Math.max(26, Math.ceil(Math.max(...guias.map((g) => textoEje(g).length)) * 5.8) + 12) : 26;
   const x = (i: number) => (puntos.length <= 1 ? (W + pl - pr) / 2 : pl + (i * (W - pl - pr)) / (puntos.length - 1));
-  const y = (v: number) => pt + (1 - v / tope) * (H - pt - pb);
+  const y = (v: number) => pt + (1 - (v - base) / (tope - base)) * (H - pt - pb);
   const linea = puntos.map((p, i) => `${i === 0 ? 'M' : 'L'} ${x(i).toFixed(1)} ${y(p.valor).toFixed(1)}`).join(' ');
   const area = puntos.length > 1 ? `${linea} L ${x(puntos.length - 1).toFixed(1)} ${H - pb} L ${x(0).toFixed(1)} ${H - pb} Z` : '';
-  const guias = [0, tope / 2, tope];
+  const fmt = formato ?? ((n: number) => String(n));
+  const iMax = puntos.reduce((m, p, i) => (p.valor > puntos[m].valor ? i : m), 0);
+  const conValor = (i: number) => (etiquetas === 'todas' ? true : i === 0 || i === puntos.length - 1 || (i === iMax && iMax > 1 && iMax < puntos.length - 2));
+  const anclaValor = (i: number) => (etiquetas === 'todas' ? 'middle' : i === 0 && puntos.length > 1 ? 'start' : i === puntos.length - 1 && puntos.length > 1 ? 'end' : 'middle');
   const mostrarX = (i: number) => i === 0 || i === puntos.length - 1 || (puntos.length > 4 && i === Math.floor((puntos.length - 1) / 2));
   return (
     <svg viewBox={`0 0 ${W} ${H}`} width="100%" role="img" aria-label={aria} style={{ display: 'block' }}>
@@ -220,8 +245,8 @@ export function AreaGrafico({ puntos, color = '#2b6cb0', aria }: { puntos: { eti
       </defs>
       {guias.map((g) => (
         <g key={g}>
-          <line x1={pl} x2={W - pr} y1={y(g)} y2={y(g)} stroke={LINEA} strokeWidth="1" strokeDasharray={g === 0 ? undefined : '3 4'} />
-          <text x={pl - 6} y={y(g) + 3.5} textAnchor="end" fontSize="10" fill="#94a3b8">{Number.isInteger(g) ? g : ''}</text>
+          <line x1={pl} x2={W - pr} y1={y(g)} y2={y(g)} stroke={LINEA} strokeWidth="1" strokeDasharray={g === base ? undefined : '3 4'} />
+          <text x={pl - 6} y={y(g) + 3.5} textAnchor="end" fontSize="10" fill="#94a3b8">{textoEje(g)}</text>
         </g>
       ))}
       {area && <path d={area} fill={`url(#g${id})`} />}
@@ -231,7 +256,7 @@ export function AreaGrafico({ puntos, color = '#2b6cb0', aria }: { puntos: { eti
           <circle cx={x(i)} cy={y(p.valor)} r={i === puntos.length - 1 ? 4.2 : 3} fill="#fff" stroke={color} strokeWidth="2">
             <title>{`${p.etiqueta}: ${p.valor}`}</title>
           </circle>
-          {p.valor > 0 && <text x={x(i)} y={y(p.valor) - 8} textAnchor="middle" fontSize="10.5" fontWeight="700" fill={TINTA}>{p.valor}</text>}
+          {p.valor > 0 && conValor(i) && <text x={x(i)} y={y(p.valor) - 8} textAnchor={anclaValor(i)} fontSize="10.5" fontWeight="700" fill={TINTA}>{fmt(p.valor)}</text>}
           {mostrarX(i) && <text x={x(i)} y={H - 7} textAnchor={i === 0 ? 'start' : i === puntos.length - 1 ? 'end' : 'middle'} fontSize="10" fill="#94a3b8">{p.etiqueta}</text>}
         </g>
       ))}

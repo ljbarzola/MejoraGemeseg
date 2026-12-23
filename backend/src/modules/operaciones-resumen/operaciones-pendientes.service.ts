@@ -166,7 +166,7 @@ export class OperacionesPendientesService {
         max,
       ),
       terminados: conEjemplos(
-        (r.contratosTerminados ?? []).map((c) => `${c.puesto} (${c.contratoNumero ?? 'sin contrato'}): ${c.armas} armas, ${c.equipo} de material`),
+        (r.contratosTerminados ?? []).map((c) => `${c.entidad || c.puesto}${c.entidad && c.puesto && c.puesto !== c.entidad ? ` · puesto ${c.puesto}` : ''} (${c.contratoNumero ?? 'sin contrato'}): ${c.armas} armas, ${c.equipo} de material`),
         (r.contratosTerminados ?? []).length,
         max,
       ),

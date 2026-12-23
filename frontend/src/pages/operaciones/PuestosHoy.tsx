@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import SelectorPropio from '../../components/common/SelectorPropio';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen, Camera, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Clock, Hourglass, MapPin, RefreshCw,
@@ -13,6 +14,7 @@ import { MOTIVO_AUSENCIA_LABEL, type GuardiaDelDia, type PuestoDelDia, type Pues
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import NoLlegoModal from './NoLlegoModal';
 import LibresPanel, { type FaltaParaReemplazo } from './LibresPanel';
+import CubrirFaltaModal from './CubrirFaltaModal';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { diaMes, fechaConDia } from '../../utils/bitacoras';
 import { hoyEcuador, sumarDias } from '../../utils/bitacoraFechas';
@@ -23,15 +25,19 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { normalizar } from '../../utils/columnFilters';
 import { mensajeError } from '../../utils/entregasCp';
 import SubirBitacoraModal from './bitacoras/SubirBitacoraModal';
 import NovedadGlobo, { type TonoNovedad } from './NovedadGlobo';
+import { useEsMovil } from '../../hooks/useEsMovil';
+import PuestosHoyMovil from './PuestosHoyMovil';
 import '../../styles/operaciones-hoy.css';
 
 /* ───────────────────────── Estado único de cada puesto ───────────────────────── */
 
-type Tono = 'rojo' | 'ambar' | 'verde' | 'gris';
+export type Tono = 'rojo' | 'ambar' | 'verde' | 'gris';
 
 interface EstadoPuesto {
   clave: string;
@@ -59,7 +65,7 @@ const ESTADOS: EstadoPuesto[] = [
 const ESTADO_POR_CLAVE = new Map(ESTADOS.map((e, i) => [e.clave, { estado: e, rango: i }]));
 const ESTADO_ORDEN = ESTADOS.map((e) => e.clave);
 
-interface FilaPuesto {
+export interface FilaPuesto {
   p: PuestoDelDia;
   app?: PuestoAppHoy;
   estado: EstadoPuesto;
@@ -208,7 +214,7 @@ function QuienEsta({ f, esHoy, onRegistrar, onBuscar }: { f: FilaPuesto; esHoy: 
                       <>
                         <span className="ph-g-detalle--rojo"><strong>Sin reemplazo</strong></span>
                         {onBuscar && (
-                          <> · <button type="button" className="enlace-tabla ph-g-link" onClick={() => onBuscar(g)} title="Ver quién está libre para cubrir este turno">Buscar reemplazo</button></>
+                          <> <button type="button" className="btn-secondary ph-g-btn" onClick={() => onBuscar(g)} title="Ver quién está libre para cubrir este turno">Buscar reemplazo</button></>
                         )}
                       </>
                     )}
@@ -217,7 +223,7 @@ function QuienEsta({ f, esHoy, onRegistrar, onBuscar }: { f: FilaPuesto; esHoy: 
                 {sinFalta && (
                   <span className="ph-g-detalle">
                     Falta sin registrar ·{' '}
-                    <button type="button" className="enlace-tabla ph-g-link" onClick={() => onRegistrar?.(g)} title="Registrar que este guardia no llegó">Registrar falta</button>
+                    <button type="button" className="btn-secondary ph-g-btn" onClick={() => onRegistrar?.(g)} title="Registrar que este guardia no llegó">Registrar falta</button>
                     {onBuscar && (
                       <> · <button type="button" className="enlace-tabla ph-g-link" onClick={() => onBuscar(g)} title="Ver quién está libre para cubrir este turno">Buscar reemplazo</button></>
                     )}
@@ -261,12 +267,19 @@ function diasFaltantes(dias: string[]): string {
  * mirar (novedades, ronda atrasada, consignas sin leer, bitácoras que faltan) y gris si no hay nada nuevo. El detalle va
  * en el globo: última novedad (hora y texto), contadores y avisos.
  */
+function tonoDeNovedad(f: FilaPuesto): TonoNovedad {
+  const { app: a, p } = f;
+  const rojo = !!a && ((a.ultimo?.urgente ?? false) || a.alertasAbiertas > 0);
+  const ambar = p.bitacorasSinSubir.length > 0 || (!!a && (a.novedadesHoy > 0 || a.rondaAtrasada || a.consignasSinLeer > 0));
+  return rojo ? 'rojo' : ambar ? 'ambar' : 'gris';
+}
+
 function Novedad({ f }: { f: FilaPuesto }) {
   const { app: a, p } = f;
   const faltan = p.bitacorasSinSubir.length > 0;
-  const rojo = !!a && ((a.ultimo?.urgente ?? false) || a.alertasAbiertas > 0);
-  const ambar = faltan || (!!a && (a.novedadesHoy > 0 || a.rondaAtrasada || a.consignasSinLeer > 0));
-  const tono: TonoNovedad = rojo ? 'rojo' : ambar ? 'ambar' : 'gris';
+  const tono = tonoDeNovedad(f);
+  const rojo = tono === 'rojo';
+  const ambar = tono !== 'gris';
   const resumen = rojo
     ? a && a.alertasAbiertas > 0 ? `${a.alertasAbiertas} ${a.alertasAbiertas === 1 ? 'alerta abierta' : 'alertas abiertas'}` : 'novedad urgente'
     : ambar ? (a && a.novedadesHoy > 0 ? `${a.novedadesHoy} ${a.novedadesHoy === 1 ? 'novedad' : 'novedades'}` : 'hay avisos') : a ? 'sin novedades' : 'no usa la app';
@@ -323,7 +336,7 @@ function horarioDelPuesto(p: PuestoDelDia): string[] {
   return turnos;
 }
 
-interface GrupoContrato {
+export interface GrupoContrato {
   contratoId: number;
   entidadNombre: string;
   contratoNumero: string;
@@ -343,9 +356,15 @@ interface GrupoContrato {
  */
 export default function PuestosHoy() {
   const navigate = useNavigate();
+  const movil = useEsMovil(768);
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('OPERACIONES');
-  const tablaRef = useResizableColumns('operaciones-hoy');
+  // «Columnas»: el puesto va siempre; el resto lo elige cada persona.
+  const columnasHoy = [{ key: 'estado', label: 'Estado' }, { key: 'quien', label: 'Quién está' }, { key: 'novedad', label: 'Novedad' }];
+  const prefsHoy = useColumnPreferences('op-hoy-v1', ['estado', 'quien', 'novedad']);
+  const ver = (k: string) => prefsHoy.visible.includes(k);
+  const nColsHoy = 2 + prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k)).length;
+  const tablaRef = useResizableColumns('op-hoy-v1');
   const [datos, setDatos] = useState<PuestosDelDia | null>(null);
   const [fecha, setFecha] = useState(() => hoyEcuador());
   // Públicos, privados o todos. Se filtra aquí con lo que ya llegó: las cifras de arriba se recalculan con lo que se ve.
@@ -364,6 +383,8 @@ export default function PuestosHoy() {
   // Panel lateral de libres: sin `falta` solo consulta («Libres hoy»); con `falta` busca reemplazo y deja asignar la cobertura.
   const [panelLibres, setPanelLibres] = useState<{ falta?: FaltaParaReemplazo } | null>(null);
   const [nLibres, setNLibres] = useState<number | null>(null);
+  // «Cubrir una falta»: lista de faltas para elegir (el camino visible; las mismas acciones están en cada fila).
+  const [cubriendo, setCubriendo] = useState(false);
 
   // Si se cambia de día mientras llega la respuesta anterior, esa respuesta se descarta.
   const pedido = useRef(0);
@@ -475,156 +496,8 @@ export default function PuestosHoy() {
     return lista;
   };
 
-  return (
-    <div className="admin-section" style={{ marginBottom: 20 }}>
-      <div className="ph-barra">
-        <h3 className="ph-titulo">
-          {esHoy ? `Hoy en los puestos · ${fechaConDia(datos.resumen.fecha)}` : `En los puestos · ${fechaConDia(datos.resumen.fecha)}`}
-        </h3>
-        <div className="ph-controles">
-          <FilterField label="Tipo">
-            <select className="filter-select" value={tipo} onChange={(e) => setTipo(e.target.value as '' | 'PUBLICA' | 'PRIVADA')} aria-label="Tipo de cliente">
-              <option value="">Públicos y privados</option>
-              <option value="PUBLICA">Solo públicos</option>
-              <option value="PRIVADA">Solo privados</option>
-            </select>
-          </FilterField>
-          {nLibres !== null && (
-            <button
-              type="button"
-              className="btn-secondary ph-btn-libres"
-              onClick={() => setPanelLibres({})}
-              title={`Guardias del listado de Operaciones sin turno ${esHoy ? 'hoy' : 'ese día'}, con las horas de su semana`}
-              data-testid="libres-hoy-btn"
-            >
-              <UserCheck size={14} aria-hidden />{esHoy ? 'Libres hoy' : 'Libres ese día'} ({nLibres})
-            </button>
-          )}
-          <SelectorDia fecha={fecha} onChange={setFecha} permitirFuturos />
-        </div>
-      </div>
-
-      {base.length > 0 && (
-        <>
-          <div className="ph-filtros" style={{ opacity: cargando ? 0.6 : 1 }}>
-            <div className="ph-chips" role="group" aria-label="Filtrar los puestos por situación">
-              {CHIPS.map((c) => {
-                const n = c.clave === 'todos' ? base.length : base.filter(c.cumple).length;
-                const tono = c.clave !== 'todos' && n > 0 ? c.tono : 'gris';
-                return (
-                  <button
-                    key={c.clave}
-                    type="button"
-                    className={`ph-chip ph-chip--${tono}`}
-                    aria-pressed={chip === c.clave}
-                    onClick={() => setChip(chip === c.clave ? 'todos' : c.clave)}
-                    title={chip === c.clave && c.clave !== 'todos' ? 'Quitar este filtro' : `Mostrar solo: ${c.texto.toLowerCase()}`}
-                  >
-                    {c.texto} <strong>{n}</strong>
-                  </button>
-                );
-              })}
-            </div>
-            <div className="ph-buscar-wrap">
-              <input
-                type="text"
-                className="admin-search ph-buscar"
-                placeholder="Buscar puesto, guardia o entidad"
-                aria-label="Buscar puesto, guardia o entidad"
-                value={buscar}
-                onChange={(e) => setBuscar(e.target.value)}
-              />
-              <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
-            </div>
-          </div>
-          <ChipsFiltros cf={cf} />
-        </>
-      )}
-
-      {base.length === 0 ? (
-        <div className="empty-state">{tipo && datos.puestos.length > 0 ? 'No hay puestos de ese tipo en esta fecha.' : <>{esHoy ? 'No hay contratos activos con puestos hoy.' : 'No hay contratos activos con puestos en esta fecha.'} Crea un contrato y sus puestos en Contratos.</>}</div>
-      ) : (
-        <div className="tasks-table-wrapper" style={{ opacity: cargando ? 0.6 : 1 }}>
-          <table className="tasks-table resizable-table ph-tabla" ref={tablaRef} data-fijas="0">
-            <thead>
-              <tr>
-                <th style={{ width: '15%' }}>Estado <ColumnFilter cf={cf} col="estado" /></th>
-                <th style={{ width: '24%' }}>Puesto <ColumnFilter cf={cf} col="contrato" /></th>
-                <th>Quién está <ColumnFilter cf={cf} col="quien" /></th>
-                <th className="ph-th-novedad" style={{ width: 96 }}>Novedad</th>
-                <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {grupos.length === 0 && (
-                <FilaSinResultados columnas={5} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={limpiarTodo} />
-              )}
-              {grupos.map((g) => {
-                const enOrden = g.filas.filter((f) => f.estado.tono === 'verde').length;
-                return [
-                  <tr className="ph-grupo" key={`g${g.contratoId}`}>
-                    <td colSpan={5}>
-                      <div className="ph-grupo-linea">
-                        <span className="ph-grupo-nombre">
-                          <Link to={`/operaciones/contratos/${g.contratoId}`} className="enlace-tabla">{g.entidadNombre} · Contrato n.º {g.contratoNumero}</Link>
-                        </span>
-                        <span className={`status-badge ph-tipo ${g.tipo === 'PUBLICA' ? 'ph-tipo--publica' : 'ph-tipo--privada'}`}>{g.tipo === 'PUBLICA' ? 'Pública' : 'Privada'}</span>
-                        <span className="ph-grupo-orden"><strong>{enOrden} de {g.filas.length}</strong> {g.filas.length === 1 ? 'puesto en orden' : 'puestos en orden'}</span>
-                      </div>
-                    </td>
-                  </tr>,
-                  ...g.filas.map((f) => {
-                    const { p, app: enApp, estado } = f;
-                    const principal: 'bitacora' | 'subir' | 'horarios' = enApp ? 'bitacora' : puedeEscribir && p.cobertura !== 'SIN_HORARIO' ? 'subir' : 'horarios';
-                    const horario = horarioDelPuesto(p);
-                    const horarioTexto = horario.join(' · ');
-                    return (
-                      <tr key={p.puestoId} className="ph-fila">
-                        <td className={`ph-estado-td ph-fila--${estado.tono}`}>
-                          <Insignia tono={estado.tono} Icon={estado.Icon} texto={estado.texto} grande />
-                        </td>
-                        <td>
-                          <div className="ph-clamp2 ph-puesto-nombre" title={p.puestoNombre}>{p.puestoNombre}</div>
-                          {horario.length > 0 && (
-                            <div className="ph-puesto-sub ph-horario" title={horarioTexto}>
-                              {horario.map((t, i) => (
-                                <span key={t}>{i > 0 ? ' · ' : ''}<span className="ph-rango">{t}</span></span>
-                              ))}
-                            </div>
-                          )}
-                        </td>
-                        <td data-label="Quién está"><QuienEsta f={f} esHoy={esHoy} onRegistrar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setFalta({ puesto: p, guardia: g }) : undefined} onBuscar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setPanelLibres({ falta: { puestoId: p.puestoId, puestoNombre: p.puestoNombre, guardia: { cedula: g.cedula, nombre: g.nombre }, ausenciaId: g.ausencia?.id } }) : undefined} /></td>
-                        <td className="ph-novedad-td" data-label="Novedad"><Novedad f={f} /></td>
-                        <td className="col-acciones col-acciones--ancha">
-                          <div className="ph-acciones">
-                            {principal === 'bitacora' && (
-                              <button type="button" className="btn-secondary ph-btn-principal" onClick={() => setBitacoraDe(p)} title="Lo que registraron los guardias en la app este día" data-testid="bitacora-dia-btn">
-                                <BookOpen size={14} aria-hidden />Bitácora del día
-                              </button>
-                            )}
-                            {principal === 'subir' && (
-                              <button type="button" className="btn-secondary ph-btn-principal" onClick={() => setSubiendoPuesto(p.puestoId)} title="Subir la foto de la bitácora de este puesto">
-                                <Camera size={14} aria-hidden />Subir bitácora
-                              </button>
-                            )}
-                            {principal === 'horarios' && (
-                              <button type="button" className="btn-secondary ph-btn-principal" onClick={() => navigate(`/operaciones/horarios?contratoId=${p.contratoId}`)}>
-                                <CalendarDays size={14} aria-hidden />Ver horarios
-                              </button>
-                            )}
-                            <RowActionsMenu actions={accionesDe(f, principal)} label={`Más acciones de ${p.puestoNombre}`} />
-                          </div>
-                        </td>
-                      </tr>
-                    );
-                  }),
-                ];
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
-
+  const modales = (
+    <>
       {falta && (
         <NoLlegoModal
           puestoId={falta.puesto.puestoId}
@@ -634,6 +507,17 @@ export default function PuestosHoy() {
           cubrirId={falta.cubrirId}
           onClose={() => setFalta(null)}
           onSaved={() => { setFalta(null); cargar(); }}
+        />
+      )}
+      {cubriendo && (
+        <CubrirFaltaModal
+          fecha={datos.resumen.fecha}
+          puestos={datos.puestos}
+          yaLlego={(g) => [...app.values()].some((a) => a.guardias.some((x) => x.cedula === g.cedula && !!x.llegadaHora))}
+          onBuscarReemplazo={(x) => { setCubriendo(false); setPanelLibres({ falta: { puestoId: x.puesto.puestoId, puestoNombre: x.puesto.puestoNombre, guardia: { cedula: x.guardia.cedula, nombre: x.guardia.nombre }, ausenciaId: x.guardia.ausencia?.id } }); }}
+          onCambiarReemplazo={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia, cubrirId: x.guardia.ausencia?.id }); }}
+          onRegistrar={(x) => { setCubriendo(false); setFalta({ puesto: x.puesto, guardia: x.guardia }); }}
+          onClose={() => setCubriendo(false)}
         />
       )}
       {panelLibres && (
@@ -675,6 +559,230 @@ export default function PuestosHoy() {
           }}
         />
       )}
+    </>
+  );
+
+  if (movil) {
+    return (
+      <div className="phm-raiz">
+        <PuestosHoyMovil
+          esHoy={esHoy}
+          fecha={fecha}
+          onFecha={setFecha}
+          cargando={cargando}
+          chips={CHIPS.map((c) => ({ clave: c.clave, texto: c.texto, tono: c.tono, n: c.clave === 'todos' ? base.length : base.filter(c.cumple).length }))}
+          chip={chip}
+          onChip={(c) => setChip(c as ChipClave)}
+          tipo={tipo}
+          onTipo={setTipo}
+          buscar={buscar}
+          onBuscar={setBuscar}
+          nLibres={nLibres}
+          onLibres={() => setPanelLibres({})}
+          selectorColumnas={
+            <ColumnPickerMenu
+              columns={columnasHoy}
+              visible={prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k))}
+              pinned={prefsHoy.pinned}
+              maxPinned={prefsHoy.maxPinned}
+              fixedLabel="Puesto"
+              onApply={async (keys, fijas) => { await prefsHoy.set(keys, fijas); }}
+            />
+          }
+          limpiador={<ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />}
+          chipsFiltros={<ChipsFiltros cf={cf} />}
+          cf={cf}
+          nPuestos={cf.filas.length}
+          puedeFaltas={puedeFaltas}
+          onCubrir={() => setCubriendo(true)}
+          grupos={grupos}
+          verNovedad={ver('novedad')}
+          verQuien={ver('quien')}
+          verEstado={ver('estado')}
+          novedad={(f) => <Novedad f={f} />}
+          tonoNovedad={tonoDeNovedad}
+          acciones={accionesDe}
+          puedeEscribir={puedeEscribir}
+          onBitacora={setBitacoraDe}
+          onSubir={setSubiendoPuesto}
+          onHorarios={(id) => navigate(`/operaciones/horarios?contratoId=${id}`)}
+          onRegistrarFalta={(puesto, guardia) => setFalta({ puesto, guardia })}
+          onBuscarReemplazo={(p, g) => setPanelLibres({ falta: { puestoId: p.puestoId, puestoNombre: p.puestoNombre, guardia: { cedula: g.cedula, nombre: g.nombre }, ausenciaId: g.ausencia?.id } })}
+          onLimpiar={limpiarTodo}
+        />
+        {base.length === 0 && (
+          <div className="empty-state">{tipo && datos.puestos.length > 0 ? 'No hay puestos de ese tipo en esta fecha.' : <>{esHoy ? 'No hay contratos activos con puestos hoy.' : 'No hay contratos activos con puestos en esta fecha.'} Crea un contrato y sus puestos en Contratos.</>}</div>
+        )}
+        {modales}
+      </div>
+    );
+  }
+
+  return (
+    <div className="admin-section" style={{ marginBottom: 20 }}>
+      <div className="ph-barra">
+        <h3 className="ph-titulo">
+          {esHoy ? `Hoy en los puestos · ${fechaConDia(datos.resumen.fecha)}` : `En los puestos · ${fechaConDia(datos.resumen.fecha)}`}
+        </h3>
+        <div className="ph-controles">
+          <FilterField label="Tipo">
+            <div style={{ minWidth: 190 }}>
+              <SelectorPropio value={tipo} onChange={(v) => setTipo(v as '' | 'PUBLICA' | 'PRIVADA')} vacio="Públicos y privados" placeholder="Públicos y privados" options={[{ value: 'PUBLICA', label: 'Solo públicos' }, { value: 'PRIVADA', label: 'Solo privados' }]} />
+            </div>
+          </FilterField>
+          {nLibres !== null && (
+            <button
+              type="button"
+              className="btn-secondary ph-btn-libres"
+              onClick={() => setPanelLibres({})}
+              title={`Guardias activos del listado de Operaciones que ${esHoy ? 'hoy' : 'ese día'} no tienen turno de trabajo en ningún horario: descansan o todavía no están en un horario. Incluye a todo el personal, no solo a quien está en un puesto.`}
+              data-testid="libres-hoy-btn"
+            >
+              <UserCheck size={14} aria-hidden />{esHoy ? 'Libres hoy' : 'Libres ese día'} ({nLibres})
+            </button>
+          )}
+          {puedeFaltas && (
+            <button type="button" className="auth-btn ph-btn-libres" onClick={() => setCubriendo(true)} title="Elige a quién hay que cubrir y mira quién está libre" data-testid="cubrir-falta-btn">
+              <Users size={14} aria-hidden />Cubrir una falta
+            </button>
+          )}
+          <SelectorDia fecha={fecha} onChange={setFecha} permitirFuturos />
+        </div>
+      </div>
+
+      {base.length > 0 && (
+        <>
+          <div className="ph-filtros" style={{ opacity: cargando ? 0.6 : 1 }}>
+            <div className="ph-chips" role="group" aria-label="Filtrar los puestos por situación">
+              {CHIPS.map((c) => {
+                const n = c.clave === 'todos' ? base.length : base.filter(c.cumple).length;
+                const tono = c.clave !== 'todos' && n > 0 ? c.tono : 'gris';
+                return (
+                  <button
+                    key={c.clave}
+                    type="button"
+                    className={`ph-chip ph-chip--${tono}`}
+                    aria-pressed={chip === c.clave}
+                    onClick={() => setChip(chip === c.clave ? 'todos' : c.clave)}
+                    title={chip === c.clave && c.clave !== 'todos' ? 'Quitar este filtro' : c.clave === 'cobertura' ? 'Puestos con menos guardias de los pedidos: por una falta sin reemplazo o porque el horario programó menos gente. Pulsa para verlos.' : `Mostrar solo: ${c.texto.toLowerCase()}`}
+                  >
+                    {c.texto} <strong>{n}</strong>
+                  </button>
+                );
+              })}
+            </div>
+            <div className="ph-buscar-wrap">
+              <input
+                type="text"
+                className="admin-search ph-buscar"
+                placeholder="Buscar puesto, guardia o entidad"
+                aria-label="Buscar puesto, guardia o entidad"
+                value={buscar}
+                onChange={(e) => setBuscar(e.target.value)}
+              />
+              <ColumnPickerMenu
+                columns={columnasHoy}
+                visible={prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k))}
+                pinned={prefsHoy.pinned}
+                maxPinned={prefsHoy.maxPinned}
+                fixedLabel="Puesto"
+                onApply={async (keys, fijas) => { await prefsHoy.set(keys, fijas); }}
+              />
+              <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
+            </div>
+          </div>
+          <ChipsFiltros cf={cf} />
+        </>
+      )}
+
+      {base.length === 0 ? (
+        <div className="empty-state">{tipo && datos.puestos.length > 0 ? 'No hay puestos de ese tipo en esta fecha.' : <>{esHoy ? 'No hay contratos activos con puestos hoy.' : 'No hay contratos activos con puestos en esta fecha.'} Crea un contrato y sus puestos en Contratos.</>}</div>
+      ) : (
+        <div className="tasks-table-wrapper" style={{ opacity: cargando ? 0.6 : 1 }}>
+          <table className="tasks-table resizable-table ph-tabla" ref={tablaRef} data-fijas="0">
+            <thead>
+              <tr>
+                {ver('estado') && <th style={{ width: '13%' }}>Estado <ColumnFilter cf={cf} col="estado" /></th>}
+                <th style={{ width: '22%' }}>Puesto <ColumnFilter cf={cf} col="contrato" /></th>
+                {ver('quien') && <th style={{ minWidth: 400 }}>Quién está <ColumnFilter cf={cf} col="quien" /></th>}
+                {ver('novedad') && <th className="ph-th-novedad" style={{ width: 96 }}>Novedad</th>}
+                <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
+              </tr>
+            </thead>
+            <tbody>
+              {grupos.length === 0 && (
+                <FilaSinResultados columnas={nColsHoy} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={limpiarTodo} />
+              )}
+              {grupos.map((g) => {
+                // Un puesto «con reemplazo» también está atendido: cuenta como en orden (el color sigue siendo ámbar para que se vea que hubo una falta).
+                const enOrden = g.filas.filter((f) => f.estado.tono === 'verde' || f.estado.clave === 'cubierta').length;
+                return [
+                  <tr className="ph-grupo" key={`g${g.contratoId}`}>
+                    <td colSpan={nColsHoy}>
+                      <div className="ph-grupo-linea">
+                        <span className="ph-grupo-nombre">
+                          <Link to={`/operaciones/contratos/${g.contratoId}`} className="enlace-tabla">{g.entidadNombre} · Contrato n.º {g.contratoNumero}</Link>
+                        </span>
+                        <span className={`status-badge ph-tipo ${g.tipo === 'PUBLICA' ? 'ph-tipo--publica' : 'ph-tipo--privada'}`}>{g.tipo === 'PUBLICA' ? 'Pública' : 'Privada'}</span>
+                        <span className="ph-grupo-orden"><strong>{enOrden} de {g.filas.length}</strong> {g.filas.length === 1 ? 'puesto en orden' : 'puestos en orden'}</span>
+                      </div>
+                    </td>
+                  </tr>,
+                  ...g.filas.map((f) => {
+                    const { p, app: enApp, estado } = f;
+                    const principal: 'bitacora' | 'subir' | 'horarios' = enApp ? 'bitacora' : puedeEscribir && p.cobertura !== 'SIN_HORARIO' ? 'subir' : 'horarios';
+                    const horario = horarioDelPuesto(p);
+                    const horarioTexto = horario.join(' · ');
+                    return (
+                      <tr key={p.puestoId} className="ph-fila">
+                        {ver('estado') && (
+                          <td className={`ph-estado-td ph-fila--${estado.tono}`}>
+                            <Insignia tono={estado.tono} Icon={estado.Icon} texto={estado.texto} grande />
+                          </td>
+                        )}
+                        <td className={ver('estado') ? undefined : `ph-estado-td ph-fila--${estado.tono}`}>
+                          <div className="ph-clamp2 ph-puesto-nombre" title={p.puestoNombre}>{p.puestoNombre}</div>
+                          {horario.length > 0 && (
+                            <div className="ph-puesto-sub ph-horario" title={horarioTexto}>
+                              {horario.map((t, i) => (
+                                <span key={t}>{i > 0 ? ' · ' : ''}<span className="ph-rango">{t}</span></span>
+                              ))}
+                            </div>
+                          )}
+                        </td>
+                        {ver('quien') && <td data-label="Quién está"><QuienEsta f={f} esHoy={esHoy} onRegistrar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setFalta({ puesto: p, guardia: g }) : undefined} onBuscar={puedeFaltas && p.cobertura !== 'SIN_HORARIO' ? (g) => setPanelLibres({ falta: { puestoId: p.puestoId, puestoNombre: p.puestoNombre, guardia: { cedula: g.cedula, nombre: g.nombre }, ausenciaId: g.ausencia?.id } }) : undefined} /></td>}
+                        {ver('novedad') && <td className="ph-novedad-td" data-label="Novedad"><Novedad f={f} /></td>}
+                        <td className="col-acciones col-acciones--ancha">
+                          <div className="ph-acciones">
+                            {principal === 'bitacora' && (
+                              <button type="button" className="btn-secondary ph-btn-principal" onClick={() => setBitacoraDe(p)} title="Lo que registraron los guardias en la app este día" data-testid="bitacora-dia-btn">
+                                <BookOpen size={14} aria-hidden />Bitácora del día
+                              </button>
+                            )}
+                            {principal === 'subir' && (
+                              <button type="button" className="btn-secondary ph-btn-principal" onClick={() => setSubiendoPuesto(p.puestoId)} title="Subir la foto de la bitácora de este puesto">
+                                <Camera size={14} aria-hidden />Subir bitácora
+                              </button>
+                            )}
+                            {principal === 'horarios' && (
+                              <button type="button" className="btn-secondary ph-btn-principal" onClick={() => navigate(`/operaciones/horarios?contratoId=${p.contratoId}`)}>
+                                <CalendarDays size={14} aria-hidden />Ver horarios
+                              </button>
+                            )}
+                            <RowActionsMenu actions={accionesDe(f, principal)} label={`Más acciones de ${p.puestoNombre}`} />
+                          </div>
+                        </td>
+                      </tr>
+                    );
+                  }),
+                ];
+              })}
+            </tbody>
+          </table>
+        </div>
+      )}
+
+      {modales}
     </div>
   );
 }

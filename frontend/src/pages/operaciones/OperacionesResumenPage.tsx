@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import SelectorPropio from '../../components/common/SelectorPropio';
 import { Navigate, useSearchParams } from 'react-router-dom';
 import { ClipboardList, Layers, ShieldCheck, Timer } from 'lucide-react';
 import PageTabs from '../../components/common/PageTabs';
@@ -81,15 +82,9 @@ export default function OperacionesResumenPage() {
       <>
       <div className="filter-bar">
         <div className="filter-bar-fields">
-          <select
-            className="filter-select"
-            value={filtros.puestoId ?? ''}
-            onChange={(e) => setFiltros((f) => ({ ...f, puestoId: e.target.value }))}
-            aria-label="Puesto"
-          >
-            <option value="">Todos los puestos</option>
-            {puestosFiltro.map((p) => <option key={p.id} value={p.id}>{p.texto}</option>)}
-          </select>
+          <div style={{ minWidth: 260 }}>
+            <SelectorPropio value={String(filtros.puestoId ?? '')} onChange={(v) => setFiltros((f) => ({ ...f, puestoId: v }))} vacio="Todos los puestos" placeholder="Todos los puestos" options={puestosFiltro.map((p) => ({ value: String(p.id), label: p.texto }))} />
+          </div>
           <FilterField label="Desde">
             <div className="filtro-fecha-dateinput">
               <DateInput className="filtro-fecha-dia" value={filtros.desde ?? ''} onChange={(v) => setFiltros((f) => ({ ...f, desde: v }))} max={filtros.hasta || undefined} />

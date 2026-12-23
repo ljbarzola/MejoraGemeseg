@@ -86,7 +86,8 @@ describe('CacaoSuppliersService: ficha del proveedor', () => {
     await a.service.create(
       {
         name: 'Hacienda X',
-        idType: 'RUC',
+        // Pasaporte: admite letras (un RUC o una cédula se validan aparte, ver identificacion.util).
+        idType: 'PASAPORTE',
         idNumber: ' 17abc-01 ',
         email: ' Marta@Example.COM ',
       },
@@ -98,7 +99,7 @@ describe('CacaoSuppliersService: ficha del proveedor', () => {
     expect(datos.data).toMatchObject({
       name: 'Hacienda X',
       companyId: 4,
-      idType: 'RUC',
+      idType: 'PASAPORTE',
       idNumber: '17ABC-01',
       email: 'marta@example.com',
     });
@@ -136,7 +137,7 @@ describe('CacaoSuppliersService: ficha del proveedor', () => {
     a.prisma.cacaoSupplier.findFirst.mockResolvedValue({ name: 'Otro' });
     await expect(
       a.service.create({ name: 'X', idNumber: 'abc123' }, 4),
-    ).rejects.toThrow(/Ya hay un proveedor con esa identificación: Otro/);
+    ).rejects.toThrow(/Esta identificación ya es de Otro/);
     const filtro = a.prisma.cacaoSupplier.findFirst.mock.calls[0][0] as {
       where: {
         companyId: number;

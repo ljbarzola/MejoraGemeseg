@@ -1,4 +1,5 @@
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import SelectPropio from './SelectPropio';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { FileSpreadsheet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -9,7 +10,7 @@ import {
   getReporteGastos, getReporteGastosExcel, getResultadoGestion, type ReporteGastos, type ResultadoGestion,
 } from '../../services/contabilidad-gastos.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
@@ -32,7 +33,7 @@ function Tabla({ cabeza, children, vacio }: { cabeza: ReactNode; children: React
     </div>
   );
 }
-const CABEZA = <><th style={num}>Gastos</th><th style={num}>Sin IVA</th><th style={num}>IVA</th><th style={num}>Total</th><th style={num}>Por pagar</th></>;
+const CABEZA = <><th style={num}>Gastos</th><th style={num}>Subtotal (sin IVA)</th><th style={num}>IVA</th><th style={num}>Total</th><th style={num}>Por pagar</th></>;
 const celdas = (a: { gastos: number; subtotal: number; iva: number; total: number; saldo: number }) => (
   <><td style={num}>{a.gastos}</td><td style={{ ...num, fontWeight: 700 }}>{dinero(a.subtotal)}</td><td style={num}>{dinero(a.iva)}</td><td style={num}>{dinero(a.total)}</td><td style={num}>{a.saldo ? dinero(a.saldo) : '—'}</td></>
 );
@@ -47,7 +48,7 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
   const meses = useMemo(ultimosMeses, []);
   const [mes, setMes] = useState(mesActual());
   const [resultado, setResultado] = useState<ResultadoGestion | null>(null);
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: 'anio', ...rangoDeAtajo('anio') });
+  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const [datos, setDatos] = useState<ReporteGastos | null>(null);
   const [error, setError] = useState('');
   const [bajando, setBajando] = useState(false);
@@ -76,9 +77,9 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
       <div className="dash-barra" style={{ justifyContent: 'space-between' }}>
         <h4 style={{ margin: 0 }}>Resultado de gestión del mes</h4>
         <FilterField label="Mes">
-          <select className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
+          <SelectPropio className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
       </div>
       {r && (
@@ -90,17 +91,17 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
                 ? `${dinero(r.facturado)} en ${r.facturas} facturas menos ${dinero(r.notasCredito)} en notas de crédito`
                 : `${r.facturas} facturas emitidas`} />
             <Contador titulo="Gastos sin IVA" valor={dinero(r.gastos)} color="#6b46c1" detalle={`${r.cantidadGastos} comprobantes del mes`} />
-            <Contador titulo="Resultado" valor={`${r.resultado < 0 ? '−' : ''}${dinero(Math.abs(r.resultado))}`} color={r.resultado >= 0 ? '#2f855a' : '#c53030'}
+            <Contador titulo="Resultado de gestión" valor={`${r.resultado < 0 ? '−' : ''}${dinero(Math.abs(r.resultado))}`} color={r.resultado >= 0 ? '#2f855a' : '#c53030'}
               detalle={r.resultado >= 0 ? 'Facturado menos gastos: a favor' : 'Facturado menos gastos: los gastos fueron mayores'} />
           </KpiFila>
           <p className="gasto-ayuda" style={{ margin: 0 }}>
-            Es una cuenta rápida para gerencia, no el estado de resultados contable: no incluye lo pagado al personal de custodias, la nómina ni las depreciaciones, y compara sin IVA porque el IVA no es ingreso ni gasto de la empresa.
+            Es una cuenta rápida para gerencia (facturado menos gastos, sin IVA); no es lo mismo que «Cobrado menos pagado al personal» del Dashboard, que compara lo cobrado con lo pagado a los custodios. Tampoco es el estado de resultados contable: no incluye lo pagado al personal de custodias, la nómina ni las depreciaciones, y compara sin IVA porque el IVA no es ingreso ni gasto de la empresa.
           </p>
         </>
       )}
 
       <div className="dash-barra" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-        <FiltroFecha label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
+        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
         <button type="button" className="btn-secondary" onClick={excel} disabled={bajando || !valido} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <FileSpreadsheet size={15} /> {bajando ? 'Generando…' : 'Descargar Excel'}
         </button>
@@ -142,7 +143,7 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
           <h4 style={{ margin: '4px 0 0' }}>Viáticos y pasajes por viaje</h4>
           <p className="gasto-ayuda" style={{ margin: 0 }}>
             Gastos de «Alimentación y viáticos» y «Pasajes y transporte del personal», sin IVA, agrupados por el viaje o guía que se anotó al registrarlos.
-            {datos.viaticosPasajes && datos.viaticosPasajes.sinViaje > 0 && ` ${datos.viaticosPasajes.sinViaje} comprobante(s) no tienen viaje indicado.`}
+            {datos.viaticosPasajes && datos.viaticosPasajes.sinViaje > 0 && ` ${datos.viaticosPasajes.sinViaje} ${plural(datos.viaticosPasajes.sinViaje, 'comprobante')} no tienen viaje indicado.`}
           </p>
           <Tabla vacio={!datos.viaticosPasajes || datos.viaticosPasajes.viajes.length === 0}
             cabeza={<tr><th>Viaje o guía</th><th style={num}>Comprobantes</th><th style={num}>Viáticos</th><th style={num}>Pasajes</th><th style={num}>Total</th></tr>}>

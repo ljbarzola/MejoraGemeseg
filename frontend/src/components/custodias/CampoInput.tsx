@@ -1,5 +1,6 @@
 import type { CampoGuia, ValorCampo } from '../../types/custodiaGuia';
 import DateInput from '../common/DateInput';
+import Selector from '../common/Selector';
 
 /**
  * Un campo configurable de la guía (Custodias › Configuración › Campos de la guía), con la entrada que le toca
@@ -31,21 +32,21 @@ export default function CampoInput({
       break;
     case 'LISTA':
       entrada = (
-        <select id={id} className={marca} value={texto} onChange={(e) => onChange(e.target.value || null)}>
+        <Selector id={id} className={marca} value={texto} onChange={(e) => onChange(e.target.value || null)}>
           <option value="">Elegir...</option>
           {campo.opciones.map((o) => <option key={o} value={o}>{o}</option>)}
           {/* Un valor guardado que ya no está entre las opciones se sigue mostrando, para no perderlo sin querer. */}
           {texto && !campo.opciones.includes(texto) && <option value={texto}>{texto}</option>}
-        </select>
+        </Selector>
       );
       break;
     case 'SI_NO':
       entrada = (
-        <select id={id} className={marca} value={valor === true ? 'SI' : valor === false ? 'NO' : ''} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'SI')}>
+        <Selector id={id} className={marca} value={valor === true ? 'SI' : valor === false ? 'NO' : ''} onChange={(e) => onChange(e.target.value === '' ? null : e.target.value === 'SI')}>
           <option value="">Sin responder</option>
           <option value="SI">Sí</option>
           <option value="NO">No</option>
-        </select>
+        </Selector>
       );
       break;
     default:

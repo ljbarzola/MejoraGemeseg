@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { ponerCedulaPersona } from '../../services/custodia.service';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import AvisoCampo from './AvisoCampo';
@@ -33,17 +33,6 @@ export default function PonerCedulaModal({
   const [cedula, setCedula] = useState('');
   const [error, setError] = useState('');
   const [saving, setSaving] = useState(false);
-
-  // Esta ventana puede abrirse sobre otra ventana (el formulario del viaje): Escape cierra solo ésta.
-  useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => {
-      if (e.key !== 'Escape') return;
-      e.stopImmediatePropagation();
-      if (!saving) onClose();
-    };
-    window.addEventListener('keydown', alTeclear, true);
-    return () => window.removeEventListener('keydown', alTeclear, true);
-  }, [onClose, saving]);
 
   const problema = problemaDelDocumento(cedula);
 
@@ -91,7 +80,7 @@ export default function PonerCedulaModal({
           value={cedula}
           // Cédula, pasaporte u otro documento: letras, números y guion, en mayúsculas.
           onChange={(e) => setCedula(e.target.value.replace(/[^A-Za-z0-9-]/g, '').slice(0, 20).toUpperCase())}
-          placeholder="Ej: 0912345678"
+          placeholder="Ej: 0912345675"
           maxLength={20}
           autoComplete="off"
           aria-invalid={!!problema}

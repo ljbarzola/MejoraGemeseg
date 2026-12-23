@@ -21,6 +21,8 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
 import { COLOR_VENCIMIENTO, estadoVencimiento } from '../../utils/procedimientos';
 import { fechaHoraEC } from '../../utils/formatoCampo';
+import '../../components/common/controlesPropios.css';
+import '../../components/custodias/listas/listas.css';
 
 const COLUMNAS: { key: string; label: string }[] = [
   { key: 'categoria', label: 'Categoría' },
@@ -177,7 +179,7 @@ export default function ProcedimientosPage() {
   };
 
   const botonAyuda = (
-    <button type="button" className="btn-secondary btn-icon-toolbar" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funcionan los procedimientos">
+    <button type="button" className="btn-secondary btn-icon-toolbar btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funcionan los procedimientos">
       <HelpCircle size={18} />
     </button>
   );
@@ -198,11 +200,11 @@ export default function ProcedimientosPage() {
 
       <ErrorBanner mensaje={error} />
 
-      <div className="filter-bar" style={{ marginTop: 16 }}>
+      <div className="filter-bar cus-barra" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <CajaBuscar value={busca} onChange={setBusca} placeholder="Buscar por título, categoría o archivo…" />
           <label style={{ display: 'inline-flex', alignItems: 'center', gap: 6, fontSize: '0.88rem', cursor: 'pointer', whiteSpace: 'nowrap' }}>
-            <input type="checkbox" checked={archivados} onChange={(e) => setArchivados(e.target.checked)} />
+            <input type="checkbox" className="chk-propio" checked={archivados} onChange={(e) => setArchivados(e.target.checked)} />
             Mostrar archivados
           </label>
         </div>

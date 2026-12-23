@@ -14,16 +14,18 @@ import {
 } from '../../services/contabilidad-gastos.service';
 import type { Retencion } from '../../services/contabilidad-retenciones.service';
 import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, FORMA_PAGO_LABEL, situacionVencimiento, useCatalogosGastos } from '../../utils/gastos';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { AVISO_CONCILIADO, mensajeDe, textoDia } from '../../utils/facturacion';
 import { descargarBlob } from '../../utils/archivos';
 import '../../pages/contabilidad/gastos.css';
 
 /** Detalle de un gasto: datos del comprobante, valores, pagos y archivo. Desde aquí se paga, edita, anula o adjunta. */
 export default function GastoDetalleModal({
-  gastoId, puedeEscribir, onClose, onCambio,
+  gastoId, puedeEscribir, abrir, onClose, onCambio,
 }: {
   gastoId: number;
   puedeEscribir: boolean;
+  /** «anular» / «editar»: abre directo ese diálogo (desde el menú de la fila). */
+  abrir?: 'anular' | 'editar';
   onClose: () => void;
   onCambio: (mensaje: string) => void;
 }) {
@@ -71,6 +73,21 @@ export default function GastoDetalleModal({
 
   const vigente = g?.estado === 'REGISTRADO';
   const editable = vigente && (g?.pagosManuales ?? 0) === 0;
+  // «Anular» desde la fila: cuando el gasto ya cargó, abre el motivo o explica por qué todavía no se puede.
+  const abrirHecho = useRef(false);
+  useEffect(() => {
+    if (!g || !abrir || abrirHecho.current || !puedeEscribir) return;
+    abrirHecho.current = true;
+    if (abrir === 'editar') {
+      if (!vigente) setError('Este gasto está anulado y no se puede editar.');
+      else if (!editable) setError('Este gasto ya tiene pagos registrados: para editarlo, primero deshaz los pagos.');
+      else setEditando(true);
+      return;
+    }
+    if (!vigente) setError('Este gasto ya está anulado.');
+    else if (!editable) setError(g.retencion ? `Para anularlo, primero anula la retención ${g.retencion.numero}.` : 'Para anularlo, primero deshaz los pagos registrados.');
+    else { setMotivo(''); setErrorAnular(''); setAnulando(true); }
+  }, [g, abrir, puedeEscribir, vigente, editable]);
   const mas = g && puedeEscribir ? [
     ...(editable ? [{ label: 'Editar', icon: <Pencil size={14} />, onClick: () => setEditando(true) }] : []),
     ...(vigente ? [{ label: g.adjuntoNombre ? 'Reemplazar archivo' : 'Adjuntar archivo', icon: <Paperclip size={14} />, onClick: () => archivoRef.current?.click() }] : []),
@@ -105,12 +122,12 @@ export default function GastoDetalleModal({
                 {g.estadoPago === 'VENCIDO' && <div className="gasto-nota gasto-nota--error">{situacionVencimiento(g.diasParaVencer)}: quedan {dinero(g.saldo)} por pagar.</div>}
                 <dl className="gasto-ficha" style={{ margin: 0 }}>
                   {g.emisorNombre ? fila('Empresa', g.emisorNombre) : null}
-                  {fila('Proveedor', <>{g.proveedorNombre}<div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.proveedorIdentificacion}</div></>)}
+                  {fila('Proveedor', <>{g.proveedorNombre}{g.tipoComprobante !== '99' && <div style={{ color: '#718096', fontFamily: 'monospace' }}>{g.proveedorIdentificacion}</div>}</>)}
                   {fila('Fecha de emisión', textoDia(g.fechaEmision))}
-                  {fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}
+                  {g.tipoComprobante !== '99' && fila('Autorización', <span style={{ fontFamily: 'monospace', fontSize: 12 }}>{g.autorizacion}</span>)}
                   {fila('Sustento tributario', g.sustento ? `${g.sustento} · ${cat?.sustentos[g.sustento] ?? ''}` : '')}
                   {fila('Categoría', cat?.categorias[g.categoria] ?? g.categoria)}
-                  {fila('Cuenta contable', g.cuentaCodigo ? <>{g.cuentaCodigo} · {g.cuentaNombre}</> : <span style={{ color: '#718096' }}>Sin cuenta asignada (se elige en Plan de cuentas)</span>)}
+                  {fila('Cuenta contable', g.cuentaCodigo ? <>{g.cuentaCodigo} · {g.cuentaNombre}</> : <span style={{ color: '#718096' }}>Sin cuenta asignada: la categoría de este gasto aún no está enlazada a una cuenta del plan (se enlaza en Contabilidad → Plan de cuentas)</span>)}
                   {fila('Centro de costo', g.centroCosto)}
                   {fila('Forma de pago', g.formaPago === 'CREDITO' ? `Crédito, vence el ${textoDia(g.fechaVencimiento)}` : FORMA_PAGO_LABEL.CONTADO)}
                   {fila('Registrado', g.origen === 'XML' ? 'Importado del XML' : 'A mano')}
@@ -120,7 +137,7 @@ export default function GastoDetalleModal({
                 <div className="gasto-seccion">Valores</div>
                 <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
                   <table className="tasks-table">
-                    <thead><tr><th>Base 15 %</th><th>Base 5 %</th><th>Base 0 %</th><th>No objeto</th><th>Exento</th><th>IVA</th><th>Total</th></tr></thead>
+                    <thead><tr><th title="Lo que cuesta sin IVA y lleva IVA del 15 %">Base 15 %</th><th title="Lo que cuesta sin IVA y lleva IVA del 5 %">Base 5 %</th><th title="Lo que cuesta sin IVA y no lleva IVA">Base 0 %</th><th title="Valores que la ley no considera una venta, por eso no llevan IVA">No objeto de IVA</th><th title="Valores que la ley libera del IVA aunque sí son una venta">Exento de IVA</th><th>IVA</th><th>Total</th></tr></thead>
                     <tbody><tr style={{ fontFamily: 'monospace' }}>
                       <td>{dinero(g.subtotal15)}</td><td>{dinero(g.subtotal5)}</td><td>{dinero(g.subtotal0)}</td><td>{dinero(g.subtotalNoObjeto)}</td>
                       <td>{dinero(g.subtotalExento)}</td><td>{dinero(g.iva)}</td><td style={{ fontWeight: 700 }}>{dinero(g.total)}</td>
@@ -187,7 +204,7 @@ export default function GastoDetalleModal({
               <button type="button" className="btn-secondary" onClick={() => setViendoRet({ id: g.retencion!.id })} title={`Retención ${g.retencion.numero}`} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <FileCheck2 size={15} /> Ver retención
               </button>
-            ) : g && puedeEscribir && vigente && (
+            ) : g && puedeEscribir && vigente && g.tipoComprobante !== '99' && (
               <button type="button" className="btn-secondary" onClick={() => setEmitiendo(true)} disabled={ocupado} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
                 <FileCheck2 size={15} /> Emitir retención
               </button>
@@ -217,9 +234,9 @@ export default function GastoDetalleModal({
         <GastoFormModal gasto={g} onClose={() => setEditando(false)} onGuardado={(d, _n, aviso) => { setEditando(false); actualizado(d, aviso ?? 'Gasto actualizado'); }} />
       )}
       {anulando && g && (
-        <FormModal
+        <FormModal avisarAlDescartar
           title="Anular gasto"
-          descripcion={`El gasto ${g.numero} de ${g.proveedorNombre} dejará de contar en los reportes y en lo que se debe. El registro se conserva.`}
+          descripcion={`El gasto ${g.numero} de ${g.proveedorNombre} dejará de contar en los reportes y en lo que se debe. El registro se conserva.${g.pagos.some((p) => p.conciliado) ? AVISO_CONCILIADO : ""}`}
           onClose={() => setAnulando(false)}
           onSubmit={() => {
             setErrorAnular('');
@@ -240,7 +257,7 @@ export default function GastoDetalleModal({
       {deshaciendo && g && (
         <ConfirmDialog
           title="Deshacer pago"
-          message={`Se quitará el pago de ${dinero(deshaciendo.monto)} del ${textoDia(deshaciendo.fecha)}. El saldo del gasto volverá a subir.`}
+          message={`Se quitará el pago de ${dinero(deshaciendo.monto)} del ${textoDia(deshaciendo.fecha)}. El saldo del gasto volverá a subir.${deshaciendo.conciliado ? AVISO_CONCILIADO : ''}`}
           confirmLabel="Deshacer pago"
           danger
           onConfirm={() => { const p = deshaciendo; setDeshaciendo(null); void accion(() => deshacerPagoGasto(p.id), 'Pago deshecho', 'No se pudo deshacer el pago. Inténtalo de nuevo.'); }}

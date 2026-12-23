@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, Download, FolderPlus, ListTree, Pencil, Plus, Power, Tags, Undo2, Upload } from 'lucide-react';
@@ -7,6 +9,8 @@ import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import PlanCuentaFormModal from '../../components/contabilidad/PlanCuentaFormModal';
@@ -39,6 +43,9 @@ interface FilaArbol { c: Cuenta; prof: number; contexto: boolean }
  * desactivar cuentas (una cuenta nunca se borra); importar y descargar en hoja de cálculo; y el último cambio se puede deshacer.
  * Cada empresa tiene su plan: se elige arriba. «Cuentas por categoría de gasto» enlaza las categorías de gasto con una cuenta.
  */
+const COLUMNAS_TABLA = [{ key: 'nombre', label: 'Nombre' }, { key: 'tipo', label: 'Tipo' }, { key: 'funcion', label: 'Función' }, { key: 'estado', label: 'Estado' }];
+const ANCHO_COL: Record<string, number | undefined> = { tipo: 150, funcion: 130, estado: 110 };
+
 export default function PlanCuentasPage() {
   const { canWrite } = usePermissions();
   const puedeEscribir = canWrite('CONTABILIDAD');
@@ -186,10 +193,12 @@ export default function PlanCuentasPage() {
 
   const sinPlan = !!plan && plan.resumen.total === 0;
   const ultimo = plan?.ultimoCambio ?? null;
-  const columnas = 6;
+  const columnPrefs = useColumnPreferences('contabilidad-plan-cuentas', ['nombre', 'tipo', 'funcion', 'estado']);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
+  const columnas = visibles.length + 2;
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Plan de cuentas"
@@ -199,9 +208,9 @@ export default function PlanCuentasPage() {
             <ContabilidadComoFunciona pantalla="plan-cuentas" />
             <label className="plan-empresa">
               Empresa
-              <select value={empresaId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del plan de cuentas">
+              <SelectPropio value={empresaId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del plan de cuentas">
                 {emisores.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.activo ? '' : ' (desactivada)'}</option>)}
-              </select>
+              </SelectPropio>
             </label>
             <button className="btn-secondary" onClick={descargar} disabled={empresaId === null} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <Download size={15} /> Descargar plan
@@ -271,6 +280,8 @@ export default function PlanCuentasPage() {
                 <div className="filter-bar-actions">
                   <button className="btn-secondary" onClick={expandirTodo} disabled={hayFiltros}>Expandir todo</button>
                   <button className="btn-secondary" onClick={plegarTodo} disabled={hayFiltros}>Plegar todo</button>
+                  <ColumnPickerMenu columns={COLUMNAS_TABLA} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+                    fixedLabel="Código" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
                   <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
                 </div>
               </div>
@@ -278,14 +289,15 @@ export default function PlanCuentasPage() {
 
               <div className="admin-section">
                 <div className="tasks-table-wrapper">
-                  <table className="tasks-table tabla-compacta plan-tabla">
+                  <table className="tasks-table tabla-compacta plan-tabla" data-fijas={columnPrefs.fijas}>
                     <thead>
                       <tr>
                         <th style={{ width: 330 }}>Código <ColumnFilter cf={cf} col="codigo" /></th>
-                        <th>Nombre <ColumnFilter cf={cf} col="nombre" /></th>
-                        <th style={{ width: 150 }}>Tipo <ColumnFilter cf={cf} col="tipo" /></th>
-                        <th style={{ width: 130 }}>Función <ColumnFilter cf={cf} col="funcion" /></th>
-                        <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" /></th>
+                        {visibles.map((k) => (
+                          <th key={k} style={{ width: ANCHO_COL[k] }}>
+                            {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} />
+                          </th>
+                        ))}
                         <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                       </tr>
                     </thead>
@@ -305,7 +317,10 @@ export default function PlanCuentasPage() {
                                 <span className="plan-cod">{c.codigo}</span>
                               </span>
                             </td>
-                            <td>
+                            {visibles.map((k) => {
+                              switch (k) {
+                                case 'nombre': return (
+                            <td key={k}>
                               {puedeEscribir && !contexto ? (
                                 <button type="button" className="plan-nombre-btn plan-nombre" onClick={() => setFormulario({ cuenta: c })}>
                                   {c.nombre}
@@ -313,9 +328,13 @@ export default function PlanCuentasPage() {
                               ) : <span className="plan-nombre">{c.nombre}</span>}
                               {c.categorias > 0 && <span className="plan-chip" style={{ marginLeft: 8 }} title="Es la cuenta de una categoría de gasto">Categoría de gasto</span>}
                             </td>
-                            <td><span className="plan-tipo"><i style={{ background: TIPO_CUENTA_COLOR[c.tipo] }} />{c.tipoEtiqueta}</span></td>
-                            <td><span className={`plan-chip${c.esGrupo ? ' plan-chip--grupo' : ''}`}>{c.esGrupo ? 'Grupo' : 'Movimiento'}</span></td>
-                            <td><span className={`plan-chip ${c.activa ? 'plan-chip--ok' : 'plan-chip--off'}`}>{c.activa ? 'Activa' : 'Desactivada'}</span></td>
+                                );
+                                case 'tipo': return <td key={k}><span className="plan-tipo"><i style={{ background: TIPO_CUENTA_COLOR[c.tipo] }} />{c.tipoEtiqueta}</span></td>;
+                                case 'funcion': return <td key={k}><span className={`plan-chip${c.esGrupo ? ' plan-chip--grupo' : ''}`}>{c.esGrupo ? 'Grupo' : 'Movimiento'}</span></td>;
+                                case 'estado': return <td key={k}><span className={`plan-chip ${c.activa ? 'plan-chip--ok' : 'plan-chip--off'}`}>{c.activa ? 'Activa' : 'Desactivada'}</span></td>;
+                                default: return null;
+                              }
+                            })}
                             <td className="col-acciones">{acciones(c).length > 0 && <RowActionsMenu actions={acciones(c)} />}</td>
                           </tr>
                         );

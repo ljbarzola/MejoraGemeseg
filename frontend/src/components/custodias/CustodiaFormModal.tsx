@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { createPortal } from 'react-dom';
+import ConfirmDialog from '../common/ConfirmDialog';
 import { Plus, Trash2 } from 'lucide-react';
 import {
   buscarClientesCustodia, createCustodia, getCamposCustodia, getCustodia, getPinesCustodia,
@@ -26,6 +26,8 @@ import { firmaConfigurada, fraseFirma, textoFirmaConfigurada } from '../../utils
 import { avisoCedula, avisoContenedor, avisoPlaca, avisoTelefono } from '../../utils/validacionDatos';
 import { borrarBorradorLocal, claveBorrador, guardarBorradorLocal, leerBorradorLocal } from '../../utils/borradorFormulario';
 import { usadosDeTipo } from '../../utils/listasDelViaje';
+import Selector from '../common/Selector';
+import HoraInput from '../common/HoraInput';
 import '../../styles/custodiaForm.css';
 
 interface Persona { nombre: string; cedula: string }
@@ -153,6 +155,8 @@ function sellosParaFormulario(g: GuiaCustodia): {
     if (s.eliminado || typeof s.id !== 'string') continue;
     const fila: SelloFila = { id: s.id, tipo: String(s.tipo ?? ''), numero: String(s.numero ?? '') };
     if (typeof s.contenedor === 'number' && s.contenedor >= 0 && s.contenedor < nCont) (porContenedor[s.contenedor] ??= []).push(fila);
+    // Sello viejo sin contenedor: con un solo contenedor es de ese; con varios queda «sin asignar» hasta que la oficina elija.
+    else if (nCont === 1) (porContenedor[0] ??= []).push(fila);
     else delViaje.push(fila);
   }
   const etiquetas = g.etiquetas ?? {};
@@ -284,6 +288,8 @@ const subtarjeta: React.CSSProperties = { padding: 12, background: '#f8fafc', bo
 const dosColumnas: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 };
 const ayudaTxt: React.CSSProperties = { fontSize: '0.75rem', color: '#718096', margin: '0 0 10px' };
 const grupo: React.CSSProperties = { minWidth: 150 };
+// Chofer y custodios: el nombre y la cédula completos (en 4 columnas de 150 px se cortaban).
+const grupoPersonal: React.CSSProperties = { minWidth: 240, flex: "1 1 240px" };
 
 const ayudaChica: React.CSSProperties = { fontSize: '0.72rem', color: '#718096' };
 
@@ -376,6 +382,9 @@ function validarFormulario(f: FormState, ctx: ContextoValidacion): ErrorCampo[] 
   if (f.fechaLlegada && !f.horaLlegada) poner('horaLlegada', 'Falta la hora de llegada.', 'Hora de llegada');
   if (!f.fechaLlegada && f.horaLlegada) poner('fechaLlegada', 'Falta la fecha de llegada.', 'Fecha de llegada');
   if (llegadaAntesDeSalida(f)) poner('fechaLlegada', 'La llegada no puede ser antes de la salida.', 'Llegada antes de la salida', 'revisar');
+
+  // Sin cliente el viaje no se puede facturar: se elige uno de la lista o se crea ahí mismo.
+  if (!f.clienteNombre.trim()) poner('cliente', 'Elige el cliente de la lista o créalo desde ahí.', 'Cliente');
 
   // Personal
   if (!f.chofer.nombre.trim()) poner('chofer', 'Elige al chofer de la lista.', 'Chofer');
@@ -473,7 +482,6 @@ function formularioDeCopia(c: any): FormState {
     ...form,
     fechaSalida: '', horaSalida: '', fechaLlegada: '', horaLlegada: '',
     numeroGuiaCliente: '',
-    custodioACargo: '',
   };
 }
 
@@ -550,7 +558,7 @@ export default function CustodiaFormModal({
   const llegadaAntes = llegadaAntesDeSalida(form);
 
   const cambiar = (patch: Partial<FormState>) => setForm((f) => ({ ...f, ...patch }));
-  const onInput = (e: React.ChangeEvent<HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement>) =>
+  const onInput = (e: { target: { name: string; value: string } }) =>
     setForm((f) => ({ ...f, [e.target.name]: e.target.value }));
 
   // Autoguardado del borrador (con una pausa corta mientras se teclea); si el formulario vuelve a lo de partida, se borra.
@@ -901,7 +909,7 @@ export default function CustodiaFormModal({
       ? 'Este viaje ya llegó: si cambias el tipo o el personal, cambia también lo que se paga en Contabilidad.'
       : 'Corrige los datos del viaje. Su estado se cambia desde el listado.')
     : copiaDe
-      ? 'Se copiaron los datos del servicio. Las fechas y el número de guía del cliente quedan vacíos: complétalos para este viaje.'
+      ? 'Se copiaron el cliente, la ruta, el personal y los datos del servicio. Las fechas y el número de guía del cliente quedan vacíos, y los sellos no se copian (los anota el custodio en cada viaje): complétalos para este viaje.'
       : 'Registra un viaje de custodia como en la hoja de ruta. Después de guardarlo podrás descargar su orden en PDF.';
 
   return (
@@ -932,13 +940,13 @@ export default function CustodiaFormModal({
       {/* 1. Servicio */}
       <Bloque titulo="Servicio" tono="neutro">
         <div className="form-row">
-          <div className="form-group" style={grupo}>
+          <div className="form-group" style={{ minWidth: 190 }}>
             <label htmlFor={ID('tipo')}>Tipo de servicio *</label>
-            <select id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
+            <Selector id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
               <option value="HACIENDA">Hacienda</option>
               <option value="PUERTO">Contenedores</option>
               <option value="VIP">VIP</option>
-            </select>
+            </Selector>
           </div>
           <div className="form-group" style={grupo}>
             <label>Número de guía</label>
@@ -975,8 +983,8 @@ export default function CustodiaFormModal({
           </div>
         </div>
         <div className="form-row">
-          <div className="form-group" style={{ minWidth: 280 }}>
-            <label>Cliente</label>
+          <div id={ID('cliente')} className={`form-group${mensajeDe('cliente') ? ' campo-invalido' : ''}`} style={{ minWidth: 280 }}>
+            <label>Cliente <span style={{ color: "#c53030" }}>*</span></label>
             <ClienteSelect
               value={{ id: form.clienteId, nombre: form.clienteNombre }}
               onChange={(c) => {
@@ -984,23 +992,24 @@ export default function CustodiaFormModal({
                 cambiar({ clienteId: c?.id ?? null, clienteNombre: c?.name ?? '' });
               }}
             />
+            {mensajeDe('cliente') && <MensajeError mensaje={mensajeDe('cliente')} />}
           </div>
           <div className="form-group" style={grupo}>
             <label htmlFor={ID('ruta')}>Ruta (opcional)</label>
-            <select id={ID('ruta')} value={form.rutaId ?? ''} onChange={(e) => elegirRuta(e.target.value)}>
+            <Selector id={ID('ruta')} value={form.rutaId ?? ''} onChange={(e) => elegirRuta(e.target.value)}>
               <option value="">Sin ruta</option>
               {rutas.map((r) => <option key={r.id} value={r.id}>{r.nombre}{r.activo ? '' : ' (desactivada)'}</option>)}
-            </select>
+            </Selector>
           </div>
         </div>
         <div className="form-row">
           {contactos.length > 0 && (
             <div className="form-group" style={grupo}>
               <label>Contacto del cliente</label>
-              <select value="" onChange={(e) => elegirContacto(e.target.value)}>
+              <Selector value="" onChange={(e) => elegirContacto(e.target.value)}>
                 <option value="">Elegir un contacto...</option>
                 {contactos.map((c) => <option key={c.id} value={c.id}>{c.name}{c.role ? ` (${c.role})` : ''}</option>)}
-              </select>
+              </Selector>
             </div>
           )}
           <div className="form-group" style={grupo}>
@@ -1027,7 +1036,7 @@ export default function CustodiaFormModal({
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label htmlFor={ID('horaSalida')}>Hora de salida</label>
-                <input id={ID('horaSalida')} type="time" name="horaSalida" value={form.horaSalida} onChange={onInput} className={marca('horaSalida')} />
+                <HoraInput id={ID('horaSalida')} name="horaSalida" value={form.horaSalida} onChange={(v) => cambiar({ horaSalida: v })} className={marca('horaSalida')} />
               </div>
             </div>
             {(mensajeDe('fechaSalida') || mensajeDe('horaSalida')) && <MensajeError mensaje={mensajeDe('fechaSalida') ?? mensajeDe('horaSalida')} />}
@@ -1056,7 +1065,7 @@ export default function CustodiaFormModal({
               </div>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label htmlFor={ID('horaLlegada')}>Hora de llegada</label>
-                <input id={ID('horaLlegada')} type="time" name="horaLlegada" value={form.horaLlegada} onChange={onInput} className={llegadaAntes || mensajeDe('horaLlegada') ? 'input-error' : undefined} />
+                <HoraInput id={ID('horaLlegada')} name="horaLlegada" value={form.horaLlegada} onChange={(v) => cambiar({ horaLlegada: v })} className={llegadaAntes || mensajeDe('horaLlegada') ? 'input-error' : undefined} />
               </div>
             </div>
             {llegadaAntes
@@ -1081,9 +1090,10 @@ export default function CustodiaFormModal({
         ayuda="Escribe para buscar por nombre o cédula entre los guardias del listado propio de Operaciones y Custodias (la cédula es opcional: quien aún no la tiene aparece como «Sin cédula»). Si alguien no está, usa «Créalo aquí» al pie de la lista. Puedes agregar hasta 4 custodios."
       >
         <div className="form-row" id={ID('personal')}>
-          <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupo}>
+          <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupoPersonal}>
             <EmpleadoSelect
               label="Chofer"
+              cargoNuevo="Chofer"
               value={form.chofer}
               onChange={(v) => cambiar({ chofer: v })}
               excludeCedulas={form.custodios.map((c) => c.cedula).filter(Boolean)}
@@ -1096,7 +1106,7 @@ export default function CustodiaFormModal({
           {form.custodios.map((c, i) => {
             const otros = [form.chofer, ...form.custodios.filter((_, j) => j !== i)];
             return (
-              <div id={ID(`custodio-${i}`)} className={`form-group${mensajeDe(`custodio-${i}`) ? ' campo-invalido' : ''}`} style={grupo} key={i}>
+              <div id={ID(`custodio-${i}`)} className={`form-group${mensajeDe(`custodio-${i}`) ? ' campo-invalido' : ''}`} style={grupoPersonal} key={i}>
                 <EmpleadoSelect
                   label={`Custodio ${i + 1}`}
                   value={c}
@@ -1135,7 +1145,7 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
             <label htmlFor={ID('custodioACargo')}>Custodio a cargo <span style={{ color: '#c53030' }}>*</span></label>
-            <select
+            <Selector
               id={ID('custodioACargo')}
               className={marca('custodioACargo')}
               value={form.custodioACargo}
@@ -1143,14 +1153,14 @@ export default function CustodiaFormModal({
             >
               <option value="">Elegir...</option>
               {personasDelViaje.map((p) => <option key={p.rol} value={p.rol}>{p.etiqueta} · {p.nombre}{cedulaMostrable(p.cedula) ? ` (${p.cedula})` : ''}</option>)}
-            </select>
+            </Selector>
             <MensajeError mensaje={mensajeDe('custodioACargo')} />
           </div>
         </div>
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>
             <label htmlFor={ID('intervaloSel')}>Marcar cada</label>
-            <select
+            <Selector
               id={ID('intervaloSel')}
               value={form.intervaloSel}
               onChange={(e) => cambiar({ intervaloSel: e.target.value, ...(e.target.value === 'otro' ? {} : { intervaloOtro: '' }) })}
@@ -1158,7 +1168,7 @@ export default function CustodiaFormModal({
               <option value="">Lo configurado{configFirmas ? ` (${configFirmas.intervaloMarcacionMin} min)` : ''}</option>
               {INTERVALOS_MARCACION_SUGERIDOS.map((n) => <option key={n} value={String(n)}>{n} min</option>)}
               <option value="otro">Otro…</option>
-            </select>
+            </Selector>
             <span style={{ fontSize: '0.72rem', color: '#a0aec0' }}>Cada cuántos minutos el custodio marca «todo en orden» mientras va en camino.</span>
           </div>
           {form.intervaloSel === 'otro' && (
@@ -1184,6 +1194,34 @@ export default function CustodiaFormModal({
           tono="azul"
           ayuda={`Hasta ${MAX_CONTENEDORES}. Puedes dejarlos vacíos: el custodio los anota en campo y es obligatorio que haya al menos uno antes de llegar. Si registras uno, su número es obligatorio. El chofer del cabezal no es personal de Gemeseg: se escribe a mano.`}
         >
+          {(form.sellosViaje ?? []).length > 0 && form.contenedores.length > 1 && (
+            <div style={{ ...tarjeta, borderColor: '#fbd38d', background: '#fffaf0' }} role="status" data-testid="sellos-sin-contenedor">
+              <strong style={{ fontSize: '0.85rem', color: '#975a16' }}>Sellos sin contenedor asignado ({form.sellosViaje.length})</strong>
+              <p style={{ ...ayudaChica, margin: '2px 0 8px' }}>Estos sellos se anotaron antes de que cada sello fuera de un contenedor. No se pierde ninguno: elige a qué contenedor pertenece cada uno.</p>
+              {form.sellosViaje.map((s, k) => (
+                <div key={s.id} className="form-row" style={{ alignItems: 'flex-end', marginBottom: 6 }}>
+                  <div className="form-group" style={{ minWidth: 200 }}>
+                    <label htmlFor={ID(`sello-suelto-${k}`)}>{s.tipo}{s.numero ? ` · ${s.numero}` : ''}</label>
+                    <Selector
+                      id={ID(`sello-suelto-${k}`)} value=""
+                      onChange={(e) => {
+                        const j = Number(e.target.value);
+                        if (!Number.isInteger(j)) return;
+                        setForm((f) => ({
+                          ...f,
+                          sellosViaje: f.sellosViaje.filter((x) => x.id !== s.id),
+                          contenedores: f.contenedores.map((c, ci) => (ci === j ? { ...c, sellos: [...(c.sellos ?? []), s] } : c)),
+                        }));
+                      }}
+                    >
+                      <option value="">Elegir contenedor…</option>
+                      {form.contenedores.map((c, ci) => <option key={ci} value={String(ci)}>{ci + 1} · {c.numero.trim() || 'sin número'}</option>)}
+                    </Selector>
+                  </div>
+                </div>
+              ))}
+            </div>
+          )}
           {form.contenedores.map((c, i) => (
             <div key={i} style={tarjeta}>
               <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
@@ -1224,7 +1262,7 @@ export default function CustodiaFormModal({
                 </div>
                 <div className="form-group" style={grupo}>
                   <label htmlFor={ID(`contenedor-${i}-cedula`)}>Cédula del chofer</label>
-                  <input id={ID(`contenedor-${i}-cedula`)} value={c.choferCedula} onChange={(e) => setContenedor(i, { choferCedula: e.target.value })} placeholder="Ej: 0912345678" />
+                  <input id={ID(`contenedor-${i}-cedula`)} value={c.choferCedula} onChange={(e) => setContenedor(i, { choferCedula: e.target.value })} placeholder="Ej: 0912345675" />
                   <AvisoCampo aviso={avisoCedula(c.choferCedula)} />
                 </div>
                 <div className="form-group" style={grupo}>
@@ -1242,13 +1280,13 @@ export default function CustodiaFormModal({
               <div className="form-row" style={{ paddingTop: 10, borderTop: '1px dashed #e2e8f0' }}>
                 <div className="form-group" style={{ minWidth: 200 }}>
                   <label htmlFor={ID(`contenedor-${i}-cabina`)}>Custodio de cabina interna</label>
-                  <select
+                  <Selector
                     id={ID(`contenedor-${i}-cabina`)} className={marca(`contenedor-${i}-cabina`)}
                     value={c.cabinaCustodio} onChange={(e) => setContenedor(i, { cabinaCustodio: e.target.value as RefCustodio | '' })}
                   >
                     <option value="">Sin elegir</option>
                     {custodiosConNombre.map((x) => <option key={x.ref} value={x.ref}>{x.etiqueta}: {x.nombre}</option>)}
-                  </select>
+                  </Selector>
                   <MensajeError mensaje={mensajeDe(`contenedor-${i}-cabina`)} />
                 </div>
                 <div className="form-group" style={grupo}>
@@ -1289,7 +1327,7 @@ export default function CustodiaFormModal({
             </div>
             <div className="form-group" style={grupo}>
               <label htmlFor={ID('furgonChoferCedula')}>Cédula del chofer</label>
-              <input id={ID('furgonChoferCedula')} name="furgonChoferCedula" value={form.furgonChoferCedula} onChange={onInput} placeholder="Ej: 0912345678" />
+              <input id={ID('furgonChoferCedula')} name="furgonChoferCedula" value={form.furgonChoferCedula} onChange={onInput} placeholder="Ej: 0912345675" />
               <AvisoCampo aviso={avisoCedula(form.furgonChoferCedula)} />
             </div>
           </div>
@@ -1358,12 +1396,12 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 260, maxWidth: 360 }}>
             <label htmlFor={ID('firmaMomento')}>Momento de la firma</label>
-            <select id={ID('firmaMomento')} name="firmaMomento" value={form.firmaMomento} onChange={onInput}>
+            <Selector id={ID('firmaMomento')} name="firmaMomento" value={form.firmaMomento} onChange={onInput}>
               <option value="">{firmaDeConfig ? `${etiquetaMomento(firmaDeConfig.momento)} (lo configurado)` : 'Lo configurado'}</option>
               <option value="SALIDA">Al salir</option>
               <option value="LLEGADA">Al llegar</option>
               <option value="AMBOS">En los dos momentos</option>
-            </select>
+            </Selector>
             {form.firmaMomento ? (
               <span style={ayudaChica}>
                 Solo para este viaje.{firmaDeConfig && ` Lo configurado sería: ${fraseFirma(firmaDeConfig.momento)}.`}
@@ -1385,30 +1423,18 @@ export default function CustodiaFormModal({
         <textarea id={ID('observaciones')} name="observaciones" value={form.observaciones} onChange={onInput} rows={2} placeholder="Ej: El cliente pide llamar 30 minutos antes de llegar." />
       </div>
 
-      {confirmandoCierre && createPortal(
-        <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => setConfirmandoCierre(false)}>
-          <div className="modal" style={{ maxWidth: 460 }} role="alertdialog" aria-modal="true" aria-labelledby="cierre-borrador-titulo" onClick={(e) => e.stopPropagation()}>
-            <div className="modal-header"><h3 id="cierre-borrador-titulo">Hay cambios sin guardar</h3></div>
-            <div className="modal-body">
-              <p style={{ margin: 0, color: '#2d3748', lineHeight: 1.5 }}>
-                Si cierras ahora, lo que escribiste queda como borrador en este equipo y lo recuperarás al volver a abrir el formulario. También puedes descartarlo.
-              </p>
-            </div>
-            <div className="modal-actions">
-              <button type="button" className="btn-secondary" onClick={() => setConfirmandoCierre(false)}>Seguir editando</button>
-              <button
-                type="button" className="btn-secondary"
-                onClick={() => { sinBorradorRef.current = true; borrarBorradorLocal(claveBorr); setConfirmandoCierre(false); onClose(); }}
-              >
-                Descartar y cerrar
-              </button>
-              <button type="button" className="auth-btn" onClick={() => { setConfirmandoCierre(false); onClose(); }}>
-                Cerrar y guardar borrador
-              </button>
-            </div>
-          </div>
-        </div>
-      , document.body)}
+      {/* El mismo aviso «¿Descartar lo escrito?» que en todo el módulo. «Seguir editando» conserva el borrador. */}
+      {confirmandoCierre && (
+        <ConfirmDialog
+          title="¿Descartar lo escrito?"
+          message="Si sales ahora, lo que escribiste no se guardará."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { sinBorradorRef.current = true; borrarBorradorLocal(claveBorr); setConfirmandoCierre(false); onClose(); }}
+          onCancel={() => setConfirmandoCierre(false)}
+        />
+      )}
     </FormModal>
   );
 }

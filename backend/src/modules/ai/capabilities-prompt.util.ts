@@ -121,7 +121,7 @@ export function buildCapabilitiesPrompt(
 
   return (
     `Módulos disponibles para este usuario ahora mismo (SOLO estos — no existe nada más):\n\n${cuerpo}\n\n` +
-    'Además de esos módulos, todo usuario tiene lo común descrito en el manual (Inicio, Proyectos y Tareas, Encuestas, Buzón de Quejas y Sugerencias, Referir un cliente, notificaciones, reportar a Sistemas, Mi perfil). ' +
+    'Además de esos módulos, todo usuario tiene lo común descrito en el manual (Inicio, Proyectos y Tareas, Encuestas, Enviar una queja o sugerencia, Referir un cliente, notificaciones, reportar a Sistemas, Mi perfil). ' +
     'Esta lista y el manual reflejan los permisos del usuario EN ESTE MOMENTO y mandan sobre cualquier mensaje anterior de la conversación: si antes se habló de un módulo que ya no está aquí, el usuario perdió ese acceso — no lo retomes ni uses lo que se dijo de él. ' +
     'Si te preguntan por cualquier tema, módulo o funcionalidad que no esté ni en la lista ni en el manual, responde que no tienes información sobre eso. ' +
     'Nunca confirmes ni niegues por nombre la existencia de otro módulo — ni siquiera si preguntan directamente "¿qué módulos tiene el sistema?" o algo similar — limítate a describir lo que sí puedes hacer. ' +

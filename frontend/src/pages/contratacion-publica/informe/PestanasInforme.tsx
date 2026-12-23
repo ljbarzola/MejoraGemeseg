@@ -1,18 +1,20 @@
 import { useEffect, useMemo, useState } from 'react';
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import { KpiFila, SinDatos, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
 import TablaFiltrable, { type ColumnaTabla } from '../../../components/contratacion-publica/TablaFiltrable';
+import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
 import { ColumnasApiladas, ColumnasMes, EvolucionCartera, LineaValor, RankingCP, Reparto, SeccionCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
 import MapaProvinciasCP, { type ProvinciaMapa } from '../../../components/contratacion-publica/MapaProvinciasCP';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { getEvolucionEconomista, type DashboardCP, type EvolucionEconomista, type InformeEconomista } from '../../../services/contratacion-publica.service';
 import {
-  AMBAR, AZUL, BotonIr, COLOR_REGION, ETQ_REGION, ROJO, Variacion, diaMes, entidadesDe, mesAbrev, mesActual, mesEje, nombreMes, plural, queFiltros,
+  AMBAR, AZUL, BotonIr, fraseTop3, COLOR_REGION, ETQ_REGION, ROJO, Variacion, diaMes, entidadesDe, mesAbrev, mesActual, mesEje, nombreMes, plural, queFiltros,
   soloMes, sumarMes, type NavCP,
 } from './informeComun';
-import { COLS_ACTIVAS, COLS_CUR, COLS_ORDENES, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
+import { COLS_ACTIVAS, COLS_ORDENES, COLUMNAS_ORDENES, ORDENES_VISIBLES } from './informeTablas';
 import { NOTA_PROYECCION, Rotulo, TablaRegiones } from './ResumenInforme';
 
 // Pestañas del informe dentro del Dashboard de Contratación Pública (v3.1, 2026-12-16). Cada tema una vez, con su gráfico según el
@@ -73,13 +75,9 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
         accion={
           <div className="cp3-rango">
             <label htmlFor="cp-desde">De</label>
-            <select id="cp-desde" value={desde} onChange={(e) => setDesde(e.target.value)}>
-              {MESES_LINEA.filter((m) => m <= hasta).map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-            </select>
+            <div style={{ width: 150 }}><SelectorPropio id="cp-desde" value={desde} onChange={setDesde} options={MESES_LINEA.filter((m) => m <= hasta).map((m) => ({ value: m, label: nombreMes(m) }))} /></div>
             <label htmlFor="cp-hasta">a</label>
-            <select id="cp-hasta" value={hasta} onChange={(e) => setHasta(e.target.value)}>
-              {MESES_LINEA.filter((m) => m >= desde).map((m) => <option key={m} value={m}>{nombreMes(m)}</option>)}
-            </select>
+            <div style={{ width: 150 }}><SelectorPropio id="cp-hasta" value={hasta} onChange={setHasta} options={MESES_LINEA.filter((m) => m >= desde).map((m) => ({ value: m, label: nombreMes(m) }))} /></div>
           </div>
         }
       >
@@ -101,9 +99,9 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
       <Tarjeta
         titulo={`$ por entidad y mes · ${anio}`}
         hint={`Reparto calculado con las órdenes por días de servicio. Con asterisco: la orden empezó o terminó a mitad de mes.${inf.enCurso ? ` ${soloMes(inf.mes)} es una proyección.` : ''}`}
-        accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver entidades</BotonIr>}
+        accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver entidades</BotonIr>}
       >
-        <TablaFiltrable filas={inf.matriz.filas} columnas={columnasMatriz} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
+        <TablaFiltrableColumnas claveColumnas="cp-informe-matriz" filas={inf.matriz.filas} columnas={columnasMatriz} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
       </Tarjeta>
 
       <div id="entidades-activas">
@@ -112,7 +110,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
           hint={`${plural(inf.resumenMes.contratos, 'orden', 'órdenes')} · ${dinero(inf.kpis.mes.prorrateado)} calculado con las órdenes por días de servicio.`}
           accion={<BotonIr onClick={() => nav.contratos(idsMes, queFiltros(nav, 'Con servicio'))}>Ver en Contratos</BotonIr>}
         >
-          <TablaFiltrable filas={inf.resumenMes.activos} columnas={COLS_ACTIVAS} clave={(x) => x.id} vacio="Sin órdenes con servicio en este mes." titulo="Órdenes del mes" />
+          <TablaFiltrableColumnas claveColumnas="cp-informe-ordenes-mes" filas={inf.resumenMes.activos} columnas={COLS_ACTIVAS} clave={(x) => x.id} vacio="Sin órdenes con servicio en este mes." titulo="Órdenes del mes" />
         </Tarjeta>
       </div>
     </div>
@@ -206,49 +204,8 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
 }
 
 // ---------------------------------------------------------------- CUR y cobros
-
-export function TabCur({ inf, nav }: { inf: InformeEconomista; nav: NavCP }) {
-  const k = inf.kpis.curAtrasados;
-  const h = inf.curHistorial;
-  const meses = inf.cur.reduce((s, c) => s + c.atrasados, 0);
-  const ids = inf.cur.map((c) => c.id);
-  const ir = () => nav.contratos(ids, queFiltros(nav, 'CUR atrasados'));
-  return (
-    <div className="dash-pila">
-      <KpiFila className="cp3-kpis">
-        <button type="button" className="dash-kpi" onClick={ir} disabled={!k.casos}>
-          <span className="dash-kpi-t">Órdenes sin CUR al día</span>
-          <span className="dash-kpi-v">{k.casos}</span>
-          <span className="dash-kpi-d">{k.casos ? 'con comprobantes por emitir' : 'todo al día'}</span>
-          {k.casos > 0 && <span className="cp3-ir">Ver en Contratos</span>}
-        </button>
-        <div className={`dash-kpi${k.casos > 0 ? ' dash-kpi--rojo' : ''}`}>
-          <span className="dash-kpi-t">Valor por cobrar</span>
-          <span className="dash-kpi-v">{dinero(k.valor)}</span>
-          <span className="dash-kpi-d">meses sin CUR × valor mensual</span>
-        </div>
-        <div className="dash-kpi">
-          <span className="dash-kpi-t">Meses sin CUR</span>
-          <span className="dash-kpi-v">{meses}</span>
-          <span className="dash-kpi-d">suma de todas las órdenes</span>
-        </div>
-      </KpiFila>
-      <Tarjeta titulo="Órdenes con CUR atrasados" hint="CUR: el comprobante que permite cobrar cada mes de servicio." accion={k.casos > 0 ? <BotonIr onClick={ir}>Ver en Contratos</BotonIr> : undefined}>
-        <ul className="cp3-explica" aria-label="Cómo se calcula">
-          <li><strong>Meses cumplidos:</strong> meses completos de servicio desde el inicio de la orden hasta su fin o hasta el {diaMes(inf.corte)} (lo que llegue antes).</li>
-          <li><strong>Meses sin CUR</strong> = meses cumplidos − CUR registrados en la orden. <strong>Valor por cobrar</strong> = meses sin CUR × valor mensual de la orden.</li>
-          <li><strong>Cuándo aparece:</strong> una orden vigente, desde 2 meses sin CUR (1 mes es normal: el CUR de un mes se emite al siguiente) o si la observación dice «pendiente»; una orden terminada, con cualquier mes sin CUR. Las órdenes por iniciar no aparecen hasta cumplir su primer mes.</li>
-        </ul>
-        <TablaFiltrable filas={inf.cur} columnas={COLS_CUR} clave={(x) => x.id} vacio="Ninguna orden tiene CUR atrasados." titulo="CUR atrasados" />
-      </Tarjeta>
-      {h.length >= 2 && (
-        <Tarjeta titulo="Valor por cobrar mes a mes" hint="Clic en un mes para verlo.">
-          <ColumnasMes columnas={h.map((x) => ({ clave: x.mes, etiqueta: mesEje(x.mes), valor: x.valor, detalle: plural(x.casos, 'orden', 'órdenes') }))} color={ROJO} aria="Valor de CUR atrasados por mes" alto={200} onClick={(c) => nav.tab('cur', { mes: c.clave })} />
-        </Tarjeta>
-      )}
-    </div>
-  );
-}
+// Vive en TabCobros.tsx (seguimiento mes a mes de cada orden).
+export { TabCur } from './TabCobros';
 
 // ---------------------------------------------------------------- Puestos y regiones
 
@@ -259,8 +216,25 @@ export function TabPuestos({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
   const regs = ['COSTA', 'SIERRA', 'AMAZONIA', 'INSULAR', 'SIN_REGION'].filter((r) => inf.serie.some((p) => (p.porRegion?.[r]?.prorrateado ?? 0) > 0));
   const vig = (ids: number[], que: string) => nav.contratos(ids, queFiltros(nav, `${que} · vigentes al ${corte}`));
   const todas = s.porRegion.flatMap((r) => r.ids);
+  const horasTarjeta = [...['24', '12', '10', '8'].map((h) => ({ h, etiqueta: `${h} horas` })), ...(s.porHoras.some((x) => x.horas === 'OTRO') ? [{ h: 'OTRO', etiqueta: 'Otras o sin dato' }] : [])];
   return (
     <div className="dash-pila">
+      <SeccionCP titulo="Por horas contratadas en la orden" texto={`Puestos vigentes al ${corte} según las horas del servicio que dice cada orden. Operaciones los cuenta por la jornada que se eligió en cada puesto, por eso los totales pueden ser distintos.`}>
+        <KpiFila className="cp3-kpis">
+          {horasTarjeta.map(({ h, etiqueta }) => {
+            const x = s.porHoras.find((p) => p.horas === h);
+            return (
+              <button key={h} type="button" className="dash-kpi" onClick={() => vig(x?.ids ?? [], etiqueta)} title={`Ver las órdenes de ${etiqueta.toLowerCase()}`}>
+                <span className="dash-kpi-t">{etiqueta}</span>
+                <span className="dash-kpi-v">{x?.puestos ?? 0}</span>
+                <span className="dash-kpi-d">{plural(x?.puestos ?? 0, 'puesto', 'puestos')} · {plural(x?.ordenes ?? 0, 'orden', 'órdenes')} · {dinero(x?.mensual ?? 0)}/mes</span>
+                <span className="cp3-ir">Ver en Contratos</span>
+              </button>
+            );
+          })}
+        </KpiFila>
+      </SeccionCP>
+
       <SeccionCP titulo="Dónde y cuántos" texto={`Órdenes y puestos vigentes al ${corte}.`}>
         <div className="cp3-grid cp3-grid--12">
           <Tarjeta titulo="Por región" hint="Clic en una región para ver sus órdenes." accion={<BotonIr onClick={() => vig(todas, 'Todas las regiones')}>Ver en Contratos</BotonIr>}>
@@ -284,27 +258,21 @@ export function TabPuestos({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
               </div>
             )}
           </Tarjeta>
-          <Tarjeta titulo={`${plural(s.puestos, 'puesto', 'puestos')} por horas del servicio`} hint="24 horas = día y noche, todos los días. Clic para ver las órdenes."
-            accion={<BotonIr onClick={() => vig(todas, 'Todas')}>Ver en Contratos</BotonIr>}>
-            <RankingCP filas={s.porHoras.map((h) => ({ clave: h.horas, etiqueta: h.etiqueta, valor: h.puestos, texto: plural(h.puestos, 'puesto', 'puestos'), pct: s.puestos ? Math.round((h.puestos / s.puestos) * 1000) / 10 : 0, nota: plural(h.ordenes, 'orden', 'órdenes') }))}
-              onClick={(f) => { const h = s.porHoras.find((x) => x.horas === f.clave); if (h) vig(h.ids, h.etiqueta); }} vacio="Sin puestos vigentes." />
-            {s.armas.length > 0 && (
-              <>
-                <h4 className="cp3-subtitulo">Armas de esas órdenes</h4>
-                <RankingCP filas={s.armas.map((a) => ({ clave: a.clave, etiqueta: a.etiqueta, valor: a.total, texto: String(a.total), nota: plural(a.ordenes, 'orden', 'órdenes') }))} color="#4a5568" />
-              </>
+          <Tarjeta titulo="Armas de las órdenes" hint="Armas de Operaciones asignadas a los puestos de las órdenes vigentes.">
+            {s.armas.length === 0 ? <SinDatos texto="Ninguna orden vigente tiene armas asignadas en el inventario." /> : (
+              <RankingCP filas={s.armas.map((a) => ({ clave: a.clave, etiqueta: a.etiqueta, valor: a.total, texto: String(a.total), nota: plural(a.ordenes, 'orden', 'órdenes') }))} color="#4a5568" />
             )}
           </Tarjeta>
         </div>
       </SeccionCP>
 
       <SeccionCP titulo="Mes a mes" texto="$ de cada mes por región.">
-        <Tarjeta titulo={`$ del mes por región · ${anio}`} hint="Clic en un mes para verlo." accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver por región</BotonIr>}>
+        <Tarjeta titulo={`$ del mes por región · ${anio}`} hint="Clic en un mes para verlo." accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver por región</BotonIr>}>
           <ColumnasApiladas
             etiquetas={inf.serie.map((p) => mesEje(p.mes, anio))}
             series={regs.map((r) => ({ clave: r, nombre: ETQ_REGION[r], color: COLOR_REGION[r], valores: inf.serie.map((p) => p.porRegion?.[r]?.prorrateado ?? 0) }))}
             estimado={inf.enCurso ? inf.serie.length - 1 : undefined} aria="$ del mes por región, mes a mes"
-            onClick={(i) => nav.tab('entidades', { mes: inf.serie[i].mes })}
+            onClick={(i) => nav.tab('ordenes', { mes: inf.serie[i].mes, ancla: 'sec-entidades' })}
           />
         </Tarjeta>
       </SeccionCP>
@@ -340,6 +308,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
   const pub = idsEnt.filter((id) => (info[id]?.tipo ?? 'PUBLICA') !== 'PRIVADA');
   const priv = idsEnt.filter((id) => info[id]?.tipo === 'PRIVADA');
   const totalEntidades = data?.kpis.entidades ?? null;
+  const archivadas = data?.kpis.entidadesArchivadas ?? 0;
 
   // Mapa: entidades, órdenes, puestos y $ del mes por provincia del servicio, con los nombres para el cuadro del ratón.
   const provincias: (ProvinciaMapa & { idsEntidades: number[] })[] = useMemo(() => {
@@ -404,7 +373,11 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
   const verEntidades = (ids: number[], que: string) => nav.entidades(ids, queFiltros(nav, que));
   const verOrdenes = (ids: number[], que: string) => nav.contratos(ids, queFiltros(nav, que));
   const varEnt = ant.entidades ? ((r.entidades - ant.entidades) / ant.entidades) * 100 : null;
-  const varVal = ant.prorrateado ? ((r.prorrateado - ant.prorrateado) / ant.prorrateado) * 100 : null;
+  // Una sola cuenta para el $ del mes (2026-12-22): sin región elegida es la misma de «Facturación de …» del Resumen y del total de la tabla por región
+  // (contra lo facturado el mes anterior), para que el mismo monto no muestre dos variaciones distintas en el mismo Dashboard.
+  const varVal = !nav.region && inf.kpis.mes.facturado != null
+    ? inf.kpis.mes.variacionPct
+    : ant.prorrateado ? ((r.prorrateado - ant.prorrateado) / ant.prorrateado) * 100 : null;
   const previo = mesAbrev(ant.mes);
 
   return (
@@ -413,7 +386,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         <button type="button" className="dash-kpi" onClick={() => verEntidades(idsEnt, 'Con servicio')}>
           <span className="dash-kpi-t">Entidades con servicio en {mesTxt}</span>
           <span className="dash-kpi-v">{r.entidades}</span>
-          <span className="dash-kpi-d">{totalEntidades != null ? `de ${totalEntidades} registradas${varEnt != null ? ' · ' : ''}` : ''}<Variacion pct={varEnt} contra={previo} /></span>
+          <span className="dash-kpi-d">{totalEntidades != null ? `de ${totalEntidades} registradas${archivadas > 0 ? ` (sin contar ${archivadas} ${archivadas === 1 ? 'archivada' : 'archivadas'})` : ''}${varEnt != null ? ' · ' : ''}` : ''}<Variacion pct={varEnt} contra={previo} /></span>
           <span className="cp3-ir">Ver en Entidades</span>
         </button>
         <button type="button" className="dash-kpi" onClick={() => verOrdenes(activos.map((a) => a.id), 'Con servicio')}>
@@ -439,7 +412,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
       <div className="cp3-grid cp3-grid--2">
         {nav.region ? (
           <Tarjeta titulo={`${ETQ_REGION[nav.region]} por provincia · ${mesTxt}`} hint="Clic en una provincia para ver sus órdenes."
-            accion={<BotonIr onClick={() => nav.tab('entidades', { region: '' })}>Todas las regiones</BotonIr>}>
+            accion={<BotonIr onClick={() => nav.tab('ordenes', { region: '', ancla: 'sec-entidades' })}>Todas las regiones</BotonIr>}>
             <TablaRegiones filas={filasProvincia} primera="Provincia"
               total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
               onRegion={(prov) => { const f = filasProvincia.find((x) => x.region === prov); if (f) verOrdenes(f.ids, prov); }} />
@@ -448,13 +421,13 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         ) : (
           <Tarjeta titulo={`Por región · ${mesTxt}`} hint="Clic en una región para filtrar todo el Dashboard."
             accion={<BotonIr onClick={() => verOrdenes(activos.map((a) => a.id), 'Con servicio')}>Ver en Contratos</BotonIr>}>
-            <TablaRegiones filas={r.porRegion} anterior={ant.porRegion} mesAnterior={ant.mes}
+            <TablaRegiones filas={r.porRegion} anterior={ant.porRegion} mesAnterior={ant.mes} variacionTotal={inf.kpis.mes.facturado == null ? null : inf.kpis.mes.variacionPct}
               total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
-              onRegion={(reg) => nav.tab('entidades', { region: reg })} />
+              onRegion={(reg) => nav.tab('ordenes', { region: reg, ancla: 'sec-entidades' })} />
             {sumaEnt > r.entidades && <p className="cp3-pie">Una entidad con órdenes en dos regiones cuenta en las dos.</p>}
           </Tarjeta>
         )}
-        <Tarjeta titulo={`Principales entidades · ${mesTxt}`} hint={inf.concentracion.filas.length >= 3 ? `En el año, las 3 primeras suman el ${inf.concentracion.top3Pct}%.` : undefined}
+        <Tarjeta titulo={`Principales entidades · ${mesTxt}`} hint={inf.concentracion.filas.length >= 3 ? fraseTop3(mesTxt, inf.entidadesMes, inf.concentracion.top3Pct) : undefined}
           accion={<BotonIr onClick={() => verEntidades(idsEnt, 'Con servicio')}>Ver en Entidades</BotonIr>}>
           <RankingCP filas={inf.entidadesMes.map((e) => ({ clave: e.entidadId, etiqueta: e.entidad, valor: e.prorrateado, texto: dinero(e.prorrateado), pct: e.pct, nota: e.ordenes > 1 ? `${e.ordenes} órdenes` : undefined }))}
             limite={6} onClick={(f) => verOrdenes(activos.filter((a) => a.entidadId === Number(f.clave)).map((a) => a.id), f.etiqueta)} vacio="Sin entidades con servicio en este mes." />
@@ -573,12 +546,17 @@ export function TabEntregas({ data, nav }: { data: DashboardCP; nav: NavCP }) {
           <span className="dash-kpi-d">{e.aTiempo} a tiempo · {e.atrasadas} atrasados · {e.rechazadas} rechazados · {e.pendientes} pendientes</span>
         </div>
         {op && <div className="dash-kpi"><span className="dash-kpi-t">Bitácoras</span><span className="dash-kpi-v">{op.bitacoras.total}</span><span className="dash-kpi-d">{op.bitacoras.conErrores} con errores · {op.bitacoras.hallazgosAbiertos} hallazgos abiertos</span></div>}
-        {op && <div className="dash-kpi"><span className="dash-kpi-t">Faltas</span><span className="dash-kpi-v">{op.faltas.total}</span><span className="dash-kpi-d">{op.faltas.sinCubrir} sin cubrir · {plural(op.faltas.visitas, 'visita', 'visitas')}</span></div>}
+        {op && <div className="dash-kpi"><span className="dash-kpi-t">Faltas</span><span className="dash-kpi-v">{op.faltas.total}</span><span className="dash-kpi-d">{op.faltas.sinCubrir} sin cubrir</span></div>}
+        {op && <div className="dash-kpi"><span className="dash-kpi-t">Visitas de supervisión</span><span className="dash-kpi-v">{op.faltas.visitas}</span><span className="dash-kpi-d">Del periodo elegido</span></div>}
       </KpiFila>
       <div className="cp3-grid cp3-grid--3">
         <Tarjeta titulo="Atrasos por entidad" accion={<BotonIr onClick={() => nav.entidades(e.porEntidad.filter((x) => x.total > 0).map((x) => x.entidadId), queFiltros(nav, 'Con documentos'))}>Ver en Entidades</BotonIr>}>
-          <RankingCP filas={e.porEntidad.filter((x) => x.total > 0).map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.atrasadas, texto: `${x.atrasadas} de ${x.total}` }))} color={ROJO} vacio="Sin documentos en el mes."
-            onClick={(f) => nav.ruta(`/contratacion-publica/entidades/${f.clave}`)} />
+          <RankingCP filas={[
+              ...e.porEntidad.filter((x) => x.total > 0).map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.atrasadas, texto: `${x.atrasadas} de ${x.total}`, total: x.total })),
+              // Pedidos generales y de procesos por participar: una sola fila discreta, sin entrar a la ficha de ninguna entidad.
+              ...(e.otras ? [{ clave: 0, etiqueta: 'Otros (generales y procesos)', valor: e.otras.atrasadas, texto: `${e.otras.atrasadas} de ${e.otras.total}`, total: e.otras.total, color: '#a0aec0' }] : []),
+            ].sort((a, b) => b.valor - a.valor || b.total - a.total)} color={ROJO} vacio="Sin documentos en el mes."
+            onClick={(f) => nav.ruta(f.clave === 0 ? '/contratacion-publica/mis-documentos' : `/contratacion-publica/entidades/${f.clave}`)} />
         </Tarjeta>
         {op && (
           <Tarjeta titulo="Bitácoras por entidad" accion={<BotonIr onClick={() => nav.ruta('/operaciones/bitacoras')}>Ver bitácoras</BotonIr>}>

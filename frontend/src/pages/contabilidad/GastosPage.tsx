@@ -1,10 +1,12 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Eye, FileCheck2, FileCode2, Hourglass, ReceiptText, Wallet, X } from 'lucide-react';
+import { BarChart3, Ban, Pencil, DownloadCloud, Eye, FileCheck2, FileCode2, Hourglass, Inbox, ReceiptText, Wallet, X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import FiltroFecha from '../../components/common/FiltroFecha';
@@ -13,6 +15,8 @@ import RowActionsMenu, { type RowAction } from '../../components/common/RowActio
 import GastoFormModal from '../../components/contabilidad/GastoFormModal';
 import GastoDetalleModal from '../../components/contabilidad/GastoDetalleModal';
 import ImportarXmlModal from '../../components/contabilidad/ImportarXmlModal';
+import CargaLoteModal from '../../components/contabilidad/CargaLoteModal';
+import ComprobantesRecibidosTab from '../../components/contabilidad/ComprobantesRecibidosTab';
 import ProveedorFormModal from '../../components/contabilidad/ProveedorFormModal';
 import RegistrarPagoGastoModal from '../../components/contabilidad/RegistrarPagoGastoModal';
 import CuentasPorPagarTab from '../../components/contabilidad/CuentasPorPagarTab';
@@ -25,6 +29,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getGastos, getProveedores, type EstadoPagoGasto, type Gasto, type Proveedor, type VistaPreviaXml } from '../../services/contabilidad-gastos.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
@@ -32,10 +37,11 @@ import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, FORMA_PAGO_LABEL, situacionVencim
 import { mensajeDe, textoDia } from '../../utils/facturacion';
 import './gastos.css';
 
-type Pestana = 'gastos' | 'por-pagar' | 'retenciones' | 'reporte';
+type Pestana = 'gastos' | 'por-pagar' | 'por-revisar' | 'retenciones' | 'reporte';
 const PESTANAS: PageTab<Pestana>[] = [
   { key: 'gastos', label: 'Gastos', icon: ReceiptText, title: 'Facturas y comprobantes de lo que la empresa compra o paga' },
   { key: 'por-pagar', label: 'Por pagar', icon: Hourglass, title: 'Lo que se debe a cada proveedor: vencido y por vencer' },
+  { key: 'por-revisar', label: 'Por revisar', icon: Inbox, title: 'Retenciones de clientes y notas de crédito de proveedores que llegaron al cargar comprobantes del SRI' },
   { key: 'retenciones', label: 'Retenciones', icon: FileCheck2, title: 'Retenciones que la empresa emite a sus proveedores al pagarles' },
   { key: 'reporte', label: 'Reporte', icon: BarChart3, title: 'Gastos por mes, categoría y proveedor, y el resultado de gestión del mes' },
 ];
@@ -84,7 +90,7 @@ export default function GastosPage() {
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [params, setParams] = useSearchParams();
   const p = params.get('pestana');
-  const pestana: Pestana = p === 'por-pagar' || p === 'reporte' || p === 'retenciones' ? p : 'gastos';
+  const pestana: Pestana = p === 'por-pagar' || p === 'reporte' || p === 'retenciones' || p === 'por-revisar' ? p : 'gastos';
   const gastoParam = Number(params.get('gasto')) || undefined;
   const proveedorFiltro = Number(params.get('proveedor')) || undefined;
   const irA = useCallback((t: Pestana) => setParams(t === 'gastos' ? {} : { pestana: t }, { replace: true }), [setParams]);
@@ -97,9 +103,11 @@ export default function GastosPage() {
   const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const [nuevo, setNuevo] = useState(false);
   const [importando, setImportando] = useState(false);
+  const [lote, setLote] = useState<{ origen: 'sri' | 'xml'; archivos?: File[] } | null>(null);
   const [xml, setXml] = useState<{ vista: VistaPreviaXml; archivo: File; proveedorId?: number } | null>(null);
   const [creandoProvXml, setCreandoProvXml] = useState<{ vista: VistaPreviaXml; archivo: File } | null>(null);
   const [viendo, setViendo] = useState<number | null>(null);
+  const [abrirAnular, setAbrirAnular] = useState<'anular' | 'editar' | false>(false);
   const [pagando, setPagando] = useState<Gasto | null>(null);
   const [recarga, setRecarga] = useState(0);
 
@@ -127,6 +135,7 @@ export default function GastosPage() {
   // La columna «Empresa» solo aparece cuando hay más de una empresa marcada en el filtro.
   const columnasDisponibles = useMemo(() => COLUMNAS.filter((c) => c.key !== 'empresa' || variasMarcadas), [variasMarcadas]);
   const visibles = columnPrefs.visible.filter((k) => columnasDisponibles.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-gastos', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Gasto>(gastos, [
@@ -199,14 +208,16 @@ export default function GastosPage() {
   };
 
   const acciones = (g: Gasto): RowAction[] => [
-    { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => setViendo(g.id) },
+    { label: 'Ver detalle', icon: <Eye size={14} />, onClick: () => { setAbrirAnular(false); setViendo(g.id); } },
+    ...(puedeEscribir && g.estado === 'REGISTRADO' ? [{ label: 'Editar', icon: <Pencil size={14} />, onClick: () => { setAbrirAnular('editar'); setViendo(g.id); } }] : []),
     ...(puedeEscribir && g.estado !== 'ANULADO' && g.saldo > 0 ? [{ label: 'Registrar pago', icon: <Wallet size={14} />, onClick: () => setPagando(g) }] : []),
+    ...(puedeEscribir && g.estado === 'REGISTRADO' ? [{ label: 'Anular', icon: <Ban size={14} />, danger: true, onClick: () => { setAbrirAnular('anular'); setViendo(g.id); } }] : []),
   ];
 
   const nombreProveedorFiltro = proveedores.find((x) => x.id === proveedorFiltro)?.razonSocial;
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Gastos"
@@ -215,6 +226,10 @@ export default function GastosPage() {
           <>
             <FiltroEmpresas />
             {puedeEscribir && (<>
+            <button className="btn-secondary" onClick={() => setLote({ origen: 'sri' })} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
+              title="Trae de una vez las facturas de tus proveedores y las retenciones de tus clientes desde el archivo del SRI">
+              <DownloadCloud size={16} /> Cargar del SRI
+            </button>
             <button className="btn-secondary" onClick={() => setImportando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <FileCode2 size={16} /> Importar XML
             </button>
@@ -233,8 +248,8 @@ export default function GastosPage() {
         <>
           <div style={{ marginTop: 16 }}>
             <KpiFila>
-              <Contador titulo="Gastado" valor={dinero(resumen.total)} color="#6b46c1" detalle={`${resumen.n} comprobantes, con IVA`} />
-              <Contador titulo="Sin IVA" valor={dinero(resumen.subtotal)} color="#2b6cb0" detalle={`IVA pagado ${dinero(resumen.iva)}`} />
+              <Contador titulo="Gastado" valor={dinero(resumen.total)} color="#6b46c1" detalle={`${resumen.n} comprobantes, con IVA · sin descontar notas de crédito de proveedores`} />
+              <Contador titulo="Subtotal (sin IVA)" valor={dinero(resumen.subtotal)} color="#2b6cb0" detalle={`IVA pagado ${dinero(resumen.iva)}`} />
               <Contador titulo="Por pagar" valor={dinero(resumen.saldo)} color="#b7791f" detalle="Saldo de lo que se ve" />
               <Contador titulo="Vencido" valor={dinero(resumen.vencido)} color="#c53030" detalle="Ya pasó la fecha de pago" />
             </KpiFila>
@@ -249,12 +264,13 @@ export default function GastosPage() {
                   Solo {nombreProveedorFiltro ?? 'un proveedor'} (todas las fechas) <X size={14} />
                 </button>
               ) : (
-                <FiltroFecha label="Fecha de emisión" valor={periodo} onChange={setPeriodo} title="Fecha que trae el comprobante" />
+                <FiltroFecha propio label="Fecha de emisión" valor={periodo} onChange={setPeriodo} title="Fecha que trae el comprobante" />
               )}
             </div>
             <div className="filter-bar-actions">
               <ColumnPickerMenu columns={columnasDisponibles} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                 fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+              <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
               <ExportTableButton titulo="Gastos" columns={[{ key: 'fecha', label: 'Fecha' }, { key: 'ruc', label: 'RUC o cédula' }, ...columnasDisponibles]}
                 defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valor} />
@@ -268,7 +284,7 @@ export default function GastosPage() {
             ) : gastos.length === 0 ? (
               <div className="empty-state"><div>No hay gastos en estas fechas. Regístralos con «Registrar gasto» o «Importar XML».</div></div>
             ) : (
-              <div className="tasks-table-wrapper">
+              <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
@@ -326,6 +342,7 @@ export default function GastosPage() {
       )}
 
       {pestana === 'por-pagar' && <CuentasPorPagarTab puedeEscribir={puedeEscribir} recarga={recarga} onVer={setViendo} onPagar={setPagando} />}
+      {pestana === 'por-revisar' && <ComprobantesRecibidosTab puedeEscribir={puedeEscribir} recarga={recarga} onCambio={(msg) => refrescar(msg)} />}
       {pestana === 'retenciones' && <RetencionesEmitidasTab puedeEscribir={puedeEscribir} recarga={recarga} onCambio={(msg) => refrescar(msg)} onVerGasto={setViendo} abrirRetencion={Number(params.get('retencion')) || undefined} />}
       {pestana === 'reporte' && <ReporteGastosTab recarga={recarga} />}
 
@@ -333,8 +350,12 @@ export default function GastosPage() {
         <GastoFormModal proveedorIdInicial={proveedorFiltro} onClose={() => setNuevo(false)}
           onGuardado={(_g, _n, aviso) => { setNuevo(false); refrescar(aviso ?? 'Gasto registrado'); }} />
       )}
+      {lote && (
+        <CargaLoteModal inicial={lote.origen} archivosIniciales={lote.archivos} onClose={() => setLote(null)}
+          onTerminado={(msg) => { setLote(null); refrescar(msg); }} />
+      )}
       {importando && (
-        <ImportarXmlModal onClose={() => setImportando(false)} onListo={(vista, archivo) => {
+        <ImportarXmlModal onVarios={() => { setImportando(false); setLote({ origen: 'xml' }); }} onClose={() => setImportando(false)} onListo={(vista, archivo) => {
           setImportando(false);
           if (vista.proveedorExistente) setXml({ vista, archivo });
           else setCreandoProvXml({ vista, archivo });
@@ -360,7 +381,7 @@ export default function GastosPage() {
           onGuardado={(_g, _n, aviso) => { setXml(null); refrescar(aviso ?? 'Gasto importado del XML'); }} />
       )}
       {viendo !== null && (
-        <GastoDetalleModal gastoId={viendo} puedeEscribir={puedeEscribir} onClose={() => setViendo(null)} onCambio={(msg) => refrescar(msg)} />
+        <GastoDetalleModal gastoId={viendo} puedeEscribir={puedeEscribir} abrir={abrirAnular || undefined} onClose={() => { setViendo(null); setAbrirAnular(false); }} onCambio={(msg) => refrescar(msg)} />
       )}
       {pagando && (
         <RegistrarPagoGastoModal gasto={pagando} onClose={() => setPagando(null)} onHecho={() => { setPagando(null); refrescar('Pago registrado'); }} />

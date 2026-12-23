@@ -210,7 +210,7 @@ export default function VentasComoFunciona() {
     <>
       <button
         type="button"
-        className="btn-secondary btn-icon-toolbar"
+        className="btn-secondary btn-icon-toolbar btn-como-funciona"
         onClick={() => setAbierto(true)}
         title="Cómo funciona: cómo se conectan Posibles clientes, Oportunidades, Directorio y Contratos"
         aria-label="Cómo funciona Ventas y CRM"

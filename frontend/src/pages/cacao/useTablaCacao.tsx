@@ -1,14 +1,18 @@
-import { useMemo, useState, type CSSProperties, type ReactNode } from 'react';
+import { Children, isValidElement, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
 import { Download, Search } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
 import { exportarExcel, type CeldaExcel, type TipoColumnaExcel } from './exportarExcel';
+import { Ayuda } from './ui';
 import './cacao-tablas.css';
+import './cacao-ux.css';
 
 /**
  * Las tablas de listado de Cacao (proveedores, recepciones, lotes, liquidaciones…) comparten
@@ -37,6 +41,17 @@ export interface ColumnaCacao<T> {
   clase?: string;
   /** Alinea el encabezado y las celdas a la derecha (cifras). */
   derecha?: boolean;
+  /**
+   * Es dinero (costo, precio, valor, margen): solo se muestra a quien tiene el permiso «Cacao · Pagos y cobros»
+   * (CACAO_PAGOS). Para el resto la columna no existe: ni se ve, ni sale en «Columnas», ni en el Excel.
+   */
+  dinero?: boolean;
+  /** Una línea simple que explica el término de la cabecera (Tara, Castigo…): sale como icono «?» con title junto al nombre. */
+  ayuda?: string;
+  /** La cabecera nunca se parte en dos líneas: la columna se ensancha lo justo para el texto (p. ej. «31–60 días»). */
+  unaLinea?: boolean;
+  /** El ancho de `ancho` manda aunque el nombre sea largo: la cabecera baja a dos líneas en vez de ensanchar la columna. */
+  anchoExacto?: boolean;
   /** Arranca oculta (cada persona la puede mostrar con «Columnas»). */
   ocultaPorDefecto?: boolean;
   /** Ancho inicial en px (por defecto 110). Con `table-layout: fixed`, una columna sin ancho queda aplastada por las que sí lo tienen. */
@@ -51,9 +66,80 @@ export interface ColumnaCacao<T> {
 
 const ANCHO_POR_DEFECTO = 110;
 
+/** ¿Pantalla de celular? En el celular la tabla se ve como tarjetas (2026-12-21). */
+function useEsCelular() {
+  const consulta = '(max-width: 640px)';
+  const [es, setEs] = useState(() => typeof window !== 'undefined' && window.matchMedia(consulta).matches);
+  useEffect(() => {
+    const mq = window.matchMedia(consulta);
+    const cambio = () => setEs(mq.matches);
+    mq.addEventListener('change', cambio);
+    return () => mq.removeEventListener('change', cambio);
+  }, []);
+  return es;
+}
+/**
+ * Caja de la tabla con muchas columnas (2026-12-22, ronda 10). Si las columnas elegidas no caben a lo ancho, la caja se desplaza de
+ * lado y la columna fija de «Acciones» tapa lo que pasa por debajo. Para que eso no confunda:
+ *  - la barra de desplazamiento horizontal tiene que estar a la vista sin bajar la página: la caja mide como máximo lo que queda de
+ *    pantalla bajo ella (menos un margen para los botones flotantes, que no se mueven);
+ *  - `data-hay-mas` marca que todavía hay columnas a la derecha: el CSS pone una sombra en el borde de «Acciones».
+ */
+const RESERVA_BOTONES_FLOTANTES = 84;
+const ALTO_MINIMO_CAJA = 320;
+function useCajaDesplazable(caja: HTMLElement | null) {
+  useEffect(() => {
+    if (!caja) return;
+    const tabla = caja.querySelector('table');
+    const ajustar = () => {
+      const desborda = caja.scrollWidth > caja.offsetWidth - 1;
+      caja.toggleAttribute('data-hay-mas', desborda && caja.scrollLeft + caja.clientWidth < caja.scrollWidth - 1);
+      if (!desborda) {
+        caja.style.removeProperty('max-height');
+        return;
+      }
+      const arribaEnPagina = caja.getBoundingClientRect().top + window.scrollY;
+      const alto = Math.max(ALTO_MINIMO_CAJA, window.innerHeight - arribaEnPagina - RESERVA_BOTONES_FLOTANTES);
+      caja.style.maxHeight = `${Math.round(Math.min(alto, window.innerHeight - 110))}px`;
+    };
+    ajustar();
+    const obs = typeof ResizeObserver !== 'undefined' ? new ResizeObserver(ajustar) : null;
+    if (obs && tabla) obs.observe(tabla);
+    window.addEventListener('resize', ajustar);
+    caja.addEventListener('scroll', ajustar, { passive: true });
+    return () => {
+      obs?.disconnect();
+      window.removeEventListener('resize', ajustar);
+      caja.removeEventListener('scroll', ajustar);
+      caja.removeAttribute('data-hay-mas');
+      caja.style.removeProperty('max-height');
+    };
+  }, [caja]);
+}
+
+/** Cuántos datos (además del principal) muestra cada tarjeta del celular: las primeras columnas visibles. */
+const DATOS_POR_TARJETA = 6;
+
 /** Ancho mínimo para que el encabezado (en mayúsculas, con el icono de orden) no se corte. */
-const anchoDe = (c: { label: string; ancho?: number }) =>
-  Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
+const anchoDe = (c: { label: string; ancho?: number; anchoExacto?: boolean; unaLinea?: boolean }) =>
+  c.unaLinea ? Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil(c.label.length * 8.4 + 50)) : c.anchoExacto && c.ancho ? c.ancho : Math.max(c.ancho ?? ANCHO_POR_DEFECTO, Math.ceil((c.label.length + 2) * 11.2 + 22));
+
+/**
+ * ¿Lo que devolvió `acciones(fila)` está vacío? Null, false, texto vacío o un contenedor (div, fragmento) cuyo contenido
+ * también lo está. Un componente (p. ej. el menú «…») cuenta como contenido: decide por sí mismo si pinta algo.
+ */
+function accionesVacias(nodo: ReactNode): boolean {
+  if (nodo === null || nodo === undefined || typeof nodo === 'boolean' || nodo === '') return true;
+  if (Array.isArray(nodo)) return nodo.every(accionesVacias);
+  if (isValidElement<{ children?: ReactNode }>(nodo)) {
+    const t = nodo.type;
+    if ((typeof t === 'string' && t !== 'button' && t !== 'a' && t !== 'input') || typeof t === 'symbol') {
+      return Children.toArray(nodo.props.children).every(accionesVacias);
+    }
+    return false;
+  }
+  return false;
+}
 
 /** Minúsculas y sin tildes, para que «cooperativa» encuentre «Cooperativa» y «rio» encuentre «Río». */
 const normalizar = (t: string) => t.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -62,12 +148,14 @@ export function useTablaCacao<T>({
   clave,
   filas,
   principal,
-  columnas,
-  acciones,
+  columnas: columnasEntrada,
+  acciones: accionesEntrada,
+  anchoAcciones,
   ordenInicial,
   direccionInicial = 'asc',
   idFila,
   estiloFila,
+  pie,
 }: {
   /** Nombre único de la tabla: guarda por persona qué columnas ve (`columnas:cacao-<clave>`). */
   clave: string;
@@ -78,12 +166,31 @@ export function useTablaCacao<T>({
   columnas: ColumnaCacao<T>[];
   /** Celda de acciones de la fila (botones). Sin ella no hay columna de acciones. */
   acciones?: (fila: T) => ReactNode;
+  /** Ancho de la columna de acciones en px (por defecto 160): una lista con un solo botón corto («Ver») no necesita tanto. */
+  anchoAcciones?: number;
   ordenInicial?: string;
   direccionInicial?: 'asc' | 'desc';
   idFila: (fila: T) => string | number;
   /** Estilo de toda la fila (p. ej. fondo verde en una fijación ya hecha). */
   estiloFila?: (fila: T) => CSSProperties | undefined;
+  /**
+   * Fila de totales al pie de la tabla (kárdex, líneas de una liquidación, lotes de un embarque). La etiqueta («Total»)
+   * va en la columna principal y cada columna visible pinta lo que diga `celdas[key]` (vacío si no tiene). La función
+   * recibe las filas que se ven (con búsqueda y filtros) y todas las filas: cada pantalla elige cuál sumar.
+   */
+  pie?: { etiqueta?: ReactNode; celdas: Record<string, (visibles: T[], todas: T[]) => ReactNode> };
 }) {
+  const verDinero = usePerm().canView('CACAO_PAGOS');
+  // Si ninguna fila tiene acciones para esta persona (p. ej. la báscula), la columna no se pinta ni su sombra.
+  const hayAcciones = !!accionesEntrada && filas.some((f) => !accionesVacias(accionesEntrada(f)));
+  const acciones = hayAcciones ? accionesEntrada : undefined;
+  const esCelular = useEsCelular();
+  const [cajaTabla, setCajaTabla] = useState<HTMLDivElement | null>(null);
+  useCajaDesplazable(cajaTabla);
+  const columnas = useMemo(
+    () => columnasEntrada.filter((c) => verDinero || !c.dinero),
+    [columnasEntrada, verDinero],
+  );
   const columnPrefs = useColumnPreferences(
     `cacao-${clave}`,
     columnas.filter((c) => !c.ocultaPorDefecto).map((c) => c.key),
@@ -167,13 +274,26 @@ export function useTablaCacao<T>({
   }
 
   const encabezado = (c: ColumnaCacao<T>) => {
-    const estilo = { ...(c.derecha ? { textAlign: 'right' as const } : {}), width: anchoDe(c) };
+    const estilo = { width: anchoDe(c) };
+    const clase = [c.derecha ? 'cc-num' : '', c.unaLinea ? 'cc-th-una' : c.anchoExacto ? 'cc-th-varias' : ''].filter(Boolean).join(' ') || undefined;
+    const ayuda = c.ayuda ? <Ayuda texto={c.ayuda} /> : null;
+    const filtro = c.orden || c.filtro ? <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={c.orden ? ordenDe(c.key) : undefined} /> : null;
+    // El texto se parte en líneas por palabras, pero la última palabra va pegada al icono de ayuda (y, en las columnas de cifras, al del
+    // filtro): así los iconos nunca quedan solos en otra línea ni se montan sobre el texto (2026-12-22, ronda 11).
+    const palabras = c.label.split(' ');
+    const ultima = palabras.pop() ?? '';
+    const texto = (
+      <>
+        {palabras.length > 0 && <>{palabras.join(' ')} </>}
+        <span className="cc-th-fin">{ultima}{ayuda}{c.derecha && filtro ? <> {filtro}</> : null}</span>
+      </>
+    );
     return c.orden ? (
-      <th key={c.key} {...thProps(c.key)} style={estilo}>
-        {c.label} <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} orden={ordenDe(c.key)} />
+      <th key={c.key} {...thProps(c.key)} className={[thProps(c.key).className, clase].filter(Boolean).join(' ') || undefined} style={estilo}>
+        {texto}{!c.derecha && <> {filtro}</>}
       </th>
     ) : (
-      <th key={c.key} style={estilo}>{c.label} {c.filtro && <ColumnFilter cf={cf} col={c.key} etiqueta={c.label} />}</th>
+      <th key={c.key} className={clase} style={estilo}>{texto}{!c.derecha && filtro && <> {filtro}</>}</th>
     );
   };
 
@@ -186,51 +306,110 @@ export function useTablaCacao<T>({
         value={busqueda}
         onChange={(e) => setBusqueda(e.target.value)}
         placeholder="Buscar…"
-        style={{ width: '100%', padding: '10px 14px 10px 34px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
+        style={{ width: '100%', padding: '8px 12px 8px 34px', border: '1.5px solid #e2e8f0', borderRadius: 10, fontSize: '0.88rem', background: '#fff' }}
       />
     </label>
   );
 
+  // En el celular (≤ 768 px) «Filtrar y ordenar» va junto a «Columnas»: las tarjetas no tienen cabecera donde ordenar y filtrar.
   const selectorColumnas = (
-    <ColumnPickerMenu
-      columns={columnas.map((c) => ({ key: c.key, label: c.label }))}
-      visible={columnPrefs.visible}
-      pinned={columnPrefs.pinned}
-      maxPinned={columnPrefs.maxPinned}
-      fixedLabel={principal.label}
-      onApply={async (keys, fijas) => { await columnPrefs.set(keys, fijas); }}
-    />
+    <>
+      <FiltrarOrdenarMovil
+        cf={cf}
+        ordenDe={ordenDe}
+        ordenables={[principal, ...columnas].filter((c) => c.orden).map((c) => ({ key: c.key, etiqueta: c.label }))}
+        resultados={ordenadas.length}
+      />
+      <ColumnPickerMenu
+        columns={columnas.map((c) => ({ key: c.key, label: c.label }))}
+        visible={columnPrefs.visible}
+        pinned={columnPrefs.pinned}
+        maxPinned={columnPrefs.maxPinned}
+        fixedLabel={principal.label}
+        onApply={async (keys, fijas) => { await columnPrefs.set(keys, fijas); }}
+      />
+    </>
   );
 
   // Siempre visible (no aparece ni desaparece): se desactiva cuando no hay filas que exportar.
   const botonExportar = (
     <button
       type="button"
-      className="btn-secondary"
+      className="btn-secondary btn-exportar"
+      aria-label="Exportar"
       onClick={exportar}
       disabled={exportando || ordenadas.length === 0}
-      title={falloExportar ? 'No se pudo exportar. Inténtalo de nuevo.' : 'Descarga como Excel lo que ves en la tabla'}
+      title={falloExportar ? 'No se pudo exportar. Inténtalo de nuevo.' : 'Descarga en una hoja de cálculo lo que ves en la tabla'}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', ...(falloExportar ? { color: '#c53030' } : {}) }}
     >
       <Download size={14} aria-hidden />
-      {exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar a Excel'}
+      <span className="btn-exportar-txt">{exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar'}</span>
     </button>
   );
 
   const hayFiltrosActivos = consulta !== '' || cf.hayFiltros;
   const columnasTotales = 1 + visibles.length + (acciones ? 1 : 0);
 
-  const tabla = (
+  // Celular: una tarjeta por fila con el dato principal, las primeras columnas elegidas y las acciones siempre a la vista.
+  const tarjetas = (
+    <div className="cc-tarjetas">
+      {ordenadas.length === 0 && filas.length > 0 && hayFiltrosActivos && (
+        <div className="empty-state">
+          Ningún registro coincide con la búsqueda y los filtros.{' '}
+          <button type="button" className="enlace-tabla" onClick={() => { setBusqueda(''); cf.limpiar(); }}>Limpiar filtros</button>
+        </div>
+      )}
+      {ordenadas.map((f) => (
+        <article key={idFila(f)} className="cc-tarjeta" style={estiloFila?.(f)}>
+          <div className="cc-tarjeta-cab">
+            <span className="cc-tarjeta-etq">{principal.label}</span>
+            <span className="cc-tarjeta-principal">{principal.celda(f)}</span>
+          </div>
+          <dl className="cc-tarjeta-datos">
+            {visibles.slice(0, DATOS_POR_TARJETA).map((c) => (
+              <div key={c.key} className="cc-tarjeta-par">
+                <dt>{c.label}{c.ayuda && <Ayuda texto={c.ayuda} />}</dt>
+                <dd className={c.derecha ? 'cc-num' : undefined}>{c.celda(f)}</dd>
+              </div>
+            ))}
+          </dl>
+          {acciones && <div className="cc-tarjeta-acciones">{acciones(f)}</div>}
+        </article>
+      ))}
+      {pie && ordenadas.length > 0 && (
+        <article className="cc-tarjeta">
+          <div className="cc-tarjeta-cab">
+            <span className="cc-tarjeta-etq">{pie.etiqueta ?? 'Total'}</span>
+          </div>
+          <dl className="cc-tarjeta-datos">
+            {visibles.filter((c) => pie.celdas[c.key]).map((c) => (
+              <div key={c.key} className="cc-tarjeta-par">
+                <dt>{c.label}</dt>
+                <dd className={c.derecha ? 'cc-num' : undefined}><strong>{pie.celdas[c.key](ordenadas, filas)}</strong></dd>
+              </div>
+            ))}
+          </dl>
+        </article>
+      )}
+    </div>
+  );
+
+  const tabla = esCelular ? (
+    <>
+      <ChipsFiltros cf={cf} />
+      {tarjetas}
+    </>
+  ) : (
     <>
     <ChipsFiltros cf={cf} />
-    <div className="tasks-table-wrapper">
-      <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+    <div className="tasks-table-wrapper cc-tabla-caja" ref={setCajaTabla}>
+      <table className="tasks-table resizable-table cc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
         <thead>
           <tr>
             {encabezado(principal)}
             {visibles.map(encabezado)}
             {acciones && (
-              <th className="col-acciones col-acciones--ancha no-print"><span className="visually-hidden">Acciones</span></th>
+              <th className="col-acciones col-acciones--ancha no-print" style={anchoAcciones ? { width: anchoAcciones } : undefined}>Acciones</th>
             )}
           </tr>
         </thead>
@@ -244,14 +423,25 @@ export function useTablaCacao<T>({
           )}
           {ordenadas.map((f) => (
             <tr key={idFila(f)} style={estiloFila?.(f)}>
-              <td className={principal.clase} style={principal.derecha ? { textAlign: 'right' } : undefined}>{principal.celda(f)}</td>
+              <td className={[principal.clase, principal.derecha ? 'cc-num' : ''].filter(Boolean).join(' ') || undefined}>{principal.celda(f)}</td>
               {visibles.map((c) => (
-                <td key={c.key} className={c.clase} style={c.derecha ? { textAlign: 'right' } : undefined}>{c.celda(f)}</td>
+                <td key={c.key} className={[c.clase, c.derecha ? 'cc-num' : ''].filter(Boolean).join(' ') || undefined}>{c.celda(f)}</td>
               ))}
-              {acciones && <td className="col-acciones col-acciones--ancha no-print">{acciones(f)}</td>}
+              {acciones && <td className="col-acciones col-acciones--ancha no-print" style={anchoAcciones ? { width: anchoAcciones } : undefined}>{acciones(f)}</td>}
             </tr>
           ))}
         </tbody>
+        {pie && ordenadas.length > 0 && (
+          <tfoot>
+            <tr>
+              <td>{pie.etiqueta ?? 'Total'}</td>
+              {visibles.map((c) => (
+                <td key={c.key} className={c.derecha ? 'cc-num' : undefined}>{pie.celdas[c.key]?.(ordenadas, filas) ?? null}</td>
+              ))}
+              {acciones && <td className="col-acciones col-acciones--ancha no-print" />}
+            </tr>
+          </tfoot>
+        )}
       </table>
     </div>
     </>

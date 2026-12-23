@@ -24,6 +24,8 @@ export function filtrosDeEnlace(p: URLSearchParams): FiltrosColumna {
   if (esMes(fin)) f.fechaFin = rangoMes(fin);
   const ini = p.get('inicio');
   if (esMes(ini)) f.fechaInicio = rangoMes(ini);
+  // ?inicio=sin → solo las órdenes sin fechas (franja ámbar del Dashboard, 2026-12-17).
+  else if (ini === 'sin') f.fechaInicio = filtroDeFecha({ atajo: '', desde: '', hasta: '', sinFecha: true });
   return f;
 }
 
@@ -44,6 +46,8 @@ export interface EnlaceLista {
   vigenteEn?: string;
   fin?: string;
   estado?: string;
+  /** 'YYYY-MM' o 'sin' (solo las órdenes sin fechas). */
+  inicio?: string;
 }
 
 function armar(base: string, e: EnlaceLista) {
@@ -52,7 +56,7 @@ function armar(base: string, e: EnlaceLista) {
     p.set('ids', e.ids.join(','));
     if (e.que) p.set('que', e.que);
   }
-  for (const k of ['provincia', 'region', 'vigenteEn', 'fin', 'estado'] as const) if (e[k]) p.set(k, e[k]!);
+  for (const k of ['provincia', 'region', 'vigenteEn', 'fin', 'estado', 'inicio'] as const) if (e[k]) p.set(k, e[k]!);
   const q = p.toString();
   return q ? `${base}?${q}` : base;
 }

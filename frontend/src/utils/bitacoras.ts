@@ -25,6 +25,16 @@ export const RESULTADO_AYUDA: Record<ResultadoBitacora, string> = {
   SIN_REVISAR: 'Todavía no se ha comparado con el horario.',
 };
 
+/**
+ * El resultado que se MUESTRA (revisión 2026-12-22): el guardado en la base es el de la última lectura, pero el color tiene que seguir
+ * la gravedad de lo que sigue abierto. «Con errores» se queda solo mientras haya un hallazgo grave (ALTA) abierto; si los graves ya se
+ * resolvieron, queda «A revisar» (si aún hay algo leve abierto) o «Conforme» (si no queda nada). No cambia nada en la base.
+ */
+export function resultadoVisible(resultado: ResultadoBitacora, abiertos: number, abiertosAltos: number): ResultadoBitacora {
+  if (resultado !== 'CON_ERRORES' || abiertosAltos > 0) return resultado;
+  return abiertos > 0 ? 'A_REVISAR' : 'CONFORME';
+}
+
 export const SEVERIDAD_LABEL: Record<Severidad, string> = { ALTA: 'Alta', MEDIA: 'Media', BAJA: 'Baja' };
 export const SEVERIDAD_COLOR: Record<Severidad, { bg: string; fg: string }> = {
   ALTA: { bg: '#fed7d7', fg: '#c53030' },

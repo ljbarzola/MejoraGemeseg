@@ -24,7 +24,7 @@ import { COLOR_PERMISO, formatoFecha, haceCuanto, mensajeError, nombreArticulo, 
 
 // Las claves de la URL se conservan («existencias», «contratos») porque hay avisos guardados que apuntan a ellas.
 type Pestana = 'resumen' | 'contratos' | 'existencias' | 'armas' | 'tenencias' | 'movimientos';
-const PESTANAS: PageTab<Pestana>[] = [
+const PESTANAS_BASE: PageTab<Pestana>[] = [
   { key: 'resumen', label: 'Resumen', title: 'Lo que pide atención hoy' },
   { key: 'contratos', label: 'Por contrato', title: 'Cada contrato con sus puestos y lo que tiene cada uno: enviar, retirar o mover armas y dotación' },
   { key: 'armas', label: 'Armas', title: 'Cada arma por serie: dónde está, permisos, inspección y mantenimiento' },
@@ -128,7 +128,7 @@ function ResumenTab({
   // vecina ni deja un hueco en blanco. Con una sola tarjeta, ancho completo.
   const claseRejilla = nTarjetas === 1 ? 'inv-tarjetas inv-tarjetas--una' : 'inv-tarjetas';
   const alDia: { clave: string; titulo: string; texto?: string; id?: string }[] = [];
-  if (r.total > 0 && !verNoOperativas) alDia.push({ clave: 'armas', titulo: 'Armas', texto: 'todas operativas' });
+  if (r.total > 0 && !verNoOperativas) alDia.push({ clave: 'armas', titulo: 'Armas', texto: 'ninguna en mantenimiento, con permiso vencido ni marcada «no apta» (la inspección se cuenta aparte)' });
   if (r.total > 0 && !verInspecciones) alDia.push({ clave: 'insp', titulo: 'Inspecciones', texto: `todas hechas en los últimos ${insp.plazoMeses} meses` });
   if (r.total > 0 && !verPermisos) alDia.push({ clave: 'permisos', id: 'resumen-permisos', titulo: 'Permisos', texto: `ninguno vence en 30 días${r.sinPermiso > 0 ? ` (${r.sinPermiso} ${r.sinPermiso === 1 ? 'arma sin permiso registrado' : 'armas sin permiso registrado'})` : ''}` });
   if (!verReponer) alDia.push({ clave: 'reponer', titulo: 'Dotación', texto: 'todo sobre su mínimo' });
@@ -159,7 +159,7 @@ function ResumenTab({
               de={r.total}
               tono={faltanOperativas === 0 ? 'ok' : 'rojo'}
               soloDetalle
-              detalle={faltanOperativas === 0 ? 'Todas se pueden entregar' : `${faltanOperativas} ${faltanOperativas === 1 ? 'necesita' : 'necesitan'} atención`}
+              detalle={faltanOperativas === 0 ? 'Sin mantenimiento, permiso vencido ni «no apta». Cuenta las del rastrillo y las entregadas' : `${faltanOperativas} ${faltanOperativas === 1 ? 'necesita' : 'necesitan'} atención`}
               onClick={() => onIr('armas', { filtro: 'noOperativas' })}
             />
           </GrupoCifras>
@@ -219,7 +219,7 @@ function ResumenTab({
             <ul style={lista} data-testid="tarjeta-contratos-terminados">
               {datos.contratosTerminados.slice(0, 5).map((c, i) => (
                 <li key={i} style={filaLista}>
-                  <span><strong style={{ fontWeight: 600 }}>{c.puesto}</strong> <span style={{ color: '#718096' }}>· {c.contratoNumero ? `Contrato ${c.contratoNumero}` : 'sin contrato'}</span></span>
+                  <span><strong style={{ fontWeight: 600 }}>{c.entidad || c.puesto}</strong> <span style={{ color: '#718096' }}>· {c.contratoNumero ? `Contrato ${c.contratoNumero}` : 'sin contrato'}{c.entidad && c.puesto && c.puesto !== c.entidad ? ` · puesto ${c.puesto}` : ''}</span></span>
                   <span style={{ color: ROJO, whiteSpace: 'nowrap' }}>
                     {[c.armas > 0 && `${c.armas} ${c.armas === 1 ? 'arma' : 'armas'}`, c.equipo > 0 && `${c.equipo} de dotación`].filter(Boolean).join(' y ')}
                   </span>
@@ -378,7 +378,7 @@ export default function InventarioPage() {
   // «puestos» fue el nombre de «Por contrato» en la versión 2: se conserva el enlace.
   const pedidaCruda = searchParams.get('pestana');
   const pedida = (pedidaCruda === 'puestos' ? 'contratos' : pedidaCruda) as Pestana | null;
-  const pestana: Pestana = PESTANAS.some((t) => t.key === pedida) ? (pedida as Pestana) : 'resumen';
+  const pestana: Pestana = PESTANAS_BASE.some((t) => t.key === pedida) ? (pedida as Pestana) : 'resumen';
   // `extra`: parámetros que viajan con el enlace (p. ej. filtro=noOperativas o buscar=<serie>); sin ellos se limpian los anteriores.
   const irA = useCallback(
     (p: Pestana, extra?: Record<string, string>) => {
@@ -456,7 +456,7 @@ export default function InventarioPage() {
       <OperacionesPageHeader
         pantalla="inventario"
         title="Inventario"
-        description="Armas y dotación: el rastrillo, los puestos y lo que toca revisar."
+        description="Armas y dotación: el rastrillo (la armería de Gemeseg, donde están las armas que no están en un puesto), los puestos y lo que toca revisar."
         actions={acciones}
       />
       <RastrilloFranja
@@ -465,7 +465,7 @@ export default function InventarioPage() {
         onVerArmasNoOperativas={() => irA('armas', { filtro: 'rastrilloFuera' })}
         onVerMaterial={() => irA('existencias')}
       />
-      <PageTabs tabs={PESTANAS} value={pestana} onChange={(p) => irA(p)} label="Secciones del inventario" />
+      <PageTabs tabs={PESTANAS_BASE} value={pestana} onChange={(p) => irA(p)} label="Secciones del inventario" />
       <div className="inv-frase" data-testid="frase-pestana">
         <span className="inv-frase-texto">{FRASE[pestana]}</span>
         {pestana === 'armas' && resumen && resumen.armas.total > 0 && <Reparto total={resumen.armas.total} unidad={resumen.armas.total === 1 ? 'arma' : 'armas'} partes={repartoArmas(resumen)} conPuntos />}

@@ -38,7 +38,7 @@ export default function EnviarFacturaModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Enviar factura ${factura.numero ?? ''}`}
       descripcion="Se envía el PDF adjunto. Cada intento queda registrado."
       onClose={onClose}

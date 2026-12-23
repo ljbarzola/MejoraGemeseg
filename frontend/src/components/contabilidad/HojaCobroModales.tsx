@@ -8,7 +8,7 @@ import { buscarClientesContab, type ClienteBusqueda } from '../../services/conta
 import {
   facturarViajesCobrados, guardarPreciosCobro, vincularClienteViajes, type FilaCobro,
 } from '../../services/contabilidad-cobro-viajes.service';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 
 const usd = (n: number | null) => (n === null ? '—' : `$ ${n.toFixed(2)}`);
@@ -82,7 +82,7 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={uno ? `Precio del viaje ${uno.numeroGuia}` : `Precio de ${viajes.length} viajes`}
       descripcion={uno
         ? 'Lo que se cobra por este viaje, antes de IVA. Suma aquí lo que corresponda por sus novedades. Cada cambio queda en la bitácora con su motivo.'
@@ -193,7 +193,7 @@ export function FacturarViajesModal({ viajes, onClose, onCreada, onVinculado }: 
       });
       const elegido = resultados.find((c) => c.id === r.salesClientId);
       setVinculado({ id: r.salesClientId, nombre: elegido?.razonSocial || r.nombre, identificacion: elegido?.ruc ?? nuevo.identificacion.trim() });
-      const extra = r.viajes > viajes.length ? ` (y ${r.viajes - viajes.length} viaje(s) más con ese nombre)` : '';
+      const extra = r.viajes > viajes.length ? ` (y ${r.viajes - viajes.length} ${plural(r.viajes - viajes.length, 'viaje')} más con ese nombre)` : '';
       showToast(r.yaExistia ? `Ese RUC ya estaba en el Directorio como «${r.nombre}»: se usó ese cliente${extra}` : `Cliente vinculado${extra}`, 'success');
       onVinculado();
     } catch (e) {
@@ -221,7 +221,7 @@ export function FacturarViajesModal({ viajes, onClose, onCreada, onVinculado }: 
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Facturar ${viajes.length} viaje${viajes.length === 1 ? '' : 's'}`}
       descripcion="Se crea la factura en borrador con el precio de cada viaje; luego la revisas y la emites."
       onClose={onClose} onSubmit={crear} submitLabel="Crear factura" saving={guardando} error={error} tamano="md"

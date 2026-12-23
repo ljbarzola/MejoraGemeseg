@@ -487,7 +487,7 @@ describe('ContractService', () => {
     // mostrar "Sin cédula" en ese caso (cedulaVisible/esCedulaSintetica);
     // el generador de contratos debe usar el mismo criterio en vez de
     // imprimir el identificador interno tal cual.
-    it('shows "Sin cédula" instead of a synthetic ID- identifier for the CEDULA field', async () => {
+    it('leaves the CEDULA field empty (never the synthetic ID- identifier nor the text "Sin cédula")', async () => {
       prisma.contractTemplate.findFirst.mockResolvedValue(
         makeTemplate({
           fields: [
@@ -511,7 +511,7 @@ describe('ContractService', () => {
         'Maria Zambrano',
       );
 
-      expect(result[0].value).toBe('Sin cédula');
+      expect(result[0].value).toBe('');
     });
 
     // Regresión: un error de Prisma no relacionado (ej. P2022 columna

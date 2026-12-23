@@ -1,8 +1,9 @@
+import { useEffect, useState } from 'react';
 import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { KpiFila, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
 import { ColumnasMes, RankingCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
-import type { InformeEconomista, RegionEco } from '../../../services/contratacion-publica.service';
-import { BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
+import { getCobrosDetenidos, type CobrosPendientes, type InformeEconomista, type RegionEco } from '../../../services/contratacion-publica.service';
+import { fraseTop3, BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
 import './informePortada.css';
 
 // Portada del informe (pestaña «Resumen», v3.1 2026-12-16): lo básico del mes, siempre al día. Cada cifra y cada tarjeta lleva a su
@@ -28,6 +29,20 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
   const va = k.ventasAnio;
   const corte = diaMes(inf.corte);
   const mesTxt = soloMes(inf.mes).toLowerCase();
+  // Meses detenidos (factura, CUR o pago): del seguimiento de cada orden, de hoy.
+  const [cobros, setCobros] = useState<CobrosPendientes | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    getCobrosDetenidos({ tipo: nav.tipo || undefined, region: nav.region || undefined }).then((d) => { if (vivo) setCobros(d); }).catch(() => { if (vivo) setCobros(null); });
+    return () => { vivo = false; };
+  }, [nav.tipo, nav.region]);
+  const detenidos = cobros ? cobros.items.filter((i) => i.detenido) : null;
+  const valorDetenido = detenidos ? detenidos.reduce((s, i) => s + i.valor, 0) : 0;
+  // El monto solo existe para los meses «sin factura, sin CUR o sin pago»; los de «CUR por confirmar» no tienen valor calculado (salen en $0).
+  // Se cuentan aparte para que «$88.118 · 20 meses» no parezca que los 20 suman ese dinero (2026-12-22).
+  const mesesDistintos = (filas: { contratoId: number; mes: string }[]) => new Set(filas.map((i) => `${i.contratoId}|${i.mes}`)).size;
+  const conMonto = detenidos ? mesesDistintos(detenidos.filter((i) => i.paso !== 'CUR_POR_CONFIRMAR')) : 0;
+  const porConfirmar = detenidos ? mesesDistintos(detenidos.filter((i) => i.paso === 'CUR_POR_CONFIRMAR')) : 0;
   const previo = mesAbrev(sumarMes(inf.mes, -1));
   const top = inf.entidadesMes.slice(0, 5);
   const otros = inf.entidadesMes.slice(5);
@@ -59,13 +74,13 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         <button type="button" className="dash-kpi" onClick={() => nav.contratos(idsMes, queFiltros(nav, 'Con servicio'))}>
           <span className="dash-kpi-t">Órdenes con servicio en {mesTxt}</span>
           <span className="dash-kpi-v">{r.contratos}</span>
-          <span className="dash-kpi-d">{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {k.vigencia.vigentes.ordenes} vigentes al {diaMes(k.vigencia.corte)}</span>
+          <span className="dash-kpi-d" title={`«Con servicio en ${mesTxt}»: tuvieron al menos un día de servicio este mes. «Vigentes al ${diaMes(k.vigencia.corte)}»: siguen en pie ese día; las demás terminaron antes o empiezan después.`}>{plural(r.puestos, 'puesto', 'puestos')} · {plural(r.entidades, 'entidad', 'entidades')} · {inf.servicio.ordenes} vigentes al {diaMes(k.vigencia.corte)}{inf.servicio.fueraDelCorte > 0 ? `, ${inf.servicio.fueraDelCorte} solo parte del mes` : ''}</span>
           <span className="cp3-ir">Ver en Contratos</span>
         </button>
-        <button type="button" className={`dash-kpi${k.curAtrasados.casos > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('cur')}>
-          <span className="dash-kpi-t">CUR atrasados por cobrar</span>
-          <span className="dash-kpi-v">{dinero(k.curAtrasados.valor)}</span>
-          <span className="dash-kpi-d">{k.curAtrasados.casos === 0 ? 'Todo al día' : `${plural(k.curAtrasados.casos, 'orden', 'órdenes')} sin CUR al día`}</span>
+        <button type="button" className={`dash-kpi${detenidos && detenidos.length > 0 ? ' dash-kpi--rojo' : ''}`} onClick={() => nav.tab('facturacion', { ancla: 'sec-cur' })} title="Meses de órdenes que ya pasaron el plazo sin el siguiente paso del cobro: factura, CUR (el comprobante de la entidad que permite cobrar) o el pago.">
+          <span className="dash-kpi-t">Cobros detenidos</span>
+          <span className="dash-kpi-v">{detenidos ? dinero(valorDetenido) : '—'}</span>
+          <span className="dash-kpi-d">{!detenidos ? 'Cargando…' : detenidos.length === 0 ? 'Todo al día' : `${plural(conMonto, 'mes', 'meses')} con monto${porConfirmar ? ` · ${porConfirmar} por confirmar monto (CUR pendiente)` : ''}`}</span>
           <span className="cp3-ir">Ver CUR y cobros</span>
         </button>
       </KpiFila>
@@ -78,7 +93,8 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
             <button type="button" onClick={() => nav.contratos(vence.en90.ids, queFiltros(nav, `Vencen en 90 días desde el ${corte}`))}>Ver cuáles</button>
           </li>
         )}
-        {df.porCompletar > 0 && (
+        {/* Con la lista de órdenes sin fechas (2026-12-17) el aviso va arriba, en todas las pestañas: aquí no se repite. */}
+        {df.porCompletar > 0 && !df.sinFechas && (
           <li className="cp3-aviso--ambar">
             <AlertTriangle size={16} aria-hidden />
             <span><strong>{df.porCompletar}</strong> contratos por completar (sin fechas reales)</span>
@@ -118,8 +134,8 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
       <div className="cp3-grid cp3-grid--2">
         <Tarjeta
           titulo={`Principales entidades de ${mesTxt}`}
-          hint={inf.concentracion.filas.length >= 3 ? `Las 3 primeras del año suman el ${inf.concentracion.top3Pct}%.` : 'Clic en una entidad para ver sus órdenes.'}
-          accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver entidades</BotonIr>}
+          hint={inf.concentracion.filas.length >= 3 ? fraseTop3(mesTxt, inf.entidadesMes, inf.concentracion.top3Pct) : 'Clic en una entidad para ver sus órdenes.'}
+          accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver entidades</BotonIr>}
         >
           <RankingCP
             filas={top.map((e) => ({ clave: e.entidadId, etiqueta: e.entidad, valor: e.prorrateado, texto: dinero(e.prorrateado), pct: e.pct, nota: e.ordenes > 1 ? `${e.ordenes} órdenes` : undefined }))}
@@ -132,11 +148,11 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
         <Tarjeta
           titulo={`Dónde se factura · ${mesTxt}`}
           hint="Reparto calculado con las órdenes por días de servicio. Clic en una región para ver su actividad."
-          accion={<BotonIr onClick={() => nav.tab('entidades')}>Ver por región</BotonIr>}
+          accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver por región</BotonIr>}
         >
           <TablaRegiones filas={r.porRegion} total={{ entidades: r.entidades, contratos: r.contratos, puestos: r.puestos, prorrateado: r.prorrateado }}
-            anterior={inf.anterior.porRegion} mesAnterior={inf.anterior.mes} sinEntidades
-            onRegion={nav.region ? undefined : (reg) => nav.tab('entidades', { region: reg })} />
+            anterior={inf.anterior.porRegion} mesAnterior={inf.anterior.mes} sinEntidades variacionTotal={k.mes.facturado == null ? null : k.mes.variacionPct}
+            onRegion={nav.region ? undefined : (reg) => nav.tab('ordenes', { region: reg, ancla: 'sec-entidades' })} />
         </Tarjeta>
       </div>
     </div>
@@ -147,7 +163,7 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
  * Región × entidades, órdenes, puestos y $ del mes (todo de las órdenes con servicio en el mes, así que la fila de total cuadra con
  * «Facturación del mes» y con «Órdenes con servicio»). Con `anterior`, una columna de variación del $ frente al mes anterior.
  */
-export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, sinEntidades, primera = 'Región' }: {
+export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, sinEntidades, primera = 'Región', variacionTotal }: {
   filas: RegionEco[];
   total: { entidades: number; contratos: number; puestos: number; prorrateado: number };
   anterior?: RegionEco[];
@@ -157,6 +173,11 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
   sinEntidades?: boolean;
   /** Título de la primera columna («Región» o «Provincia»). */
   primera?: string;
+  /**
+   * Variación del TOTAL: la misma cifra que muestra «Facturación del mes» (contra lo facturado el mes anterior), para que el mismo monto no
+   * tenga dos porcentajes (16,8 % arriba y 24,3 % abajo, 22/12/2026). Cada región sigue comparándose con lo que sumaban sus órdenes el mes anterior.
+   */
+  variacionTotal?: number | null;
 }) {
   const vis = filas.filter((x) => x.contratos > 0 || (anterior?.find((a) => a.region === x.region)?.contratos ?? 0) > 0);
   if (vis.length === 0) return <p className="cp3-vacio">Sin órdenes con servicio en este mes.</p>;
@@ -197,7 +218,13 @@ export function TablaRegiones({ filas, total, anterior, onRegion, mesAnterior, s
         <tr>
           <td>Total</td>{!sinEntidades && <td className="der">{total.entidades}</td>}<td className="der">{total.contratos}</td><td className="der">{total.puestos}</td>
           <td className="der">{dinero(total.prorrateado)}</td><td className={`cp3-col-pct${anterior ? ' der' : ''}`}>100%</td>
-          {anterior && <td className="der cp3-var">{varTxt(total.prorrateado, anterior.reduce((s, a) => s + a.prorrateado, 0))}</td>}
+          {anterior && (
+            <td className="der cp3-var" title={variacionTotal != null ? 'El total se compara con lo facturado el mes anterior (igual que «Facturación del mes»). Cada región, con lo que sumaban sus órdenes ese mes.' : undefined}>
+              {variacionTotal != null
+                ? <span className={variacionTotal >= 0 ? 'cp3-sube' : 'cp3-baja'}>{variacionTotal >= 0 ? '▲' : '▼'} {Math.abs(variacionTotal).toFixed(1)}%</span>
+                : varTxt(total.prorrateado, anterior.reduce((s, a) => s + a.prorrateado, 0))}
+            </td>
+          )}
         </tr>
       </tfoot>
     </table>

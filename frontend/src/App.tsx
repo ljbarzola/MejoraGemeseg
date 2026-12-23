@@ -9,6 +9,7 @@ import KanbanPage from './pages/tasks/KanbanPage';
 import CreateTaskPage from './pages/tasks/CreateTaskPage';
 import TaskDetailPage from './pages/tasks/TaskDetailPage';
 import ProtectedRoute from './components/ProtectedRoute';
+import { PantallaSinAcceso, PantallaNoExiste } from './components/common/PantallaSinAcceso';
 import Sidebar from './components/layout/Sidebar';
 import ChatFloatingButton from './components/chat/ChatFloatingButton';
 import ChatDrawer from './components/chat/ChatDrawer';
@@ -59,6 +60,7 @@ const PayablesList = lazy(() => import('./pages/cacao/payables/PayablesList'));
 const ReceivablesList = lazy(() => import('./pages/cacao/receivables/ReceivablesList'));
 const ConfiguracionCacaoPage = lazy(() => import('./pages/cacao/configuracion/ConfiguracionCacaoPage'));
 const ReportesCacao = lazy(() => import('./pages/cacao/reportes/ReportesCacao'));
+const AnticiposPage = lazy(() => import('./pages/cacao/anticipos/AnticiposPage'));
 const CustodiasList = lazy(() => import('./pages/custodias/CustodiasList'));
 const CustodiasMonitoreo = lazy(() => import('./pages/custodias/MonitoreoPage'));
 const CustodiasResumen = lazy(() => import('./pages/custodias/CustodiasDashboard'));
@@ -78,8 +80,9 @@ const PlanCuentasPage = lazy(() => import('./pages/contabilidad/PlanCuentasPage'
 const CPEntidadesPublicasList = lazy(() => import('./pages/contratacion-publica/EntidadesPublicasList'));
 const CPDashboard = lazy(() => import('./pages/contratacion-publica/DashboardCPPage'));
 const CPEntidadDetail = lazy(() => import('./pages/contratacion-publica/entidades/EntidadDetail'));
+const DocumentosPage = lazy(() => import('./pages/documentos/DocumentosPage'));
 const CPMisDocumentos = lazy(() => import('./pages/contratacion-publica/MisDocumentosPage'));
-const CPPorRevisar = lazy(() => import('./pages/contratacion-publica/PorRevisarPage'));
+const CPInventario = lazy(() => import('./pages/contratacion-publica/InventarioCPPage'));
 const OpContratosList = lazy(() => import('./pages/operaciones/contratos/ContratosList'));
 const OpContratoDetail = lazy(() => import('./pages/operaciones/contratos/ContratoDetail'));
 const OpHorarioMensualList = lazy(() => import('./pages/operaciones/horarios/HorarioMensualList'));
@@ -215,6 +218,10 @@ function SectionRoute({ section, children }: { section: string; children: React.
   const { canView, loading, landingRoute } = usePerm();
   if (loading) return <LoadingFallback />;
   if (!canView(section)) {
+    // Una pantalla concreta abierta por dirección: se dice que no tiene acceso, con botón para volver al Inicio,
+    // en vez de saltar a otra en silencio (2026-12-22). El Dashboard sigue redirigiendo: es la pantalla a la que se
+    // llega por defecto y, si no la tiene, debe caer en la primera que sí puede ver.
+    if (section !== 'DASHBOARD' && landingRoute) return <PantallaSinAcceso />;
     // Se redirige a la primera seccion que este usuario SI puede ver, nunca
     // a una fija. Antes esto mandaba siempre a /dashboard, y como el
     // Dashboard tambien es una seccion que se puede negar por usuario, a
@@ -227,6 +234,27 @@ function SectionRoute({ section, children }: { section: string; children: React.
   return <>{children}</>;
 }
 
+// Avisos guardados de documentos por entregar (2026-12-17): apuntaban a «Por entregar» de Contratación Pública o a una
+// entidad con `?solicitud=`. Quien NO tiene Contratación Pública va a «Documentos» (su página de entrega); la
+// redirección va ANTES del permiso de sección, que si no lo mandaría a Inicio.
+function EnlaceDeEntrega({ children }: { children: React.ReactNode }) {
+  const { canView, loading } = usePerm();
+  const loc = useLocation();
+  if (loading) return <LoadingFallback />;
+  const esDeEntrega = loc.pathname.endsWith('/mis-documentos') || new URLSearchParams(loc.search).has('solicitud');
+  if (esDeEntrega && !canView('CONTRATACION_PUBLICA')) return <Navigate to="/documentos" replace />;
+  return <>{children}</>;
+}
+
+// «Documentos» (2026-12-18): quien ve Contratación Pública lo tiene dentro de su módulo; los demás, en /documentos.
+function DocumentosSegunUsuario() {
+  const { canView, loading } = usePerm();
+  const loc = useLocation();
+  if (loading) return <LoadingFallback />;
+  if (canView('CONTRATACION_PUBLICA')) return <Navigate to={`/contratacion-publica/documentos${loc.search}`} replace />;
+  return <DocumentosPage />;
+}
+
 // Sistemas → Agentes: la ve quien tenga SISTEMAS; el administrador de empresa y el gerente (rol MANAGER) entran
 // aunque no tengan Sistemas, pero AgentsPage les muestra solo la pestaña «Oficina» (el servidor aplica la misma regla).
 function OficinaRoute({ children }: { children: React.ReactNode }) {
@@ -234,8 +262,7 @@ function OficinaRoute({ children }: { children: React.ReactNode }) {
   if (loading) return <LoadingFallback />;
   const rol = getUser()?.role;
   if (!canView('SISTEMAS') && rol !== 'ADMIN' && rol !== 'MANAGER') {
-    if (!landingRoute) return <SinSeccionesDisponibles />;
-    return <Navigate to={landingRoute} replace />;
+    return landingRoute ? <PantallaSinAcceso /> : <SinSeccionesDisponibles />;
   }
   return <>{children}</>;
 }
@@ -561,6 +588,11 @@ function AppInner() {
             </ProtectedLayout>
           }
         />
+        {/* Documentos (2026-12-17): cualquier persona entrega lo que le pidieron y pide documentos a otras. Sin
+            SectionRoute a propósito: no depende de ningún módulo; el servidor solo deja ver y entregar lo asignado. */}
+        {/* Documentos (2026-12-18): quien ve CP lo usa dentro de su módulo; /documentos le redirige conservando pestaña y filtros. */}
+        <Route path="/documentos" element={<ProtectedLayout><DocumentosSegunUsuario /></ProtectedLayout>} />
+        <Route path="/contratacion-publica/documentos" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><DocumentosPage enCP /></SectionRoute></ProtectedLayout>} />
         <Route
           path="/profile"
           element={
@@ -578,15 +610,16 @@ function AppInner() {
         <Route path="/cacao/receptions/new" element={<ProtectedLayout><SectionRoute section="CACAO"><ReceptionForm /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/lots" element={<ProtectedLayout><SectionRoute section="CACAO"><LotsList /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/lots/:id" element={<ProtectedLayout><SectionRoute section="CACAO"><LotDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/settlements" element={<ProtectedLayout><SectionRoute section="CACAO"><SettlementsList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/settlements/new" element={<ProtectedLayout><SectionRoute section="CACAO"><SettlementForm /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/settlements/:id" element={<ProtectedLayout><SectionRoute section="CACAO"><SettlementDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/price-fixings" element={<ProtectedLayout><SectionRoute section="CACAO"><PriceFixingsList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/settlements" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><SettlementsList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/settlements/new" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><SettlementForm /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/settlements/:id" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><SettlementDetail /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/price-fixings" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><PriceFixingsList /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/shipments" element={<ProtectedLayout><SectionRoute section="CACAO"><ShipmentsList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/shipments/new" element={<ProtectedLayout><SectionRoute section="CACAO"><ShipmentForm /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/shipments/new" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><ShipmentForm /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/shipments/:id" element={<ProtectedLayout><SectionRoute section="CACAO"><ShipmentDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/payables" element={<ProtectedLayout><SectionRoute section="CACAO"><PayablesList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/cacao/receivables" element={<ProtectedLayout><SectionRoute section="CACAO"><ReceivablesList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/anticipos" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><AnticiposPage /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/payables" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><PayablesList /></SectionRoute></ProtectedLayout>} />
+        <Route path="/cacao/receivables" element={<ProtectedLayout><SectionRoute section="CACAO_PAGOS"><ReceivablesList /></SectionRoute></ProtectedLayout>} />
         <Route path="/cacao/configuracion" element={<ProtectedLayout><SectionRoute section="CACAO"><ConfiguracionCacaoPage /></SectionRoute></ProtectedLayout>} />
         {/* La pantalla de calidades pasó a Configuración (2026-10-23); la URL vieja sigue funcionando. */}
         <Route path="/cacao/qualities" element={<ProtectedLayout><SectionRoute section="CACAO"><Navigate to="/cacao/configuracion?tab=calidades" replace /></SectionRoute></ProtectedLayout>} />
@@ -594,6 +627,8 @@ function AppInner() {
             permiso OPERACIONES. Las direcciones de cuando vivía dentro de Operaciones llevan a su lugar nuevo, conservando
             la búsqueda (?nueva=1, ?id=, filtros, ?sub=). */}
         <Route path="/custodias" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasResumen /></SectionRoute></ProtectedLayout>} />
+        {/* «Resumen» del menú vive en /custodias; esta dirección sola quedaba en blanco (2026-12-22). */}
+        <Route path="/custodias/resumen" element={<Navigate to="/custodias" replace />} />
         <Route path="/custodias/viajes" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasList /></SectionRoute></ProtectedLayout>} />
         <Route path="/custodias/monitoreo" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasMonitoreo /></SectionRoute></ProtectedLayout>} />
         <Route path="/custodias/configuracion" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasConfiguracion /></SectionRoute></ProtectedLayout>} />
@@ -628,9 +663,12 @@ function AppInner() {
         {/* Dashboard (2026-11-18): primero del submenú; el encabezado del módulo abre aquí. */}
         <Route path="/contratacion-publica" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPDashboard /></SectionRoute></ProtectedLayout>} />
         <Route path="/contratacion-publica/entidades" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadesPublicasList /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/entidades/:id" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadDetail /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/mis-documentos" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPMisDocumentos /></SectionRoute></ProtectedLayout>} />
-        <Route path="/contratacion-publica/por-revisar" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPPorRevisar /></SectionRoute></ProtectedLayout>} />
+        <Route path="/contratacion-publica/entidades/:id" element={<ProtectedLayout><EnlaceDeEntrega><SectionRoute section="CONTRATACION_PUBLICA"><CPEntidadDetail /></SectionRoute></EnlaceDeEntrega></ProtectedLayout>} />
+        <Route path="/contratacion-publica/mis-documentos" element={<ProtectedLayout><EnlaceDeEntrega><SectionRoute section="CONTRATACION_PUBLICA"><CPMisDocumentos /></SectionRoute></EnlaceDeEntrega></ProtectedLayout>} />
+        {/* «Por aprobar» de CP (revisión con IA) se unió a Documentos → «Por aprobar» (2026-12-18): la ruta vieja redirige. */}
+        <Route path="/contratacion-publica/por-revisar" element={<Navigate to="/documentos?pestana=por-aprobar" replace />} />
+        {/* Inventario de Operaciones visto desde Contratación Pública (2026-12-17): solo lectura. */}
+        <Route path="/contratacion-publica/inventario" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPInventario /></SectionRoute></ProtectedLayout>} />
         {/* Configuración de Contratación Pública (2026-11-05): campos de la entidad y carpeta de Drive. Los códigos de turno y su horario pasaron a Operaciones. */}
         <Route path="/contratacion-publica/configuracion" element={<ProtectedLayout><SectionRoute section="CONTRATACION_PUBLICA"><CPConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Operaciones (2026-11-05): contratos, horarios y bitácoras de guardianía, con su propia sección de permisos. */}
@@ -654,6 +692,9 @@ function AppInner() {
         <Route path="/operaciones/llegue" element={<Navigate to="/guardia" replace />} />
         <Route path="/operaciones/guardias" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><ListadoGuardiasOperaciones /></SectionRoute></ProtectedLayout>} />
         <Route path="/operaciones/inventario" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpInventario /></SectionRoute></ProtectedLayout>} />
+        {/* Los permisos de la empresa pasaron al módulo Documentos (2026-12-18): las rutas viejas (avisos y marcadores guardados) llevan a su pestaña. */}
+        <Route path="/operaciones/permisos" element={<Navigate to="/documentos?pestana=documentos" replace />} />
+        <Route path="/contratacion-publica/permisos" element={<Navigate to="/documentos?pestana=documentos" replace />} />
         <Route path="/operaciones/configuracion" element={<ProtectedLayout><SectionRoute section="OPERACIONES"><OpConfiguracion /></SectionRoute></ProtectedLayout>} />
         {/* Las URLs de antes de mover el módulo siguen funcionando (avisos, correos y marcadores guardados). */}
         {/* Contratos con sus puestos y turnos también en Contratación Pública (2026-11-16): mismas pantallas que Operaciones. */}
@@ -697,7 +738,7 @@ function AppInner() {
             RRHH, en /rrhh/quejas/gestion. */}
         <Route path="/rrhh/quejas" element={<ProtectedLayout><SectionRoute section="QUEJAS"><ComplaintsPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/quejas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><ComplaintsManagementPage /></SectionRoute></ProtectedLayout>} />
-        {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Buzón de Quejas:
+        {/* Sin SectionRoute("RRHH") a propósito, mismo motivo que Enviar una queja:
             cualquier empleado con cuenta puede tener encuestas pendientes. */}
         <Route path="/rrhh/encuestas" element={<ProtectedLayout><SectionRoute section="ENCUESTAS"><SurveysPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/rrhh/encuestas/gestion" element={<ProtectedLayout><SectionRoute section="RRHH"><SurveyManagementPage /></SectionRoute></ProtectedLayout>} />
@@ -760,6 +801,8 @@ function AppInner() {
         <Route path="/marketing/campanias/:id" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingCampaniaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/biblioteca" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingBibliotecaPage /></SectionRoute></ProtectedLayout>} />
         <Route path="/marketing/configuracion" element={<ProtectedLayout><SectionRoute section="MARKETING"><MarketingConfiguracionPage /></SectionRoute></ProtectedLayout>} />
+        {/* Dirección que no es de la app: aviso dentro del menú en vez de una página en blanco (2026-12-22). */}
+        <Route path="*" element={<ProtectedLayout><PantallaNoExiste /></ProtectedLayout>} />
       </Routes>
       </Suspense>
 

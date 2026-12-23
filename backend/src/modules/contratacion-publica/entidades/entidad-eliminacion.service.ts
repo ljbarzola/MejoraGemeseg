@@ -50,6 +50,8 @@ export interface ImpactoEntidad {
   conservado: { historialLaboral: number; movimientosInventario: number; rrhhEnlazada: boolean };
   /** Armas y equipo entregados en esos puestos: solo se informa; siguen en Inventario sin puesto. */
   inventario: { armas: number; equipo: number };
+  /** Documentos de «Documentos» que aplican a esta entidad: NO se borran, quedan sin entidad (con el nombre como texto). */
+  documentosDeEmpresa: number;
 }
 
 interface Alcance {
@@ -213,6 +215,11 @@ export class EntidadEliminacionService {
     const entregado = await this.inventario.entregadoEnPuestos(companyId, a.puestos);
     const unidades = entregado.equipo.reduce((x, e) => x + e.cantidad, 0);
 
+    const documentosDeEmpresa = num(
+      await q.$queryRaw<Cuenta>`SELECT CASE WHEN to_regclass('"DocDocumento"') IS NULL THEN 0
+        ELSE (SELECT count(*)::int FROM "DocDocumento" WHERE "companyId" = ${companyId} AND "entidadId" = ${id}) END AS n`,
+    );
+
     const nums = hasta5(a.contratos.map((x) => x.numero));
     const nom = hasta5(guardias);
     return {
@@ -237,6 +244,7 @@ export class EntidadEliminacionService {
       avisos: await this.contarAvisos(a),
       conservado: { historialLaboral, movimientosInventario, rrhhEnlazada: (await this.rrhhEnlazada(a)) > 0 },
       inventario: { armas: entregado.armas.length, equipo: unidades },
+      documentosDeEmpresa,
     };
   }
 
@@ -320,6 +328,13 @@ export class EntidadEliminacionService {
 
     // 1) Historial laboral de las personas: NO se borra; las filas abiertas de estos contratos se cierran hoy (como al borrar un puesto).
     for (const contratoId of c) await cerrarHistorialDePuestos(tx, { companyId: co, contratoId, userId });
+
+    // 1a) Documentos de la empresa (permisos, pólizas…): NO se borran; los de esta entidad se desenlazan (guardan su nombre como texto).
+    const hayDocumentos = (await tx.$queryRaw<{ existe: boolean }[]>`SELECT to_regclass('"DocDocumento"') IS NOT NULL AS existe`)[0]?.existe;
+    if (hayDocumentos) {
+      anota('DocDocumento(desenlazados)', await tx.$executeRaw`UPDATE "DocDocumento" SET "entidadId" = NULL, "updatedAt" = now()
+        WHERE "companyId" = ${co} AND "entidadId" = ${a.entidad.id}`);
+    }
 
     // 1b) Inventario: NO se borra. Las armas y los movimientos de estos puestos pasan a «sin puesto» (puestoId NULL) y conservan el
     // nombre del puesto como texto, que es como Inventario ya muestra lo que no está atado a un puesto de la aplicación.

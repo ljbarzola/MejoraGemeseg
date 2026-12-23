@@ -1,12 +1,20 @@
+import '../../../components/common/select-flecha.css';
 import { useState, useEffect, useRef } from 'react';
-import { useNavigate, useLocation } from 'react-router-dom';
+import { useIrAlPrimerError } from '../irAlPrimerError';
+import { Navigate, useLocation } from 'react-router-dom';
+import { Plus, Trash2, RotateCcw } from 'lucide-react';
 import { getSuppliers, getAvailableLots, createSettlement, getNextSettlementId, getCacaoConfig, getSupplierAdvances } from '../../../services/cacao.service';
 import { useCacaoUnidades } from '../useCacaoUnidades';
 import DateInput from '../../../components/common/DateInput';
-import ErrorBanner from '../../../components/common/ErrorBanner';
-import { apiErrorMessage } from '../utils';
-import { Trash2 } from 'lucide-react';
+import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import FormModal, { type FaltaFormulario } from '../../../components/common/FormModal';
+import SelectorCacao from '../SelectorCacao';
+import { apiErrorMessage, formatNum, formatKg, formatMoney } from '../utils';
+import { etiquetaTipoId } from '../identificacion';
 import { ABREVIATURA_UNIDAD as UNIT_ABBR } from '../useCacaoUnidades';
+import { Seccion, Rejilla, Campo, Calculado, ResumenItem, Codigo, Ayuda } from '../ui';
+import { useUnidadEscritura, desdeKg, aKg, precioEnAmbas, precioPactadoPartes, type UnidadPrecio } from '../precioUnidad';
+import '../cacao-pagos.css';
 
 function round4(n: number) { return Math.round(n * 10000) / 10000; }
 function round2(n: number) { return Math.round(n * 100) / 100; }
@@ -28,7 +36,10 @@ interface LotSelection {
   quantity: string;
   humidityPct: number | null;
   impurityPct: number | null;
-  qualityPunishment: number;
+  // Calificación %: un solo porcentaje por ticket que descuenta peso (null = la del ticket).
+  ratingPct: number | null;
+  // Rebaja de precio (antes «castigo») escrita en la unidad de precio elegida ($/qq o $/kg); se convierte a $/kg antes de calcular y enviar.
+  punishmentText: string;
 }
 
 /**
@@ -39,29 +50,68 @@ function descuentoPropuesto(lot: any) {
   return {
     humedad: lot.measured?.humidityPct ?? lot.quality?.humidityDiscount ?? 0,
     impurezas: lot.measured?.impurityPct ?? lot.quality?.impurityDiscount ?? 0,
+    calificacion: lot.measured?.ratingPct ?? 0,
     deMedicion: !!lot.measured,
   };
 }
 
-export default function SettlementForm() {
+/**
+ * La ruta vieja /cacao/settlements/new ya no es una pantalla: abre la ventana «Nueva liquidación» encima de la lista
+ * (2026-12-21, rediseño). Conserva los parámetros que traiga el enlace y el estado de navegación.
+ */
+export default function NuevaLiquidacionRuta() {
+  const { search, state } = useLocation();
+  const q = new URLSearchParams(search);
+  q.set('nueva', '1');
+  return <Navigate to={`/cacao/settlements?${q.toString()}`} state={state} replace />;
+}
+
+/**
+ * Ventana «Nueva liquidación»: lo que se le paga a un proveedor por los lotes que entregó. Los totales y el monto
+ * los calcula el servidor; aquí solo se elige qué lotes, qué descuentos, el anticipo y la forma de pago prevista.
+ * Secciones: Proveedor y periodo · Lotes a liquidar · Anticipo · Forma de pago.
+ */
+/** Lo que llega ya elegido desde «Liquidar» en Recepciones: proveedor, lote y periodo (en texto, como viene en la dirección). */
+export interface InicialLiquidacion { supplierId: string; lotId: string; desde: string; hasta: string }
+
+export function SettlementFormModal({ onClose, onCreated, inicial }: { onClose: () => void; onCreated: (id: number) => void; inicial?: InicialLiquidacion | null }) {
+  useIrAlPrimerError(); // al intentar guardar con errores, la vista va al primer campo con error
   const { factor: factorUnidad } = useCacaoUnidades();
-  const navigate = useNavigate();
-  const location = useLocation();
+  // Unidad de esta ventana (rebaja y precios del borrador): cambiarla no cambia las listas (ronda 8, T4).
+  const { unidad, setUnidad } = useUnidadEscritura();
+  const abrevPrecio = unidad === 'QQ' ? 'qq' : 'kg';
+  const decPrecio = unidad === 'QQ' ? 2 : 4;
+  // Precio por kilo → texto en la unidad elegida (la otra va en el title).
+  const precioTxt = (porKg: number) => `$${desdeKg(porKg, unidad).toLocaleString('en-US', { minimumFractionDigits: decPrecio, maximumFractionDigits: decPrecio })}/${abrevPrecio}`;
+  // El castigo se escribe en la unidad elegida y siempre se calcula y se envía en $/kg.
+  // Sin redondear a 4 decimales (ronda 8): $5/qq son $0.110231…/kg y el monto se redondea al centavo una sola vez.
+  const castigoKg = (sl: LotSelection) => aKg(Number(sl.punishmentText) || 0, unidad);
+  function cambiarUnidad(u: UnidadPrecio) {
+    if (u === unidad) return;
+    const dec = u === 'QQ' ? 100 : 10000;
+    setSelectedLots((prev) => prev.map((sl) => {
+      const n = Number(sl.punishmentText);
+      if (sl.punishmentText.trim() === '' || !Number.isFinite(n)) return sl;
+      return { ...sl, punishmentText: String(Math.round(desdeKg(aKg(n, unidad), u) * dec) / dec) };
+    }));
+    setUnidad(u);
+  }
   const [suppliers, setSuppliers] = useState<any[]>([]);
   const [allLots, setAllLots] = useState<any[]>([]);
   const [availableLots, setAvailableLots] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
-  const [createdId, setCreatedId] = useState<number | null>(null);
   const [nextIdCode, setNextIdCode] = useState<string | null>(null);
   const [form, setForm] = useState({
     date: getTodayLocal(),
-    supplierId: '',
-    periodStart: '',
-    periodEnd: '',
+    supplierId: inicial?.supplierId ?? '',
+    periodStart: inicial?.desde ?? '',
+    periodEnd: inicial?.hasta ?? '',
     dueDays: '',
   });
+  // El lote que vino elegido desde Recepciones se agrega una sola vez, cuando llega la lista de lotes del proveedor.
+  const loteInicial = useRef<string>(inicial?.lotId ?? '');
   const [selectedLots, setSelectedLots] = useState<LotSelection[]>([]);
   // Anticipos: saldo disponible del proveedor y lo que se descuenta. Mientras la persona no lo toque, se
   // propone descontar todo el saldo (sin pasar de lo que se le debe); si lo edita, se respeta lo suyo.
@@ -70,9 +120,11 @@ export default function SettlementForm() {
   const [anticipoEditado, setAnticipoEditado] = useState(false);
   // Forma de pago prevista (opcional): si se llena, tiene que sumar lo que se debe pagar.
   const [plan, setPlan] = useState<{ method: string; amount: string }[]>([]);
+  // El periodo se propone solo con las fechas de los lotes elegidos; si la persona lo escribe a mano, se respeta lo suyo.
+  const [periodoManual, setPeriodoManual] = useState(false);
   const isDirty = useRef(false);
-  const [showUnsaved, setShowUnsaved] = useState(false);
-  const pendingNav = useRef<(() => void) | null>(null);
+  const [confirmarSalir, setConfirmarSalir] = useState(false);
+  const cerrar = () => { if (isDirty.current) setConfirmarSalir(true); else onClose(); };
 
   useEffect(() => {
     Promise.all([getSuppliers(), getNextSettlementId(), getCacaoConfig()])
@@ -81,6 +133,10 @@ export default function SettlementForm() {
         setNextIdCode(nid.code);
         // El plazo de pago arranca con el que la empresa configuró; esta liquidación puede cambiarlo.
         setForm((prev) => ({ ...prev, dueDays: String(cfg.plazoPagoDias) }));
+      })
+      .catch((err) => {
+        console.error(err);
+        setError(apiErrorMessage(err, 'No se pudieron cargar los proveedores. Cierra la ventana e inténtalo de nuevo.'));
       })
       .finally(() => setLoading(false));
   }, []);
@@ -94,20 +150,30 @@ export default function SettlementForm() {
     getAvailableLots(Number(form.supplierId))
       .then((data: any[]) => {
         if (cancelled) return;
-        setAllLots(data.map((l) => ({
+        const lotes = data.map((l) => ({
           id: l.id,
           code: l.code,
           status: l.status,
           netWeight: l.availableKg,
           averageCost: l.averageCost,
           quality: l.quality,
+          guias: (l.guideNumbers ?? []) as string[],
           receptions: [{ date: l.firstReceptionDate, unitOfMeasure: l.unitOfMeasure }],
           // Lo medido en la báscula (de ahí sale el descuento propuesto) y el precio fijado, si hay.
           measured: l.measured ?? null,
           fixedPrice: l.fixedPrice ?? null,
-        })));
+        }));
+        setAllLots(lotes);
+        // Llegó desde «Liquidar» en Recepciones: el lote de esa entrega queda elegido, con todo lo que queda por liquidar.
+        const pedido = Number(loteInicial.current);
+        loteInicial.current = '';
+        const lote = pedido ? lotes.find((l) => l.id === pedido) : null;
+        if (lote && lote.netWeight > 0 && lote.quality) {
+          const d = descuentoPropuesto(lote);
+          setSelectedLots([{ lotId: lote.id, quantity: String(round4(lote.netWeight)), humidityPct: d.humedad, impurityPct: d.impurezas, ratingPct: d.calificacion, punishmentText: '' }]);
+        }
       })
-      .catch((err) => { if (!cancelled) { setAllLots([]); setError(apiErrorMessage(err, 'No se pudieron cargar los lotes del proveedor')); } });
+      .catch((err) => { if (!cancelled) { console.error(err); setAllLots([]); setError(apiErrorMessage(err, 'No se pudieron cargar los lotes del proveedor')); } });
     return () => { cancelled = true; };
   }, [form.supplierId]);
 
@@ -132,42 +198,39 @@ export default function SettlementForm() {
     }
     // Se le paga al proveedor lo que entregó, aunque el lote ya se haya embarcado (y esté cerrado).
     let filtered = allLots.filter((lot: any) => lot.netWeight > 0);
-    if (form.periodStart && form.periodEnd) {
-      const start = new Date(form.periodStart);
-      const end = new Date(form.periodEnd);
+    // Solo filtra el periodo que la persona escribió: el propuesto sale de los lotes elegidos y no debe esconder los demás.
+    if (periodoManual && form.periodStart && form.periodEnd) {
+      // Se compara por día (aaaa-mm-dd): una entrega registrada a media jornada también cae en su día.
       filtered = filtered.filter((lot: any) => {
-        const lotDate = lot.receptions?.[0]?.date ? new Date(lot.receptions[0].date) : null;
-        return lotDate && lotDate >= start && lotDate <= end;
+        const dia = lot.receptions?.[0]?.date ? String(lot.receptions[0].date).slice(0, 10) : null;
+        return dia && dia >= form.periodStart && dia <= form.periodEnd;
       });
     }
     setAvailableLots(filtered);
-  }, [form.supplierId, form.periodStart, form.periodEnd, allLots]);
+  }, [form.supplierId, form.periodStart, form.periodEnd, allLots, periodoManual]);
 
+  // Periodo desde/hasta = fecha más antigua y más reciente de las entregas de los lotes elegidos (se ajusta al agregar o quitar).
   useEffect(() => {
-    const handler = (e: BeforeUnloadEvent) => {
-      if (isDirty.current) { e.preventDefault(); }
-    };
-    window.addEventListener('beforeunload', handler);
-    return () => window.removeEventListener('beforeunload', handler);
-  }, []);
+    if (periodoManual) return;
+    const dias = selectedLots
+      .map((sl) => allLots.find((l: any) => l.id === sl.lotId)?.receptions?.[0]?.date)
+      .filter(Boolean)
+      .map((d: any) => String(d).slice(0, 10))
+      .sort();
+    if (dias.length === 0) return;
+    const desde = dias[0];
+    const hasta = dias[dias.length - 1];
+    setForm((prev) => (prev.periodStart === desde && prev.periodEnd === hasta ? prev : { ...prev, periodStart: desde, periodEnd: hasta }));
+  }, [selectedLots, allLots, periodoManual]);
 
   function setField(field: string, value: string) {
     isDirty.current = true;
     setForm((prev) => ({ ...prev, [field]: value }));
   }
 
-  function confirmNavigate(go: () => void) {
-    if (isDirty.current) {
-      pendingNav.current = go;
-      setShowUnsaved(true);
-    } else {
-      go();
-    }
-  }
-
   function addLot() {
     isDirty.current = true;
-    setSelectedLots([...selectedLots, { lotId: 0, quantity: '', humidityPct: null, impurityPct: null, qualityPunishment: 0 }]);
+    setSelectedLots([...selectedLots, { lotId: 0, quantity: '', humidityPct: null, impurityPct: null, ratingPct: null, punishmentText: '' }]);
   }
 
   function updateLot(index: number, field: string, value: any) {
@@ -181,7 +244,8 @@ export default function SettlementForm() {
         const d = descuentoPropuesto(lot);
         updated[index].humidityPct = d.humedad;
         updated[index].impurityPct = d.impurezas;
-        updated[index].qualityPunishment = 0;
+        updated[index].ratingPct = d.calificacion;
+        updated[index].punishmentText = '';
       }
     } else {
       (updated[index] as any)[field] = value;
@@ -197,7 +261,8 @@ export default function SettlementForm() {
       const d = descuentoPropuesto(lot);
       updated[index].humidityPct = d.humedad;
       updated[index].impurityPct = d.impurezas;
-      updated[index].qualityPunishment = 0;
+      updated[index].ratingPct = d.calificacion;
+      updated[index].punishmentText = '';
       setSelectedLots(updated);
     }
   }
@@ -217,10 +282,13 @@ export default function SettlementForm() {
     const iPct = sl.impurityPct ?? propuesto.impurezas;
     const humidityDiscount = round4(qty * (hPct / 100));
     const impurityDiscount = round4(qty * (iPct / 100));
-    const totalDiscount = round4(humidityDiscount + impurityDiscount);
-    const netWeightAfterDiscount = round4(qty - totalDiscount);
+    const rPct = sl.ratingPct ?? propuesto.calificacion;
+    const ratingDiscount = round4(qty * (rPct / 100));
+    // Igual que el servidor (ronda 9): el pagable al centésimo y los descuentos = bruto − pagable, así cuadra a la vista.
+    const netWeightAfterDiscount = round2(qty - round4(humidityDiscount + impurityDiscount + ratingDiscount));
+    const totalDiscount = round4(qty - netWeightAfterDiscount);
     const avgCost = lot.averageCost || 0;
-    const punishment = sl.qualityPunishment || 0;
+    const punishment = castigoKg(sl);
     const effectiveCost = Math.max(0, avgCost - punishment);
     const lotAmount = round2(netWeightAfterDiscount * effectiveCost);
     const receptionUnit = lot.receptions?.[0]?.unitOfMeasure || null;
@@ -242,6 +310,9 @@ export default function SettlementForm() {
       lotFixedPrice: lot.fixedPrice ?? null,
       impurityPct: iPct,
       impurityDiscountKg: impurityDiscount,
+      ratingPct: rPct,
+      ratingDiscountKg: ratingDiscount,
+      defaultRatingPct: propuesto.calificacion,
       defaultImpurityPct: propuesto.impurezas,
       qualityImpurityPct: q.impurityDiscount,
       qualityPunishment: punishment,
@@ -264,9 +335,9 @@ export default function SettlementForm() {
     .map(({ sl, index }) => ({ breakdown: getLotBreakdown(sl), index }))
     .filter((x) => x.breakdown);
 
-  const totalGrossWeight = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.grossWeight || 0), 0);
-  const totalDiscountKg = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.totalDiscountKg || 0), 0);
-  const totalNetWeight = selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.netWeightAfterDiscount || 0), 0);
+  // Descuentos = bruto − neto ya redondeados (ronda 9): neto + descuentos = bruto se ve exacto.
+  const totalNetWeight = round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.netWeightAfterDiscount || 0), 0));
+  const totalDiscountKg = round2(round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.grossWeight || 0), 0)) - totalNetWeight);
   const totalAmount = round2(selectedLotBreakdowns.reduce((sum, x) => sum + (x.breakdown?.lotAmount || 0), 0));
 
   // Avisos por lote (no bloquean): descuento menor al medido y precio fijado distinto del liquidado.
@@ -296,6 +367,16 @@ export default function SettlementForm() {
     isDirty.current = true;
     setPlan((prev) => prev.map((p, j) => (j === i ? { ...p, [campo]: valor } : p)));
   }
+
+  // Lo que impide guardar: se lista junto al botón («Falta: Proveedor, Periodo») y cada nombre lleva al campo.
+  const dueDaysNum = Number(form.dueDays);
+  const faltan: FaltaFormulario[] = [];
+  if (!form.supplierId) faltan.push({ id: 'liq-proveedor', etiqueta: 'Proveedor' });
+  if (!form.periodStart) faltan.push({ id: 'liq-desde', etiqueta: 'Inicio del periodo' });
+  if (!form.periodEnd) faltan.push({ id: 'liq-hasta', etiqueta: 'Fin del periodo' });
+  if (form.periodStart && form.periodEnd && form.periodStart > form.periodEnd) faltan.push({ id: 'liq-desde', etiqueta: 'Inicio posterior al fin', tipo: 'revisar' });
+  if (form.dueDays === '' || !Number.isInteger(dueDaysNum) || dueDaysNum < 0 || dueDaysNum > 365) faltan.push({ id: 'liq-plazo', etiqueta: 'Plazo de pago (0 a 365 días)' });
+  if (form.supplierId && !selectedLots.some((sl) => sl.lotId && Number(sl.quantity) > 0)) faltan.push({ id: 'liq-lote-0', etiqueta: 'elegir un lote y su cantidad' });
 
   async function handleSubmit() {
     if (!form.supplierId) { setError('El proveedor es requerido'); return; }
@@ -350,363 +431,333 @@ export default function SettlementForm() {
           quantity: Number(sl.quantity),
           humidityPct: sl.humidityPct ?? undefined,
           impurityPct: sl.impurityPct ?? undefined,
-          qualityPunishment: sl.qualityPunishment || 0,
+          ratingPct: sl.ratingPct ?? undefined,
+          qualityPunishment: castigoKg(sl),
         })),
       });
       isDirty.current = false;
-      setCreatedId(result.id);
+      onCreated(result.id);
     } catch (err: any) {
+      console.error(err);
       setError(apiErrorMessage(err, 'No se pudo crear la liquidación. Revisa los datos e inténtalo de nuevo.'));
     } finally { setSaving(false); }
   }
 
-  if (loading) return <div className="loading-state">Cargando datos...</div>;
+  const opcionesProveedor = suppliers.map((s) => ({ value: String(s.id), label: s.name, detalle: s.idNumber ? `${etiquetaTipoId(s.idType)} ${s.idNumber}` : 'Sin identificación' }));
+  const hayCifras = selectedLotBreakdowns.length > 0;
+  const nombreProveedor = suppliers.find((s) => String(s.id) === form.supplierId)?.name ?? '';
+  // Descuentos de peso por motivo, para mostrarlos claros por lote y en el total (M8).
+  const totalPesoLotes = selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.grossWeight || 0), 0);
+  const totalHumedadKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.humidityDiscountKg || 0), 0));
+  const totalImpurezasKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.impurityDiscountKg || 0), 0));
+  const totalCalificacionKg = round4(selectedLotBreakdowns.reduce((s, x) => s + (x.breakdown?.ratingDiscountKg || 0), 0));
+  const pctDe = (kg: number) => (totalPesoLotes > 0 ? (kg / totalPesoLotes) * 100 : 0);
+  /** «12.5 kg» (sin signo, igual que en el detalle de la liquidación), o «0 kg» cuando no hay descuento. */
+  const kgTxt = (kg: number, dec = 2) => (Math.round(kg * 10 ** dec) / 10 ** dec > 0 ? `${formatKg(kg, dec)}` : '0 kg');
 
-  if (createdId) {
-    return (
-      <div className="page-container">
-        <div className="page-header-row">
-          <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-            <button className="cacao-back-btn" onClick={() => navigate('/cacao/settlements')}>← Volver</button>
-            <div>
-              <p className="page-eyebrow">CACAO</p>
-              <h1>Liquidación Creada</h1>
-            </div>
-          </div>
-        </div>
-        <div className="page-card" style={{ textAlign: 'center', padding: '40px' }}>
-          <div style={{ fontSize: '48px', marginBottom: '16px' }}>✅</div>
-          <h2 style={{ fontSize: '22px', fontWeight: 700, color: '#276749', marginBottom: '8px' }}>Liquidación creada exitosamente</h2>
-          <div style={{ fontSize: '28px', fontWeight: 800, color: '#6b46c1', fontFamily: 'monospace', marginBottom: '12px' }}>LIQ-{String(createdId).padStart(4, '0')}</div>
-          <p style={{ fontSize: '13px', color: '#718096', marginBottom: '24px' }}>Queda por aprobar. La cuenta por pagar se genera cuando un gerente la apruebe.</p>
-          <div style={{ display: 'flex', gap: '12px', justifyContent: 'center' }}>
-            <button className="btn-secondary" onClick={() => navigate('/cacao/settlements')}>Ver Liquidaciones</button>
-            <button className="auth-btn" onClick={() => navigate(`/cacao/settlements/${createdId}`, { state: { from: '/cacao/settlements' } })}>Ver Detalle</button>
-          </div>
-        </div>
-      </div>
-    );
-  }
+  const resumen = (
+    <>
+      <ResumenItem etiqueta="Peso a pagar" valor={hayCifras ? `${formatKg(totalNetWeight)}` : '—'} />
+      <ResumenItem etiqueta="Descuentos" valor={hayCifras ? kgTxt(totalDiscountKg) : '—'} />
+      <ResumenItem etiqueta="A pagar" valor={hayCifras ? formatMoney(aPagar) : '—'} fuerte={hayCifras && aPagar > 0} />
+    </>
+  );
 
   return (
-    <div className="page-container">
-      <div className="page-header-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <button className="cacao-back-btn" onClick={() => confirmNavigate(() => navigate(location.state?.from || '/cacao/settlements'))}>← Volver</button>
-          <div>
-            <p className="page-eyebrow">CACAO</p>
-            <h1>Nueva Liquidación</h1>
-          </div>
-        </div>
-      </div>
+    <>
+      <FormModal
+        title="Nueva liquidación"
+        tamano="lg"
+        className="cc-modal cc-liq-modal"
+        onClose={cerrar}
+        onSubmit={handleSubmit}
+        submitLabel="Crear liquidación"
+        saving={saving}
+        error={error}
+        faltan={loading ? [] : faltan}
+        resumen={resumen}
+      >
+        {nextIdCode && (
+          <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
+            Al guardar se crea la liquidación <Codigo>{nextIdCode}</Codigo>. Queda por aprobar: la cuenta por pagar nace cuando un gerente la aprueba.
+          </p>
+        )}
+        {loading ? (
+          <div className="loading-state">Cargando proveedores…</div>
+        ) : (
+          <>
+            <Seccion titulo="Proveedor y periodo">
+              <Rejilla>
+                <Campo etiqueta="Proveedor" htmlFor="liq-proveedor" obligatorio ancho={8}>
+                  <SelectorCacao
+                    id="liq-proveedor"
+                    value={form.supplierId}
+                    options={opcionesProveedor}
+                    onChange={(v) => setField('supplierId', String(v))}
+                    placeholder="Busca por nombre o RUC / cédula"
+                    sinOpciones="No hay proveedores: créalos en Proveedores"
+                  />
+                </Campo>
+                <Campo etiqueta="Fecha" obligatorio ancho={4}>
+                  <DateInput value={form.date} onChange={(v) => setField('date', v)} />
+                </Campo>
+                <Campo etiqueta="Periodo desde" htmlFor="liq-desde" obligatorio ancho={4}>
+                  <DateInput id="liq-desde" value={form.periodStart} onChange={(v) => { setPeriodoManual(true); setField('periodStart', v); }} />
+                </Campo>
+                <Campo etiqueta="Periodo hasta" htmlFor="liq-hasta" obligatorio ancho={4}>
+                  <DateInput id="liq-hasta" value={form.periodEnd} onChange={(v) => { setPeriodoManual(true); setField('periodEnd', v); }} />
+                </Campo>
+                <Campo etiqueta="Plazo de pago (días)" htmlFor="liq-plazo" obligatorio ancho={4}>
+                  <input id="liq-plazo" type="number" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />
+                </Campo>
+              </Rejilla>
+            </Seccion>
 
-      <div className="page-card">
-        <div className="cacao-form">
-          <ErrorBanner mensaje={error} />
-
-          {nextIdCode && (
-            <div style={{ padding: '16px 20px', backgroundColor: '#ebf8ff', border: '1px solid #bee3f8', borderRadius: '10px', display: 'flex', alignItems: 'center', gap: '12px', marginBottom: '16px' }}>
-              <span style={{ fontSize: '20px' }}>📋</span>
-              <div>
-                <div style={{ fontSize: '12px', color: '#2b6cb0', fontWeight: 600, textTransform: 'uppercase' }}>Liquidación que se asignará</div>
-                <div style={{ fontSize: '22px', fontWeight: 800, color: '#2c5282', fontFamily: 'monospace' }}>{nextIdCode}</div>
-              </div>
-            </div>
-          )}
-
-          <div className="form-section-title">Datos Generales</div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Fecha *</label>
-              <DateInput value={form.date} onChange={(v) => setField('date', v)} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="liq-1">Proveedor *</label>
-              <select id="liq-1" value={form.supplierId} onChange={(e) => setField('supplierId', e.target.value)}>
-                <option value="">Seleccionar proveedor...</option>
-                {suppliers.map((s) => <option key={s.id} value={s.id}>{s.name}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div className="form-section-title">Periodo</div>
-          <div className="form-row">
-            <div className="form-group">
-              <label>Fecha Inicio *</label>
-              <DateInput value={form.periodStart} onChange={(v) => setField('periodStart', v)} />
-            </div>
-            <div className="form-group">
-              <label>Fecha Fin *</label>
-              <DateInput value={form.periodEnd} onChange={(v) => setField('periodEnd', v)} />
-            </div>
-            <div className="form-group">
-              <label htmlFor="liq-2">Plazo de pago (días) *</label>
-              <input id="liq-2" type="number" min="0" max="365" step="1" value={form.dueDays} onChange={(e) => setField('dueDays', e.target.value)} />
-            </div>
-          </div>
-
-          <div className="form-section-title">Lotes</div>
-          {!form.supplierId ? (
-            <div style={{ padding: '12px 16px', backgroundColor: '#f7fafc', borderRadius: '8px', fontSize: '13px', color: '#718096' }}>
-              Seleccione un proveedor para ver sus lotes disponibles
-            </div>
-          ) : (
-            <>
-              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px' }}>
-                <span style={{ fontSize: '13px', color: '#718096' }}>
-                  {availableLots.length} lote(s) disponible(s) de este proveedor
+            <Seccion
+              titulo="Lotes a liquidar"
+              nota={form.supplierId ? (
+                <span style={{ display: 'inline-flex', alignItems: 'center', gap: 12 }}>
+                  {`${availableLots.length} ${availableLots.length === 1 ? 'lote disponible' : 'lotes disponibles'}`}
+                  <span className="cc-precio-unidad" role="group" aria-label="Unidad de los precios" title="Unidad en que se muestran los precios y se escribe la rebaja de precio">
+                    <button type="button" aria-pressed={unidad === 'QQ'} onClick={() => cambiarUnidad('QQ')}>$/qq</button>
+                    <button type="button" aria-pressed={unidad === 'KG'} onClick={() => cambiarUnidad('KG')}>$/kg</button>
+                  </span>
                 </span>
-                <button className="btn-secondary" onClick={addLot}>+ Agregar Lote</button>
-              </div>
-              {selectedLots.map((sl, i) => {
-                const lot = allLots.find((l: any) => l.id === sl.lotId);
-                const isDuplicate = sl.lotId && selectedLots.filter(s => s.lotId === sl.lotId).length > 1;
-                const exceeds = lot && Number(sl.quantity) > lot.netWeight + 0.001;
-                return (
-                  <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '10px' }}>
-                    <select value={sl.lotId} onChange={(e) => updateLot(i, 'lotId', e.target.value)} style={{ flex: 2, borderColor: isDuplicate || exceeds ? '#e53e3e' : undefined }}>
-                      <option value="">Seleccionar lote...</option>
-                      {availableLots
-                        .filter((l: any) => !selectedLots.some((s, si) => si !== i && s.lotId === l.id))
-                        .map((l: any) => (
-                          <option key={l.id} value={l.id}>{l.code} ({l.netWeight} kg por liquidar - ${l.averageCost.toFixed(2)}/kg)</option>
-                        ))}
-                    </select>
-                    <input type="number" step="0.0001" min="0" max={lot?.netWeight || 99999} placeholder="Cantidad kg" value={sl.quantity} onChange={(e) => updateLot(i, 'quantity', e.target.value)} style={{ flex: 1, borderColor: exceeds ? '#e53e3e' : undefined }} />
-                    {lot && <button type="button" className="btn-secondary" style={{ fontSize: '11px', padding: '4px 8px', whiteSpace: 'nowrap' }} onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight)))}>Usar todo</button>}
-                    <button className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label="Quitar lote"><Trash2 size={14} /></button>
-                    {isDuplicate && <span style={{ color: '#e53e3e', fontSize: '11px', fontWeight: 700 }}>Duplicado</span>}
-                    {exceeds && <span style={{ color: '#e53e3e', fontSize: '11px', fontWeight: 700 }}>Excede {lot.netWeight}kg</span>}
-                  </div>
-                );
-              })}
-            </>
-          )}
-
-          {selectedLotBreakdowns.length > 0 && (
-            <>
-              <div className="form-section-title">Desglose por Lote (Descuentos Editables)</div>
-              <div style={{ padding: '10px 14px', backgroundColor: '#fffbeb', border: '1px solid #f6e05e', borderRadius: '8px', fontSize: '12px', color: '#975a16', marginBottom: '12px' }}>
-                <strong>💡</strong> Los descuentos de humedad e impurezas vienen prellenados con lo <strong>medido en la recepción</strong> (el ticket de pesaje); si un lote no trae medición, con los de su calidad. Debajo de cada casilla se ve de dónde viene cada porcentaje y puedes editarlo por lote. El «Castigo» es una deducción adicional en $/kg. Peso neto = peso × (1 − descuento %).
-              </div>
-              <div className="tasks-table-wrapper" style={{ overflowX: 'auto' }}>
-                <table className="tasks-table">
-                  <thead>
-                    <tr>
-                      <th>Lote</th>
-                      <th>Calidad</th>
-                      <th>Peso (kg)</th>
-                      <th>Humedad %</th>
-                      <th>Impurezas %</th>
-                      <th>Castigo $/kg</th>
-                      <th>Desc. Total</th>
-                      <th>Peso Neto</th>
-                      <th>Precio/kg</th>
-                      <th>Subtotal</th>
-                      <th></th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {selectedLotBreakdowns.map(({ breakdown: b, index: i }) => b && (
-                      <tr key={i}>
-                        <td style={{ fontFamily: 'monospace', fontWeight: 600 }}>{b.code}</td>
-                        <td>{b.qualityName}</td>
-                        <td>{b.grossWeight.toLocaleString()} kg</td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <input
-                              type="number"
-                              step="0.1"
-                              min="0"
-                              max="30"
-                              value={b.humidityPct}
-                              onChange={(e) => updateLot(i, 'humidityPct', parseFloat(e.target.value) || 0)}
-                              style={{ width: '60px', padding: '4px 6px', fontSize: '12px', border: b.humidityPct !== b.defaultHumidityPct ? '2px solid #b7791f' : '1px solid #e2e8f0', borderRadius: '4px' }}
-                            />
-                            <span style={{ fontSize: '11px', color: '#718096' }}>%</span>
-                          </div>
-                          <div style={{ fontSize: '10px', color: '#a0aec0' }}>-{b.humidityDiscountKg.toFixed(1)} kg</div>
-                          <div style={{ fontSize: '10px', color: '#718096' }}>{b.measuredHumidityPct !== null ? `Medido: ${b.measuredHumidityPct}%` : 'Sin medición'}<br />Calidad: {b.qualityHumidityPct}%</div>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <input
-                              type="number"
-                              step="0.1"
-                              min="0"
-                              max="20"
-                              value={b.impurityPct}
-                              onChange={(e) => updateLot(i, 'impurityPct', parseFloat(e.target.value) || 0)}
-                              style={{ width: '60px', padding: '4px 6px', fontSize: '12px', border: b.impurityPct !== b.defaultImpurityPct ? '2px solid #b7791f' : '1px solid #e2e8f0', borderRadius: '4px' }}
-                            />
-                            <span style={{ fontSize: '11px', color: '#718096' }}>%</span>
-                          </div>
-                          <div style={{ fontSize: '10px', color: '#a0aec0' }}>-{b.impurityDiscountKg.toFixed(1)} kg</div>
-                          <div style={{ fontSize: '10px', color: '#718096' }}>{b.measuredImpurityPct !== null ? `Medido: ${b.measuredImpurityPct}%` : 'Sin medición'}<br />Calidad: {b.qualityImpurityPct}%</div>
-                        </td>
-                        <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '4px' }}>
-                            <span style={{ fontSize: '11px', color: '#718096' }}>$</span>
-                            <input
-                              type="number"
-                              step="0.01"
-                              min="0"
-                              value={b.qualityPunishment}
-                              onChange={(e) => updateLot(i, 'qualityPunishment', parseFloat(e.target.value) || 0)}
-                              style={{ width: '65px', padding: '4px 6px', fontSize: '12px', border: b.qualityPunishment > 0 ? '2px solid #e53e3e' : '1px solid #e2e8f0', borderRadius: '4px' }}
-                            />
-                          </div>
-                        </td>
-                        <td style={{ color: '#e53e3e', fontWeight: 600 }}>-{b.totalDiscountKg.toFixed(1)} kg</td>
-                        <td style={{ fontWeight: 700 }}>{b.netWeightAfterDiscount.toFixed(1)} kg</td>
-                        <td>
-                          ${b.effectiveCost.toFixed(2)}
-                          {b.qualityPunishment > 0 && <div style={{ fontSize: '10px', color: '#e53e3e' }}>(-${b.qualityPunishment} castigo)</div>}
-                        </td>
-                        <td style={{ fontWeight: 700, color: '#276749' }}>${b.lotAmount.toFixed(2)}</td>
-                        <td>
-                          <button
-                            type="button"
-                            onClick={() => resetDiscounts(i)}
-                            title="Volver a lo medido en la recepción"
-                            style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '4px', padding: '4px 6px', cursor: 'pointer', fontSize: '11px', color: '#718096' }}
-                          >
-                            ↺
-                          </button>
-                        </td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-              {avisosLotes.length > 0 && (
-                <div role="note" style={{ marginTop: '12px', padding: '10px 14px', backgroundColor: '#fffaf0', border: '1px solid #fbd38d', borderRadius: '8px', fontSize: '12px', color: '#7b341e' }}>
-                  <div style={{ fontWeight: 700, marginBottom: '4px' }}>Revisa antes de crear</div>
-                  <ul style={{ margin: 0, paddingLeft: '18px' }}>
-                    {avisosLotes.map((a, k) => <li key={k}>{a}</li>)}
-                  </ul>
+              ) : undefined}
+            >
+              {!form.supplierId ? (
+                <p className="cc-nota">Elige un proveedor para ver sus lotes disponibles.</p>
+              ) : (
+                <div className="cc-filas">
+                  {selectedLots.length > 0 && (
+                    <div className="cp-lote-fila cp-lote-fila--cab" aria-hidden>
+                      <span>Lote</span><span>Cantidad (kg)</span><span /><span />
+                    </div>
+                  )}
+                  {selectedLots.map((sl, i) => {
+                    const lot = allLots.find((l: any) => l.id === sl.lotId);
+                    const isDuplicate = !!sl.lotId && selectedLots.filter(s => s.lotId === sl.lotId).length > 1;
+                    const exceeds = lot && Number(sl.quantity) > lot.netWeight + 0.001;
+                    return (
+                      <div key={i} className="cp-lote-fila">
+                        <div className="form-group">
+                          <SelectorCacao id={`liq-lote-${i}`} aria-label={`Lote ${i + 1}`} invalido={isDuplicate || !!exceeds} value={sl.lotId} placeholder="Seleccionar lote…"
+                            sinOpciones="No hay lotes por liquidar"
+                            options={availableLots
+                              .filter((l: any) => !selectedLots.some((s, si) => si !== i && s.lotId === l.id))
+                              .map((l: any) => {
+                                // Se reconoce por la guía y el proveedor, no solo por el código del lote.
+                                const nombre = l.guias.length > 0 ? `${l.code} · Guía ${l.guias.join(', ')}` : l.code;
+                                return l.averageCost > 0
+                                  ? { value: l.id, label: nombre, detalle: `${nombreProveedor} · ${formatKg(l.netWeight)} por liquidar · ${precioTxt(l.averageCost)}` }
+                                  : { value: l.id, label: nombre, deshabilitada: true, motivo: `${nombreProveedor} · Sin precio: ponlo en Recepciones → Poner precio` };
+                              })}
+                            onChange={(v) => updateLot(i, 'lotId', String(v))} />
+                        </div>
+                        <div className="form-group">
+                          <input type="number" step="0.0001" min="0" max={lot?.netWeight || 99999} placeholder="Cantidad en kg" aria-label={`Cantidad del lote ${i + 1} en kg`} className={exceeds ? 'input-error' : undefined} value={sl.quantity} onChange={(e) => updateLot(i, 'quantity', e.target.value)} />
+                        </div>
+                        {lot ? <button type="button" className="btn-secondary" onClick={() => updateLot(i, 'quantity', String(round4(lot.netWeight)))} title="Liquidar todo lo que queda de este lote">Usar todo</button> : <span />}
+                        <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => removeLot(i)} title="Quitar lote" aria-label={`Quitar el lote ${i + 1}`}><Trash2 size={14} /></button>
+                        {isDuplicate && <p className="cp-fila-error">Este lote ya está en otra fila.</p>}
+                        {exceeds && <p className="cp-fila-error">Excede lo disponible: {formatKg(lot.netWeight)}.</p>}
+                      </div>
+                    );
+                  })}
+                  <button type="button" className="btn-secondary cc-agregar" onClick={addLot}><Plus size={14} aria-hidden /> Agregar lote</button>
+                  {selectedLots.length === 0 && availableLots.length === 0 && (
+                    <p className="cc-nota">Este proveedor no tiene lotes por liquidar en ese periodo.</p>
+                  )}
                 </div>
               )}
-            </>
-          )}
+            </Seccion>
 
-          {form.supplierId && totalAmount > 0 && (
-            <>
-              <div className="form-section-title">Anticipo y forma de pago</div>
-              <div className="form-row" style={{ alignItems: 'flex-end' }}>
-                <div className="form-group">
-                  <label htmlFor="liq-anticipo">Anticipo a descontar ($)</label>
-                  <input
-                    id="liq-anticipo"
-                    type="number"
-                    inputMode="decimal"
-                    step="0.01"
-                    min="0"
-                    disabled={saldoAnticipo <= 0}
-                    value={anticipoEditado ? anticipoTexto : (anticipoPropuesto > 0 ? String(anticipoPropuesto) : '')}
-                    placeholder="0.00"
-                    onChange={(e) => { isDirty.current = true; setAnticipoEditado(true); setAnticipoTexto(e.target.value); }}
-                  />
-                  <span style={{ fontSize: '11px', color: '#718096' }}>
-                    {saldoAnticipo > 0
-                      ? `Saldo de anticipos de este proveedor: $${saldoAnticipo.toFixed(2)}. Se propone descontarlo todo; puedes bajarlo.`
-                      : 'Este proveedor no tiene anticipos por descontar.'}
-                  </span>
+            {hayCifras && (
+              <Seccion titulo="Descuentos por lote" nota="Editables; el borde ámbar marca lo que cambiaste">
+                <p className="cc-nota" style={{ marginBottom: 10 }}>
+                  Solo se paga el cacao seco y limpio: del peso recibido se descuentan la humedad, las impurezas y la calificación. La humedad se descuenta por completo: con 8 % se restan 8 kg por cada 100 kg, porque es agua y no se paga como cacao. Se propone lo que midió la báscula en cada entrega; solo si no hubo medición se usa el porcentaje de la calidad.
+                </p>
+                <div className="cp-lotes-tabla-caja">
+                  <table className="cp-lotes-tabla">
+                    <thead>
+                      <tr>
+                        <th>Lote</th>
+                        <th className="cc-num">Peso neto (kg)<Ayuda texto="Lo que pesó el lote en la báscula (bruto menos tara), antes de descontar humedad, impurezas y calificación." /></th>
+                        <th className="cc-num">Humedad %</th>
+                        <th className="cc-num">Impurezas %</th>
+                        <th className="cc-num">Calificación %<Ayuda texto="Porcentaje del peso que no se paga por la calidad del grano." /></th>
+                        <th className="cc-num">Rebaja de precio {unidad === 'QQ' ? '$/qq' : '$/kg'}<Ayuda texto={`Rebaja por calidad: se resta del precio por ${unidad === 'QQ' ? 'quintal' : 'kilo'} con el que se paga el lote.`} /></th>
+                        <th className="cc-num" title="Suma de lo que se descuenta del peso por humedad, impurezas y calificación">Descontado</th>
+                        <th className="cc-num">Peso a pagar<Ayuda texto="Peso neto de la báscula menos los descuentos: es el peso por el que se paga." /></th>
+                        <th className="cc-num" title="Peso a pagar × precio del lote">Subtotal</th>
+                        <th><span className="visually-hidden">Restablecer</span></th>
+                      </tr>
+                    </thead>
+                    <tbody>
+                      {selectedLotBreakdowns.map(({ breakdown: b, index: i }) => b && (
+                        <tr key={i}>
+                          <td>
+                            <Codigo>{b.code}</Codigo>
+                            <span className="cp-celda-pie" style={{ textAlign: 'left' }}>{b.qualityName}</span>
+                          </td>
+                          <td className="cc-num" data-etq="Peso neto (kg)">
+                            {formatKg(b.grossWeight)}
+                            {b.origQty && <span className="cp-celda-pie">{b.origQty.value} {b.origQty.abbr}</span>}
+                          </td>
+                          <td className="cc-num" data-etq="Humedad %">
+                            <div className="cp-celda-input">
+                              <input type="number" step="0.1" min="0" max="30" aria-label={`Humedad % del lote ${b.code}`} value={b.humidityPct}
+                                className={b.humidityPct !== b.defaultHumidityPct ? 'cp-cambiado' : undefined}
+                                onChange={(e) => updateLot(i, 'humidityPct', parseFloat(e.target.value) || 0)} />
+                            </div>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.humidityDiscountKg)}</span>
+                            <span className="cp-celda-pie" title={b.measuredHumidityPct !== null ? 'Lo que se midió en la recepción (ticket de la báscula)' : `Esta recepción no trae medición: se usa el porcentaje de la calidad (${b.qualityHumidityPct}%)`}>{b.measuredHumidityPct !== null ? `Medido ${b.measuredHumidityPct}%` : `Calidad ${b.qualityHumidityPct}%`}</span>
+                          </td>
+                          <td className="cc-num" data-etq="Impurezas %">
+                            <div className="cp-celda-input">
+                              <input type="number" step="0.1" min="0" max="20" aria-label={`Impurezas % del lote ${b.code}`} value={b.impurityPct}
+                                className={b.impurityPct !== b.defaultImpurityPct ? 'cp-cambiado' : undefined}
+                                onChange={(e) => updateLot(i, 'impurityPct', parseFloat(e.target.value) || 0)} />
+                            </div>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.impurityDiscountKg)}</span>
+                            <span className="cp-celda-pie" title={b.measuredImpurityPct !== null ? 'Lo que se midió en la recepción (ticket de la báscula)' : `Esta recepción no trae medición: se usa el porcentaje de la calidad (${b.qualityImpurityPct}%)`}>{b.measuredImpurityPct !== null ? `Medido ${b.measuredImpurityPct}%` : `Calidad ${b.qualityImpurityPct}%`}</span>
+                          </td>
+                          <td className="cc-num" data-etq="Calificación %">
+                            <div className="cp-celda-input">
+                              <input type="number" step="0.01" min="0" max="99" aria-label={`Calificación % del lote ${b.code}`} value={b.ratingPct}
+                                className={b.ratingPct !== b.defaultRatingPct ? 'cp-cambiado' : undefined}
+                                onChange={(e) => updateLot(i, 'ratingPct', parseFloat(e.target.value) || 0)} />
+                            </div>
+                            <span className="cp-celda-pie cp-celda-pie--kg">{kgTxt(b.ratingDiscountKg)}</span>
+                            <span className="cp-celda-pie" title="Lo que trae el ticket de la recepción">Ticket {b.defaultRatingPct}%</span>
+                          </td>
+                          <td className="cc-num" data-etq={`Rebaja de precio ${unidad === 'QQ' ? '$/qq' : '$/kg'}`}>
+                            <div className="cp-celda-input">
+                              <input type="number" inputMode="decimal" step={unidad === 'QQ' ? '0.01' : '0.0001'} min="0" aria-label={`Rebaja de precio en dólares por ${unidad === 'QQ' ? 'quintal' : 'kilo'} del lote ${b.code}`} value={selectedLots[i]?.punishmentText ?? ''}
+                                className={b.qualityPunishment > 0 ? 'cp-cambiado' : undefined}
+                                onChange={(e) => updateLot(i, 'punishmentText', e.target.value)} />
+                            </div>
+                            <span className="cp-celda-pie" title={`${precioEnAmbas(b.effectiveCost, unidad)}`}>Precio {precioPactadoPartes(b.effectiveCost, unidad, b.avgCost).principal} <span className="cc-sub">{precioPactadoPartes(b.effectiveCost, unidad, b.avgCost).secundario}</span></span>
+                          </td>
+                          <td className="cc-num" data-etq="Descontado">
+                            {kgTxt(b.totalDiscountKg)}
+                            <span className="cp-celda-pie">{formatNum(b.grossWeight > 0 ? (b.totalDiscountKg / b.grossWeight) * 100 : 0)}%</span>
+                          </td>
+                          <td className="cc-num" data-etq="Peso a pagar">
+                            <strong>{formatKg(b.netWeightAfterDiscount)}</strong>
+                          </td>
+                          <td className="cc-num" data-etq="Subtotal"><strong>{formatMoney(b.lotAmount)}</strong></td>
+                          <td className="cp-celda-accion">
+                            <button type="button" className="btn-secondary icon-btn cp-restablecer" onClick={() => resetDiscounts(i)} title="Volver a lo medido en la recepción" aria-label={`Restablecer los descuentos del lote ${b.code}`}>
+                              <RotateCcw size={13} />
+                            </button>
+                          </td>
+                        </tr>
+                      ))}
+                    </tbody>
+                    {selectedLotBreakdowns.length > 1 && (
+                      <tfoot>
+                        <tr>
+                          <td>Total</td>
+                          <td className="cc-num" data-etq="Peso neto (kg)">{formatKg(totalPesoLotes)}</td>
+                          <td className="cc-num" data-etq="Humedad %">{kgTxt(totalHumedadKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalHumedadKg))}%</span></td>
+                          <td className="cc-num" data-etq="Impurezas %">{kgTxt(totalImpurezasKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalImpurezasKg))}%</span></td>
+                          <td className="cc-num" data-etq="Calificación %">{kgTxt(totalCalificacionKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalCalificacionKg))}%</span></td>
+                          <td className="cp-tfoot-vacio" aria-hidden />
+                          <td className="cc-num" data-etq="Descontado">{kgTxt(totalDiscountKg)}<span className="cp-celda-pie">{formatNum(pctDe(totalDiscountKg))}%</span></td>
+                          <td className="cc-num" data-etq="Peso a pagar">{formatKg(totalNetWeight)}</td>
+                          <td className="cc-num" data-etq="Subtotal">{formatMoney(totalAmount)}</td>
+                          <td aria-hidden />
+                        </tr>
+                      </tfoot>
+                    )}
+                  </table>
                 </div>
-                <div className="form-group">
-                  <label>Lo que se debe pagar</label>
-                  <div style={{ fontSize: '20px', fontWeight: 800, color: aPagar > 0 ? '#276749' : '#c53030' }}>${aPagar.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                </div>
-              </div>
-
-              <div style={{ marginTop: '8px' }}>
-                <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '8px' }}>
-                  <span style={{ fontSize: '13px', color: '#718096' }}>
-                    Forma de pago prevista (opcional). Si la llenas, debe sumar lo que se debe pagar. El pago real se registra en Cuentas por pagar.
-                  </span>
-                  <button type="button" className="btn-secondary" onClick={() => { isDirty.current = true; setPlan([...plan, { method: 'TRANSFER', amount: plan.length === 0 ? String(aPagar > 0 ? aPagar : '') : '' }]); }}>+ Agregar forma de pago</button>
-                </div>
-                {plan.map((p, i) => (
-                  <div key={i} style={{ display: 'flex', gap: '12px', alignItems: 'center', marginBottom: '8px' }}>
-                    <select value={p.method} onChange={(e) => setPlanRow(i, 'method', e.target.value)} style={{ flex: 1 }} aria-label="Forma de pago">
-                      {METODOS_PLAN.map((m) => <option key={m.value} value={m.value}>{m.label}</option>)}
-                    </select>
-                    <input type="number" inputMode="decimal" step="0.01" min="0" placeholder="Monto $" value={p.amount} onChange={(e) => setPlanRow(i, 'amount', e.target.value)} style={{ flex: 1 }} aria-label="Monto de esta forma de pago" />
-                    <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => { isDirty.current = true; setPlan(plan.filter((_, j) => j !== i)); }} title="Quitar forma de pago" aria-label="Quitar forma de pago"><Trash2 size={14} /></button>
-                  </div>
-                ))}
-                {plan.length > 0 && (
-                  <div style={{ fontSize: '12px', fontWeight: 600, color: planCuadra ? '#276749' : '#c53030' }}>
-                    {planCuadra
-                      ? `Cuadra: suma $${sumaPlan.toFixed(2)}.`
-                      : `Suma $${sumaPlan.toFixed(2)}: ${sumaPlan < aPagar ? 'faltan' : 'sobran'} $${Math.abs(round2(aPagar - sumaPlan)).toFixed(2)} para llegar a $${aPagar.toFixed(2)}.`}
+                <dl className="cp-leyenda">
+                  <div><dt>Medido · Calidad · Ticket</dt><dd>bajo cada porcentaje se ve su origen: lo medido en la báscula, el valor de la calidad (si no hubo medición) o la calificación del ticket.</dd></div>
+                  <div><dt>Calificación %</dt><dd>porcentaje del peso que se descuenta según el ticket; sin ticket, 0%.</dd></div>
+                  <div><dt>Rebaja de precio {unidad === 'QQ' ? '$/qq' : '$/kg'}</dt><dd>baja el precio de cada {unidad === 'QQ' ? 'quintal' : 'kilo'}, no el peso.</dd></div>
+                </dl>
+                {avisosLotes.length > 0 && (
+                  <div role="note" className="cc-aviso" style={{ marginTop: 12, marginBottom: 0, display: 'block' }}>
+                    <strong>Revisa antes de crear</strong>
+                    <ul style={{ margin: '4px 0 0', paddingLeft: 18 }}>
+                      {avisosLotes.map((a, k) => <li key={k}>{a}</li>)}
+                    </ul>
                   </div>
                 )}
-              </div>
-            </>
-          )}
+              </Seccion>
+            )}
 
-          <div style={{
-            marginTop: '16px',
-            padding: '20px 24px',
-            backgroundColor: '#2d3748',
-            borderRadius: '12px',
-            display: 'flex',
-            justifyContent: 'space-between',
-            alignItems: 'center',
-            flexWrap: 'wrap',
-            gap: '16px',
-          }}>
-            <div style={{ color: '#e2e8f0', fontSize: '14px' }}>
-              <div>Peso Bruto Total</div>
-              <div style={{ fontSize: '18px', fontWeight: 700 }}>{totalGrossWeight.toLocaleString()} kg</div>
-            </div>
-            <div style={{ color: '#fc8181', fontSize: '14px' }}>
-              <div>Descuentos</div>
-              <div style={{ fontSize: '18px', fontWeight: 700 }}>-{totalDiscountKg.toFixed(1)} kg</div>
-            </div>
-            <div style={{ color: '#e2e8f0', fontSize: '14px' }}>
-              <div>Peso Neto</div>
-              <div style={{ fontSize: '18px', fontWeight: 700 }}>{totalNetWeight.toFixed(1)} kg</div>
-            </div>
-            {anticipo > 0 && (
+            {form.supplierId && totalAmount > 0 && (
               <>
-                <div style={{ color: '#e2e8f0', fontSize: '14px' }}>
-                  <div>Valor del cacao</div>
-                  <div style={{ fontSize: '18px', fontWeight: 700 }}>${totalAmount.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                </div>
-                <div style={{ color: '#fc8181', fontSize: '14px' }}>
-                  <div>Anticipo descontado</div>
-                  <div style={{ fontSize: '18px', fontWeight: 700 }}>-${round2(anticipo).toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-                </div>
+                <Seccion titulo="Anticipo">
+                  <Rejilla>
+                    <Calculado etiqueta="Valor del cacao" valor={formatMoney(totalAmount)} ancho={4} />
+                    <Campo
+                      etiqueta="Anticipo a descontar ($)" htmlFor="liq-anticipo" ancho={4}
+                      ayuda={saldoAnticipo > 0
+                        ? `Saldo del proveedor: ${formatMoney(saldoAnticipo)}. Se propone descontarlo todo; puedes bajarlo.`
+                        : 'Este proveedor no tiene anticipos por descontar.'}
+                    >
+                      <input
+                        id="liq-anticipo"
+                        type="number"
+                        inputMode="decimal"
+                        step="0.01"
+                        min="0"
+                        disabled={saldoAnticipo <= 0}
+                        value={anticipoEditado ? anticipoTexto : (anticipoPropuesto > 0 ? String(anticipoPropuesto) : '')}
+                        placeholder="0.00"
+                        onChange={(e) => { isDirty.current = true; setAnticipoEditado(true); setAnticipoTexto(e.target.value); }}
+                      />
+                    </Campo>
+                    <Calculado etiqueta="A pagar (descontado el anticipo)" valor={formatMoney(aPagar)} ancho={4} />
+                  </Rejilla>
+                </Seccion>
+
+                <Seccion titulo="Forma de pago prevista" nota="Opcional; el pago real se registra en Cuentas por pagar">
+                  <div className="cc-filas">
+                    {plan.map((p, i) => (
+                      <div key={i} className="cp-plan-fila">
+                        <div className="form-group">
+                          <SelectorCacao value={p.method} aria-label="Forma de pago" options={METODOS_PLAN.map((m) => ({ value: m.value, label: m.label }))}
+                            onChange={(v) => setPlanRow(i, 'method', String(v))} />
+                        </div>
+                        <div className="form-group">
+                          <input type="number" inputMode="decimal" step="0.01" min="0" placeholder="Monto en $" value={p.amount} onChange={(e) => setPlanRow(i, 'amount', e.target.value)} aria-label="Monto de esta forma de pago" />
+                        </div>
+                        <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => { isDirty.current = true; setPlan(plan.filter((_, j) => j !== i)); }} title="Quitar forma de pago" aria-label="Quitar forma de pago"><Trash2 size={14} /></button>
+                      </div>
+                    ))}
+                    <button type="button" className="btn-secondary cc-agregar" onClick={() => { isDirty.current = true; setPlan([...plan, { method: 'TRANSFER', amount: plan.length === 0 ? String(aPagar > 0 ? aPagar : '') : '' }]); }}>
+                      <Plus size={14} aria-hidden /> Agregar forma de pago
+                    </button>
+                    {plan.length > 0 && (
+                      <p className={`cp-plan-estado ${planCuadra ? 'cp-plan-estado--ok' : 'cp-plan-estado--mal'}`}>
+                        {planCuadra
+                          ? `Cuadra: suma ${formatMoney(sumaPlan)}.`
+                          : `Suma ${formatMoney(sumaPlan)}: ${sumaPlan < aPagar ? 'faltan' : 'sobran'} ${formatMoney(Math.abs(round2(aPagar - sumaPlan)))} para llegar a ${formatMoney(aPagar)}.`}
+                      </p>
+                    )}
+                  </div>
+                </Seccion>
               </>
             )}
-            <div style={{ color: '#fff', fontSize: '14px' }}>
-              <div>MONTO A PAGAR (estimado)</div>
-              <div style={{ fontSize: '32px', fontWeight: 900, color: '#68d391' }}>${aPagar.toLocaleString('en-US', { minimumFractionDigits: 2 })}</div>
-            </div>
-          </div>
-
-          <div style={{ display: 'flex', gap: '10px', marginTop: '16px' }}>
-            <button className="btn-secondary" onClick={() => confirmNavigate(() => navigate('/cacao/settlements'))}>Cancelar</button>
-            <button className="auth-btn" onClick={handleSubmit} disabled={saving}>{saving ? 'Guardando...' : 'Crear Liquidación'}</button>
-          </div>
-        </div>
-      </div>
-
-      {showUnsaved && (
-        <div className="unsaved-dialog-overlay" onClick={() => { setShowUnsaved(false); pendingNav.current = null; }}>
-          <div className="unsaved-dialog" onClick={(e) => e.stopPropagation()}>
-            <h3>Cambios sin guardar</h3>
-            <p>Tienes datos sin guardar. ¿Qué deseas hacer?</p>
-            <div className="unsaved-dialog-actions">
-              <button className="btn-secondary" onClick={() => { setShowUnsaved(false); pendingNav.current = null; }}>Seguir editando</button>
-              <button className="btn-danger" onClick={() => { isDirty.current = false; pendingNav.current?.(); setShowUnsaved(false); }}>Descartar</button>
-              <button className="auth-btn" onClick={() => { setShowUnsaved(false); handleSubmit(); }}>Guardar</button>
-            </div>
-          </div>
-        </div>
+          </>
+        )}
+      </FormModal>
+      {confirmarSalir && (
+        <ConfirmDialog
+          title="¿Descartar la liquidación?"
+          message="Escribiste datos que todavía no se guardaron. Si cierras la ventana se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setConfirmarSalir(false); isDirty.current = false; onClose(); }}
+          onCancel={() => setConfirmarSalir(false)}
+        />
       )}
-    </div>
+    </>
   );
 }

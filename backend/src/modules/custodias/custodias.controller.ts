@@ -205,9 +205,32 @@ export class CustodiasController {
     }
   }
 
+  // Anular un viaje con movimiento (2026-12-22): queda visible como «Anulado», con su motivo, y no cuenta para el cobro.
+  @Get(':id/anulacion')
+  @Section('CUSTODIAS', 'view')
+  infoAnulacion(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.custodiasService.infoAnulacion(id, req.user.companyId);
+  }
+
+  @Post(':id/anular')
+  @Section('CUSTODIAS', 'write')
+  anular(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: { motivo?: string },
+    @Req() req: any,
+  ) {
+    return this.custodiasService.anular(id, req.user.companyId, req.user.userId, body?.motivo);
+  }
+
+  @Post(':id/reactivar')
+  @Section('CUSTODIAS', 'write')
+  reactivar(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.custodiasService.reactivar(id, req.user.companyId);
+  }
+
   @Delete(':id')
   @Section('CUSTODIAS', 'write')
-  remove(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
-    return this.custodiasService.remove(id, req.user.companyId);
+  remove(@Param('id', ParseIntPipe) id: number, @Query('confirmar') confirmar: string | undefined, @Req() req: any) {
+    return this.custodiasService.remove(id, req.user.companyId, confirmar);
   }
 }

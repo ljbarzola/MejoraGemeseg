@@ -9,6 +9,7 @@ import {
   emparejarCarpetas,
   leerNombreCarpeta,
   parecidoNombres,
+  periodosComoPersonas,
   porcentajeRotacion,
   rangoDeMes,
 } from './padron.util';
@@ -170,5 +171,28 @@ describe('revisión de la lectura (analizarLectura)', () => {
     expect(a.resumen.huerfanas).toBe(1);
     expect(a.resumen.vacias).toBe(1);
     expect(a.resumen.administrativos).toEqual({ conCarpeta: 0, sinCarpeta: 1 });
+  });
+});
+
+describe('periodosComoPersonas', () => {
+  const base = { cedula: 'x', activo: true };
+  it('quien salió y volvió aporta su salida pasada y su reingreso como filas distintas', () => {
+    const personas = [{ ...base, id: 1, fechaIngreso: '2026-12-05', fechaSalida: null, motivoSalidaId: null }];
+    const filas = periodosComoPersonas(personas, [
+      { personaId: 1, fechaIngreso: '2026-03-01', fechaSalida: '2026-10-15', motivoSalidaId: 4 },
+      { personaId: 1, fechaIngreso: '2026-12-05', fechaSalida: null, motivoSalidaId: null },
+    ]);
+    expect(filas).toHaveLength(2);
+    expect(filas[0]).toMatchObject({ fechaIngreso: '2026-03-01', fechaSalida: '2026-10-15', motivoSalidaId: 4, activo: false });
+    expect(filas[1]).toMatchObject({ fechaIngreso: '2026-12-05', fechaSalida: null, activo: true });
+  });
+  it('quien no tiene periodos queda tal cual y los de otra persona no se mezclan', () => {
+    const personas = [
+      { ...base, id: 1, fechaIngreso: '2026-01-01', fechaSalida: null, motivoSalidaId: null },
+      { ...base, id: 2, fechaIngreso: '2026-02-01', fechaSalida: null, motivoSalidaId: null },
+    ];
+    const filas = periodosComoPersonas(personas, [{ personaId: 2, fechaIngreso: '2026-02-01', fechaSalida: '2026-06-30', motivoSalidaId: null }]);
+    expect(filas[0]).toBe(personas[0]);
+    expect(filas[1]).toMatchObject({ id: 2, fechaSalida: '2026-06-30', activo: false });
   });
 });

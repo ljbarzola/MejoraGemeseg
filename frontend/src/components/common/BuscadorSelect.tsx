@@ -18,16 +18,19 @@ interface Props {
   /** Mensaje cuando no hay opciones. */
   sinOpciones?: string;
   id?: string;
+  disabled?: boolean;
 }
 
 /**
  * Lista desplegable con buscador: reemplaza al <select> nativo cuando hay muchas opciones y se necesita
  * encontrar una escribiendo. Las opciones llegan ya ordenadas por quien la usa.
  */
-export default function BuscadorSelect({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id }: Props) {
+export default function BuscadorSelect({ value, options, onChange, placeholder = 'Buscar…', vacio, sinOpciones = 'No hay opciones', id, disabled }: Props) {
   const [abierto, setAbierto] = useState(false);
   const [q, setQ] = useState('');
   const [activo, setActivo] = useState(0);
+  // Borró el texto a mano: al salir, con «vacio» el campo queda vacío de verdad (antes seguía con lo elegido, 2026-12-21).
+  const [borro, setBorro] = useState(false);
   const caja = useRef<HTMLDivElement>(null);
 
   const elegida = options.find((o) => o.value === value);
@@ -40,23 +43,33 @@ export default function BuscadorSelect({ value, options, onChange, placeholder =
   useEffect(() => {
     if (!abierto) return;
     const fuera = (e: MouseEvent) => {
-      if (caja.current && !caja.current.contains(e.target as Node)) setAbierto(false);
+      if (caja.current && !caja.current.contains(e.target as Node)) cerrar();
     };
     document.addEventListener('mousedown', fuera);
     return () => document.removeEventListener('mousedown', fuera);
-  }, [abierto]);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [abierto, q, borro, value]);
+
+  function cerrar() {
+    if (borro && vacio !== undefined && !q.trim() && value !== '') onChange('');
+    setAbierto(false);
+    setQ('');
+    setBorro(false);
+  }
 
   const elegir = (v: number | string | '') => {
     onChange(v);
     setAbierto(false);
     setQ('');
+    setBorro(false);
   };
 
   const alTeclear = (e: React.KeyboardEvent) => {
     if (e.key === 'ArrowDown') { e.preventDefault(); setAbierto(true); setActivo((a) => Math.min(a + 1, visibles.length - 1)); }
     else if (e.key === 'ArrowUp') { e.preventDefault(); setActivo((a) => Math.max(a - 1, 0)); }
     else if (e.key === 'Enter' && abierto && visibles[activo]) { e.preventDefault(); elegir(visibles[activo].value); }
-    else if (e.key === 'Escape' && abierto) { e.stopPropagation(); setAbierto(false); }
+    else if (e.key === 'Escape' && abierto) { e.stopPropagation(); setAbierto(false); setQ(''); setBorro(false); }
+    else if (e.key === 'Tab' && abierto) cerrar();
   };
 
   return (
@@ -64,13 +77,16 @@ export default function BuscadorSelect({ value, options, onChange, placeholder =
       <input
         id={id}
         type="text"
+        disabled={disabled}
         role="combobox"
         aria-expanded={abierto}
         autoComplete="off"
         value={abierto ? q : elegida?.label ?? ''}
-        placeholder={elegida && !abierto ? undefined : placeholder}
-        onFocus={() => { setAbierto(true); setActivo(0); }}
-        onChange={(e) => { setQ(e.target.value); setAbierto(true); setActivo(0); }}
+        // Abierto y sin escribir se sigue viendo lo elegido (no parece vacío). Se abre al pulsar o al escribir, no al recibir
+        // el foco solo: al abrir un modal ya no aparece desplegado (2026-12-21).
+        placeholder={elegida && !borro ? elegida.label : placeholder}
+        onClick={() => { if (!abierto) { setAbierto(true); setActivo(0); } }}
+        onChange={(e) => { setQ(e.target.value); setBorro(e.target.value.trim() === ''); setAbierto(true); setActivo(0); }}
         onKeyDown={alTeclear}
       />
       {abierto && (

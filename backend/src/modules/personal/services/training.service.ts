@@ -1,6 +1,7 @@
-import { Injectable, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException, BadRequestException, ConflictException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { DriveService } from './drive.service';
+import { motivoDriveAmable } from './drive-mensajes.util';
 import {
   CreateTrainingDto,
   UpdateTrainingDto,
@@ -19,6 +20,8 @@ type DecisionCarpeta = {
 
 @Injectable()
 export class TrainingService {
+  private readonly logger = new Logger(TrainingService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly driveService: DriveService,
@@ -139,6 +142,44 @@ export class TrainingService {
     return this.driveService.createSubfolder(parentId, desired);
   }
 
+  /**
+   * Igual que `ubicarCarpeta`, pero si Drive falla (sin conexión, sin permiso, caído) NO tumba la operación: se registra el detalle en el log
+   * y se avisa con `pendiente: true` para que la pantalla diga que la carpeta quedó por crear. Lo que sí se propaga es lo que el usuario puede
+   * resolver: que ya exista una carpeta con ese nombre (409) y el nombre vacío.
+   */
+  private async ubicarCarpetaSegura(
+    companyId: number, nombre: string, anual: boolean, decision: DecisionCarpeta, actual: string | null,
+  ): Promise<{ id: string | null; pendiente: boolean }> {
+    try {
+      return { id: await this.ubicarCarpeta(companyId, nombre, anual, decision, actual), pendiente: false };
+    } catch (err) {
+      if (err instanceof ConflictException) throw err;
+      if (err instanceof BadRequestException && String(err.message).includes('nombre de la carpeta')) throw err;
+      this.logger.warn(`No se pudo crear la carpeta de Drive de la capacitación "${nombre}": ${(err as Error).message}`);
+      return { id: actual, pendiente: true };
+    }
+  }
+
+  /** Reintenta crear la carpeta de una capacitación que quedó sin ella (botón «Crear carpeta»). Si ya hay una con ese nombre, la usa. */
+  async crearCarpeta(id: number, companyId: number) {
+    const training = await this.prisma.training.findFirst({ where: { id, companyId }, include: { attachments: true } });
+    if (!training) throw new NotFoundException('Capacitación no encontrada');
+    if (training.driveFolderId) return { ...training, carpetaPendiente: false };
+    const config = await this.driveService.getConfig(companyId, DRIVE_FOLDER_TYPE);
+    if (!config?.driveFolderId) {
+      throw new BadRequestException('Todavía no se ha definido la carpeta de Capacitaciones en Drive. Se define con la tuerca de esta pantalla.');
+    }
+    let folderId: string | null;
+    try {
+      folderId = await this.ubicarCarpeta(companyId, training.name, training.isAnnualPlan, { folderAction: 'usar_existente' }, null);
+    } catch (err) {
+      this.logger.warn(`No se pudo crear la carpeta de Drive de la capacitación ${id}: ${(err as Error).message}`);
+      throw new BadRequestException(`No se pudo crear la carpeta en Drive. ${motivoDriveAmable(err)} Inténtalo de nuevo en unos minutos.`);
+    }
+    const actualizada = await this.prisma.training.update({ where: { id }, data: { driveFolderId: folderId }, include: { attachments: true } });
+    return { ...actualizada, carpetaPendiente: false };
+  }
+
   async findAll(companyId: number) {
     return this.prisma.training.findMany({
       where: { companyId },
@@ -153,8 +194,8 @@ export class TrainingService {
     // Sin carpeta raíz configurada el registro igual se guarda (fecha y
     // enlaces). Con carpeta, se crea la subcarpeta ahora, aunque todavía
     // no haya archivos.
-    const driveFolderId = await this.ubicarCarpeta(companyId, name, isAnnualPlan, dto, null);
-    return this.prisma.training.create({
+    const { id: driveFolderId, pendiente } = await this.ubicarCarpetaSegura(companyId, name, isAnnualPlan, dto, null);
+    const creada = await this.prisma.training.create({
       data: {
         name,
         type: dto.type || 'OTRO',
@@ -167,6 +208,8 @@ export class TrainingService {
       },
       include: { attachments: true },
     });
+    // `carpetaPendiente`: la capacitación quedó guardada pero Drive falló; la pantalla avisa y ofrece «Crear carpeta».
+    return { ...creada, carpetaPendiente: pendiente };
   }
 
   async update(id: number, dto: UpdateTrainingDto, companyId: number) {
@@ -179,11 +222,12 @@ export class TrainingService {
     const isAnnualPlan = dto.isAnnualPlan ?? training.isAnnualPlan;
     const nombreCambio = name !== training.name;
     const anualCambio = isAnnualPlan !== training.isAnnualPlan;
-    const driveFolderId = (nombreCambio || anualCambio || !training.driveFolderId || dto.folderAction)
-      ? await this.ubicarCarpeta(companyId, name, isAnnualPlan, dto, training.driveFolderId)
-      : training.driveFolderId;
+    const ubicacion = (nombreCambio || anualCambio || !training.driveFolderId || dto.folderAction)
+      ? await this.ubicarCarpetaSegura(companyId, name, isAnnualPlan, dto, training.driveFolderId)
+      : { id: training.driveFolderId, pendiente: false };
+    const driveFolderId = ubicacion.id;
 
-    return this.prisma.training.update({
+    const guardada = await this.prisma.training.update({
       where: { id },
       data: {
         ...(dto.name !== undefined || dto.folderAction === 'nuevo_nombre' ? { name } : {}),
@@ -195,6 +239,7 @@ export class TrainingService {
       },
       include: { attachments: true },
     });
+    return { ...guardada, carpetaPendiente: ubicacion.pendiente };
   }
 
   async delete(id: number, companyId: number) {

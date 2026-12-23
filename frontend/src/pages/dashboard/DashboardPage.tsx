@@ -8,7 +8,10 @@ import TaskDetailModal from '../../components/tasks/TaskDetailModal';
 import TaskStatusMenu from '../../components/tasks/TaskStatusMenu';
 import TaskPriorityMenu from '../../components/tasks/TaskPriorityMenu';
 import PendingSurveysBanner from '../../components/personal/PendingSurveysBanner';
+import DocumentosPorEntregarBanner from '../../components/documentos/DocumentosPorEntregarBanner';
 import ReferirClienteButton from '../../components/common/ReferirClienteButton';
+import { useCompany } from '../../contexts/ThemeContext';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { LayoutGrid, Plus, Search } from 'lucide-react';
 import { CeldaPersonasTarea, CeldaAvance, LeyendaPersonas } from '../../components/tasks/TareaCeldas';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
@@ -115,6 +118,9 @@ function diasParaVencer(fin: string): number {
 const fechaCorta = (valor: string | null) => (valor ? new Date(valor).toLocaleDateString('es-EC') : '—');
 
 export default function DashboardPage() {
+  const { theme } = useCompany();
+  // «Refiere un cliente» manda al equipo de Ventas: solo se ofrece a una empresa que tiene Ventas (Gemeseg).
+  const conVentas = usePerm().tieneModulo('VENTAS');
   const navigate = useNavigate();
   const location = useLocation();
   const [searchParams, setSearchParams] = useSearchParams();
@@ -441,10 +447,11 @@ export default function DashboardPage() {
 
       <main className="page-container">
         <PendingSurveysBanner />
+        <DocumentosPorEntregarBanner />
 
-        <div className="admin-section dashboard-referir" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
+        {conVentas && <div className="admin-section dashboard-referir" style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '16px', flexWrap: 'wrap' }}>
           <div>
-            <h3 style={{ margin: '0 0 4px', color: 'var(--azul-oscuro)' }}>¿Conoces a alguien interesado en Gemeseg?</h3>
+            <h3 style={{ margin: '0 0 4px', color: 'var(--azul-oscuro)' }}>¿Conoces a alguien interesado en {theme.slug === "gemeseg" ? "Gemeseg" : theme.name}?</h3>
             <p style={{ margin: 0, fontSize: '0.85rem', color: '#718096' }}>Refiere un cliente potencial y Ventas se pondrá en contacto.</p>
           </div>
           <ReferirClienteButton
@@ -457,7 +464,7 @@ export default function DashboardPage() {
               }, { replace: true });
             }}
           />
-        </div>
+        </div>}
 
         <div className="page-header-row">
           <div>

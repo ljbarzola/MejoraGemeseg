@@ -8,6 +8,7 @@ import AvisoCampo from './AvisoCampo';
 import EnviosHistorial from './EnviosHistorial';
 import { avisoCorreo } from '../../utils/validacionDatos';
 import { mensajeDeError } from './ClienteSelect';
+import '../common/controlesPropios.css';
 
 const seccion: React.CSSProperties = {
   fontSize: '0.78rem', fontWeight: 700, color: '#1e3a5f', textTransform: 'uppercase', margin: '14px 0 8px',
@@ -249,13 +250,13 @@ export default function EnviarGuiaModal({ custodia, observaciones = 0, onClose }
             <div id="envio-documentos" style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
               {DOCUMENTOS_CUSTODIA.map(({ tipo, etiqueta }) => (
                 <label key={tipo} style={etiquetaCasilla}>
-                  <input type="checkbox" checked={documentos.includes(tipo)} onChange={() => alternarDocumento(tipo)} />
+                  <input type="checkbox" className="chk-propio" checked={documentos.includes(tipo)} onChange={() => alternarDocumento(tipo)} />
                   <span><strong>{etiqueta}</strong> <span style={{ color: '#a0aec0' }}>{tipo === 'GUIA' ? '(orden de custodia con firmas y datos del viaje)' : '(bitácora de trayecto, fotos y mapa de marcaciones)'}</span></span>
                 </label>
               ))}
               {conTrazabilidad && (
                 <label style={{ ...etiquetaCasilla, marginLeft: 26 }}>
-                  <input type="checkbox" checked={incluirNoRealizadas} onChange={(e) => setIncluirNoRealizadas(e.target.checked)} />
+                  <input type="checkbox" className="chk-propio" checked={incluirNoRealizadas} onChange={(e) => setIncluirNoRealizadas(e.target.checked)} />
                   Incluir marcaciones que no se hicieron
                 </label>
               )}
@@ -277,7 +278,7 @@ export default function EnviarGuiaModal({ custodia, observaciones = 0, onClose }
                     <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
                       {lista.map((f) => (
                         <label key={f.correo} style={etiquetaCasilla}>
-                          <input type="checkbox" checked={f.marcado} onChange={() => alternarFila(f.correo)} />
+                          <input type="checkbox" className="chk-propio" checked={f.marcado} onChange={() => alternarFila(f.correo)} />
                           <span style={{ overflowWrap: 'anywhere' }}>
                             {f.nombre !== f.correo && <><strong>{f.nombre}</strong> · </>}{f.correo}
                           </span>

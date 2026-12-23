@@ -9,7 +9,10 @@ import {
 import { useCompany, resolveLogoUrl } from '../../contexts/ThemeContext';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
 import { usePerm } from '../../contexts/PermissionsContext';
-import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
+import CorreoEnvioPanel, { type ControlCorreoEnvio } from '../../components/personal/CorreoEnvioPanel';
+import { useToast } from '../../contexts/ToastContext';
+import ConfirmDialog from '../../components/common/ConfirmDialog';
+import SelectorColor from '../../components/common/SelectorColor';
 
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
@@ -19,6 +22,12 @@ export default function CompanySettingsPage() {
   const { canWrite } = usePerm();
   const soloLectura = !canWrite('COMPANY_SETTINGS');
   const [avisoSoloAdmin, setAvisoSoloAdmin] = useState('');
+  const [preguntaDescartar, setPreguntaDescartar] = useState(false);
+  const { showToast } = useToast();
+  // El correo de envío se guarda con el mismo botón «Guardar cambios» de la página (un solo guardar).
+  const correoRef = useRef<ControlCorreoEnvio | null>(null);
+  const errorBannerRef = useRef<HTMLDivElement>(null);
+  // Si el aviso queda arriba y la persona ya bajó hasta el botón, que lo vea.
   // Si el Gerente intenta tocar algo, se le explica por qué no puede.
   const bloquear = (accion: string) => (e: React.SyntheticEvent) => {
     if (!soloLectura) return;
@@ -58,6 +67,10 @@ export default function CompanySettingsPage() {
     if (errorRuc) errorRucRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [errorRuc]);
 
+  useEffect(() => {
+    if (error) errorBannerRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [error]);
+
   const loadCompany = async () => {
     try {
       // La empresa es la de la sesión. Antes se adivinaba por el dominio del correo
@@ -85,6 +98,27 @@ export default function CompanySettingsPage() {
     } finally {
       setLoading(false);
     }
+  };
+
+  // ¿Hay algo escrito o cambiado sin guardar? (colores, RUC, representante, logo nuevo o el correo de envío)
+  const hayCambios = () => {
+    if (!company) return false;
+    return (
+      logoFile !== null ||
+      form.primaryColor !== company.primaryColor ||
+      form.secondaryColor !== company.secondaryColor ||
+      form.accentColor !== company.accentColor ||
+      form.bgColor !== company.bgColor ||
+      form.textColor !== company.textColor ||
+      ruc !== (company.ruc || '') ||
+      representanteLegal !== (company.representanteLegal || '') ||
+      !!correoRef.current?.sucio
+    );
+  };
+
+  const alCancelar = () => {
+    if (!soloLectura && hayCambios()) setPreguntaDescartar(true);
+    else navigate('/dashboard');
   };
 
   const reintentar = () => {
@@ -116,6 +150,14 @@ export default function CompanySettingsPage() {
     }
     setSaving(true);
     try {
+      // Primero el correo de envío (es lo único que puede fallar al comprobar la conexión): si falla, no se guarda nada a medias.
+      if (correoRef.current?.sucio) {
+        const correoOk = await correoRef.current.guardar();
+        if (!correoOk) {
+          setError('No se guardó nada. Revisa el correo de envío de abajo.');
+          return;
+        }
+      }
       await updateCompany(company.id, {
         ...form,
         ruc: rucLimpio,
@@ -134,6 +176,7 @@ export default function CompanySettingsPage() {
         logoUrl: resolveLogoUrl(updatedLogoUrl, company.slug),
       });
       setSuccess('Configuración guardada correctamente');
+      showToast('Cambios guardados.', 'success');
       await loadCompany();
     } catch (err: any) {
       const msg = err.response?.data?.message || 'Error al guardar';
@@ -189,11 +232,11 @@ export default function CompanySettingsPage() {
           </div>
         </div>
 
-        {error && <div className="auth-error-banner">{error}</div>}
+        {error && <div className="auth-error-banner" ref={errorBannerRef}>{error}</div>}
         {success && <div style={{ padding: '12px 16px', background: '#dcfce7', color: '#166534', borderRadius: 8, marginBottom: 16 }}>{success}</div>}
 
-        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+        <div className="mi-empresa-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>Logo</h3>
             <input
               ref={fileInputRef}
@@ -219,7 +262,7 @@ export default function CompanySettingsPage() {
               onClick={(e) => { if (soloLectura) { bloquear('cambie el logo de la empresa')(e); return; } fileInputRef.current?.click(); }}
             >
               {logoPreview ? (
-                <img src={logoPreview} alt="Logo" style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', padding: 8 }} />
+                <img src={logoPreview} alt="Logo" onError={() => setLogoPreview(null)} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', padding: 8 }} />
               ) : (
                 <>
                   <span style={{ fontSize: 32, marginBottom: 4 }}>+</span>
@@ -236,15 +279,15 @@ export default function CompanySettingsPage() {
               { key: 'bgColor', label: 'Color de fondo' },
               { key: 'textColor', label: 'Color de texto' },
             ].map(({ key, label }) => (
-              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-                <input
-                  type="color"
-                  onClick={bloquear('cambie los colores de la empresa')}
+              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
+                <SelectorColor
+                  aria-label={label}
                   value={(form as any)[key]}
-                  onChange={(e) => setForm({ ...form, [key]: e.target.value })}
-                  style={{ width: 40, height: 32, border: 'none', cursor: 'pointer', borderRadius: 6 }}
+                  bloqueado={soloLectura}
+                  onBloqueado={bloquear('cambie los colores de la empresa')}
+                  onChange={(hex) => setForm({ ...form, [key]: hex })}
                 />
-                <label style={{ fontSize: '0.85rem', color: '#64748b', flex: 1 }}>{label}</label>
+                <label style={{ fontSize: '0.85rem', color: '#64748b', flex: 1, minWidth: 0 }}>{label}</label>
                 <input
                   type="text"
                   readOnly={soloLectura}
@@ -257,7 +300,7 @@ export default function CompanySettingsPage() {
             ))}
           </div>
 
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 16px' }}>Vista previa</h3>
             <div style={{
               background: form.bgColor,
@@ -273,7 +316,10 @@ export default function CompanySettingsPage() {
                 gap: 12,
               }}>
                 {logoPreview && (
-                  <img src={logoPreview} alt="Logo" style={{ height: 24, filter: 'brightness(0) invert(1)' }} />
+                  // El logo se muestra tal cual sobre una cajita blanca: con el filtro anterior un logo con fondo salía como un rectángulo vacío.
+                  <span style={{ background: 'white', borderRadius: 6, padding: '3px 6px', display: 'inline-flex' }}>
+                    <img src={logoPreview} alt="Logo" style={{ height: 24, maxWidth: 120, objectFit: 'contain' }} />
+                  </span>
                 )}
                 <span style={{ color: 'white', fontWeight: 700, fontSize: '0.9rem' }}>{company.name}</span>
               </div>
@@ -298,10 +344,10 @@ export default function CompanySettingsPage() {
         <div className="admin-section" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 4px' }}>Datos legales</h3>
           <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 16px' }}>
-            Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) cuando la plantilla tiene las variables «RUC de la empresa» o «Representante legal».
+            Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) en los espacios de «RUC de la empresa» y «Representante legal».
           </p>
-          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div className="form-group">
+          <div className="mi-empresa-cols mi-empresa-cols--legal" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
+            <div className="form-group" style={{ minWidth: 0 }}>
               <label>RUC</label>
               <input
                 type="text"
@@ -323,7 +369,7 @@ export default function CompanySettingsPage() {
                 </p>
               )}
             </div>
-            <div className="form-group">
+            <div className="form-group" style={{ minWidth: 0 }}>
               <label>Representante legal</label>
               <input
                 type="text"
@@ -339,13 +385,13 @@ export default function CompanySettingsPage() {
         </div>
 
         <div className="admin-section" id="correo-envio" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
-          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo general (respaldo)</h3>
-          {/* Se guarda aparte de «Guardar cambios»: tiene su propio botón y se comprueba contra Google al guardar. */}
-          <CorreoEnvioPanel sinMarco />
+          <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo de la empresa</h3>
+          {/* Se guarda con el mismo «Guardar cambios» de la página; al guardar se comprueba la conexión. */}
+          <CorreoEnvioPanel sinMarco controlRef={correoRef} />
         </div>
 
-        <div style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
-          <button className="btn-secondary" onClick={() => navigate('/dashboard')}>
+        <div className="mi-empresa-acciones" style={{ marginTop: 32, display: 'flex', gap: 8, justifyContent: 'flex-end' }}>
+          <button className="btn-secondary" onClick={alCancelar}>
             {soloLectura ? 'Volver' : 'Cancelar'}
           </button>
           <button
@@ -357,6 +403,17 @@ export default function CompanySettingsPage() {
           </button>
         </div>
       </div>
+      {preguntaDescartar && (
+        <ConfirmDialog
+          title="¿Descartar los cambios?"
+          message="Hay cambios sin guardar en Mi Empresa. Si sales ahora, se pierden."
+          confirmLabel="Descartar"
+          cancelLabel="Seguir editando"
+          danger
+          onConfirm={() => { setPreguntaDescartar(false); navigate('/dashboard'); }}
+          onCancel={() => setPreguntaDescartar(false)}
+        />
+      )}
       {avisoSoloAdmin && (
         <SoloAdminDialog accion={avisoSoloAdmin} onClose={() => setAvisoSoloAdmin('')} />
       )}

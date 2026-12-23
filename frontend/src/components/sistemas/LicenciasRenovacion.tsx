@@ -119,8 +119,8 @@ export default function LicenciasRenovacion() {
           </span>
         )}
         <span style={{ flex: 1 }} />
-        <button type="button" className="btn-secondary" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona">
-          <HelpCircle size={14} aria-hidden /> Cómo funciona
+        <button type="button" className="btn-secondary btn-como-funciona" onClick={() => setAyuda(true)} title="Cómo funciona" aria-label="Cómo funciona">
+          <HelpCircle size={14} aria-hidden /> <span className="btn-como-funciona-txt">Cómo funciona</span>
         </button>
         <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
         {puedeEscribir && <button type="button" className="auth-btn" onClick={() => abrir('nueva')}>+ Nueva licencia</button>}

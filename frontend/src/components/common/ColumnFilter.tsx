@@ -3,7 +3,7 @@ import { createPortal } from 'react-dom';
 import { ArrowDown, ArrowUp, ChevronDown, ListFilter, Search, X } from 'lucide-react';
 import type { ControlFiltros, ColumnFilters } from '../../hooks/useColumnFilters';
 import type { ControlOrden } from '../../hooks/useSortableTable';
-import { normalizar, numeroDeTexto, type OpcionValor } from '../../utils/columnFilters';
+import { normalizar, numeroDeTexto, type OpcionValor, type TipoFiltroColumna } from '../../utils/columnFilters';
 import {
   ATAJOS_FECHA,
   FILTRO_FECHA_VACIO,
@@ -69,6 +69,14 @@ import '../../styles/columnFilters.css';
  * se coloca debajo de la columna —o arriba si abajo no cabe—, sigue a su columna si la tabla se
  * desplaza y se cierra con Esc o con un clic fuera.
  */
+
+/** Cómo se llaman las dos direcciones de orden según lo que hay en la columna (si la pantalla no lo dice). Lo usa también la hoja del celular. */
+export function nombresDeOrden(tipo: TipoFiltroColumna | undefined, orden?: ControlOrden): [string, string] {
+  return orden?.etiquetas
+    ?? (tipo === 'numero' ? ['Menor a mayor', 'Mayor a menor']
+      : tipo === 'fecha' ? ['Antiguo primero', 'Reciente primero']
+        : ['A → Z', 'Z → A']);
+}
 
 const MARGEN = 8;
 const SEPARACION = 6;
@@ -199,10 +207,7 @@ export default function ColumnFilter({
   const direccion = orden?.activo ?? null;
   // Cómo se llaman las dos direcciones según lo que hay en la columna (si la pantalla no lo dice).
   // Son textos CORTOS: las dos direcciones van lado a lado en una sola línea para que «Ordenar» ocupe poco del panel.
-  const nombresOrden: [string, string] = orden?.etiquetas
-    ?? (tipo === 'numero' ? ['Menor a mayor', 'Mayor a menor']
-      : tipo === 'fecha' ? ['Antiguo primero', 'Reciente primero']
-        : ['A → Z', 'Z → A']);
+  const nombresOrden = nombresDeOrden(tipo, orden);
   const partesEstado = [
     direccion
       ? `ordenada${(orden?.total ?? 1) > 1 ? ` en el puesto ${orden?.posicion} de ${orden?.total}` : ''}: ${direccion === 'asc' ? nombresOrden[0] : nombresOrden[1]}`
@@ -325,7 +330,7 @@ export default function ColumnFilter({
 
 // ---------------- 'valores': casillas ----------------
 
-function PanelValores({ cf, col, subtitulo, simple = false }: { cf: ControlFiltros; col: string; subtitulo?: string; simple?: boolean }) {
+export function PanelValores({ cf, col, subtitulo, simple = false }: { cf: ControlFiltros; col: string; subtitulo?: string; simple?: boolean }) {
   const [busqueda, setBusqueda] = useState('');
   const opciones = cf.opciones(col);
   const filtro = cf.filtro(col);
@@ -406,14 +411,16 @@ function PanelValores({ cf, col, subtitulo, simple = false }: { cf: ControlFiltr
 
 // ---------------- 'fecha': atajos + Desde/Hasta ----------------
 
-function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; etiqueta: string }) {
+export function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; etiqueta: string }) {
   const filtro = cf.filtro(col);
   const valor: FiltroFechaValor = filtro?.tipo === 'fecha' ? filtro.fecha : FILTRO_FECHA_VACIO;
   const poner = (v: FiltroFechaValor) => cf.fijar(col, { tipo: 'fecha', fecha: v });
   const elegirAtajo = (atajo: Exclude<AtajoFecha, '' | 'personalizado'>) =>
     // Pulsar el atajo elegido otra vez lo quita.
     valor.atajo === atajo ? cf.fijar(col, null) : poner({ atajo, ...rangoDeAtajo(atajo) });
-  const cambiarDia = (campo: 'desde' | 'hasta', v: string) => poner({ ...valor, atajo: 'personalizado', [campo]: v });
+  const cambiarDia = (campo: 'desde' | 'hasta', v: string) => poner({ ...valor, sinFecha: false, atajo: 'personalizado', [campo]: v });
+  // Opción «Sin fechas» (solo si la columna la declara): muestra solo las filas sin fecha. Pulsarla otra vez la quita.
+  const sinFecha = cf.sinFecha?.(col);
 
   return (
     <div className="cf-cuerpo">
@@ -429,6 +436,16 @@ function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; et
             {a.label}
           </button>
         ))}
+        {sinFecha && (
+          <button
+            type="button"
+            className={`cf-atajo${valor.sinFecha ? ' cf-atajo--activo' : ''}`}
+            aria-pressed={!!valor.sinFecha}
+            onClick={() => (valor.sinFecha ? cf.fijar(col, null) : poner({ atajo: '', desde: '', hasta: '', sinFecha: true }))}
+          >
+            {sinFecha}
+          </button>
+        )}
       </div>
       <div className={`cf-rango${valor.atajo === 'personalizado' ? ' cf-rango--activo' : ''}`}>
         <span className="cf-subtitulo">Rango personalizado</span>
@@ -451,7 +468,7 @@ function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; et
 
 // ---------------- 'numero': mínimo / máximo ----------------
 
-function PanelNumero({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; etiqueta: string }) {
+export function PanelNumero({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; etiqueta: string }) {
   const filtro = cf.filtro(col);
   const [min, setMin] = useState(filtro?.tipo === 'numero' ? filtro.min : '');
   const [max, setMax] = useState(filtro?.tipo === 'numero' ? filtro.max : '');
@@ -481,7 +498,7 @@ function PanelNumero({ cf, col, etiqueta }: { cf: ControlFiltros; col: string; e
 
 // ---------------- 'texto': contiene ----------------
 
-function PanelTexto({ cf, col, etiqueta, cerrar }: { cf: ControlFiltros; col: string; etiqueta: string; cerrar: () => void }) {
+export function PanelTexto({ cf, col, etiqueta, cerrar }: { cf: ControlFiltros; col: string; etiqueta: string; cerrar: () => void }) {
   const filtro = cf.filtro(col);
   const [texto, setTexto] = useState(filtro?.tipo === 'texto' ? filtro.texto : '');
   return (

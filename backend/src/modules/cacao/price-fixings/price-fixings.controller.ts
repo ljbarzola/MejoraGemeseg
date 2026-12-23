@@ -29,15 +29,31 @@ export class CacaoPriceFixingsController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   findAll(@Req() req: any) {
     return this.service.findAll(req.user.companyId);
+  }
+
+  /** Lotes con precio provisional y sin liquidar: la «Exposición abierta» y la lista de «Nueva fijación». */
+  @Get('por-fijar')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO_PAGOS', 'view')
+  porFijar(@Req() req: any) {
+    return this.service.porFijar(req.user.companyId);
+  }
+
+  /** Lotes que no se pueden fijar, con el motivo: la pantalla los explica cuando se busca uno que no está en «por fijar». */
+  @Get('por-fijar/excluidos')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO_PAGOS', 'view')
+  porFijarExcluidos(@Req() req: any) {
+    return this.service.porFijarExcluidos(req.user.companyId);
   }
 
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   create(@Body() dto: CreatePriceFixingDto, @Req() req: any) {
     return this.service.create(dto, req.user.companyId, req.user.userId);
   }
@@ -45,7 +61,7 @@ export class CacaoPriceFixingsController {
   @Patch(':id')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdatePriceFixingDto,
@@ -58,7 +74,7 @@ export class CacaoPriceFixingsController {
   @Post(':id/void')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   void(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: ReasonDto,

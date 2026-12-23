@@ -108,18 +108,32 @@ export default function EliminarEntidadModal({
         <div className="modal-header">
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             <AlertTriangle size={18} color="#c53030" />
-            ¿Deseas eliminar {nombre}?
+            {puedeEliminar && !archivada ? `¿Archivar o eliminar ${nombre}?` : puedeEliminar ? `¿Eliminar ${nombre}?` : `¿Archivar ${nombre}?`}
           </h3>
         </div>
         <div className="modal-body" style={{ color: '#2d3748', lineHeight: 1.5 }}>
           {error && <div className="form-error" ref={errorRef}>{error}</div>}
           {cargando && <div>Revisando…</div>}
           {!puedeEliminar && (
-            <p style={{ margin: 0 }}>Con tu permiso puedes archivarla: se oculta de la lista y se conserva todo.</p>
+            <p style={{ margin: 0 }}>
+              {archivada
+                ? 'Esta entidad ya está archivada: está oculta y se conserva todo. Para borrarla del todo, pídelo a quien administra Contratación Pública (solo ahí se puede eliminar).'
+                : 'Con tu permiso puedes archivarla: se oculta de la lista y se conserva todo.'}
+            </p>
           )}
           {impacto && (
             <>
-              <p style={{ margin: 0 }}>{resumen(impacto)}</p>
+              {!archivada && (
+                <p style={{ margin: '0 0 8px' }}>
+                  <strong>Archivar (recomendado):</strong> la oculta de la lista y conserva todo; se deshace con «Reactivar».
+                </p>
+              )}
+              <p style={{ margin: 0 }}><strong>Eliminar:</strong> {resumen(impacto)} No se puede deshacer.</p>
+              {!!impacto.documentosDeEmpresa && (
+                <p style={{ margin: '8px 0 0', fontSize: '0.9rem', color: '#4a5568' }}>
+                  Hay {plural(impacto.documentosDeEmpresa, 'documento', 'documentos')} de esta entidad en Documentos. No se borran: quedan sin entidad.
+                </p>
+              )}
               {hayInventario && (
                 <p style={{ margin: '8px 0 0', fontSize: '0.9rem', color: '#4a5568' }}>
                   Hay {[

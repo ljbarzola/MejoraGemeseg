@@ -1,0 +1,121 @@
+/* «Filtrar y ordenar» en el celular (components/common/FiltrarOrdenarMovil.tsx).
+   El botón vive en la barra de la tabla y solo se dibuja con ≤ 768 px; en escritorio no existe. La hoja sube desde abajo.
+   Colores de la marca: --azul-oscuro, --azul-claro y --naranja (el naranja marca lo que está filtrado, como en la cabecera de escritorio). */
+
+.fo-raiz { display: none; }
+
+@media (max-width: 768px) {
+  .fo-raiz { display: inline-flex; flex: 0 0 auto; }
+
+  /* ── Botón de la barra ── */
+  .fo-boton {
+    display: inline-flex; align-items: center; gap: 6px; height: 38px; padding: 0 12px; flex: 0 0 auto;
+    font-size: 0.86rem; font-weight: 600; white-space: nowrap;
+  }
+  .fo-boton--activo { background: #fdebe7; color: var(--azul-oscuro); box-shadow: inset 0 0 0 1px #f8c9be; }
+  .fo-boton--activo:hover { background: #fbd9d1; }
+  .fo-boton--activo svg { color: var(--naranja); }
+
+  /* En la barra: el buscador ocupa su línea completa (con el botón al lado quedaba de 110 px y no se leía lo que se escribe) y debajo va
+     «Filtros» a la izquierda y, a la derecha, «Columnas», limpiar y exportar. */
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) { flex-direction: row !important; flex-wrap: wrap !important; gap: 8px !important; }
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) > .filter-bar-fields { flex: 1 1 100% !important; width: 100% !important; }
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) > .filter-bar-actions { flex: 1 1 100% !important; width: 100% !important; margin-left: 0 !important; justify-content: flex-end !important; }
+  .filter-bar-actions > .fo-raiz { order: -1; margin-right: auto; }
+  /* «Columnas» y «Exportar» quedan con su ícono (el nombre sigue en el título y para lectores de pantalla): así caben en la línea de «Filtros». */
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) .cpm-etiqueta,
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) .btn-exportar-txt { display: none; }
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) .cpm-boton,
+  .filter-bar:has(> .filter-bar-actions > .fo-raiz) .btn-exportar { width: 38px; height: 38px; padding: 0; gap: 0; justify-content: center; align-items: center; flex: 0 0 auto; }
+
+  /* Barras armadas a mano (Cumplimiento, Candidatos, Entidades de RRHH): el buscador en su propia línea y debajo «Filtros» a la izquierda y
+     limpiar a la derecha, igual que en las demás tablas. */
+  .barra-lista-movil { flex: 1 1 100%; width: 100%; min-width: 0; flex-wrap: wrap; box-sizing: border-box; }
+  .barra-lista-movil > input[type="text"] { flex: 1 1 100% !important; width: 100% !important; min-width: 0 !important; box-sizing: border-box; }
+  .barra-lista-movil > .fo-raiz { margin-right: auto; }
+
+  /* Los chips de filtros activos (encima de las tarjetas) se quitan con el dedo: la × necesita un blanco de toque más grande. */
+  .cf-chips { gap: 8px; }
+  .cf-chip { padding: 3px 3px 3px 10px; }
+  .cf-chip button { padding: 7px; }
+
+  /* ── La hoja ── */
+  .fo-capa {
+    position: fixed; inset: 0; z-index: 1060; display: flex; align-items: flex-end; justify-content: center;
+    background: rgba(16, 15, 49, 0.45); animation: fo-fondo 0.18s ease-out;
+  }
+  .fo-hoja {
+    display: flex; flex-direction: column; width: 100%; max-height: 90dvh; background: #fff; color: #2d3748;
+    border-radius: 18px 18px 0 0; box-shadow: 0 -12px 32px rgba(16, 15, 49, 0.22); outline: none;
+    animation: fo-sube 0.22s cubic-bezier(0.2, 0.8, 0.2, 1);
+  }
+  .fo-asa { flex: 0 0 auto; width: 38px; height: 4px; margin: 8px auto 0; border-radius: 2px; background: #cbd5e0; }
+  .fo-cabecera { flex: 0 0 auto; display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 8px 8px 18px; border-bottom: 1px solid #edf2f7; }
+  .fo-titulo { margin: 0; font-size: 1.05rem; font-weight: 700; color: var(--azul-oscuro); }
+  .fo-cerrar { display: inline-flex; align-items: center; justify-content: center; width: 40px; height: 40px; border: 0; border-radius: 12px; background: transparent; color: #718096; cursor: pointer; }
+  .fo-cerrar:hover { background: #edf2f7; color: var(--azul-oscuro); }
+
+  .fo-cuerpo { flex: 1 1 auto; min-height: 0; overflow-y: auto; overscroll-behavior: contain; padding: 4px 18px 16px; }
+  .fo-seccion { padding-top: 14px; }
+  .fo-seccion + .fo-seccion { margin-top: 6px; border-top: 1px solid #edf2f7; }
+  .fo-seccion-titulo { margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; color: #718096; }
+
+  /* Ordenar por: la columna en una lista y, debajo, las dos direcciones lado a lado. */
+  .fo-direccion { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-top: 10px; }
+  .fo-dir {
+    display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 42px; padding: 6px 8px; min-width: 0;
+    border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; color: #2d3748; font: inherit; font-size: 0.86rem; cursor: pointer;
+  }
+  .fo-dir > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .fo-dir > svg { flex: none; }
+  .fo-dir--activo { border-color: var(--azul-claro); background: #eef4ff; color: var(--azul-oscuro); font-weight: 600; }
+  .fo-dir:disabled { color: #a0aec0; background: #f8fafc; cursor: default; }
+
+  /* Filtros: una fila plegable por columna; la que tiene filtro se ve naranja con lo que filtra. */
+  .fo-filtros { display: flex; flex-direction: column; gap: 8px; }
+  .fo-filtro { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; overflow: hidden; }
+  .fo-filtro--activo { border-color: #f8c9be; }
+  .fo-filtro-cab {
+    display: flex; align-items: center; gap: 10px; width: 100%; min-height: 46px; padding: 8px 12px; border: 0; background: transparent;
+    font: inherit; font-size: 0.92rem; color: var(--azul-oscuro); text-align: left; cursor: pointer;
+  }
+  .fo-filtro--activo .fo-filtro-cab { background: #fff6f4; }
+  .fo-filtro-nombre { flex: 0 0 auto; font-weight: 600; }
+  .fo-filtro-estado {
+    flex: 1 1 auto; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; text-align: right;
+    font-size: 0.82rem; font-weight: 600; color: var(--naranja);
+  }
+  .fo-filtro-flecha { flex: 0 0 auto; margin-left: auto; color: #718096; transition: transform 0.15s; }
+  .fo-filtro-estado + .fo-filtro-flecha { margin-left: 0; }
+  .fo-filtro--abierto .fo-filtro-flecha { transform: rotate(180deg); }
+  .fo-filtro-cuerpo { padding: 2px 0 10px; border-top: 1px solid #edf2f7; }
+  .fo-quitar { display: block; margin: 4px 14px 0; font-size: 0.86rem; }
+
+  /* Los controles de la cabecera de escritorio, tal cual, pero pensados para el dedo. */
+  .fo-hoja .cf-lista { max-height: min(42dvh, 300px); }
+  .fo-hoja .cf-opcion { padding: 10px 8px; }
+  .fo-hoja .cf-opcion input { width: 19px; height: 19px; }
+  .fo-hoja .cf-opcion-conteo { min-width: 26px; font-size: 0.8rem; }
+  .fo-hoja .cf-opcion:hover .cf-opcion-conteo { visibility: visible; }
+  /* «Solo» no puede esperar al ratón: se ve siempre, a la derecha de la cantidad. */
+  .fo-hoja .cf-solo { position: static; transform: none; opacity: 1; pointer-events: auto; padding: 5px 10px; font-size: 0.78rem; }
+  .fo-hoja .cf-acciones-lista { padding-top: 10px; }
+  .fo-hoja .cf-link { padding: 8px 4px; font-size: 0.88rem; }
+  .fo-hoja .cf-buscador input, .fo-hoja .cf-rango-campos input, .fo-hoja .cf-texto input { font-size: 16px; }
+  .fo-hoja .cf-atajo { padding: 10px 8px; }
+
+  /* Abajo: Limpiar y «Ver N resultados». Siempre a la vista, aunque la lista de arriba sea larga. */
+  .fo-pie {
+    flex: 0 0 auto; display: flex; align-items: center; gap: 10px; padding: 12px 18px calc(12px + env(safe-area-inset-bottom));
+    border-top: 1px solid #edf2f7; background: #fff;
+  }
+  .fo-limpiar { flex: 0 0 auto; height: 46px; padding: 0 18px; font-size: 0.92rem; }
+  .fo-limpiar:disabled { opacity: 0.5; cursor: default; }
+  .fo-ver { flex: 1 1 auto; height: 46px; padding: 0 16px; font-size: 0.95rem; }
+
+  @keyframes fo-sube { from { transform: translateY(100%); } to { transform: translateY(0); } }
+  @keyframes fo-fondo { from { opacity: 0; } to { opacity: 1; } }
+  @media (prefers-reduced-motion: reduce) {
+    .fo-capa, .fo-hoja { animation: none; }
+  }
+}

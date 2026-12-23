@@ -115,7 +115,7 @@ describe('CustodiasService', () => {
   });
 
   describe('personas distintas en un viaje', () => {
-    const base = { numeroGuia: 'G-9', tipoCustodia: 'hacienda' } as any;
+    const base = { numeroGuia: 'G-9', tipoCustodia: 'hacienda', cliente: 'Cliente X' } as any;
 
     it('rechaza repetir a la misma persona por cédula, o por nombre cuando aún no tiene cédula', async () => {
       prisma.custodia.findUnique.mockResolvedValue(null);
@@ -141,7 +141,7 @@ describe('CustodiasService', () => {
 
   describe('custodios 3 y 4', () => {
     const base = {
-      numeroGuia: 'G-9', tipoCustodia: 'hacienda',
+      numeroGuia: 'G-9', tipoCustodia: 'hacienda', cliente: 'Cliente X',
       choferName: 'Ana Mora', custodio1Name: 'Luis Pérez', custodio2Name: 'Eva Cruz',
     } as any;
 
@@ -185,7 +185,7 @@ describe('CustodiasService', () => {
   });
 
   describe('viajes sin haciendas ni contenedores todavía (el custodio los completa en campo)', () => {
-    const base = { numeroGuia: 'G-9', choferName: 'Chofer', custodio1Name: 'C1', custodio2Name: 'C2' };
+    const base = { numeroGuia: 'G-9', choferName: 'Chofer', custodio1Name: 'C1', custodio2Name: 'C2', cliente: 'Cliente X' };
     const sinCarga = { nombreHacienda: null, cantidadSacos: null, contenedores: [] as string[] };
 
     it('crear un viaje de Hacienda sin ninguna hacienda guarda las columnas vacías, sin fallar', async () => {
@@ -235,6 +235,14 @@ describe('CustodiasService', () => {
       expect(prisma.custodia.create).not.toHaveBeenCalled();
     });
 
+    it('no guarda un viaje sin cliente (ni elegido ni escrito)', async () => {
+      prisma.custodia.findUnique.mockResolvedValue(null);
+      await expect(
+        service.create({ numeroGuia: 'G-003', tipoCustodia: 'hacienda', choferName: 'A', custodio1Name: 'B', custodio2Name: 'C', cliente: '  ' } as any, 1, 1),
+      ).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.custodia.create).not.toHaveBeenCalled();
+    });
+
     it('normalizes tipoCustodia to upper snake case', async () => {
       prisma.custodia.findUnique.mockResolvedValue(null);
       prisma.custodia.create.mockResolvedValue(makeCustodia());
@@ -243,6 +251,7 @@ describe('CustodiasService', () => {
         {
           numeroGuia: 'G-002',
           tipoCustodia: 'puerto viejo',
+          cliente: 'Cliente X',
           choferName: 'Chofer',
           custodio1Name: 'C1',
           custodio2Name: 'C2',
@@ -480,6 +489,38 @@ describe('CustodiasService', () => {
           { estado: 'LLEGO', cantidad: 1 },
         ]),
       );
+    });
+  });
+
+  describe('anular y eliminar (2026-12-22)', () => {
+    it('un viaje que ya llegó se elimina solo si se escribe su guía', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LLEGO' }));
+      prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
+      await expect(service.remove(1, 1)).rejects.toThrow(/escribe su guía/);
+      await expect(service.remove(1, 1, 'OTRA')).rejects.toThrow(/escribe su guía/);
+      expect(prisma.custodia.delete).not.toHaveBeenCalled();
+    });
+
+    it('con la guía escrita se elimina aunque haya movimiento (y limpia el precio del cobro)', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LLEGO' }));
+      prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
+      prisma.custodia.delete.mockResolvedValue(makeCustodia());
+      await service.remove(1, 1, 'g-001');
+      expect(prisma.custodia.delete).toHaveBeenCalledTimes(1);
+    });
+
+    it('anular pide un motivo de al menos 3 letras', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'EN_CAMINO' }));
+      prisma.$queryRaw.mockResolvedValue([{ n: 0 }]);
+      await expect(service.anular(1, 1, 7, '  ')).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.anular(1, 1, 7, 'ab')).rejects.toBeInstanceOf(BadRequestException);
+      expect(prisma.custodia.update).not.toHaveBeenCalled();
+    });
+
+    it('un viaje anulado no cambia de estado ni se edita', async () => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'ANULADO' }));
+      await expect(service.updateEstado(1, 'LLEGO', 1)).rejects.toBeInstanceOf(BadRequestException);
+      await expect(service.update(1, { placa: 'ZZZ-9' }, 1)).rejects.toBeInstanceOf(BadRequestException);
     });
   });
 

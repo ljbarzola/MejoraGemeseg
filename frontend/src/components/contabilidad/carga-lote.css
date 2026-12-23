@@ -1,0 +1,93 @@
+/* Carga en lote de comprobantes recibidos (2026-12-22). */
+.lote-origen { display: flex; gap: 8px; flex-wrap: wrap; }
+.lote-origen button { display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border: 1px solid #cbd5e0; border-radius: 8px; background: #fff; color: #4a5568; font-size: 14px; font-weight: 600; cursor: pointer; }
+.lote-origen button:hover { background: #f7fafc; }
+.lote-origen button.activa { background: #ebf4ff; border-color: #2b6cb0; color: #2b6cb0; }
+
+.lote-progreso { display: flex; flex-direction: column; gap: 8px; padding: 12px 0; }
+.lote-progreso p { margin: 0; }
+.lote-barra { height: 10px; border-radius: 999px; background: #e2e8f0; overflow: hidden; }
+.lote-barra > div { height: 100%; background: #2b6cb0; transition: width 0.3s ease; }
+
+.lote-resumen { display: flex; gap: 10px; flex-wrap: wrap; }
+.lote-resumen > div { flex: 1 1 130px; padding: 8px 12px; border: 1px solid #e2e8f0; border-radius: 8px; background: #f7fafc; display: flex; flex-direction: column; gap: 2px; }
+.lote-resumen span { font-size: 12px; color: #718096; }
+.lote-resumen strong { font-size: 18px; color: #2d3748; }
+.lote-resumen small { font-size: 12px; color: #718096; }
+.lote-resumen .lote-resumen-guardar { flex: 2 1 240px; background: #f0fff4; border-color: #9ae6b4; }
+.lote-resumen .lote-resumen-guardar strong { color: #276749; }
+
+.lote-aplicar { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; padding: 10px 12px; border: 1px dashed #cbd5e0; border-radius: 8px; background: #fff; font-size: 13px; color: #4a5568; }
+.lote-aplicar .sel-propio { min-width: 190px; }
+
+.lote-filtros { margin: 0; padding: 0; }
+.lote-tabla { overflow-x: auto; }
+.lote-tabla table { min-width: 100%; }
+.lote-tabla td { vertical-align: top; }
+.lote-tabla .sel-propio { min-width: 150px; }
+.lote-tabla td input:not([type='checkbox']) { width: 100%; min-width: 100px; }
+.lote-fila--marcada { background: #f0fff4; }
+.lote-sub { font-size: 12px; color: #718096; line-height: 1.35; }
+.lote-sub--texto { margin-top: 3px; white-space: normal; }
+.lote-sub--aviso { margin-top: 3px; color: #975a16; white-space: normal; }
+.lote-sugerencia { color: #2c5282; }
+.lote-paginas { display: flex; align-items: center; justify-content: center; gap: 12px; font-size: 13px; color: #4a5568; }
+
+/* Controles compactos dentro de la tabla y de la barra «Completar de una vez» (el modal los hace grandes por defecto). */
+.modal-body .lote-tabla .sel-propio { width: 100%; min-width: 150px; padding: 6px 10px; border-width: 1px; border-radius: 8px; font-size: 13px; }
+.modal-body .lote-tabla td input:not([type='checkbox']) { padding: 6px 8px; font-size: 13px; border-radius: 8px; border-width: 1px; height: auto; }
+.modal-body .lote-aplicar .sel-propio { width: 260px; flex: 0 0 260px; padding: 7px 12px; border-width: 1px; border-radius: 8px; font-size: 13px; }
+.lote-aplicar .btn-secondary { padding: 7px 16px; }
+.lote-resumen > div { padding: 6px 12px; }
+.lote-resumen strong { font-size: 16px; }
+.lote-tabla table { table-layout: fixed; width: 100%; }
+.modal-body .lote-tabla .sel-propio { min-width: 0; }
+.lote-tabla td, .lote-tabla th { overflow: hidden; }
+
+/* Celular: cada comprobante es una tarjeta (el modal queda fuera de .contab-pagina, por eso las reglas van aquí). */
+@media (max-width: 768px) {
+  .lote-tabla.tabla-tarjetas { overflow: visible; }
+  .lote-tabla.tabla-tarjetas table, .lote-tabla.tabla-tarjetas tbody { display: block; width: 100% !important; min-width: 0 !important; table-layout: auto; }
+  .lote-tabla.tabla-tarjetas thead { display: none; }
+  .lote-tabla.tabla-tarjetas tbody tr {
+    display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 10px;
+    background: #fff; border: 1px solid #e2e6ee; border-radius: 12px;
+  }
+  .lote-tabla.tabla-tarjetas tbody tr.lote-fila--marcada { background: #f0fff4; border-color: #9ae6b4; }
+  .lote-tabla.tabla-tarjetas .tasks-table td {
+    display: flex; justify-content: space-between; align-items: flex-start; gap: 12px; width: 100% !important;
+    padding: 2px 0 !important; border: 0 !important; background: transparent !important; overflow: visible; text-align: right !important; white-space: normal !important;
+  }
+  .lote-tabla.tabla-tarjetas .tasks-table td[data-label]:not(:first-child)::before {
+    content: attr(data-label); flex: 0 0 96px; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; text-align: left;
+  }
+  .lote-tabla.tabla-tarjetas .tasks-table td:first-child { justify-content: flex-start; }
+  .lote-tabla.tabla-tarjetas .tasks-table td > * { min-width: 0; text-align: right; }
+  .lote-tabla.tabla-tarjetas .tasks-table td .sel-propio, .lote-tabla.tabla-tarjetas .tasks-table td input:not([type='checkbox']) { width: 100%; flex: 1 1 auto; }
+  .lote-tabla.tabla-tarjetas .tasks-table td .truncate { white-space: normal; overflow: visible; max-width: none; }
+}
+@media (max-width: 768px) {
+  .lote-tabla.tabla-tarjetas .tasks-table td { display: block !important; text-align: left !important; padding: 4px 0 !important; }
+  .lote-tabla.tabla-tarjetas .tasks-table td[data-label]:not(:first-child)::before { display: block; margin-bottom: 3px; flex: none; }
+  .lote-tabla.tabla-tarjetas .tasks-table td > * { text-align: left; }
+  .lote-tabla.tabla-tarjetas .tasks-table td > span, .lote-tabla.tabla-tarjetas .tasks-table td > div, .lote-tabla.tabla-tarjetas .tasks-table td > small { display: block; }
+  .lote-tabla.tabla-tarjetas .tasks-table td .gasto-pastilla { display: inline-block; }
+  .lote-tabla.tabla-tarjetas .tasks-table td:first-child { padding-bottom: 0 !important; }
+}
+
+/* Celular: tarjetas de resumen compactas (tres por fila) y espacio al final para que los botones flotantes no tapen el último botón. */
+.lote-espacio-flotantes { height: 0; }
+@media (max-width: 768px) {
+  .lote-resumen { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; }
+  .lote-resumen > div { padding: 5px 8px; min-width: 0; }
+  .lote-resumen span { font-size: 11px; line-height: 1.2; }
+  .lote-resumen strong { font-size: 15px; }
+  .lote-resumen .lote-resumen-guardar { grid-column: 1 / -1; }
+  .lote-espacio-flotantes { height: 76px; }
+}
+
+/* «Reintentar»: acción discreta (texto con subrayado), no un botón grande. */
+.lote-reintentar { background: none; border: 0; padding: 0; margin: 2px 0 0 4px; font: inherit; font-size: 0.85rem; font-weight: 600; color: var(--azul-claro, #12375f); text-decoration: underline; cursor: pointer; }
+.lote-reintentar:hover:not(:disabled) { color: #0b2340; }
+.lote-reintentar:disabled { opacity: 0.6; cursor: default; text-decoration: none; }
+.lote-reintentar:focus-visible { outline: 2px solid var(--azul-claro, #12375f); outline-offset: 2px; border-radius: 3px; }

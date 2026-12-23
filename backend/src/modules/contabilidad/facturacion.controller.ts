@@ -270,6 +270,19 @@ export class FacturacionController {
     return this.fase2.enviar(this.empresa(req), req.user.userId, id, body?.destinatario);
   }
 
+  /** 2026-12-22: emitir y enviar varias facturas del mes de una vez (ruta propia: no choca con facturas/:id). */
+  @Post('facturas-lote/emitir')
+  @Section('CONTABILIDAD', 'write')
+  emitirLote(@Req() req: any, @Body() body: { ids?: number[] }) {
+    return this.fase2.emitirLote(this.empresa(req), req.user.userId, body?.ids);
+  }
+
+  @Post('facturas-lote/enviar')
+  @Section('CONTABILIDAD', 'write')
+  enviarLote(@Req() req: any, @Body() body: { ids?: number[]; reenviar?: boolean }) {
+    return this.fase2.enviarLote(this.empresa(req), req.user.userId, body?.ids, !!body?.reenviar);
+  }
+
   @Post('facturas/desde-oportunidad/:opportunityId')
   @Section('CONTABILIDAD', 'write')
   desdeOportunidad(@Req() req: any, @Param('opportunityId', ParseIntPipe) opportunityId: number, @Body() body?: { emisorId?: number }) {

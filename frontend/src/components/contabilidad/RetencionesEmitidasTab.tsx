@@ -151,7 +151,7 @@ export default function RetencionesEmitidasTab({
       <div className="filter-bar gasto-filtros" style={{ marginTop: 16 }}>
         <div className="filter-bar-fields">
           <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar por número, proveedor, RUC o comprobante..." className="filtro-buscar" />
-          <FiltroFecha label="Fecha de la retención" valor={periodo} onChange={setPeriodo} title="Fecha en que se emitió la retención" />
+          <FiltroFecha propio label="Fecha de la retención" valor={periodo} onChange={setPeriodo} title="Fecha en que se emitió la retención" />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu columns={columnasDisponibles} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}

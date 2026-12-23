@@ -4,20 +4,25 @@ import {
   getPaymentRequests, authorizePaymentRequest, rejectPaymentRequest, cancelPaymentRequest, payPaymentRequest,
 } from '../../../services/cacao.service';
 import { getUser } from '../../../services/auth.service';
-import { formatDateEc, apiErrorMessage, PAYMENT_METHOD_LABEL } from '../utils';
+import { formatDateEc, apiErrorMessage, PAYMENT_METHOD_LABEL, hoyLocal } from '../utils';
 import { useTablaCacao } from '../useTablaCacao';
 import MotivoDialog from '../MotivoDialog';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
+import FormModal from '../../../components/common/FormModal';
+import DateInput from '../../../components/common/DateInput';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
+import { fechaMinimaPago, textoFechaMinima } from './fechaMinimaPago';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
+import { Estado, Codigo, Rejilla, Campo, type Tono } from '../ui';
+import '../../../components/common/select-flecha.css';
 
-const ESTADO: Record<string, { label: string; bg: string; color: string; orden: number }> = {
-  REQUESTED: { label: 'Por autorizar', bg: '#fefcbf', color: '#975a16', orden: 0 },
-  AUTHORIZED: { label: 'Autorizada', bg: '#bee3f8', color: '#2b6cb0', orden: 1 },
-  PAID: { label: 'Pagada', bg: '#c6f6d5', color: '#276749', orden: 2 },
-  REJECTED: { label: 'Rechazada', bg: '#fed7d7', color: '#9b2c2c', orden: 3 },
-  CANCELLED: { label: 'Cancelada', bg: '#e2e8f0', color: '#4a5568', orden: 4 },
+const ESTADO: Record<string, { label: string; tono: Tono; orden: number }> = {
+  REQUESTED: { label: 'Por autorizar', tono: 'espera', orden: 0 },
+  AUTHORIZED: { label: 'Autorizada', tono: 'info', orden: 1 },
+  PAID: { label: 'Pagada', tono: 'ok', orden: 2 },
+  REJECTED: { label: 'Rechazada', tono: 'alerta', orden: 3 },
+  CANCELLED: { label: 'Cancelada', tono: 'neutro', orden: 4 },
 };
 
 const fmt = (n: number) => '$' + n.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
@@ -96,9 +101,10 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         key: 'liquidacion', ancho: 120, label: 'Liquidación', ocultaPorDefecto: true,
         excel: { valor: (s) => (s.payable?.settlement?.id ? `LIQ-${String(s.payable.settlement.id).padStart(4, '0')}` : '') },
         orden: (s) => s.payable?.settlement?.id,
-        celda: (s) => (s.payable?.settlement?.id ? `LIQ-${String(s.payable.settlement.id).padStart(4, '0')}` : '—'),
+        celda: (s) => (s.payable?.settlement?.id ? <Codigo>{`LIQ-${String(s.payable.settlement.id).padStart(4, '0')}`}</Codigo> : '—'),
       },
-      { key: 'monto', excel: { tipo: 'moneda', titulo: 'Monto ($)' }, label: 'Monto', orden: (s) => s.amount, celda: (s) => <strong>{fmt(s.amount)}</strong> },
+      { key: 'cuenta', ancho: 130, label: 'N.º de pago', ocultaPorDefecto: true, excel: { valor: (s) => (s.payable?.id ? `#${s.payable.id}` : '') }, orden: (s) => s.payable?.id, celda: (s) => (s.payable?.id ? <Codigo>{`#${s.payable.id}`}</Codigo> : '—') },
+      { key: 'monto', excel: { tipo: 'moneda', titulo: 'Monto ($)' }, derecha: true, label: 'Monto', orden: (s) => s.amount, celda: (s) => <strong>{fmt(s.amount)}</strong> },
       { key: 'metodo', ancho: 130, label: 'Método', excel: { valor: (s) => PAYMENT_METHOD_LABEL[s.method] || s.method }, orden: (s) => s.method, celda: (s) => PAYMENT_METHOD_LABEL[s.method] || s.method },
       { key: 'referencia', ancho: 130, label: 'Referencia', ocultaPorDefecto: true, orden: (s) => s.reference, celda: (s) => s.reference || '—' },
       { key: 'solicito', ancho: 170, label: 'Solicitó', orden: (s) => s.requestedByName, celda: (s) => s.requestedByName || '—' },
@@ -107,14 +113,14 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         excel: { valor: (s) => (s.decidedByName ? `${s.decidedByName} (${fechaHora(s.decidedAt)})` : '') },
         orden: (s) => s.decidedByName,
         celda: (s) => (s.decidedByName
-          ? <span title={s.decisionReason || undefined}>{s.decidedByName} <span style={{ color: '#718096', fontSize: 12 }}>{fechaHora(s.decidedAt)}</span></span>
+          ? <span title={s.decisionReason || undefined}>{s.decidedByName} <span className="cc-sub">{fechaHora(s.decidedAt)}</span></span>
           : '—'),
       },
       {
         key: 'pago', ancho: 190, label: 'Pagó',
         excel: { valor: (s) => (s.paidByName ? `${s.paidByName} (${fechaHora(s.paidAt)})` : '') },
         orden: (s) => s.paidByName,
-        celda: (s) => (s.paidByName ? <span>{s.paidByName} <span style={{ color: '#718096', fontSize: 12 }}>{fechaHora(s.paidAt)}</span></span> : '—'),
+        celda: (s) => (s.paidByName ? <span>{s.paidByName} <span className="cc-sub">{fechaHora(s.paidAt)}</span></span> : '—'),
       },
       {
         key: 'estado', ancho: 140, label: 'Estado',
@@ -122,7 +128,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         orden: (s) => ESTADO[s.status]?.orden,
         celda: (s) => {
           const e = ESTADO[s.status] || ESTADO.REQUESTED;
-          return <span className="status-badge" style={{ backgroundColor: e.bg, color: e.color }} title={s.decisionReason || undefined}>{e.label}</span>;
+          return <Estado tono={e.tono} title={s.decisionReason || undefined}>{e.label}</Estado>;
         },
       },
     ],
@@ -142,7 +148,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
       if (s.status === 'AUTHORIZED') {
         return (
           <div style={{ display: 'flex', alignItems: 'center', gap: 6 }}>
-            <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => pagar(s)}>Pagar</button>
+            {esAdmin && <button className="btn-sm-edit btn-sm-edit--texto" onClick={() => pagar(s)}>Pagar</button>}
             <RowActionsMenu actions={[{ label: 'Cancelar solicitud', danger: true, hint: 'Se pierde la autorización', onClick: () => cancelar(s) }]} />
           </div>
         );
@@ -156,7 +162,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
       <div className="filter-bar filter-bar--cacao">
         <div className="filter-bar-fields">
           {buscador}
-          <select className="filter-select" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Estado de la solicitud">
+          <select className="filter-select select-flecha" value={filtro} onChange={(e) => setFiltro(e.target.value)} aria-label="Estado de la solicitud">
             <option value="ABIERTAS">Por autorizar y autorizadas</option>
             <option value="TODAS">Todas</option>
             {Object.entries(ESTADO).map(([k, e]) => <option key={k} value={k}>{e.label}</option>)}
@@ -195,12 +201,10 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
         />
       )}
       {accion?.tipo === 'pagar' && (
-        <ConfirmDialog
-          title="Registrar pago"
-          message={`Se registrará el pago de ${fmt(accion.solicitud.amount)} a ${accion.solicitud.payable?.supplier?.name || 'el proveedor'} (${PAYMENT_METHOD_LABEL[accion.solicitud.method] || accion.solicitud.method}${accion.solicitud.reference ? `, ${accion.solicitud.reference}` : ''}) y se descontará de la cuenta por pagar. ¿Continuar?`}
-          confirmLabel="Sí, registrar pago"
-          onCancel={() => setAccion(null)}
-          onConfirm={() => { const s = accion.solicitud; setAccion(null); ejecutar(() => payPaymentRequest(s.id), 'No se pudo registrar el pago.'); }}
+        <PagarSolicitudModal
+          solicitud={accion.solicitud}
+          onClose={() => setAccion(null)}
+          onPagada={() => { setAccion(null); setError(''); load().then(recargar); }}
         />
       )}
       {accion?.tipo === 'cancelar' && (
@@ -225,5 +229,54 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </>
+  );
+}
+
+/** «Registrar pago» de una solicitud autorizada: resume lo autorizado y pide la fecha en que se pagó (hoy por defecto). */
+function PagarSolicitudModal({ solicitud, onClose, onPagada }: { solicitud: any; onClose: () => void; onPagada: () => void }) {
+  const [fecha, setFecha] = useState(hoyLocal());
+  const fechaMin = fechaMinimaPago(solicitud.payable);
+  const fechaAntes = !!fechaMin && !!fecha && fecha < fechaMin.iso;
+  const [fechaInvalida, setFechaInvalida] = useState(false);
+  const [saving, setSaving] = useState(false);
+  const [error, setError] = useState('');
+
+  async function guardar() {
+    if (fechaInvalida || !fecha) { setError('Indica la fecha en que pagaste (día/mes/año).'); return; }
+    if (fecha > hoyLocal()) { setError('La fecha de pago no puede ser futura.'); return; }
+    if (fechaMin && fecha < fechaMin.iso) { setError(`La fecha de pago ${textoFechaMinima(fechaMin).replace('No puede', 'no puede')}.`); return; }
+    setSaving(true);
+    setError('');
+    try {
+      await payPaymentRequest(solicitud.id, fecha);
+      onPagada();
+    } catch (err: any) {
+      setError(apiErrorMessage(err, 'No se pudo registrar el pago. Revisa los datos e inténtalo de nuevo.'));
+    } finally { setSaving(false); }
+  }
+
+  return (
+    <FormModal
+      title="Registrar pago"
+      descripcion="Anota el pago que ya autorizaron; el saldo de la cuenta baja de inmediato."
+      submitLabel="Registrar pago"
+      tamano="sm"
+      className="cc-modal"
+      saving={saving}
+      error={error}
+      onClose={onClose}
+      onSubmit={guardar}
+    >
+      <div className="cp-cuenta-resumen">
+        <strong>{solicitud.payable?.supplier?.name || 'El proveedor'}</strong>
+        <span>Monto autorizado <strong className="cp-cuenta-cifra">{fmt(solicitud.amount)}</strong></span>
+        <span>{PAYMENT_METHOD_LABEL[solicitud.method] || solicitud.method}{solicitud.reference ? ` · ${solicitud.reference}` : ''}</span>
+      </div>
+      <Rejilla>
+        <Campo etiqueta="Fecha de pago" htmlFor="sol-pago-fecha" obligatorio ancho={6} error={fechaAntes && fechaMin ? textoFechaMinima(fechaMin) : undefined} ayuda={fechaMin ? textoFechaMinima(fechaMin) : undefined}>
+          <DateInput id="sol-pago-fecha" value={fecha} min={fechaMin?.iso} max={hoyLocal()} onChange={setFecha} onInvalidoChange={setFechaInvalida} />
+        </Campo>
+      </Rejilla>
+    </FormModal>
   );
 }

@@ -19,9 +19,10 @@ import { CacaoLotsService } from './lots.service';
 import { SetDryWeightDto } from './dto/dry-weight.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/lots')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoLotsController {
   constructor(private readonly service: CacaoLotsService) {}
 

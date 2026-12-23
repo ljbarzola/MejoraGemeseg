@@ -3,7 +3,7 @@ import ComoFuncionaBoton, { type AyudaContenido } from '../common/ComoFuncionaPa
 // Panel «Cómo funciona» de Custodias (nuevo 2026-12-11). Es el mismo en las pantallas principales del módulo
 // y marca «Estás aquí» en la pantalla desde la que se abrió.
 
-export type PantallaCustodias = 'resumen' | 'viajes' | 'monitoreo' | 'clientes' | 'procedimientos' | 'configuracion';
+export type PantallaCustodias = 'resumen' | 'viajes' | 'monitoreo' | 'clientes' | 'procedimientos' | 'configuracion' | 'guardias';
 
 const AYUDA: AyudaContenido = {
   titulo: 'Cómo funciona Custodias',
@@ -36,6 +36,13 @@ const AYUDA: AyudaContenido = {
       menu: 'Custodias → Viajes → detalle',
       accion: 'El viaje pasa por «Listo para salir», «En camino» y «Llegó». Si pasó algo que se debe cobrar (espera extra, km adicionales, gasto adicional, custodio extra, pernocta), en el detalle pulsas «Novedad para cobrar», aun con el viaje ya llegado. Nunca montos.',
       resultado: 'Contabilidad recibe un aviso y ve la novedad junto al viaje en Facturas → «Viajes por cobrar», donde pone el precio y factura. A los custodios se les paga en Contabilidad → Pagos.',
+    },
+    {
+      claves: ['guardias'],
+      pantalla: 'Guardias',
+      menu: 'Custodias → Guardias',
+      accion: 'Ves a las personas que pueden ir en un viaje (guardias y supervisores). Es el mismo listado que mantiene Recursos Humanos. Con «Nueva persona» agregas a quien falte; la columna «PIN app» dice si ya tiene PIN para entrar al celular de Custodias.',
+      resultado: 'Tienes a quién elegir como chofer o custodio al crear un viaje. Los PIN se dan en Configuración → «Custodios con PIN».',
     },
     {
       claves: ['procedimientos'],

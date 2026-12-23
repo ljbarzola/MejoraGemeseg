@@ -10,7 +10,7 @@ export function textoAvisoSinTarifa(viajes: number, tipos: string[], deUnaPerson
   const t = tipos.map((x) => TIPOS[x] ?? x).join(', ');
   const donde = deUnaPersona ? 'de esta persona' : 'del período';
   return (
-    `ATENCIÓN: ${viajes} pago(s) ${donde} no tienen tarifa definida${t ? ` (${t})` : ''} y salen con $0.00. ` +
+    `ATENCIÓN: ${viajes} ${viajes === 1 ? 'pago' : 'pagos'} ${donde} ${viajes === 1 ? 'no tiene' : 'no tienen'} tarifa definida${t ? ` (${t})` : ''} y salen con $0.00. ` +
     'Este documento está INCOMPLETO: define la tarifa en Contabilidad > Configuración > Tarifas y vuelve a descargarlo.'
   );
 }

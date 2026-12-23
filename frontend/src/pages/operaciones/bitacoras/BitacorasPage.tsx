@@ -24,6 +24,7 @@ import {
   LECTURA_LABEL,
   RESULTADO_COLOR,
   RESULTADO_LABEL,
+  resultadoVisible,
   periodoBitacora,
   textoOrigen,
 } from '../../../utils/bitacoras';
@@ -138,7 +139,7 @@ export default function BitacorasPage() {
     { key: COL_LECTURA, etiqueta: 'Lectura', tipo: 'valores', getValues: (b) => ({ valor: textoLectura(b), etiqueta: textoLectura(b) }) },
     {
       key: 'resultado', etiqueta: 'Resultado', tipo: 'valores', orden: ORDEN_RESULTADO,
-      getValues: (b) => ({ valor: b.resultado, etiqueta: RESULTADO_LABEL[b.resultado] }),
+      getValues: (b) => { const r = resultadoVisible(b.resultado, b.hallazgosAbiertos, b.hallazgosAltos); return { valor: r, etiqueta: RESULTADO_LABEL[r] }; },
     },
     { key: 'hallazgos', etiqueta: 'Hallazgos', tipo: 'numero', getValue: (b) => b.hallazgosAbiertos },
   ]);
@@ -296,8 +297,8 @@ export default function BitacorasPage() {
                       {ver(COL_FECHA_SUBIDA) && <td><span className="bt-clamp2">{formatFechaHoraSync(b.createdAt)}</span></td>}
                       {ver(COL_LECTURA) && <td><span className="bt-clamp2" title={b.mensajeLectura ?? undefined}>{textoLectura(b)}</span></td>}
                       <td>
-                        <span className="status-badge" style={{ background: RESULTADO_COLOR[b.resultado].bg, color: RESULTADO_COLOR[b.resultado].fg }}>
-                          {RESULTADO_LABEL[b.resultado]}
+                        <span className="status-badge" style={{ background: RESULTADO_COLOR[resultadoVisible(b.resultado, b.hallazgosAbiertos, b.hallazgosAltos)].bg, color: RESULTADO_COLOR[resultadoVisible(b.resultado, b.hallazgosAbiertos, b.hallazgosAltos)].fg }}>
+                          {RESULTADO_LABEL[resultadoVisible(b.resultado, b.hallazgosAbiertos, b.hallazgosAltos)]}
                         </span>
                       </td>
                       <td>

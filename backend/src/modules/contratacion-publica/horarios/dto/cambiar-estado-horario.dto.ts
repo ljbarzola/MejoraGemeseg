@@ -14,4 +14,9 @@ export class CambiarEstadoHorarioDto {
   @IsString()
   @IsOptional()
   motivoRechazo?: string;
+
+  /** Motivo al reabrir un horario aprobado (Aprobado → Borrador). */
+  @IsString()
+  @IsOptional()
+  motivo?: string;
 }

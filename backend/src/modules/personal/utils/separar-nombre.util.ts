@@ -48,6 +48,11 @@ export function separarNombre(
   nombreCompleto: string,
   camposPersonalizados?: Record<string, unknown> | null,
 ): NombreSeparado {
+  // Lo que se corrigió y guardó en la ficha manda (así la lista y la ficha muestran la misma separación).
+  const propios = (k: string) => (typeof camposPersonalizados?.[k] === 'string' ? (camposPersonalizados[k] as string).trim() : '');
+  if (propios('apellidos') && propios('nombres')) {
+    return { apellidos: propios('apellidos'), nombres: propios('nombres'), exacto: true };
+  }
   const stash = camposPersonalizados?.[POSTULACION_STASH_KEY];
   if (stash && typeof stash === 'object') {
     const datos = stash as Record<string, unknown>;

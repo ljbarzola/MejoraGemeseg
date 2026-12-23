@@ -24,10 +24,10 @@ export default function ClearFiltersButton({
   return (
     <button
       type="button"
-      className="btn-secondary icon-btn"
+      className="btn-secondary icon-btn btn-limpiar-filtros"
       onClick={onClear}
       disabled={disabled}
-      title={disabled ? 'No hay filtros aplicados' : title}
+      title={disabled ? `${title} (no hay filtros aplicados)` : title}
       aria-label={title}
     >
       <Broom size={16} />

@@ -17,7 +17,12 @@ import { RolesGuard } from '../../../common/guards/roles.guard';
 import { UserRole } from '@prisma/client';
 import { CacaoPayablesService } from './payables.service';
 import { CacaoPaymentRequestsService } from './payment-requests.service';
-import { PaymentDto, VoidPaymentDto } from '../common/payment.dto';
+import {
+  PaymentDto,
+  PagoCuentaDto,
+  PagoSolicitudDto,
+  VoidPaymentDto,
+} from '../common/payment.dto';
 import { ReasonDto } from '../common/reason.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
@@ -32,7 +37,7 @@ export class CacaoPayablesController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   findAll(@Req() req: any, @Query() query: { status?: string }) {
     return this.service.findAll(req.user.companyId, query);
   }
@@ -42,7 +47,7 @@ export class CacaoPayablesController {
   /** `?status=REQUESTED|AUTHORIZED|PAID|REJECTED|CANCELLED` */
   @Get('requests')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   listRequests(@Req() req: any, @Query('status') status?: string) {
     return this.requests.list(req.user.companyId, status);
   }
@@ -50,7 +55,7 @@ export class CacaoPayablesController {
   @Post(':id/requests')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   createRequest(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: PaymentDto,
@@ -62,7 +67,7 @@ export class CacaoPayablesController {
   @Post('requests/:requestId/authorize')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   authorizeRequest(
     @Param('requestId', ParseIntPipe) requestId: number,
     @Req() req: any,
@@ -77,7 +82,7 @@ export class CacaoPayablesController {
   @Post('requests/:requestId/reject')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   rejectRequest(
     @Param('requestId', ParseIntPipe) requestId: number,
     @Body() dto: ReasonDto,
@@ -94,7 +99,7 @@ export class CacaoPayablesController {
   @Post('requests/:requestId/cancel')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   cancelRequest(
     @Param('requestId', ParseIntPipe) requestId: number,
     @Req() req: any,
@@ -111,21 +116,27 @@ export class CacaoPayablesController {
   @Post('requests/:requestId/pay')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   payRequest(
     @Param('requestId', ParseIntPipe) requestId: number,
     @Req() req: any,
+    @Body() dto?: PagoSolicitudDto,
   ) {
-    return this.requests.pay(requestId, req.user.companyId, req.user.userId);
+    return this.requests.pay(
+      requestId,
+      req.user.companyId,
+      req.user.userId,
+      dto?.date,
+    );
   }
 
   @Post(':id/pay')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   async pay(
     @Param('id', ParseIntPipe) id: number,
-    @Body() dto: PaymentDto,
+    @Body() dto: PagoCuentaDto,
     @Req() req: any,
   ) {
     // Si la empresa exige autorización, el pago directo está cerrado.
@@ -136,7 +147,7 @@ export class CacaoPayablesController {
   @Post('payments/:paymentId/void')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   voidPayment(
     @Param('paymentId', ParseIntPipe) paymentId: number,
     @Body() dto: VoidPaymentDto,

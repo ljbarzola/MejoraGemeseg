@@ -1,0 +1,31 @@
+/* Pestañas en una línea que se desplazan de lado (ver TabsDeslizables.tsx). Solo celular; en escritorio el envoltorio no existe a efectos de diseño. */
+.tabs-desliz, .tabs-desliz-franja { display: contents; }
+.tabs-desliz-borde { display: none; }
+
+@media (max-width: 768px) {
+  .tabs-desliz { display: block; position: relative; max-width: 100%; margin: 0 0 14px; }
+  .tabs-desliz-franja { display: block; overflow-x: auto; overscroll-behavior-x: contain; scrollbar-width: none; -webkit-overflow-scrolling: touch; }
+  .tabs-desliz-franja::-webkit-scrollbar { display: none; }
+  .tabs-desliz-franja > .page-tabs { display: flex !important; flex-wrap: nowrap !important; width: max-content !important; min-width: 100%; margin: 0 !important; }
+  .tabs-desliz-franja > .page-tabs .admin-tab { flex: 0 0 auto; white-space: nowrap; padding: 10px 16px; }
+  .tabs-desliz-franja > .page-tabs--ventana { align-items: flex-end; }
+  .tabs-desliz-franja > .page-tabs--ventana .admin-tab { padding: 12px 16px 11px; }
+
+  .tabs-desliz-borde { position: absolute; z-index: 5; top: 0; bottom: 0; width: 46px; display: flex; align-items: center; pointer-events: none; color: #12375f; }
+  .tabs-desliz-borde--der { right: 0; justify-content: flex-end; padding-right: 3px; background: linear-gradient(to right, rgba(234, 236, 240, 0), #eaecf0 62%); }
+  .tabs-desliz-borde--izq { left: 0; justify-content: flex-start; padding-left: 3px; background: linear-gradient(to left, rgba(234, 236, 240, 0), #eaecf0 62%); }
+  /* Pestañas «ventana»: el panel de abajo las une; el margen lo pone el panel, no la franja. */
+  .tabs-desliz:has(.page-tabs--ventana) { margin-bottom: 0; }
+}
+
+/* Las pestañas «ventana» siguen pegadas al panel de abajo aunque ahora vayan dentro del envoltorio. */
+.tabs-desliz:has(.page-tabs--ventana) + .cfg-panel {
+  margin-top: 0; border: 1px solid var(--v-linea, #e2e8f0); border-radius: 20px; box-shadow: 0 1px 2px rgba(16, 15, 49, 0.04);
+}
+.tabs-desliz:has(.page-tabs--ventana .admin-tab:first-child.active) + .cfg-panel { border-top-left-radius: 0; }
+@media (max-width: 768px) {
+  .tabs-desliz:has(.page-tabs--ventana):not(:has(+ .cfg-panel)) { margin-bottom: 12px; }
+}
+
+/* Pestañas «compactas» (Configuración de Custodias y de Contabilidad): el relleno que ya tenían. */
+.page-tabs.page-tabs--compacta .admin-tab { white-space: nowrap; padding: 11px 16px; }

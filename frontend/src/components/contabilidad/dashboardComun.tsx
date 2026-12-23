@@ -1,4 +1,5 @@
 import FilterField from '../common/FilterField';
+import SelectPropio from './SelectPropio';
 import type { SalesClientFieldOption } from '../../services/ventas.service';
 
 /** Características del cliente del Directorio por las que se filtran los dashboards (las mismas de Ventas). */
@@ -30,10 +31,10 @@ export function SelectFiltro({
 }) {
   return (
     <FilterField label={etiqueta}>
-      <select className="filter-select" value={valor} onChange={(e) => onChange(e.target.value)} title={ayuda}>
+      <SelectPropio className="filter-select" value={valor} onChange={(e) => onChange(e.target.value)} title={ayuda}>
         <option value="">{todos}</option>
         {opciones.map((o) => <option key={o.valor} value={o.valor}>{o.etiqueta}</option>)}
-      </select>
+      </SelectPropio>
     </FilterField>
   );
 }

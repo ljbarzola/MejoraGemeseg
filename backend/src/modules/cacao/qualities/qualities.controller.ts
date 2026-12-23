@@ -19,12 +19,29 @@ import { UserRole } from '@prisma/client';
 import { CacaoQualitiesService } from './qualities.service';
 import { CreateQualityDto, UpdateQualityDto } from './dto/quality.dto';
 import { UseInterceptors } from '@nestjs/common';
+import { PermissionsService } from '../../permissions/permissions.service';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/qualities')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoQualitiesController {
-  constructor(private readonly service: CacaoQualitiesService) {}
+  constructor(
+    private readonly service: CacaoQualitiesService,
+    private readonly permisos: PermissionsService,
+  ) {}
+
+  /** Los precios de una calidad son dinero: sin el permiso de Pagos y cobros no se leen ni se escriben. */
+  private async sinPrecios<T extends object>(req: any, dto: T): Promise<T> {
+    const conDinero = await this.permisos.hasSectionAccess(req.user, 'CACAO_PAGOS', 'write');
+    if (conDinero) return dto;
+    const limpio: any = { ...dto };
+    delete limpio.isFixedPrice;
+    delete limpio.fixedPrice;
+    delete limpio.minPrice;
+    delete limpio.maxPrice;
+    return limpio as T;
+  }
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -37,20 +54,20 @@ export class CacaoQualitiesController {
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
   @Section('CACAO', 'write')
-  create(@Body() dto: CreateQualityDto, @Req() req: any) {
-    return this.service.create(dto, req.user.companyId);
+  async create(@Body() dto: CreateQualityDto, @Req() req: any) {
+    return this.service.create(await this.sinPrecios(req, dto), req.user.companyId);
   }
 
   @Patch(':id')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
   @Section('CACAO', 'write')
-  update(
+  async update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateQualityDto,
     @Req() req: any,
   ) {
-    return this.service.update(id, dto, req.user.companyId);
+    return this.service.update(id, await this.sinPrecios(req, dto), req.user.companyId);
   }
 
   @Delete(':id')

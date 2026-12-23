@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { Loader2, RefreshCw, Smartphone } from 'lucide-react';
 import {
-  abrirSesionCampo, cerrarSesionCampo, clasificarError, enviarCambiosGuia, enviarCarga, enviarEventos, enviarFirma, enviarFoto,
+  abrirSesionCampo, cambiarViajeCampo, cerrarSesionCampo, clasificarError, enviarCambiosGuia, enviarCarga, enviarEventos, enviarFirma, enviarFoto,
   getEstadoCampo, getViajeCampo, guardarSesion, guardarSnapshot, leerSnapshot,
   olvidarCelularViejo, sesionGuardada, tomarUbicacion,
   type DatosFoto, type EventoEnvio, type SesionGuardada,
@@ -19,6 +19,7 @@ import { useSeguimientoCampo } from '../../components/campo/useSeguimientoCampo'
 import { registrarSwCampo } from '../../utils/registrarSwCampo';
 import Campo, { Req } from '../../components/campo/Campo';
 import { irAlCampo, useErrores } from '../../components/campo/errores';
+import { HojaMisViajes, type MisViajesDatos } from '../../components/campo/MisViajes';
 import PantallaViaje, {
   type AccionesViaje, type FotoTomada, type FotoVista, type VistaViaje,
 } from '../../components/campo/PantallaViaje';
@@ -140,6 +141,10 @@ function PantallaEntrar({ aviso, porSubir, onEntrar }: {
 export default function CampoPage() {
   const [pantalla, setPantalla] = useState<Pantalla>('cargando');
   const [estado, setEstado] = useState<EstadoCampo | null>(null);
+  const [cambiandoViaje, setCambiandoViaje] = useState(false);
+  const [errorCambio, setErrorCambio] = useState('');
+  // En la pantalla «el detalle se mostrará más tarde» también se puede ir a otro de los viajes de hoy.
+  const [verMisViajesOculto, setVerMisViajesOculto] = useState(false);
   const [viaje, setViaje] = useState<ViajeCampo | null>(null);
   const [sesion, setSesion] = useState<SesionGuardada | null>(() => sesionGuardada());
   const [pendientes, setPendientes] = useState<Pendiente[]>([]);
@@ -190,6 +195,11 @@ export default function CampoPage() {
       viajeRef.current = v;
       setViaje(v);
       setSinSenalServidor(false);
+      // «Mis viajes de hoy» se renueva junto con el viaje (puede haber entrado otro viaje al día).
+      try {
+        const e = await getEstadoCampo();
+        if (e.sesion && e.viaje && e.viaje.id === v.id) { estadoRef.current = e; setEstado(e); }
+      } catch (err) { console.error(err); }
       if (estadoRef.current) guardarSnapshot({ estado: estadoRef.current, viaje: v, guardadoEn: Date.now() });
     } catch (err) {
       const c = clasificarError(err);
@@ -370,7 +380,7 @@ export default function CampoPage() {
       await encolarEvento('SALIDA', texto ? { texto: texto.slice(0, 500) } : {}, 'Salimos', ocurridoEn, u);
       await despues();
     },
-    onLlegada: async ({ texto, direccion, ciudad, firma }) => {
+    onLlegada: async ({ texto, direccion, ciudad, firma, sinFirmaMotivo }) => {
       const u = await tomarUbicacion();
       // La firma va primero en la cola: el servidor la exige antes de aceptar la llegada. Las dos se guardan con la hora de ahora.
       if (firma) {
@@ -380,7 +390,7 @@ export default function CampoPage() {
         }, idViaje(), 'Firma de recepción');
       }
       const lugar = { ...(direccion ? { direccionLlegada: direccion.slice(0, 200) } : {}), ...(ciudad ? { ciudadLlegada: ciudad.slice(0, 100) } : {}) };
-      await encolarEvento('LLEGADA', { ...(texto ? { texto: texto.slice(0, 500) } : {}), ...lugar }, 'Llegamos', new Date().toISOString(), u);
+      await encolarEvento('LLEGADA', { ...(texto ? { texto: texto.slice(0, 500) } : {}), ...lugar, ...(sinFirmaMotivo && !firma ? { sinFirmaMotivo: sinFirmaMotivo.slice(0, 300) } : {}) }, 'Llegamos', new Date().toISOString(), u);
       await despues();
     },
     onPunto: async ({ puntoId, texto }, foto) => {
@@ -393,7 +403,7 @@ export default function CampoPage() {
     onNovedad: async ({ tipo, texto }, foto) => {
       const ocurridoEn = new Date().toISOString();
       const u = await tomarUbicacion();
-      const eventoUuid = await encolarEvento('NOVEDAD', { novedadTipo: tipo, ...(texto ? { texto } : {}) }, 'Novedad', ocurridoEn, u);
+      const eventoUuid = await encolarEvento('NOVEDAD', { novedadTipo: tipo, ...(texto ? { texto } : {}) }, 'Incidente', ocurridoEn, u);
       if (foto) await encolarFoto(foto, { momento: 'NOVEDAD', eventoUuid, comentario: texto }, u);
       await despues();
     },
@@ -456,6 +466,36 @@ export default function CampoPage() {
     },
   }), [despues, encolarEvento, encolarFoto]);
 
+  /** «Pasar a mi siguiente viaje»: solo cuando lo de este viaje ya subió (la cola es de UN viaje y el servidor aplica todo al de la sesión). */
+  async function cambiarViaje(id: number) {
+    const s = sesionRef.current;
+    if (!s || cambiandoViaje) return;
+    if (pendientes.length > 0) {
+      setErrorCambio('Todavía hay registros de este viaje por subir. Espera a que se envíen con señal.');
+      return;
+    }
+    setCambiandoViaje(true);
+    setErrorCambio('');
+    try {
+      const r = await cambiarViajeCampo(id);
+      const nueva: SesionGuardada = { ...s, custodiaId: r.custodiaId, nombre: r.nombre, rol: r.rol };
+      guardarSesion(nueva);
+      guardarSnapshot(null);
+      sesionRef.current = nueva;
+      setSesion(nueva);
+      viajeRef.current = null;
+      setViaje(null);
+      setPantalla('cargando');
+      await cargarEstado();
+    } catch (err) {
+      console.error(err);
+      const c = clasificarError(err, 'No se pudo pasar al otro viaje. Inténtalo de nuevo.');
+      setErrorCambio(c.clase === 'sin_red' ? 'Sin señal. Se necesita señal para cambiar de viaje.' : c.clase === 'no_autorizado' ? 'Ese viaje ya no está disponible para ti.' : c.mensaje);
+    } finally {
+      setCambiandoViaje(false);
+    }
+  }
+
   async function salir() {
     try { await cerrarSesionCampo(); } catch { /* sin señal: la sesión se cierra en el celular igual */ }
     guardarSesion(null);
@@ -487,9 +527,14 @@ export default function CampoPage() {
       const cola = eventos.find((e) => e.tipo === 'PUNTO' && e.puntoId === p.id);
       return { ...p, marcado: p.marcadoEn ?? cola?.ocurridoEn ?? null, pendiente: !p.marcadoEn && !!cola };
     });
-    const puntosLibres = eventos
-      .filter((e) => e.tipo === 'PUNTO' && e.puntoId === undefined && e.texto)
-      .map((e) => ({ texto: e.texto as string, ocurridoEn: e.ocurridoEn }));
+    // Los que ya subieron (del servidor) más los de la cola local aún sin subir: antes solo se veían estos últimos y el punto
+    // «desaparecía» de la pantalla del custodio apenas se enviaba (2026-12-22).
+    const puntosLibres = [
+      ...(viaje.puntosLibres ?? []).filter((p) => p.texto).map((p) => ({ clientUuid: p.clientUuid, texto: p.texto as string, ocurridoEn: p.ocurridoEn })),
+      ...eventos
+        .filter((e) => e.tipo === 'PUNTO' && e.puntoId === undefined && e.texto && !(viaje.puntosLibres ?? []).some((p) => p.clientUuid === e.clientUuid))
+        .map((e) => ({ clientUuid: e.clientUuid, texto: e.texto as string, ocurridoEn: e.ocurridoEn })),
+    ];
 
     const novedades = [
       ...viaje.novedades.map((n) => ({ ...n, pendiente: false })),
@@ -580,6 +625,10 @@ export default function CampoPage() {
     onReintentar: () => { void vaciar(true); void cargarViaje(); },
   };
 
+  const misViajes: MisViajesDatos | null = viaje && estado?.viajes && estado.viajes.length > 0
+    ? { viajes: estado.viajes, actualId: viaje.id, porSubir: pendientes.length, error: errorCambio, cambiando: cambiandoViaje, onCambiar: (id) => { void cambiarViaje(id); } }
+    : null;
+
   if (pantalla === 'cargando') {
     return <div className="cp-page"><Centro titulo="Cargando..."><Loader2 size={32} className="cp-girar" /></Centro></div>;
   }
@@ -613,8 +662,14 @@ export default function CampoPage() {
             Esta pantalla se actualiza sola.
           </p>
           <button type="button" className="cp-btn cp-btn--primario" onClick={() => { void cargarViaje(); }}><RefreshCw size={20} /> Actualizar</button>
+          {misViajes && misViajes.viajes.length > 1 && (
+            <button type="button" className="cp-btn cp-btn--suave" onClick={() => setVerMisViajesOculto(true)}>Mis viajes de hoy ({misViajes.viajes.length})</button>
+          )}
           <button type="button" className="cp-btn cp-btn--suave" onClick={() => { void salir(); }}>Salir</button>
         </Centro>
+        {verMisViajesOculto && misViajes && (
+          <HojaMisViajes datos={{ ...misViajes, onCambiar: (id) => { setVerMisViajesOculto(false); misViajes.onCambiar(id); } }} onClose={() => setVerMisViajesOculto(false)} />
+        )}
       </div>
     );
   }
@@ -627,6 +682,7 @@ export default function CampoPage() {
           senal={senal}
           seguimiento={seg.vista}
           nombreUsuario={sesion.nombre}
+          misViajes={misViajes}
           onSalir={() => { void salir(); }}
           onError={() => { /* el aviso ya se ve dentro de la pantalla */ }}
           alertas={rechazos.map((r) => (

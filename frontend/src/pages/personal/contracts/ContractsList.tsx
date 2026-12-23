@@ -2,14 +2,25 @@ import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { FilePlus, FileText, FolderOpen, Settings2, Trash2 } from 'lucide-react';
 import { getContracts, getContractTemplates, deleteContractTemplate, deleteContract, resolveContractFileUrl, getDriveConfig, type ContractTemplate } from '../../../services/personal.service';
+import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
 import DatosContratoConfigModal from '../../../components/personal/DatosContratoConfigModal';
 import { cedulaVisible } from '../../../utils/postulacionValidacion';
+import { fechaDia } from '../../../components/personal/padron/fechas';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
+import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
+import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { useEsCelular } from '../../../hooks/useEsCelular';
+import '../../../styles/lista-tarjetas.css';
+
+// La cédula que se ve: la del padrón cuando el documento se guardó con la clave interna de la persona (documentos antiguos).
+const cedulaDoc = (c: { cedula?: string | null; cedulaReal?: string | null }) => cedulaVisible(c.cedulaReal || c.cedula);
 
 // Cómo se llama cada estado de un documento generado (lo que se ve en la tabla y en el filtro).
 const ESTADO_DOCUMENTO: Record<string, string> = {
@@ -21,8 +32,19 @@ const ESTADO_DOCUMENTO: Record<string, string> = {
   CANCELLED: 'Cancelado',
 };
 
+const CLAVE_TABLA = 'rrhh-documentos-generados';
+const COLUMNAS = [
+  { key: 'cedula', label: 'Cédula' },
+  { key: 'plantilla', label: 'Plantilla' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'fecha', label: 'Fecha' },
+];
+const COLUMNAS_POR_DEFECTO = ['cedula', 'plantilla', 'estado', 'fecha'];
+const ANCHO_COLUMNA: Record<string, number> = { cedula: 140, plantilla: 240, estado: 130, fecha: 130 };
+
 export default function ContractsList() {
   const navigate = useNavigate();
+  const esCelular = useEsCelular();
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('RRHH');
   const [contracts, setContracts] = useState<any[]>([]);
@@ -65,7 +87,7 @@ export default function ContractsList() {
   // Los filtros viven en la cabecera de cada columna de «Documentos generados» (useColumnFilters).
   const cf = useColumnFilters<any>(contracts, [
     { key: 'guardia', etiqueta: 'Guardia', tipo: 'texto', getValue: (c) => c.nombreGuardia },
-    { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaVisible(c.cedula) },
+    { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (c) => cedulaDoc(c) },
     { key: 'plantilla', etiqueta: 'Plantilla', tipo: 'valores', vacio: 'Sin plantilla', getValues: (c) => c.template?.name },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_DOCUMENTO),
@@ -73,6 +95,17 @@ export default function ContractsList() {
     },
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', getValue: (c) => c.createdAt },
   ]);
+
+  // Columnas a gusto de cada persona: «Guardia» va primero y las acciones al final.
+  const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  const tablaRef = useResizableColumns(CLAVE_TABLA, ['guardia', ...visibles, 'acciones']);
+  const [busqueda, setBusqueda] = useState('');
+  const textoBusqueda = busqueda.trim().toLowerCase();
+  const filas = textoBusqueda
+    ? cf.filas.filter((c) => `${c.nombreGuardia || ''} ${cedulaDoc(c)} ${c.template?.name || ''}`.toLowerCase().includes(textoBusqueda))
+    : cf.filas;
+  const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
 
   const handleDeleteTemplate = (id: number) => {
     setDeleteTemplateError('');
@@ -114,23 +147,17 @@ export default function ContractsList() {
         description="Administra las plantillas de contratos y actas, y consulta los documentos que ya se generaron para cada guardia."
         actions={
           <>
-            {carpetaDriveUrl && (
-              <a
-                className="btn-secondary"
-                href={carpetaDriveUrl}
-                target="_blank"
-                rel="noopener noreferrer"
-                title="Abrir en Google Drive la carpeta donde se guardan los documentos generados"
-              >
-                <FolderOpen size={16} /> Ver carpeta
-              </a>
-            )}
-            <button className="btn-secondary" onClick={() => setConfigurandoDatos(true)}>
-              <Settings2 size={16} /> Configurar datos del contrato
-            </button>
             <button className="btn-secondary" onClick={() => navigate('/rrhh/contracts/generar')}>
               <FileText size={16} /> Generar documento
             </button>
+            <RowActionsMenu
+              label="Más acciones"
+              boton={{ texto: 'Más acciones', title: 'Carpeta de documentos generados y datos del contrato' }}
+              actions={[
+                ...(carpetaDriveUrl ? [{ grupo: 'Drive', label: 'Ver carpeta de documentos', icon: <FolderOpen size={14} />, hint: 'Abre en Google Drive la carpeta donde se guardan los documentos generados', onClick: () => { window.open(carpetaDriveUrl, '_blank', 'noopener,noreferrer'); } }] : []),
+                { grupo: 'Configuración', label: 'Configurar datos del contrato', icon: <Settings2 size={14} />, onClick: () => setConfigurandoDatos(true) },
+              ]}
+            />
             <button className="auth-btn" onClick={() => navigate('/rrhh/contracts/plantillas/nueva')}>
               <FilePlus size={16} /> Nueva plantilla
             </button>
@@ -174,10 +201,28 @@ export default function ContractsList() {
         <h3 style={{ marginBottom: '12px' }}>Documentos Generados</h3>
         {!loading && contracts.length > 0 && (
           <>
-            <div className="filter-bar">
-              <div className="filter-bar-fields" />
+            <div className="filter-bar filter-bar--lista">
+              <div className="filter-bar-fields">
+                <input
+                  type="text"
+                  aria-label="Buscar documento generado"
+                  placeholder="Buscar por guardia, cédula o plantilla..."
+                  value={busqueda}
+                  onChange={(e) => setBusqueda(e.target.value)}
+                  style={{ flex: '1 1 260px', minWidth: '200px', maxWidth: '380px', padding: '9px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.88rem' }}
+                />
+              </div>
               <div className="filter-bar-actions">
-                <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
+                <ColumnPickerMenu
+                  columns={COLUMNAS}
+                  visible={columnPrefs.visible}
+                  pinned={columnPrefs.pinned}
+                  maxPinned={columnPrefs.maxPinned}
+                  fixedLabel="Guardia"
+                  onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+                />
+                <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
+                <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
               </div>
             </div>
             <ChipsFiltros cf={cf} />
@@ -187,37 +232,88 @@ export default function ContractsList() {
           <div className="loading-state">Cargando...</div>
         ) : contracts.length === 0 ? (
           <div className="empty-state">No hay documentos generados todavía.</div>
+        ) : esCelular ? (
+          <div className="lista-tarjetas">
+            {filas.length === 0 && <div className="empty-state">No hay documentos que coincidan con la búsqueda o los filtros.</div>}
+            {filas.map((c) => (
+              <article key={c.id} className="lista-tarjeta">
+                <div className="lista-tarjeta-cab">
+                  <div className="lista-tarjeta-titulo">
+                    <div className="lista-tarjeta-nombre">{c.nombreGuardia}</div>
+                    <div className="lista-tarjeta-sub">{c.template?.name}</div>
+                  </div>
+                  <span className="status-badge" style={{ backgroundColor: c.status === 'DRAFT' ? '#fefcbf' : '#c6f6d5', color: c.status === 'DRAFT' ? '#975a16' : '#276749' }}>
+                    {ESTADO_DOCUMENTO[c.status as string] || c.status}
+                  </span>
+                </div>
+                <dl className="lista-tarjeta-datos">
+                  <div className="lista-tarjeta-par"><dt>Cédula</dt><dd style={{ fontFamily: 'monospace' }}>{cedulaDoc(c)}</dd></div>
+                  <div className="lista-tarjeta-par"><dt>Fecha</dt><dd>{fechaDia(c.createdAt)}</dd></div>
+                </dl>
+                <div className="lista-tarjeta-acciones">
+                  {c.generatedUrl && (
+                    <a href={resolveContractFileUrl(c.generatedUrl)} target="_blank" rel="noopener noreferrer" className="auth-btn" style={{ padding: '8px 16px', textDecoration: 'none' }}>Ver PDF</a>
+                  )}
+                  {puedeEscribir && (
+                    <button
+                      type="button"
+                      className="btn-secondary icon-btn"
+                      style={{ color: '#c53030' }}
+                      title="Eliminar documento"
+                      aria-label={`Eliminar documento de ${c.nombreGuardia}`}
+                      onClick={() => { setDeleteTemplateError(''); setConfirmandoEliminarDocumento({ id: c.id, nombre: c.nombreGuardia }); }}
+                    >
+                      <Trash2 size={15} />
+                    </button>
+                  )}
+                </div>
+              </article>
+            ))}
+          </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table">
+            <table
+              className="tasks-table resizable-table"
+              ref={tablaRef}
+              data-fijas={columnPrefs.fijas}
+              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 130}px` }}
+            >
               <thead>
                 <tr>
-                  <th>Guardia<ColumnFilter cf={cf} col="guardia" orden={cf.ordenDe('guardia')} /></th>
-                  <th>Cédula<ColumnFilter cf={cf} col="cedula" orden={cf.ordenDe('cedula')} /></th>
-                  <th>Plantilla<ColumnFilter cf={cf} col="plantilla" orden={cf.ordenDe('plantilla')} /></th>
-                  <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                  <th>Fecha<ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                  <th></th>
+                  <th style={{ width: '240px' }}>Guardia<ColumnFilter cf={cf} col="guardia" orden={cf.ordenDe('guardia')} /></th>
+                  {visibles.map((k) => (
+                    <th key={k} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
+                      {COLUMNAS.find((c) => c.key === k)!.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                    </th>
+                  ))}
+                  <th className="col-acc-fija" style={{ width: '130px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
-                {cf.filas.length === 0 && (
-                  <FilaSinResultados columnas={6} mensaje="No hay documentos que coincidan con los filtros." onLimpiar={cf.limpiar} />
+                {filas.length === 0 && (
+                  <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay documentos que coincidan con la búsqueda o los filtros." onLimpiar={limpiarTodo} />
                 )}
-                {cf.filas.map((c) => (
+                {filas.map((c) => (
                   <tr key={c.id}>
                     <td style={{ fontWeight: 600 }}>{c.nombreGuardia}</td>
-                    <td style={{ fontFamily: 'monospace' }}>{cedulaVisible(c.cedula)}</td>
-                    <td>{c.template?.name}</td>
-                    <td>
-                      <span className="status-badge" style={{
-                        backgroundColor: c.status === 'DRAFT' ? '#fefcbf' : '#c6f6d5',
-                        color: c.status === 'DRAFT' ? '#975a16' : '#276749',
-                      }}>
-                        {ESTADO_DOCUMENTO[c.status as string] || c.status}
-                      </span>
-                    </td>
-                    <td>{new Date(c.createdAt).toLocaleDateString('es-EC')}</td>
+                    {visibles.map((k) => {
+                      switch (k) {
+                        case 'cedula': return <td key={k} style={{ fontFamily: 'monospace' }}>{cedulaDoc(c)}</td>;
+                        case 'plantilla': return <td key={k}>{c.template?.name}</td>;
+                        case 'estado': return (
+                          <td key={k}>
+                            <span className="status-badge" style={{
+                              backgroundColor: c.status === 'DRAFT' ? '#fefcbf' : '#c6f6d5',
+                              color: c.status === 'DRAFT' ? '#975a16' : '#276749',
+                            }}>
+                              {ESTADO_DOCUMENTO[c.status as string] || c.status}
+                            </span>
+                          </td>
+                        );
+                        case 'fecha': return <td key={k}>{fechaDia(c.createdAt)}</td>;
+                        default: return <td key={k} />;
+                      }
+                    })}
                     <td>
                       <div style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
                         {c.generatedUrl && (

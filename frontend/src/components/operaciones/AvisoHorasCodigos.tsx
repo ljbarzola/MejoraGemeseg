@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Clock } from 'lucide-react';
 import { getCodigosTurno } from '../../services/contratacion-publica.service';
+import { faltaHoraDeCodigo } from '../../utils/codigosTurno';
 
 /**
  * Aviso para el equipo de Operaciones (2026-11-16): los códigos de turno que trabajan en el puesto (D, N, D/8…)
@@ -15,7 +16,7 @@ export default function AvisoHorasCodigos({ enConfiguracion = false }: { enConfi
 
   useEffect(() => {
     getCodigosTurno()
-      .then((cs) => setFaltan(cs.filter((c) => c.activo !== false && !c.esDescanso && !c.esCustodia && (!c.horaInicio || !c.horaFin)).map((c) => c.codigo)))
+      .then((cs) => setFaltan(cs.filter((c) => c.activo !== false && faltaHoraDeCodigo(c)).map((c) => c.codigo)))
       .catch(() => setFaltan([]));
   }, []);
 
@@ -29,11 +30,8 @@ export default function AvisoHorasCodigos({ enConfiguracion = false }: { enConfi
       }}
     >
       <Clock size={16} aria-hidden="true" style={{ flex: 'none', marginTop: 2 }} />
-      <div>
-        <strong>Faltan las horas de {faltan.length} código{faltan.length === 1 ? '' : 's'} de turno</strong> ({faltan.join(', ')}).
-        {' '}Indica a qué hora empieza y termina cada uno. Mientras falten, el sistema solo revisa si cada día hubo
-        suficientes guardias en total, no si estuvieron en el turno correcto (por ejemplo, si la noche quedó sin nadie),
-        y la revisión de bitácoras no compara las horas que anota el guardia.
+      <div title="Mientras falten, el sistema solo revisa si cada día hubo suficientes guardias en total, no si estuvieron en el turno correcto (por ejemplo, si la noche quedó sin nadie), y la revisión de bitácoras no compara las horas que anota el guardia.">
+        <strong>Faltan las horas de {faltan.length} código{faltan.length === 1 ? '' : 's'} de turno</strong> ({faltan.join(', ')}): sin ellas no se puede revisar que la noche tenga guardia.
         {!enConfiguracion && (
           <>
             {' '}

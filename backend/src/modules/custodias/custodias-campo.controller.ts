@@ -109,6 +109,15 @@ export class CustodiasCampoController {
     return this.campo.viaje(req.sesion!);
   }
 
+  // «Pasar a mi siguiente viaje» (2026-12-22): la misma sesión pasa a otro viaje de la misma persona.
+  @Post('viaje/cambiar')
+  @HttpCode(200)
+  @UseGuards(CampoSesionGuard)
+  cambiarViaje(@Req() req: PeticionCampo, @Body() body: Record<string, unknown>) {
+    exigirLimite(this.limiteGeneral, req);
+    return this.campo.cambiarViaje(req.sesion!, body);
+  }
+
   @Post('eventos')
   @HttpCode(200)
   @UseGuards(CampoSesionGuard)

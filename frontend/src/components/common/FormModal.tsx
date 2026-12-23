@@ -1,4 +1,5 @@
-import { useEffect, useId, useRef, type FormEvent, type ReactNode } from 'react';
+import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } from 'react';
+import ConfirmDialog from './ConfirmDialog';
 import ErrorBanner from './ErrorBanner';
 import FaltaLista, { type FaltaFormulario } from './FaltaLista';
 
@@ -30,6 +31,23 @@ interface FormModalProps {
   alineado?: boolean;
   /** Solo consulta (p. ej. la ficha abierta desde Contratación Pública): sin botón de guardar y «Cancelar» pasa a «Cerrar». */
   soloLectura?: boolean;
+  /** Oculta «Cancelar» (p. ej. en el resultado de algo que ya se guardó: queda solo el botón principal). */
+  sinCancelar?: boolean;
+  /**
+   * Si la persona ya escribió o eligió algo, cerrar (Esc, ✕, Cancelar o clic fuera) pregunta «¿Descartar lo que escribiste?»
+   * con el diálogo de la app. Es opt-in: las demás pantallas se comportan como siempre (Contabilidad lo activa en todas sus ventanas).
+   */
+  avisarAlDescartar?: boolean;
+  /**
+   * Hay datos escritos que se perderían (lo decide la pantalla, 2026-12-22): igual que `avisarAlDescartar`, pero la pantalla indica
+   * cuándo hay cambios. Con cualquiera de las dos, esta ventana pregunta ella misma y se excluye del aviso global
+   * (`cierreDeModales`, `data-sin-esc`) para no preguntar dos veces. Sin ninguna, el aviso global se encarga.
+   */
+  conCambios?: boolean;
+  /** Clase extra del cuadro (p. ej. `cc-modal` de Cacao, que compacta los campos). */
+  className?: string;
+  /** Resultado calculado que debe verse siempre (peso neto, total): va fijo en la barra de abajo, a la izquierda de los botones. */
+  resumen?: ReactNode;
   children: ReactNode;
 }
 
@@ -40,21 +58,41 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, conCambios = false, className, resumen, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
+  const superficieRef = useRef<HTMLDivElement>(null);
+  const preguntaPropia = avisarAlDescartar || conCambios;
+  // «Sucio» = la persona tocó algo (el evento `input` sube desde campos, casillas y listas propias). Solo se mira si el modal lo pide.
+  const [sucio, setSucio] = useState(false);
+  const [descartando, setDescartando] = useState(false);
+  const pedirCierre = () => {
+    if (saving) return;
+    if (((avisarAlDescartar && sucio) || conCambios) && !soloLectura) setDescartando(true);
+    else onClose();
+  };
 
   // El primer campo editable recibe el foco para poder escribir de inmediato.
   useEffect(() => {
     cuerpoRef.current?.querySelector<HTMLElement>('input:not([type="hidden"]):not([disabled]), select:not([disabled]), textarea:not([disabled])')?.focus();
   }, []);
 
+  const cierreRef = useRef(pedirCierre);
+  cierreRef.current = pedirCierre;
   useEffect(() => {
-    const alTeclear = (e: KeyboardEvent) => { if (e.key === 'Escape' && !saving) onClose(); };
+    const alTeclear = (e: KeyboardEvent) => {
+      if (e.key !== 'Escape' || e.defaultPrevented) return;
+      if (descartando) { setDescartando(false); return; }
+      // Con otra ventana abierta encima (p. ej. «Crear cliente» sobre el viaje) Escape solo actúa en la de arriba.
+      const ventanas = document.querySelectorAll('.modal-overlay');
+      const ultima = ventanas[ventanas.length - 1];
+      if (ultima && !(superficieRef.current === ultima)) return;
+      cierreRef.current();
+    };
     window.addEventListener('keydown', alTeclear);
     return () => window.removeEventListener('keydown', alTeclear);
-  }, [onClose, saving]);
+  }, [descartando]);
 
   const alEnviar = (e: FormEvent) => {
     e.preventDefault();
@@ -62,12 +100,13 @@ export default function FormModal({
   };
 
   return (
-    <div className="modal-overlay" onClick={() => { if (!saving) onClose(); }}>
-      <div className={tamano ? `modal modal-ventas-${tamano}` : 'modal'} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
-        <form onSubmit={alEnviar} noValidate>
+    <>
+    <div className="modal-overlay" ref={superficieRef} data-sin-esc={preguntaPropia ? '' : undefined} onClick={pedirCierre}>
+      <div className={`${tamano ? `modal modal-ventas-${tamano}` : 'modal'}${className ? ` ${className}` : ''}`} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+        <form onSubmit={alEnviar} noValidate onInput={avisarAlDescartar ? () => setSucio(true) : undefined}>
           <div className="modal-header">
             <h3 id={titleId}>{title}</h3>
-            <button type="button" className="modal-close" onClick={onClose} disabled={saving} aria-label="Cerrar">✕</button>
+            <button type="button" className="modal-close" onClick={pedirCierre} disabled={saving} aria-label="Cerrar">✕</button>
           </div>
           <div className={alineado ? 'modal-body form-alineado' : 'modal-body'} ref={cuerpoRef}>
             {descripcion && <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>{descripcion}</p>}
@@ -75,12 +114,23 @@ export default function FormModal({
             {children}
           </div>
           <div className="modal-actions">
+            {resumen && <div className="form-modal-resumen">{resumen}</div>}
             <FaltaLista faltan={faltan} onIrACampo={onIrACampo} />
-            <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>
+            {!sinCancelar && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>}
             {!soloLectura && <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>}
           </div>
         </form>
       </div>
     </div>
+    {descartando && (
+      <ConfirmDialog
+        title="¿Descartar lo que escribiste?"
+        message="Si cierras ahora, se pierde lo que llevas escrito en esta ventana."
+        confirmLabel="Descartar" cancelLabel="Seguir escribiendo" danger
+        onConfirm={() => { setDescartando(false); onClose(); }}
+        onCancel={() => setDescartando(false)}
+      />
+    )}
+    </>
   );
 }

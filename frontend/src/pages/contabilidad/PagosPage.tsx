@@ -1,9 +1,11 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, FileText, Scale, Pencil, Tag, Undo2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -19,7 +21,9 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { AVISO_CONCILIADO, plural } from '../../utils/facturacion';
 import { deshacerPagos, getPagos, type Pago } from '../../services/contabilidad.service';
 
 const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
@@ -42,8 +46,9 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'pagadoEn', label: 'Pagado el' },
   { key: 'referencia', label: 'Referencia' },
 ];
-const COLUMNAS_POR_DEFECTO = ['estado', 'fecha', 'guia', 'rol', 'tipo', 'cliente', 'monto', 'ajuste', 'total'];
-const ANCHO: Record<string, number> = { estado: 95, empresa: 112, cedula: 115, fecha: 100, guia: 95, rol: 90, tipo: 90, cliente: 98, placa: 100, monto: 85, ajuste: 90, total: 85, pagadoEn: 110, referencia: 150 };
+// «Tipo» no entra por defecto (cada usuario la agrega en «Columnas»): así el nombre de la persona se lee completo.
+const COLUMNAS_POR_DEFECTO = ['estado', 'fecha', 'guia', 'rol', 'cliente', 'monto', 'ajuste', 'total'];
+const ANCHO: Record<string, number> = { estado: 108, empresa: 112, cedula: 115, fecha: 102, guia: 88, rol: 92, tipo: 84, cliente: 105, placa: 100, monto: 85, ajuste: 90, total: 88, pagadoEn: 110, referencia: 150 };
 const COLUMNAS_EXPORTAR = [{ key: 'persona', label: 'Persona' }, ...COLUMNAS];
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
@@ -124,6 +129,7 @@ export default function PagosPage() {
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('estado') + 1), 0, 'empresa');
     return lista;
   }, [columnPrefs.visible, variasMarcadas]);
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-pagos', ['persona', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Pago>(pagos, [
@@ -208,7 +214,7 @@ export default function PagosPage() {
       acciones.push({ label: 'Deshacer pago', icon: <Undo2 size={14} />, danger: true, onClick: () => setDeshaciendo(p) });
     } else {
       if (!p.sinTarifa) acciones.push({ label: 'Registrar pago', icon: <BadgeCheck size={14} />, onClick: () => setRegistrando([p]) });
-      else acciones.push({ label: 'Definir la tarifa de este viaje', icon: <Tag size={14} />, onClick: () => definirTarifa(p.tipo, p.diaViaje) });
+      else acciones.push({ label: 'Definir la tarifa de este viaje', icon: <Tag size={14} />, hint: 'Sin tarifa no se puede registrar el pago: primero se define cuánto vale', onClick: () => definirTarifa(p.tipo, p.diaViaje) });
       acciones.push({
         label: 'Agregar extra o descuento', icon: <Scale size={14} />,
         onClick: () => setAjustando({ cedula: p.cedula, persona: p.persona, custodiaId: p.custodiaId }),
@@ -218,7 +224,7 @@ export default function PagosPage() {
   };
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Pagos"
@@ -262,7 +268,7 @@ export default function PagosPage() {
           <ul style={{ margin: 0, paddingLeft: 18, display: 'grid', gap: 6 }}>
             {faltanTarifas.map((f) => (
               <li key={f.tipo}>
-                <strong>{TIPO_LABEL[f.tipo] ?? f.tipo}</strong>: {f.cantidad} pago(s), desde el viaje del {textoDia(f.desde)}.{' '}
+                <strong>{TIPO_LABEL[f.tipo] ?? f.tipo}</strong>: {f.cantidad} {plural(f.cantidad, 'pago')}, desde el viaje del {textoDia(f.desde)}.{' '}
                 {f.tarifaDesde
                   ? `La primera tarifa existente empieza el ${textoDia(f.tarifaDesde)}.`
                   : 'Este tipo no tiene ninguna tarifa.'}{' '}
@@ -280,7 +286,7 @@ export default function PagosPage() {
       <div style={{ marginTop: 16 }}>
         <KpiFila>
           <Contador titulo="Total de lo que ves" valor={dinero(resumen.total)} color="#2f855a" detalle={hayFiltros ? 'Con los filtros aplicados' : 'Todos los pagos'} />
-          <Contador titulo="Por pagar" valor={dinero(resumen.porPagar)} color="#d97706" detalle={resumen.porAsignarN > 0 ? `+ ${dinero(resumen.porAsignarTotal)} por asignar` : `${resumen.pendientes.length} pago(s) pendiente(s)`} />
+          <Contador titulo="Por pagar" valor={dinero(resumen.porPagar)} color="#d97706" detalle={resumen.porAsignarN > 0 ? `+ ${dinero(resumen.porAsignarTotal)} por asignar` : `${resumen.pendientes.length} ${plural(resumen.pendientes.length, 'pago')} ${plural(resumen.pendientes.length, 'pendiente')}`} />
           <Contador titulo="Pagado" valor={dinero(resumen.pagado)} color="#2b6cb0" detalle="Ya registrado como pagado" />
           <Contador titulo="Personas" valor={resumen.personas} color="#d97706" detalle="Choferes y custodios" />
           <Contador titulo="Viajes" valor={resumen.viajes} color="#6b46c1" detalle="Que llegaron a su destino" />
@@ -306,6 +312,7 @@ export default function PagosPage() {
             fixedLabel="Persona"
             onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
           />
+          <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton
             titulo="Pagos de custodia"
@@ -327,11 +334,11 @@ export default function PagosPage() {
             <div>Todavía no hay pagos: aparecen cuando un viaje de Custodias llega a su destino («Llegó»).</div>
           </div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 165 }}>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>
+                  <th style={{ width: 240 }}>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], textAlign: ['monto', 'ajuste', 'total'].includes(k) ? 'right' : undefined }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
@@ -425,7 +432,7 @@ export default function PagosPage() {
       {deshaciendo && (
         <ConfirmDialog
           title="Deshacer pago"
-          message={`Se quitará el registro del pago de ${dinero(deshaciendo.total)} a ${deshaciendo.persona} (${deshaciendo.numeroGuia}). Volverá a «Pendiente» y se calculará con la tarifa de hoy.`}
+          message={`Se quitará el registro del pago de ${dinero(deshaciendo.total)} a ${deshaciendo.persona} (${deshaciendo.numeroGuia}). Volverá a «Pendiente» y se calculará con la tarifa que regía el día del viaje.${deshaciendo.conciliado ? AVISO_CONCILIADO : ''}`}
           confirmLabel="Deshacer pago"
           danger
           onConfirm={confirmarDeshacer}

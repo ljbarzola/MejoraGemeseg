@@ -197,10 +197,32 @@ export const CACAO_CONFIG_DDL = [
      CONSTRAINT "CacaoReceptionCorrection_pkey" PRIMARY KEY ("id")
    )`,
   'CREATE INDEX IF NOT EXISTS "CacaoReceptionCorrection_receptionId_idx" ON "CacaoReceptionCorrection" ("receptionId")',
+  // Correcciones de peso bruto, calidad y proveedor (2026-12-22): lo que había y lo que quedó va en un JSON de texto
+  // (el modelo Prisma no declara esta columna: se escribe y se lee con SQL).
+  'ALTER TABLE IF EXISTS "CacaoReceptionCorrection" ADD COLUMN IF NOT EXISTS "extra" TEXT',
   // El número de ticket no se repite dentro de una empresa (Postgres deja varias filas con NULL).
   `DO $$ BEGIN
      IF to_regclass('"CacaoReception"') IS NOT NULL THEN
        CREATE UNIQUE INDEX IF NOT EXISTS "CacaoReception_companyId_ticketNumber_key" ON "CacaoReception" ("companyId", "ticketNumber");
      END IF;
    END $$`,
+  // Ordenar para lanzar (2026-12-21). Todo aditivo: columnas opcionales o con valor por defecto, el
+  // despliegue anterior sigue funcionando con ellas creadas.
+  // - Ticket sin proveedor: cada empresa tiene (cuando lo necesita) un proveedor «Sin proveedor» marcado
+  //   como genérico; la recepción queda a su nombre hasta asignarle el proveedor real (quién y cuándo).
+  // - Calificación %: un solo porcentaje por ticket que descuenta peso, además de humedad e impurezas.
+  // - Cliente: tipo y número de identificación (RUC o cédula).
+  'ALTER TABLE IF EXISTS "CacaoSupplier" ADD COLUMN IF NOT EXISTS "esGenerico" BOOLEAN NOT NULL DEFAULT false',
+  // Un solo proveedor genérico por empresa (índice parcial: no afecta a los proveedores normales).
+  `DO $$ BEGIN
+     IF to_regclass('"CacaoSupplier"') IS NOT NULL THEN
+       CREATE UNIQUE INDEX IF NOT EXISTS "CacaoSupplier_companyId_generico_key" ON "CacaoSupplier" ("companyId") WHERE "esGenerico" = true;
+     END IF;
+   END $$`,
+  'ALTER TABLE IF EXISTS "CacaoReception" ADD COLUMN IF NOT EXISTS "calificacionPct" DOUBLE PRECISION',
+  'ALTER TABLE IF EXISTS "CacaoReception" ADD COLUMN IF NOT EXISTS "proveedorAsignadoAt" TIMESTAMP(3)',
+  'ALTER TABLE IF EXISTS "CacaoReception" ADD COLUMN IF NOT EXISTS "proveedorAsignadoBy" INTEGER',
+  'ALTER TABLE IF EXISTS "CacaoSettlementLot" ADD COLUMN IF NOT EXISTS "ratingPct" DOUBLE PRECISION',
+  'ALTER TABLE IF EXISTS "CacaoClient" ADD COLUMN IF NOT EXISTS "idType" TEXT',
+  'ALTER TABLE IF EXISTS "CacaoClient" ADD COLUMN IF NOT EXISTS "idNumber" TEXT',
 ];

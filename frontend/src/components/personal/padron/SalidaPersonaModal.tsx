@@ -61,7 +61,7 @@ export default function SalidaPersonaModal({
   return (
     <FormModal
       title={`Registrar salida de ${persona.nombre}`}
-      descripcion="Indica el día en que dejó de trabajar y por qué. Después se abre su lista de sistemas por dar de baja."
+      descripcion="Indica el día en que dejó de trabajar y por qué. Después se abre la lista de sistemas (IsyPlus, IESS, SUT…) donde hay que quitar su acceso."
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Registrar salida"

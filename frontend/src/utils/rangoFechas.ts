@@ -10,6 +10,8 @@ export interface FiltroFechaValor {
   atajo: AtajoFecha;
   desde: string; // 'YYYY-MM-DD' o ''
   hasta: string;
+  /** Solo las filas SIN fecha (opción «Sin fechas» de la columna que la declara, 2026-12-17). Excluye el rango. */
+  sinFecha?: boolean;
 }
 
 export const FILTRO_FECHA_VACIO: FiltroFechaValor = { atajo: '', desde: '', hasta: '' };
@@ -71,7 +73,7 @@ export function atajoDeRango(desde: string, hasta: string): AtajoFecha {
   return 'personalizado';
 }
 
-export const hayFiltroFecha = (f: FiltroFechaValor) => !!(f.desde || f.hasta);
+export const hayFiltroFecha = (f: FiltroFechaValor) => !!(f.desde || f.hasta || f.sinFecha);
 
 /**
  * ¿Cae `valor` dentro del filtro? Sin filtro, todo cae. Un dato sin fecha no cae cuando hay filtro.
@@ -79,6 +81,7 @@ export const hayFiltroFecha = (f: FiltroFechaValor) => !!(f.desde || f.hasta);
  */
 export function fechaEnRango(valor: string | null | undefined, f: FiltroFechaValor, soloDia = false): boolean {
   if (!hayFiltroFecha(f)) return true;
+  if (f.sinFecha) return !valor;
   if (!valor) return false;
   const dia = soloDia ? valor.slice(0, 10) : diaEcuador(valor);
   if (f.desde && dia < f.desde) return false;

@@ -263,3 +263,11 @@ import { RECORDATORIOS_DDL } from './cobro-recordatorios.schema';
 // 2026-12-15: hoja de cobro de custodias (precio por viaje con bitácora).
 import { COBRO_VIAJES_DDL } from './cobro-viajes.schema';
 FACTURACION_DDL.push(...FACTURACION_MES_DDL, ...RECORDATORIOS_DDL, ...COBRO_VIAJES_DDL);
+
+// 2026-12-17: la factura dice qué orden de Contratación Pública y qué mes cubre (por ids). Aditivo y opcional; el seguimiento
+// de cobro mes a mes lo lee de aquí (ver `contratacion-publica/cobros/`).
+FACTURACION_DDL.push(
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "cpContratoId" INTEGER`,
+  `ALTER TABLE "ContabFactura" ADD COLUMN IF NOT EXISTS "cpMes" TEXT`,
+  `CREATE INDEX IF NOT EXISTS "ContabFactura_cp_idx" ON "ContabFactura"("companyId", "cpContratoId", "cpMes")`,
+);

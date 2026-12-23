@@ -16,6 +16,17 @@ export interface RecepcionCompra {
   netWeight: number;
   /** Costo por kg del lote (el precio ya fijado o el provisional). */
   costoPorKg: number;
+  /**
+   * Descuento de peso que se le paga menos al proveedor: humedad + impurezas + calificación medidas en el ticket
+   * (sin medición, los % de la calidad). Sin dato = 0. La compra es lo que se le paga: peso neto menos este
+   * descuento, por el costo; antes se tomaba el peso neto entero y la compra salía más alta que lo liquidado (2026-12-21).
+   */
+  descuentoPct?: number;
+  /**
+   * Lo que vale esta entrega con la fuente única de valor-lote.util (lo liquidado según la liquidación; lo demás
+   * provisional). Si viene, manda sobre peso × descuento × costo (2026-12-21).
+   */
+  compraReal?: number;
   /** Kilos ya liquidados al proveedor. */
   liquidadoKg: number;
   closedAt: Date | null;
@@ -57,11 +68,20 @@ export function calcularCompras(
   recepciones: RecepcionCompra[],
   agrupar: 'dia' | 'semana',
 ) {
-  const compraDe = (r: RecepcionCompra) => r.netWeight * r.costoPorKg;
+  const compraDe = (r: RecepcionCompra) =>
+    r.compraReal ??
+    r.netWeight * (1 - Math.min(Math.max(r.descuentoPct ?? 0, 0), 100) / 100) * r.costoPorKg;
+  // El precio promedio por quintal es el PACTADO (peso neto por el precio), no se rebaja con los descuentos de peso.
+  const pactadoDe = (r: RecepcionCompra) => r.netWeight * r.costoPorKg;
   const quintales = (kg: number) => kg / KG_POR_QUINTAL;
 
   const pesoNetoKg = recepciones.reduce((s, r) => s + r.netWeight, 0);
   const compra = recepciones.reduce((s, r) => s + compraDe(r), 0);
+  const pactado = recepciones.reduce((s, r) => s + pactadoDe(r), 0);
+  // Los promedios de precio solo cuentan las entregas CON precio: un ticket sin precio entraba con $0 y hundía
+  // el promedio (dashboard $64.80/qq contra ~$226 de las liquidaciones, 2026-12-21).
+  const kgPrecio = (r: RecepcionCompra) => (r.costoPorKg > 0 ? r.netWeight : 0);
+  const pesoConPrecioKg = recepciones.reduce((s, r) => s + kgPrecio(r), 0);
 
   const estados = { SIN_LIQUIDAR: 0, PARCIAL: 0, LIQUIDADA: 0, CERRADA: 0 };
   for (const r of recepciones) estados[estadoEntrega(r)]++;
@@ -80,8 +100,8 @@ export function calcularCompras(
     pesoNetoQq: round2(quintales(pesoNetoKg)),
     compra: round2(compra),
     precioPromedioQq:
-      pesoNetoKg > 0 ? round2(compra / quintales(pesoNetoKg)) : null,
-    precioPromedioKg: pesoNetoKg > 0 ? round4(compra / pesoNetoKg) : null,
+      pesoConPrecioKg > 0 ? round2(pactado / quintales(pesoConPrecioKg)) : null,
+    precioPromedioKg: pesoConPrecioKg > 0 ? round4(pactado / pesoConPrecioKg) : null,
     sinLiquidar: estados.SIN_LIQUIDAR,
     sinLiquidarPct:
       recepciones.length > 0
@@ -99,11 +119,13 @@ export function calcularCompras(
       entregas: number;
       kg: number;
       compra: number;
+      pactado: number;
+      kgPrecio: number;
       sinLiquidar: number;
     }
   >();
   const porCalidadMapa = new Map<string, { kg: number; compra: number }>();
-  const porPeriodoMapa = new Map<string, { kg: number; compra: number }>();
+  const porPeriodoMapa = new Map<string, { kg: number; pactado: number; kgPrecio: number }>();
 
   for (const r of recepciones) {
     const p = porProveedorMapa.get(r.supplierId) ?? {
@@ -111,11 +133,15 @@ export function calcularCompras(
       entregas: 0,
       kg: 0,
       compra: 0,
+      pactado: 0,
+      kgPrecio: 0,
       sinLiquidar: 0,
     };
     p.entregas++;
     p.kg += r.netWeight;
     p.compra += compraDe(r);
+    p.pactado += pactadoDe(r);
+    p.kgPrecio += kgPrecio(r);
     if (estadoEntrega(r) === 'SIN_LIQUIDAR') p.sinLiquidar++;
     porProveedorMapa.set(r.supplierId, p);
 
@@ -126,9 +152,10 @@ export function calcularCompras(
     porCalidadMapa.set(nombreCalidad, c);
 
     const clave = agrupar === 'semana' ? claveSemana(r.date) : claveDia(r.date);
-    const t = porPeriodoMapa.get(clave) ?? { kg: 0, compra: 0 };
+    const t = porPeriodoMapa.get(clave) ?? { kg: 0, pactado: 0, kgPrecio: 0 };
     t.kg += r.netWeight;
-    t.compra += compraDe(r);
+    t.pactado += pactadoDe(r);
+    t.kgPrecio += kgPrecio(r);
     porPeriodoMapa.set(clave, t);
   }
 
@@ -140,7 +167,7 @@ export function calcularCompras(
       pesoNetoKg: round4(p.kg),
       pesoNetoQq: round2(quintales(p.kg)),
       compra: round2(p.compra),
-      precioPromedioQq: p.kg > 0 ? round2(p.compra / quintales(p.kg)) : null,
+      precioPromedioQq: p.kgPrecio > 0 ? round2(p.pactado / quintales(p.kgPrecio)) : null,
       pctCompra: compra > 0 ? round1((p.compra / compra) * 100) : 0,
       sinLiquidar: p.sinLiquidar,
     }))
@@ -160,7 +187,7 @@ export function calcularCompras(
     .map(([clave, t]) => ({
       clave,
       pesoNetoKg: round4(t.kg),
-      precioQq: t.kg > 0 ? round2(t.compra / quintales(t.kg)) : null,
+      precioQq: t.kgPrecio > 0 ? round2(t.pactado / quintales(t.kgPrecio)) : null,
     }))
     .sort((a, b) => a.clave.localeCompare(b.clave));
 

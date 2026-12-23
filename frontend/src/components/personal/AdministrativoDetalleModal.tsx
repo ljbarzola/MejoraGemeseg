@@ -8,6 +8,7 @@ import {
 } from '../../services/personal.service';
 import { getPersonalFieldDefinitions, type PersonalFieldDefinition } from '../../services/entidades.service';
 import ComplianceChecklist from './ComplianceChecklist';
+import DateInput from '../common/DateInput';
 import DocumentReviewHistory from './DocumentReviewHistory';
 import AdministrativeStaffConfigModal from './AdministrativeStaffConfigModal';
 import CamposIdentidad from './CamposIdentidad';
@@ -26,7 +27,7 @@ function SeccionCard({ icon, title, subtitle, action, children }: { icon: ReactN
         {action}
       </div>
       {subtitle && <p style={{ margin: '0 0 14px 34px', fontSize: '0.78rem', color: '#718096' }}>{subtitle}</p>}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px' }}>
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '14px', alignItems: 'end' }}>
         {children}
       </div>
     </div>
@@ -124,7 +125,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
   };
 
   const renderCampo = (f: PersonalFieldDefinition) => (
-    <div className="form-group" key={f.id}>
+    <div className="form-group" key={f.id} style={f.type === 'BOOLEAN' ? { gridColumn: '1 / -1' } : undefined}>
       {f.type === 'BOOLEAN' ? (
         <label style={{ display: 'flex', alignItems: 'center', gap: '8px', cursor: 'pointer' }}>
           <input
@@ -138,11 +139,15 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
       ) : (
         <>
           <label>{f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</label>
-          <input
-            type={f.type === 'NUMBER' ? 'number' : f.type === 'DATE' ? 'date' : 'text'}
-            value={campos[f.key] || ''}
-            onChange={(e) => setCampos({ ...campos, [f.key]: e.target.value })}
-          />
+          {f.type === 'DATE' ? (
+            <DateInput value={campos[f.key] || ''} onChange={(v) => setCampos({ ...campos, [f.key]: v })} />
+          ) : (
+            <input
+              type={f.type === 'NUMBER' ? 'number' : 'text'}
+              value={campos[f.key] || ''}
+              onChange={(e) => setCampos({ ...campos, [f.key]: e.target.value })}
+            />
+          )}
         </>
       )}
     </div>
@@ -152,11 +157,12 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
-          <div>
-            <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-              <Building2 size={17} /> {employee.employeeName}
+          <div style={{ minWidth: 0, flex: 1 }}>
+            {/* El nombre completo, en varias líneas si hace falta (en el celular se cortaba). */}
+            <h3 style={{ display: 'flex', alignItems: 'flex-start', gap: '8px', overflowWrap: 'anywhere', whiteSpace: 'normal' }}>
+              <Building2 size={17} style={{ flexShrink: 0, marginTop: 3 }} /> <span style={{ minWidth: 0 }}>{employee.employeeName}</span>
             </h3>
-            <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px' }}>
+            <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
               {employee.puesto || 'Sin puesto'}
               <span className="status-badge" style={{ background: activo ? '#c6f6d5' : '#fed7d7', color: activo ? '#276749' : '#c53030', fontSize: '0.68rem' }}>
                 Activo: {activo ? 'Sí' : 'No'}
@@ -183,7 +189,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
                 <SeccionCard
                   icon={<User size={14} />}
                   title="Datos generales"
-                  subtitle="La cédula queda vacía hasta que la escribas."
+                  subtitle={cedulaIngresada ? undefined : 'Esta persona aún no tiene cédula: queda vacía hasta que la escribas.'}
                   action={
                     <button type="button" className="btn-secondary" style={{ fontSize: '0.75rem', padding: '5px 10px', display: 'flex', alignItems: 'center', gap: '5px' }} onClick={() => setShowConfigModal(true)}>
                       <Settings2 size={13} /> Configurar campos
@@ -235,7 +241,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
                 ) : compliance ? (
                   <>
                     <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', margin: '14px 0 10px' }}>
-                      <span style={{ fontSize: '0.8rem', color: '#718096' }}>Carpeta: {compliance.folder}</span>
+                      <span style={{ fontSize: '0.8rem', color: '#718096' }}>Carpeta: {compliance.folder === 'PERSONAL_ADMIN' ? 'Personal administrativo' : compliance.folder}</span>
                       <div style={{
                         fontSize: '1.4rem', fontWeight: 800,
                         color: compliance.compliancePercent >= 80 ? '#276749' : compliance.compliancePercent >= 50 ? '#d69e2e' : '#c53030',

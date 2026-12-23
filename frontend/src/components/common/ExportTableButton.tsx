@@ -63,7 +63,7 @@ const aCsv = (cols: ExportableColumn[], filas: Record<string, string | number>[]
  *  - `getValue` devuelve el valor de una celda como TEXTO PLANO (la tabla
  *    dibuja JSX, aquí solo sirve lo que se pueda escribir en un archivo).
  *
- * El Excel y el PDF los arma el servidor (`POST /ventas/exportar-tabla`); el CSV
+ * El Excel y el PDF los arma el servidor (`POST /exportar-tabla`, que no pide permiso de ningún módulo); el CSV
  * se genera aquí mismo.
  */
 export default function ExportTableButton<T>({
@@ -76,6 +76,7 @@ export default function ExportTableButton<T>({
   disabled,
   disabledTitle,
   etiqueta,
+  ruta,
 }: {
   /** Nombre del listado: va en el título del archivo y del PDF («Oportunidades»). */
   titulo: string;
@@ -87,6 +88,8 @@ export default function ExportTableButton<T>({
   disabled?: boolean;
   /** Por qué está deshabilitado (si lo está por otra razón que no haber filas). */
   disabledTitle?: string;
+  /** Ruta que arma el Excel y el PDF, si quien exporta puede no tener permiso de Ventas. */
+  ruta?: string;
   /** Texto visible junto al icono («Exportar»): sin él el botón es solo el icono. */
   etiqueta?: string;
 }) {
@@ -96,14 +99,14 @@ export default function ExportTableButton<T>({
     <>
       <button
         type="button"
-        className={etiqueta ? 'btn-secondary' : 'btn-secondary icon-btn'}
+        className={etiqueta ? 'btn-secondary btn-exportar' : 'btn-secondary icon-btn btn-exportar'}
         style={etiqueta ? { display: 'flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' } : undefined}
         onClick={() => setAbierto(true)}
         disabled={disabled || sinFilas}
         title={disabled ? disabledTitle ?? 'No se puede exportar ahora' : sinFilas ? 'No hay filas para exportar' : 'Exportar lo que se ve en la tabla (Excel, PDF o CSV)'}
         aria-label="Exportar"
       >
-        <ArrowDownToLine size={16} />{etiqueta && <span>{etiqueta}</span>}
+        <ArrowDownToLine size={16} />{etiqueta && <span className="btn-exportar-txt">{etiqueta}</span>}
       </button>
       {abierto && (
         <ExportTableModal
@@ -113,6 +116,7 @@ export default function ExportTableButton<T>({
           rows={rows}
           getValue={getValue}
           historial={historial}
+          ruta={ruta}
           onClose={() => setAbierto(false)}
         />
       )}
@@ -127,6 +131,7 @@ function ExportTableModal<T>({
   rows,
   getValue,
   historial,
+  ruta,
   onClose,
 }: {
   titulo: string;
@@ -135,6 +140,7 @@ function ExportTableModal<T>({
   rows: T[];
   getValue: (row: T, key: string) => Valor;
   historial?: (row: T) => Omit<HistorialFilaPedido, 'fila'>;
+  ruta?: string;
   onClose: () => void;
 }) {
   if (historial) columns = [...columns, COLUMNA_HISTORIAL];
@@ -187,7 +193,7 @@ function ExportTableModal<T>({
       if (formato === 'csv') {
         descargar(new Blob([aCsv(activas, filas)], { type: 'text/csv;charset=utf-8' }), nombreArchivo(titulo, 'csv'));
       } else {
-        const blob = await exportarTablaVentas(formato, titulo, activas, filas);
+        const blob = await exportarTablaVentas(formato, titulo, activas, filas, ruta);
         descargar(blob, nombreArchivo(titulo, formato));
       }
       onClose();

@@ -1,0 +1,29 @@
+/* «Reportar a Sistemas»: botón de archivo con el estilo de la app (el control nativo sale en inglés y gris). */
+.reportar-archivo {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 10px;
+  font-size: 0.78rem;
+  white-space: nowrap;
+  cursor: pointer;
+  overflow: hidden;
+}
+.reportar-archivo-input {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  cursor: pointer;
+  font-size: 0;
+}
+.reportar-adjuntos-titulo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+/* Aire entre campos: las etiquetas no deben pegarse al campo de arriba. */
+.reportar-form .form-group { margin-bottom: 16px; }
+.reportar-form .form-group > label { display: flex; margin-bottom: 6px; }

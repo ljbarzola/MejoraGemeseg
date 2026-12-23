@@ -1,3 +1,4 @@
+import { motivoDriveAmable } from './drive-mensajes.util';
 import {
   Injectable,
   Logger,
@@ -25,13 +26,8 @@ import {
   validarNombrePersona,
 } from '../utils/nombre-persona.util';
 import {
-  ANALISIS_IA_FILENAME,
-  ANALISIS_IA_PENDIENTE_FILENAME,
-  REVISION_ARCHIVOS_IA_FILENAME,
-  FICHA_PERSONAL_FILENAME,
-  FICHA_PERSONAL_FILENAME_LEGACY,
   NO_MOSTRAR_EN_LISTA_FILENAME,
-  NON_DOCUMENT_FILENAMES,
+  esArchivoNoDocumento,
 } from '../constants/employee-document-exclusions';
 import { validarFormatoEntidad } from '../utils/entidad-folder-format.util';
 import {
@@ -57,6 +53,9 @@ import {
   isLockedDriveFolderType,
   type LockedDriveFolderType,
 } from '../constants/hardcoded-drive-folders';
+
+// Nombre del archivo que el portal público de postulación deja en la carpeta de cada postulante.
+const NOMBRE_POSTULACION = 'candidato.json';
 
 @Injectable()
 export class DriveService {
@@ -111,9 +110,9 @@ export class DriveService {
       return this.driveKeyFile;
     }
 
-    throw new BadRequestException(
-      'Google Drive no configurado. Coloca google-service-account.json en la raíz del backend o define GOOGLE_SERVICE_ACCOUNT_JSON.',
-    );
+    // El detalle (qué archivo o variable falta) va solo al log; a la pantalla llega un texto entendible.
+    this.logger.warn('Google Drive sin credenciales: falta google-service-account.json o GOOGLE_SERVICE_ACCOUNT_JSON.');
+    throw new BadRequestException('No hay conexión con Google Drive en este momento. Inténtalo más tarde o avisa a Sistemas.');
   }
 
   private getDriveClient() {
@@ -210,18 +209,16 @@ export class DriveService {
         error.message?.includes('File not found') ||
         error.message?.includes('not found')
       ) {
-        hint =
-          ' La carpeta no fue encontrada. Verifica: (1) el ID es correcto, (2) la carpeta existe, (3) compartiste la carpeta con drive-sync@agentes-504115.iam.gserviceaccount.com.';
+        hint = ' Revisa que el enlace sea el correcto y que la carpeta exista y esté compartida con Gemeseg.';
       } else if (
         error.message?.includes('permission') ||
         error.message?.includes('403')
       ) {
-        hint =
-          ' El service account no tiene permisos. Comparte la carpeta con drive-sync@agentes-504115.iam.gserviceaccount.com.';
+        hint = ' Pide a Sistemas que comparta la carpeta con Gemeseg.';
       }
       return {
         success: false,
-        message: `No se pudo conectar a Google Drive: ${error.message}.${hint}`,
+        message: `No se pudo conectar con esa carpeta de Drive. ${motivoDriveAmable(error)}${hint}`,
       };
     }
   }
@@ -281,10 +278,8 @@ export class DriveService {
     };
   }
 
-  // Sube un archivo arbitrario (no un .json generado por el sync, uno real
-  // que suba un usuario) a una carpeta de Drive ya configurada — usado por
-  // TrainingService para los adjuntos de capacitaciones. Primer uso de
-  // media.body con un Buffer real en este servicio (el resto solo sube JSON).
+  // Sube un archivo arbitrario (uno real que suba un usuario) a una carpeta de Drive ya configurada — usado por
+  // TrainingService para los adjuntos de capacitaciones.
   async uploadFile(
     folderId: string,
     buffer: Buffer,
@@ -448,8 +443,9 @@ export class DriveService {
       });
       driveFolderName = folder.data.name || sanitizedId;
     } catch (err) {
+      this.logger.warn(`No se pudo leer la carpeta de Drive ${sanitizedId}: ${err.message}`);
       throw new BadRequestException(
-        `No se pudo leer la carpeta en Google Drive: ${err.message}. Verifica el ID y que esté compartida con drive-sync@agentes-504115.iam.gserviceaccount.com.`,
+        `No se pudo leer la carpeta en Google Drive. ${motivoDriveAmable(err)} Revisa el enlace y que la carpeta esté compartida con Gemeseg.`,
       );
     }
 
@@ -744,7 +740,7 @@ export class DriveService {
       this.logger.error(
         `Error en sincronización de Entidades: ${error.message}`,
       );
-      result.errors.push(error.message);
+      result.errors.push(`No se pudo sincronizar las entidades. ${motivoDriveAmable(error)}`);
     }
 
     return result;
@@ -787,10 +783,9 @@ export class DriveService {
         guardiaFolder.name,
         guardiaFolder.id,
       );
-      const cedulaDeJson = parsed.cedulaConfiable
-        ? ''
-        : await this.leerCedulaDeJsonEnCarpeta(files);
-      const cedulaLeida = parsed.cedulaConfiable ? parsed.cedula : cedulaDeJson;
+      // Guardias se identifica solo por el nombre de la carpeta y por la carpeta
+      // ya vinculada (folderId): no se abre ningún archivo de la carpeta.
+      const cedulaLeida = parsed.cedulaConfiable ? parsed.cedula : '';
       const cedulaConfiable = /^\d{10}$/.test(cedulaLeida);
 
       // Ancla de identidad: la MISMA carpeta de Drive (folderId, estable)
@@ -837,8 +832,7 @@ export class DriveService {
           nombreGuardia = parsed.name;
         } else if (nombreValido) {
           // "Apellidos Nombres" vale en mayúsculas o minúsculas. Sin cédula
-          // igual entra a la lista. La clave interna no se escribe en el
-          // JSON ni se muestra: la cédula queda vacía hasta que RRHH la cargue.
+          // igual entra a la lista. La clave interna no se muestra: la cédula queda vacía hasta que RRHH la cargue.
           cedula = `ID-${guardiaFolder.id}`;
           nombreGuardia = parsed.name;
         } else {
@@ -852,13 +846,10 @@ export class DriveService {
         // cosméticamente) — actualización normal.
         cedula = cedulaLeida;
         nombreGuardia = parsed.name;
-      } else if (
-        !cedulaConfiable &&
-        existente.cedula.startsWith('ID-') &&
-        nombreValido
-      ) {
-        // Sigue sin cédula, pero el nombre (en cualquier combinación de
-        // mayúsculas) ya es válido: se actualiza el nombre y no se avisa.
+      } else if (!cedulaConfiable && nombreValido) {
+        // El nombre no trae cédula (formato "Apellidos Nombres") pero la
+        // carpeta ya está vinculada a una persona: se conserva su cédula, se
+        // actualiza el nombre y no se avisa.
         cedula = existente.cedula;
         nombreGuardia = parsed.name;
       } else {
@@ -914,7 +905,7 @@ export class DriveService {
         },
       });
       for (const file of files) {
-        if (NON_DOCUMENT_FILENAMES.includes(file.name)) continue;
+        if (esArchivoNoDocumento(file.name)) continue;
         await this.prisma.employeeDocument.upsert({
           where: { driveFileId: file.id },
           create: {
@@ -938,8 +929,7 @@ export class DriveService {
         result.documentos++;
       }
 
-      // Desde 2026-12-09 la sincronización YA NO escribe nada en la carpeta del guardia: antes creaba o reescribía ahí
-      // un archivo con su ficha (datos.json / Datos_Personales.json). La base de datos es la fuente de la ficha;
+      // La sincronización no escribe nada en la carpeta del guardia: la base de datos es la fuente de la ficha y
       // Drive solo se lee (padron/drive-lectura.service.ts, con permiso de solo lectura).
 
       if (entidad) {
@@ -960,7 +950,7 @@ export class DriveService {
   // Personal Administrativo tiene su propia carpeta raíz (config
   // type='PERSONAL_ADMIN'), independiente de la de Cumplimiento/Custodios.
   // Dentro de ella hay una subcarpeta por empleado, hermanas entre sí,
-  // nombradas "Apellidos Nombres" (el puesto y la cédula viven en datos.json).
+  // nombradas "Apellidos Nombres" (el puesto y la cédula viven en la ficha).
   private async getPersonalAdminFolderId(companyId: number): Promise<string> {
     const config = await this.prisma.folderConfig.findFirst({
       where: { companyId, type: 'PERSONAL_ADMIN' },
@@ -1032,7 +1022,6 @@ export class DriveService {
     const result = {
       foldersCount: 0,
       documentsCount: 0,
-      fichasCount: 0,
       errors: [] as string[],
     };
 
@@ -1048,11 +1037,11 @@ export class DriveService {
         const files = await this.listFilesInFolder(empFolder.id);
 
         // El formato estándar ("Apellidos Nombres") ya no lleva la cédula en
-        // el nombre, así que cuando el parser no la encuentra ahí se lee de
-        // datos.json / candidato.json — igual que hace el sync de Guardias.
+        // el nombre, así que cuando el parser no la encuentra ahí se lee de la
+        // postulación del candidato contratado — igual que hace el sync de Guardias.
         const cedulaLeida = parsed.cedulaConfiable
           ? parsed.cedula
-          : await this.leerCedulaDeJsonEnCarpeta(files);
+          : await this.leerCedulaDePostulacionEnCarpeta(files);
         const cedulaConfiable = /^\d{10}$/.test(cedulaLeida);
         const nombreValido = validarNombrePersona(empFolder.name).valido;
 
@@ -1091,9 +1080,9 @@ export class DriveService {
         } else if (existente) {
           cedula = existente.cedula;
         } else if (nombreValido) {
-          // Carpeta nueva "Apellidos Nombres", todavía sin cédula ni
-          // datos.json. Entra a la lista y el JSON se crea abajo solo con
-          // el nombre. La cédula real reemplaza esta clave cuando aparezca.
+          // Carpeta nueva "Apellidos Nombres", todavía sin cédula. Entra a
+          // la lista solo con el nombre. La cédula real reemplaza esta clave
+          // cuando aparezca.
           cedula = `ID-${empFolder.id}`;
         } else {
           result.errors.push(
@@ -1116,7 +1105,7 @@ export class DriveService {
 
         // El puesto dejó de vivir en el nombre de la carpeta: si el parser no
         // lo encuentra ahí (formato nuevo), se conserva el que ya estaba en BD
-        // en vez de borrarlo. La fuente real es la ficha → datos.json.
+        // en vez de borrarlo. La fuente real es la ficha.
         const puesto = parsed.puesto || existente?.puesto || null;
 
         await this.prisma.employeeDriveFolder.upsert({
@@ -1143,13 +1132,8 @@ export class DriveService {
           },
         });
 
-        const fichaFile = files.find(
-          (f: { id?: string; name?: string }) =>
-            f.name === FICHA_PERSONAL_FILENAME ||
-            f.name === FICHA_PERSONAL_FILENAME_LEGACY,
-        );
         for (const file of files) {
-          if (NON_DOCUMENT_FILENAMES.includes(file.name)) continue;
+          if (esArchivoNoDocumento(file.name)) continue;
           await this.prisma.employeeDocument.upsert({
             where: { driveFileId: file.id },
             create: {
@@ -1173,21 +1157,6 @@ export class DriveService {
           result.documentsCount++;
         }
 
-        try {
-          const fichaSynced = await this.syncFichaAdministrativo(
-            companyId,
-            cedula,
-            name,
-            empFolder.id,
-            fichaFile?.id,
-          );
-          if (fichaSynced) result.fichasCount++;
-        } catch (fichaErr: any) {
-          result.errors.push(
-            `No se pudo guardar ${FICHA_PERSONAL_FILENAME} de ${name}: ${fichaErr.message}`,
-          );
-        }
-
         result.foldersCount++;
       } catch (empErr: any) {
         this.logger.error(
@@ -1204,8 +1173,7 @@ export class DriveService {
   // pasar por Reclutamiento ni esperar a que alguien cree la carpeta en
   // Drive). Hace lo mismo que el sync hubiera hecho con una carpeta nueva:
   // crea la carpeta "Apellidos Nombres" bajo la raíz configurada, la fila del
-  // listado y la ficha (con el puesto), y deja datos.json escrito para que el
-  // próximo sync reconozca a la persona por su cédula.
+  // listado y la ficha (con el puesto).
   //
   // Todo lo que puede fallar por validación o por falta de configuración se
   // revisa ANTES de crear la carpeta, para no dejar una carpeta huérfana en
@@ -1313,21 +1281,6 @@ export class DriveService {
       update: { camposPersonalizados: campos },
     });
 
-    // datos.json es un espejo: si falla no se pierde nada (la persona ya está
-    // en la app) y el próximo "Sincronizar" lo vuelve a escribir.
-    try {
-      await this.syncFichaAdministrativo(
-        companyId,
-        cedula,
-        nombre,
-        folderId,
-        undefined,
-      );
-    } catch (err: any) {
-      this.logger.warn(
-        `No se pudo escribir datos.json de "${nombre}" tras el alta manual: ${err.message}`,
-      );
-    }
 
     return {
       cedula,
@@ -1604,14 +1557,14 @@ export class DriveService {
     return best;
   }
 
-  // El portal deja en candidato.json la lista `archivos` con el nombre real
+  // El portal deja en la postulación la lista `archivos` con el nombre real
   // que subió ("Cédula - cedula.pdf"). Si el rótulo de la vacante no calza
   // solo con el nombre de Drive, se usa esa lista para encontrarlo.
   private resolverArchivoDeRequisito(
     reqNombre: string,
     driveFiles: any[],
     jsonArchivos: { nombre?: string }[],
-  ): { file: any | null; nombreEnJson: string | null } {
+  ): { file: any | null; nombreDeclarado: string | null } {
     const directo = this.findMatchingFile(driveFiles, reqNombre);
     const declarado = (jsonArchivos || []).find(
       (a) => a?.nombre && this.scoreMatch(a.nombre, reqNombre) > 0,
@@ -1619,10 +1572,10 @@ export class DriveService {
     if (directo) {
       return {
         file: directo,
-        nombreEnJson: declarado?.nombre || directo.name || null,
+        nombreDeclarado: declarado?.nombre || directo.name || null,
       };
     }
-    if (!declarado?.nombre) return { file: null, nombreEnJson: null };
+    if (!declarado?.nombre) return { file: null, nombreDeclarado: null };
     const esperado = this.removeAccents(this.normalizeStr(declarado.nombre));
     const porNombre =
       driveFiles.find(
@@ -1631,7 +1584,7 @@ export class DriveService {
       driveFiles.find((f) =>
         this.removeAccents(this.normalizeStr(f.name || '')).includes(esperado),
       );
-    return { file: porNombre || null, nombreEnJson: declarado.nombre };
+    return { file: porNombre || null, nombreDeclarado: declarado.nombre };
   }
 
   /**
@@ -1939,77 +1892,10 @@ export class DriveService {
     return id;
   }
 
-  // Crea o sobrescribe un .json por nombre dentro de una carpeta — mismo patrón
-  // create-vs-update que ya usan saveCandidatoDatos y contratarCandidato sobre
-  // candidato.json, extraído para que otros servicios no lo reimplementen.
-  async upsertJsonFile(folderId: string, fileName: string, contenido: any) {
-    const drive = this.getDriveClient();
-    const body = JSON.stringify(contenido, null, 2);
-    const existentes = await this.listFilesInFolder(folderId);
-    const actual = existentes.find((f: any) => f.name === fileName);
-
-    if (actual) {
-      await drive.files.update({
-        fileId: actual.id,
-        media: { mimeType: 'application/json', body },
-        supportsAllDrives: true,
-      });
-      return actual.id as string;
-    }
-
-    const res = await drive.files.create({
-      requestBody: {
-        name: fileName,
-        parents: [folderId],
-        mimeType: 'application/json',
-      },
-      media: { mimeType: 'application/json', body },
-      fields: 'id',
-      supportsAllDrives: true,
-    });
-    return res.data?.id as string;
-  }
-
-  // Descarga los bytes reales de un archivo de Drive (no solo metadata, a
-  // diferencia de listFilesInFolder/listSubFolders). Único punto de este
-  // servicio que trae contenido binario en vez de listados — lo usa
-  // DocumentExtractionService (Fase B de cumplimiento por entidad) para pasarle
-  // el PDF a pdf-parse. `supportsAllDrives: true` por consistencia con el resto
-  // de llamadas de este archivo (compatibilidad con unidades compartidas).
-  // Lee un .json por nombre dentro de una carpeta, si existe. Complementa a
-  // upsertJsonFile (que solo escribe) — usado por ReclutamientoIaService para
-  // recuperar una propuesta de análisis guardada sin tener que volver a
-  // llamar a Vertex AI.
-  async readJsonFile(folderId: string, fileName: string): Promise<any | null> {
-    const existentes = await this.listFilesInFolder(folderId);
-    const archivo = existentes.find((f: any) => f.name === fileName);
-    if (!archivo) return null;
-    const buffer = await this.downloadFileBuffer(archivo.id);
-    try {
-      return JSON.parse(buffer.toString('utf-8'));
-    } catch {
-      return null;
-    }
-  }
-
-  // Borra un archivo por nombre dentro de una carpeta, si existe. Usado por
-  // ReclutamientoIaService para limpiar la propuesta pendiente de análisis
-  // (analisis-ia-pendiente.json) una vez que RRHH la confirma y deja de tener
-  // sentido ofrecerla como "propuesta guardada". No falla si el archivo no
-  // existe — es una limpieza best-effort, no una operación crítica.
-  async deleteFileByName(folderId: string, fileName: string): Promise<void> {
-    const existentes = await this.listFilesInFolder(folderId);
-    const archivo = existentes.find((f: any) => f.name === fileName);
-    if (!archivo) return;
-    const drive = this.getDriveClient();
-    await drive.files.delete({ fileId: archivo.id, supportsAllDrives: true });
-  }
-
   // Borra un archivo por id. Usado por ReclutamientoIaService cuando RRHH
   // elige "Reemplazar" un documento que ya existía al confirmar la
-  // separación del archivo único (ver ReclutamientoIaService.aplicar) — a
-  // diferencia de deleteFileByName, aquí SÍ importa que falle si no se puede
-  // borrar: subir el nuevo sin borrar el viejo dejaría dos archivos para el
+  // separación del archivo único (ver ReclutamientoIaService.aplicar).
+  // Importa que falle si no se puede borrar: subir el nuevo sin borrar el viejo dejaría dos archivos para el
   // mismo documento.
   async deleteFileById(driveFileId: string): Promise<void> {
     const drive = this.getDriveClient();
@@ -2708,7 +2594,7 @@ export class DriveService {
       this.logger.warn(
         `No se pudo sincronizar puesto con Drive: ${err.message}`,
       );
-      driveWarning = `Puesto creado en BD. No se pudo sincronizar con Drive: ${err.message}`;
+      driveWarning = `La vacante quedó guardada, pero no se pudo crear su carpeta en Drive. ${motivoDriveAmable(err)}`;
     }
 
     return {
@@ -2846,7 +2732,7 @@ export class DriveService {
         this.logger.warn(
           `No se pudo renombrar la carpeta de Drive: ${err.message}`,
         );
-        driveWarning = `Puesto actualizado. No se pudo renombrar la carpeta en Drive: ${err.message}`;
+        driveWarning = `La vacante quedó actualizada, pero no se pudo renombrar su carpeta en Drive. ${motivoDriveAmable(err)}`;
       }
     }
 
@@ -2942,9 +2828,9 @@ export class DriveService {
       }
     } catch (err) {
       this.logger.warn(
-        `No se pudo actualizar el archivo JSON en Drive: ${err.message}`,
+        `No se pudo actualizar el puesto en Drive: ${err.message}`,
       );
-      driveWarning = `Puesto actualizado en BD. No se pudo sincronizar con Drive: ${err.message}`;
+      driveWarning = `La vacante quedó actualizada, pero no se pudo sincronizar con Drive. ${motivoDriveAmable(err)}`;
     }
 
     return { ...updated, driveWarning };
@@ -3008,7 +2894,7 @@ export class DriveService {
         updated: 0,
         skipped: 0,
         puestos: [],
-        warning: `No se pudo acceder a RECLUTAMIENTO: ${err.message}`,
+        warning: `No se pudo acceder a la carpeta de Reclutamiento. ${motivoDriveAmable(err)}`,
       };
     }
 
@@ -3023,7 +2909,7 @@ export class DriveService {
         updated: 0,
         skipped: 0,
         puestos: [],
-        warning: `Error listando carpetas de puestos: ${err.message}`,
+        warning: `No se pudieron leer las vacantes. ${motivoDriveAmable(err)}`,
       };
     }
 
@@ -3217,7 +3103,7 @@ export class DriveService {
         puestosCount: 0,
         candidatosCount: 0,
         candidatos: [],
-        warning: `No se pudo acceder a la carpeta de Reclutamiento: ${err.message}`,
+        warning: `No se pudo acceder a la carpeta de Reclutamiento. ${motivoDriveAmable(err)}`,
       };
     }
 
@@ -3277,14 +3163,14 @@ export class DriveService {
                   : fileRes.data;
             } catch (e) {
               this.logger.warn(
-                `Error leyendo candidato.json en ${folder.name}: ${e.message}`,
+                `Error leyendo la postulación en ${folder.name}: ${e.message}`,
               );
             }
           }
 
           // datosFormulario es el mapa { [campoRequerido.nombre]: valor } que
-          // guarda saveCandidatoDatos. Se acepta también un candidato.json
-          // "plano" (sin la clave datosFormulario) por compatibilidad con
+          // guarda saveCandidatoDatos. Se acepta también una postulación
+          // "plana" (sin la clave datosFormulario) por compatibilidad con
           // archivos creados a mano antes de que existiera este formulario.
           const datosFormulario: Record<string, any> =
             candidatoJsonData?.datosFormulario || candidatoJsonData || {};
@@ -3353,13 +3239,11 @@ export class DriveService {
           // Solo los archivos marcados como obligatorios cuentan para el % de
           // Completitud — uno opcional que falte no debe bloquearlo (mismo
           // criterio que DocumentType.required en Cumplimiento por Entidad).
-          // candidato.json no es un documento del postulante. Contarlo
+          // Los archivos internos no son un documento del postulante. Contarlos
           // inflaba el "4/5" de la tabla cuando el expediente mostraba 3.
           const archivosPostulante = files.filter(
             (f: any) =>
-              !String(f.name || '')
-                .toLowerCase()
-                .endsWith('.json'),
+              !esArchivoNoDocumento(f.name),
           );
           const slots: SlotExpediente[] = archivosRequeridos.map((reqDoc) => {
             const resuelto = this.resolverArchivoDeRequisito(
@@ -3371,7 +3255,7 @@ export class DriveService {
               nombre: reqDoc.nombre,
               obligatorio: reqDoc.obligatorio !== false,
               driveFileId: resuelto.file?.id ?? null,
-              nombreEnJson: resuelto.nombreEnJson,
+              nombreDeclarado: resuelto.nombreDeclarado,
             };
           });
           const matchedFileIds = [
@@ -3415,14 +3299,16 @@ export class DriveService {
             slots,
             archivosRequeridos,
             camposRequeridos,
-            archivosSubidosList: files.map((f: any) => ({
+            archivosSubidosList: files
+              .filter((f: any) => !esArchivoNoDocumento(f.name))
+              .map((f: any) => ({
               id: f.id,
               name: f.name,
             })),
             // Archivos que el postulante subió pero que no matchearon ningún
             // archivoRequerido del puesto (p. ej. la cédula subida "como
             // adicional" en vez de en su casilla). RRHH puede reclasificarlos
-            // con reassignReclutamientoFile. El/los .json (candidato.json) se
+            // con reassignReclutamientoFile. Los archivos internos se
             // excluyen: son metadata del expediente, no un documento del
             // postulante. Un archivo también se excluye si su nombre ya
             // matchea (scoreMatch > 0) algún archivoRequerido aunque no haya
@@ -3599,7 +3485,7 @@ export class DriveService {
   // RRHH carga/edita los datos del postulante (uno por cada camposRequerido
   // del puesto: nombre, cédula, teléfono, email, o cualquier campo extra) para
   // un candidato de Reclutamiento. Se guardan en datosFormulario dentro de
-  // candidato.json, en la propia carpeta del candidato en Drive — creando el
+  // la postulación, en la propia carpeta del candidato en Drive — creando el
   // archivo si todavía no existe, o fusionando (merge) si ya había uno.
   async saveCandidatoDatos(
     folderId: string,
@@ -3634,7 +3520,7 @@ export class DriveService {
             : fileRes.data) || {};
       } catch (err) {
         this.logger.warn(
-          `Error leyendo candidato.json existente en carpeta ${folderId}: ${err.message}`,
+          `Error leyendo la postulación existente en carpeta ${folderId}: ${err.message}`,
         );
       }
     }
@@ -3735,7 +3621,7 @@ export class DriveService {
       } else {
         await drive.files.create({
           requestBody: {
-            name: 'candidato.json',
+            name: NOMBRE_POSTULACION,
             parents: [folderId],
             mimeType: 'application/json',
           },
@@ -3745,8 +3631,9 @@ export class DriveService {
         });
       }
     } catch (err) {
+      this.logger.warn(`No se pudo guardar los datos del postulante en Drive (carpeta ${folderId}): ${err.message}`);
       throw new BadRequestException(
-        `No se pudo guardar candidato.json en Drive: ${err.message}`,
+        `No se pudieron guardar los datos del postulante en Drive. ${motivoDriveAmable(err)}`,
       );
     }
 
@@ -3767,7 +3654,7 @@ export class DriveService {
   // Los dos destinos nombran igual: "Apellidos Nombres", sin guion, sin
   // cédula y sin puesto (ver nombre-persona.util). Contratar RENOMBRA la
   // carpeta del postulante a ese formato. Ni la cédula ni el puesto se
-  // pierden — quedan escritos en candidato.json / datos.json, que viajan con
+  // pierden — quedan escritas en la postulación del candidato, que viaja con
   // la carpeta y son lo que el sync lee para resolver la identidad.
   //
   // Si falta la carpeta destino configurada, se corta antes de tocar nada: la
@@ -3799,7 +3686,7 @@ export class DriveService {
       );
     }
 
-    // candidato.json se lee ANTES de decidir nada: el puestoId que deja ahí el
+    // La postulación se lee ANTES de decidir nada: el puestoId que deja ahí el
     // portal de postulación es el respaldo para ubicar la vacante, la cédula
     // puede vivir aquí (formato "Apellidos Nombres" sin cédula en el
     // nombre), y más abajo este mismo objeto se reescribe con el estado de
@@ -3819,7 +3706,7 @@ export class DriveService {
             : fileRes.data) || {};
       } catch (err: any) {
         this.logger.warn(
-          `Error leyendo candidato.json existente en carpeta ${folderId}: ${err.message}`,
+          `Error leyendo la postulación existente en carpeta ${folderId}: ${err.message}`,
         );
       }
     }
@@ -3846,7 +3733,7 @@ export class DriveService {
     // La vacante manda. Se ubica por la carpeta padre del postulante (la
     // carpeta de la vacante), que es el vínculo más fiable; si eso no da
     // resultado (carpeta movida a mano en Drive) se cae al puestoId que el
-    // portal deja en candidato.json. Sin vacante identificable se asume
+    // portal deja en la postulación. Sin vacante identificable se asume
     // GUARDIA — lo que contratar hacía siempre antes de que existiera este campo.
     const parentIds: string[] = folder.parents || [];
     let vacante = parentIds.length
@@ -3986,7 +3873,7 @@ export class DriveService {
       }
 
       // El puesto ya NO va en el nombre de la carpeta: se guarda en la ficha
-      // (campo `puesto`), que syncFichaAdministrativo vuelca a datos.json. Por
+      // (campo `puesto`). Por
       // eso una vacante sin puesto ya no bloquea la contratación.
       const puestoCarpeta = (vacante?.puesto || '').trim();
       if (puestoCarpeta) {
@@ -4053,8 +3940,8 @@ export class DriveService {
       carpetaDestino = 'Sin Asignar';
     }
 
-    // Primero se mueve. Si Google rechaza el cambio de carpeta, el
-    // candidato.json no queda marcado CONTRATADO dentro de Reclutamiento.
+    // Primero se mueve. Si Google rechaza el cambio de carpeta, la
+    // postulación no queda marcada CONTRATADO dentro de Reclutamiento.
     // En ADMINISTRATIVO el renombrado va en la misma llamada que el
     // movimiento, para que la carpeta no llegue a existir bajo esa raíz con
     // el nombre viejo.
@@ -4066,6 +3953,37 @@ export class DriveService {
       nuevoNombreCarpeta,
       carpetaDestino,
     );
+
+    // Un guardia contratado queda vinculado de una vez a su carpeta (cédula real
+    // + carpeta). Así Guardias lo reconoce solo por la carpeta, sin tener que
+    // abrir ningún archivo para averiguar su cédula.
+    if (tipoContratacion === 'GUARDIA') {
+      try {
+        await this.prisma.employeeDriveFolder.upsert({
+          where: { companyId_cedula: { companyId, cedula } },
+          create: {
+            employeeName: nombre,
+            cedula,
+            folderId: folderEnDestino,
+            folderUrl: `https://drive.google.com/drive/folders/${folderEnDestino}`,
+            folderType: 'CUSTODIAS',
+            lastSyncAt: new Date(),
+            companyId,
+          },
+          update: {
+            employeeName: nombre,
+            folderId: folderEnDestino,
+            folderUrl: `https://drive.google.com/drive/folders/${folderEnDestino}`,
+            folderType: 'CUSTODIAS',
+            lastSyncAt: new Date(),
+          },
+        });
+      } catch (err: any) {
+        this.logger.warn(
+          `No se pudo vincular la carpeta del guardia contratado ${cedula}: ${err.message}`,
+        );
+      }
+    }
 
     try {
       await this.marcarContratadoEnCarpeta(
@@ -4134,9 +4052,7 @@ export class DriveService {
 
     const postulante = files.filter(
       (f) =>
-        !String(f.name || '')
-          .toLowerCase()
-          .endsWith('.json'),
+        !esArchivoNoDocumento(f.name),
     );
     let reviews: { driveFileId: string | null; status: string }[] = [];
     try {
@@ -4193,7 +4109,7 @@ export class DriveService {
     } else {
       await drive.files.create({
         requestBody: {
-          name: 'candidato.json',
+          name: NOMBRE_POSTULACION,
           parents: [folderId],
           mimeType: 'application/json',
         },
@@ -4299,7 +4215,7 @@ export class DriveService {
         }
       }
       throw new BadRequestException(
-        `No se pudo mover la carpeta a ${carpetaDestino}. La cuenta de Drive del sistema puede verla, pero Google no permite cambiar de lugar una carpeta que esa cuenta no creó. Hay que compartir la carpeta del postulante, con permiso de editor, con drive-sync@agentes-504115.iam.gserviceaccount.com.`,
+        `No se pudo mover la carpeta a ${carpetaDestino}. Gemeseg puede verla, pero Google no permite mover una carpeta que Gemeseg no creó. Pide a Sistemas que la comparta con permiso de editor.`,
       );
     }
   }
@@ -4387,98 +4303,15 @@ export class DriveService {
     });
   }
 
-  // Espejo de la ficha de Personal Administrativo (la de guardias se eliminó el 2026-12-09, ver arriba): misma
-  // mecánica de archivo espejo de solo lectura (datos.json), usando
-  // AdministrativeStaffFicha en vez de GuardiaFichaPersonal — sin los campos
-  // exclusivos de Guardias (puesto formal, horario) que no aplican aquí.
-  private async syncFichaAdministrativo(
-    companyId: number,
-    cedula: string,
-    nombreCarpeta: string,
-    folderId: string,
-    existingFileId: string | undefined,
-  ): Promise<boolean> {
-    // Vía el service (no prisma directo) para que los 9 campos "fijos" de
-    // abajo salgan ya resueltos: valor cargado a mano > columna legada >
-    // dato rescatado de la postulación (ver AdministrativeStaffFichaService.get,
-    // resolverCamposConPostulacion).
-    const ficha = await this.administrativeStaffFichaService.get(
-      companyId,
-      cedula,
-    );
-    const campos = ficha.camposPersonalizados || {};
-    const apellidos = String(campos.apellidos || '').trim();
-    const nombres = String(campos.nombres || '').trim();
-
-    const payload = {
-      // Una carpeta recién creada todavía no tiene cédula: el JSON guarda
-      // el nombre y deja la cédula vacía, no la clave interna ID-...
-      cedula: /^\d{10}$/.test(cedula) ? cedula : '',
-      apellidos: apellidos || null,
-      nombres: nombres || null,
-      nombreCompleto:
-        apellidos && nombres
-          ? formatNombrePersona(apellidos, nombres)
-          : nombreCarpeta,
-      email: campos.email || null,
-      activo: campos.activo != null ? campos.activo === 'true' : ficha.activo,
-      // El puesto ya no va en el nombre de la carpeta (ver
-      // nombre-persona.util), así que este JSON es donde queda registrado.
-      puesto: campos.puesto || null,
-      departamento: campos.departamento || null,
-      tipoContrato: campos.tipo_contrato || null,
-      telefono: campos.telefono || null,
-      direccion: campos.direccion || null,
-      fechaIngreso: campos.fecha_ingreso || null,
-      contactoEmergenciaNombre: campos.contacto_emergencia_nombre || null,
-      contactoEmergenciaTelefono: campos.contacto_emergencia_telefono || null,
-      salarioAcordado:
-        campos.salario_acordado != null && campos.salario_acordado !== ''
-          ? Number(campos.salario_acordado)
-          : null,
-      camposPersonalizados: campos,
-      actualizadoEn: new Date().toISOString(),
-    };
-
-    const drive = this.getDriveClient();
-    const jsonPayload = JSON.stringify(payload, null, 2);
-
-    if (existingFileId) {
-      await drive.files.update({
-        fileId: existingFileId,
-        requestBody: { name: FICHA_PERSONAL_FILENAME },
-        media: { mimeType: 'application/json', body: jsonPayload },
-        supportsAllDrives: true,
-      });
-    } else {
-      const clienteCreacion = await this.resolverClienteParaCrear(
-        drive,
-        folderId,
-      );
-      await clienteCreacion.files.create({
-        requestBody: {
-          name: FICHA_PERSONAL_FILENAME,
-          parents: [folderId],
-          mimeType: 'application/json',
-        },
-        media: { mimeType: 'application/json', body: jsonPayload },
-        fields: 'id',
-        supportsAllDrives: true,
-      });
-    }
-
-    return true;
-  }
-
   // Identidad de una carpeta de guardia:
   //  1. "… - 1234567890" (10 dígitos al final) — formato viejo, sigue válido.
   //  2. "Apellidos Nombres" (sin cédula en el nombre) — formato estándar;
-  //     la cédula se lee de candidato.json / datos.json (ver
+  //     la cédula se lee de la postulación del candidato (ver
   //     extraerCedulaConfiableDeObjeto). cedulaConfiable=false acá solo
   //     significa "no venía en el nombre".
   //  3. Solo 10 dígitos.
   // `cedulaConfiable: false` + id sintético es el fallback cuando no hay
-  // cédula en el nombre; el llamador decide si mira JSON o rechaza.
+  // cédula en el nombre; el llamador decide si mira la postulación o rechaza.
   private parseEmployeeFolderName(
     folderName: string,
     folderId?: string,
@@ -4552,81 +4385,42 @@ export class DriveService {
     return '';
   }
 
-  // Ubica el candidato.json real de una carpeta de postulante entre TODOS
-  // sus .json: aparte de candidato.json, la carpeta puede tener
-  // analisis-ia.json / analisis-pendiente.json / revision-archivos-ia.json
-  // (los deja "Analizar con IA"/"Confirmar y separar"). Un simple
-  // `files.find(f => f.name.endsWith('.json'))` no distingue entre ellos, y
-  // Drive no garantiza el orden de listFilesInFolder — así que según qué .json
-  // cayera primero, un guardado de datos (o el listado del candidato) podía
-  // leer/escribir esos archivos de traza en vez de candidato.json, perdiendo
-  // Celular/Email aunque candidato.json los tuviera bien guardados. Toda
-  // lectura/escritura de la ficha de un postulante debe pasar por aquí.
+  // El portal público de postulación deja en cada carpeta de postulante un
+  // archivo con los datos que llenó la persona (otro proyecto, ver
+  // .agents/modules/reclutamiento.md). Es lo único de ese tipo que este
+  // sistema lee o escribe en Drive; toda lectura/escritura de la ficha de un
+  // postulante pasa por aquí.
   private encontrarCandidatoJsonFile<T extends { id?: string; name?: string }>(
     files: T[],
   ): T | undefined {
-    const porNombre = (n: string) => (n || '').toLowerCase();
-    const ignorados = new Set([
-      ANALISIS_IA_FILENAME.toLowerCase(),
-      ANALISIS_IA_PENDIENTE_FILENAME.toLowerCase(),
-      REVISION_ARCHIVOS_IA_FILENAME.toLowerCase(),
-    ]);
-    const candidatos = files.filter((f) => {
-      const n = porNombre(f.name || '');
-      return n.endsWith('.json') && !ignorados.has(n) && !!f.id;
-    });
-    return (
-      candidatos.find((f) => porNombre(f.name || '') === 'candidato.json') ||
-      candidatos[0]
+    return files.find(
+      (f) => (f.name || '').toLowerCase() === NOMBRE_POSTULACION && !!f.id,
     );
   }
 
-  private async leerCedulaDeJsonEnCarpeta(
+  // Cédula de un candidato ya contratado cuya carpeta quedó como "Apellidos
+  // Nombres" (sin cédula en el nombre): se lee de lo que llenó al postular.
+  private async leerCedulaDePostulacionEnCarpeta(
     files: { id?: string; name?: string }[],
   ): Promise<string> {
-    const porNombre = (n: string) => (n || '').toLowerCase();
-    const ignorados = new Set([
-      ANALISIS_IA_FILENAME.toLowerCase(),
-      ANALISIS_IA_PENDIENTE_FILENAME.toLowerCase(),
-      REVISION_ARCHIVOS_IA_FILENAME.toLowerCase(),
-    ]);
-    const rank = (name: string) => {
-      const n = porNombre(name);
-      if (n === 'candidato.json') return 0;
-      if (
-        n === FICHA_PERSONAL_FILENAME.toLowerCase() ||
-        n === FICHA_PERSONAL_FILENAME_LEGACY.toLowerCase()
-      ) {
-        return 1;
-      }
-      return 2;
-    };
-    const jsons = files
-      .filter((f) => {
-        const n = porNombre(f.name || '');
-        return n.endsWith('.json') && !ignorados.has(n) && !!f.id;
-      })
-      .sort((a, b) => rank(a.name || '') - rank(b.name || ''));
-
-    const drive = jsons.length > 0 ? this.getDriveClient() : null;
-    for (const jsonFile of jsons) {
-      try {
-        const fileRes = await drive.files.get(
-          { fileId: jsonFile.id, alt: 'media', supportsAllDrives: true },
-          { responseType: 'text' },
-        );
-        const data =
-          (typeof fileRes.data === 'string'
-            ? JSON.parse(fileRes.data)
-            : fileRes.data) || {};
-        const cedula = this.extraerCedulaConfiableDeObjeto(data);
-        if (cedula) return cedula;
-      } catch (err: any) {
-        this.logger.warn(
-          `No se pudo leer cédula de ${jsonFile.name}: ${err.message}`,
-        );
-      }
+    const archivo = this.encontrarCandidatoJsonFile(files);
+    if (!archivo) return '';
+    try {
+      const drive = this.getDriveClient();
+      const fileRes = await drive.files.get(
+        { fileId: archivo.id, alt: 'media', supportsAllDrives: true },
+        { responseType: 'text' },
+      );
+      const data =
+        (typeof fileRes.data === 'string'
+          ? JSON.parse(fileRes.data)
+          : fileRes.data) || {};
+      return this.extraerCedulaConfiableDeObjeto(data);
+    } catch (err: any) {
+      this.logger.warn(
+        `No se pudo leer la cédula de la postulación: ${err.message}`,
+      );
+      return '';
     }
-    return '';
   }
 }

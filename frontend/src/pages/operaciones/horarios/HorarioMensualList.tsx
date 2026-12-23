@@ -1,3 +1,4 @@
+import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useState, useEffect, useRef } from 'react';
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Plus, Trash2 } from 'lucide-react';
@@ -19,6 +20,8 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../componen
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import MovidoAConfiguracion from '../../../components/common/MovidoAConfiguracion';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
+import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { proponerCiclo } from '../../../utils/cicloMensual';
 import { mensajeEliminarHorario } from '../../../utils/horarioEliminar';
@@ -34,6 +37,9 @@ const ESTADO_COLOR: Record<string, { bg: string; fg: string }> = {
   RECHAZADO: { bg: '#fed7d7', fg: '#c53030' },
 };
 
+/** Los títulos largos pasan a dos líneas en lugar de cortarse (se pidió en la revisión de 2026-12-22). */
+const TH_ENVUELTO = { whiteSpace: 'normal', overflow: 'visible', textOverflow: 'clip', lineHeight: 1.25, minWidth: 112 } as const;
+
 /**
  * «Horarios» del menú: los horarios de TODOS los contratos en una tabla. Con `?contratoId=` (desde la
  * pestaña Horarios de un contrato) muestra solo los de ese contrato y el nuevo horario ya sabe de cuál es.
@@ -47,7 +53,14 @@ export default function HorarioMensualList() {
   const canEdit = canWrite('OPERACIONES');
   const [searchParams] = useSearchParams();
   const contratoId = Number(searchParams.get('contratoId')) || 0;
-  const tablaRef = useResizableColumns('cp-horarios');
+  // Columnas a gusto de cada persona (el periodo va siempre).
+  const columnasElegibles = [
+    ...(!contratoId ? [{ key: 'contrato', label: 'Contrato' }, { key: 'entidad', label: 'Entidad' }, { key: 'tipo', label: 'Tipo' }] : []),
+    { key: 'estado', label: 'Estado' },
+  ];
+  const prefs = useColumnPreferences('op-horarios-v1', ['contrato', 'entidad', 'tipo', 'estado']);
+  const clavesVisibles = prefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('op-horarios-v1', ['periodo', ...clavesVisibles, 'acciones']);
 
   const [contrato, setContrato] = useState<CPContrato | null>(null);
   const [contratos, setContratos] = useState<CPContrato[]>([]);
@@ -78,6 +91,8 @@ export default function HorarioMensualList() {
   };
 
   useEffect(load, [contratoId]);
+  // Un aviso de fechas de un intento anterior no debe quedarse pegado al corregir los datos o al cerrar el formulario.
+  useEffect(() => { setError(''); }, [fechaInicio, fechaFin, contratoElegido, showForm]);
 
   // Filtros en la cabecera de cada columna. «Periodo» es un tramo: sale el horario que cubre algún día del rango.
   const cf = useColumnFilters<CPHorarioMensual>(horarios, [
@@ -136,7 +151,7 @@ export default function HorarioMensualList() {
     }
   };
 
-  const columnas = contratoId ? 3 : 6;
+  const columnas = clavesVisibles.length + 2;
 
   return (
     <div className="page-container">
@@ -170,12 +185,12 @@ export default function HorarioMensualList() {
           {!contratoId && (
             <div className="form-group" style={{ margin: 0, minWidth: 260 }}>
               <label>Contrato</label>
-              <select required value={contratoElegido} onChange={(e) => setContratoElegido(e.target.value)}>
-                <option value="">Elige un contrato…</option>
-                {contratos.map((c) => (
-                  <option key={c.id} value={c.id}>{c.numero}{c.entidad ? ` · ${c.entidad.nombre}` : ''}</option>
-                ))}
-              </select>
+              <SelectorPropio
+                value={contratoElegido}
+                onChange={setContratoElegido}
+                placeholder="Elige un contrato…"
+                options={contratos.map((c) => ({ value: String(c.id), label: c.numero, detalle: c.entidad?.nombre }))}
+              />
             </div>
           )}
           <div className="form-group" style={{ margin: 0 }}>
@@ -196,6 +211,14 @@ export default function HorarioMensualList() {
           <div className="filter-bar">
             <div className="filter-bar-fields" />
             <div className="filter-bar-actions">
+              <ColumnPickerMenu
+                columns={columnasElegibles}
+                visible={clavesVisibles}
+                pinned={prefs.pinned}
+                maxPinned={prefs.maxPinned}
+                fixedLabel="Periodo"
+                onApply={async (keys, fijas) => { await prefs.set(keys, fijas); }}
+              />
               <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
             </div>
           </div>
@@ -213,11 +236,11 @@ export default function HorarioMensualList() {
             <table className="tasks-table resizable-table" ref={tablaRef}>
               <thead>
                 <tr>
-                  {!contratoId && <th>Contrato<ColumnFilter cf={cf} col="contrato" orden={cf.ordenDe('contrato')} /></th>}
-                  {!contratoId && <th>Entidad<ColumnFilter cf={cf} col="entidad" orden={cf.ordenDe('entidad')} /></th>}
-                  {!contratoId && <th>Tipo<ColumnFilter cf={cf} col="tipo" orden={cf.ordenDe('tipo')} /></th>}
-                  <th>Periodo<ColumnFilter cf={cf} col="periodo" orden={cf.ordenDe('periodo')} /></th>
-                  <th>Estado<ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
+                  <th style={TH_ENVUELTO}>Periodo<ColumnFilter cf={cf} col="periodo" orden={cf.ordenDe('periodo')} /></th>
+                  {clavesVisibles.map((k) => {
+                    const c = columnasElegibles.find((x) => x.key === k)!;
+                    return <th key={k} style={k === 'entidad' ? { ...TH_ENVUELTO, minWidth: 260, width: 260 } : TH_ENVUELTO}>{c.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} /></th>;
+                  })}
                   <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
@@ -227,18 +250,22 @@ export default function HorarioMensualList() {
                 )}
                 {cf.filas.map((h) => (
                   <tr key={h.id}>
-                    {!contratoId && <td style={{ fontWeight: 600 }}>{h.contrato?.numero ?? `#${h.contratoId}`}</td>}
-                    {!contratoId && <td><EnlaceEntidad entidadId={h.contrato?.entidadId} nombre={h.contrato?.entidad?.nombre} /></td>}
-                    {!contratoId && <td>{TIPO_ENTIDAD_LABEL[h.contrato?.entidad?.tipo ?? 'PUBLICA']}</td>}
                     <td style={{ fontWeight: 600 }}>{formatFechaCorta(h.fechaInicio)} – {formatFechaCorta(h.fechaFin)}</td>
-                    <td>
-                      <span className="status-badge" style={{ background: ESTADO_COLOR[h.estado]?.bg, color: ESTADO_COLOR[h.estado]?.fg }}>
-                        {ESTADO_HORARIO_LABEL[h.estado] ?? h.estado}
-                      </span>
-                      {h.estado === 'APROBADO' && (
-                        <div style={{ fontSize: '0.72rem', color: '#276749', marginTop: 3 }}>{textoAprobadoPor(h)}</div>
-                      )}
-                    </td>
+                    {clavesVisibles.map((k) => {
+                      if (k === 'contrato') return <td key={k} style={{ fontWeight: 600 }}>{h.contrato?.numero ?? `#${h.contratoId}`}</td>;
+                      if (k === 'entidad') return <td key={k}><EnlaceEntidad entidadId={h.contrato?.entidadId} nombre={h.contrato?.entidad?.nombre} /></td>;
+                      if (k === 'tipo') return <td key={k}>{TIPO_ENTIDAD_LABEL[h.contrato?.entidad?.tipo ?? 'PUBLICA']}</td>;
+                      return (
+                        <td key={k}>
+                          <span className="status-badge" style={{ background: ESTADO_COLOR[h.estado]?.bg, color: ESTADO_COLOR[h.estado]?.fg }}>
+                            {ESTADO_HORARIO_LABEL[h.estado] ?? h.estado}
+                          </span>
+                          {h.estado === 'APROBADO' && (
+                            <div style={{ fontSize: '0.72rem', color: '#276749', marginTop: 3 }}>{textoAprobadoPor(h)}</div>
+                          )}
+                        </td>
+                      );
+                    })}
                     <td>
                       <div className="acciones-iconos" style={{ alignItems: 'center' }}>
                         <button type="button" className="btn-secondary" onClick={() => navigate(`/operaciones/horarios/${h.id}`, origen)}>Abrir</button>

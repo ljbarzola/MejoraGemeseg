@@ -45,6 +45,15 @@ function useVencimientos(): { v: Vencimientos | null; error: boolean } {
   return { v, error };
 }
 
+/** Una sola línea que dice sobre cuántas personas se calculó. */
+function Cobertura({ revisadas, activos }: { revisadas: number; activos: number }) {
+  return (
+    <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#4a5568' }}>
+      Revisados {revisadas} de {activos} guardias.
+    </p>
+  );
+}
+
 export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
   const navigate = useNavigate();
   const { v: venc, error: errorVenc } = useVencimientos();
@@ -55,41 +64,43 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
   const completas = Math.max(0, doc.conCarpeta - conFaltantes);
   const pct = doc.leida ? doc.porcentajeConCarpeta : null;
   const maxFalta = Math.max(1, ...doc.faltantesPorTipo.map((f) => f.faltan));
+  // Con pocas personas revisadas, «0 vencidos» no es una buena noticia: queda en gris y dice cuántas se revisaron.
+  const pocaCobertura = !!venc && venc.revisadas < doc.activos * 0.8;
 
   return (
     <div className="dash-pila">
       {!doc.leida && (
         <div role="note" style={{ background: '#fffaf0', border: '1px solid #fbd38d', color: '#975a16', borderRadius: 10, padding: '12px 16px', fontSize: '0.85rem', display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap' }}>
-          <span style={{ flex: '1 1 260px' }}>Aún no se ha leído Drive: ve a Guardias y pulsa Sincronizar. Mientras tanto, las cifras de carpetas no son reales.</span>
+          <span style={{ flex: '1 1 260px' }}>Aún no se ha leído Drive. Sincroniza en Guardias para ver las cifras de carpetas.</span>
           <button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/rrhh/guardias')}>Ir a Guardias</button>
         </div>
       )}
 
-      <KpiFila>
-        <Contador titulo="Personal activo" valor={doc.activos} color="#2b6cb0" detalle="Deberían tener carpeta" />
+      <KpiFila className="rd-kpis6">
+        <Contador titulo="Personal en servicio" valor={doc.activos} color="#2b6cb0" detalle="Guardias y supervisores; deberían tener carpeta" />
         <Contador
           titulo="Avance documental" valor={pct === null ? '—' : `${num1(pct)}%`}
           color={pct === null ? '#718096' : pct >= 80 ? '#2f855a' : pct >= 50 ? '#b7791f' : '#c53030'}
-          detalle={pct === null ? 'Sin lectura de Drive aún' : 'Tienen carpeta en Drive'}
+          detalle={pct === null ? 'Sin lectura de Drive aún' : `${doc.conCarpeta} de ${doc.activos} en servicio con carpeta`}
         />
         <Contador titulo="Carpeta completa" valor={doc.leida ? completas : '—'} color={completas > 0 ? '#2f855a' : '#718096'} detalle="Cédula, contrato y certificados" />
         <Contador titulo="Con faltantes" valor={doc.leida ? conFaltantes : '—'} color={conFaltantes > 0 ? '#b7791f' : '#718096'} detalle="Les falta algún documento" />
         <Contador titulo="Sin carpeta" valor={doc.leida ? doc.sinCarpeta : '—'} color={doc.leida && doc.sinCarpeta > 0 ? '#c53030' : '#718096'} detalle="No se encontró su carpeta" />
         <Contador
           titulo="Vencidos o por vencer" valor={venc ? totalVenc : '—'}
-          color={!venc ? '#718096' : venc.vencidos > 0 ? '#c53030' : venc.porVencer > 0 ? '#b7791f' : '#2f855a'}
-          detalle={venc ? `${venc.vencidos} vencidos · ${venc.porVencer} por vencer` : errorVenc ? 'No se pudo leer Cumplimiento' : 'Cargando…'}
+          color={!venc ? '#718096' : venc.vencidos > 0 ? '#c53030' : venc.porVencer > 0 ? '#b7791f' : pocaCobertura ? '#718096' : '#2f855a'}
+          detalle={venc ? `${venc.vencidos} vencidos · ${venc.porVencer} por vencer${pocaCobertura ? ` · Revisados ${venc.revisadas} de ${doc.activos}` : ''}` : errorVenc ? 'No se pudo leer Cumplimiento' : 'Cargando…'}
           onClick={() => navigate('/rrhh/cumplimiento')}
         />
       </KpiFila>
 
       <div className="dash-grid dash-grid--3">
-        <Tarjeta titulo="Cómo está la documentación" hint={doc.leida ? `Todo el personal activo según su carpeta en Drive. Última lectura: ${fechaHora(doc.ultimaLectura)}.` : 'Todo el personal activo según su carpeta en Drive.'}>
+        <Tarjeta titulo="Cómo está la documentación" hint={doc.leida ? `Según su carpeta en Drive. Última lectura: ${fechaHora(doc.ultimaLectura)}.` : 'Según su carpeta en Drive.'}>
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : (
             <BarraApilada
-              vacio="Sin personal activo."
+              vacio="Sin personal en servicio."
               partes={[
                 { key: 'ok', etiqueta: 'Carpeta completa', valor: completas, color: '#2f855a' },
                 { key: 'falta', etiqueta: 'Carpeta con documentos faltantes', valor: conFaltantes, color: '#d97706' },
@@ -99,11 +110,11 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="Documentos clave que faltan" hint="De las personas que tienen carpeta, cuántas no tienen cada documento.">
+        <Tarjeta titulo="Documentos clave que faltan" hint="Entre quienes tienen carpeta, cuántos no tienen cada documento.">
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : doc.conCarpeta === 0 ? (
-            <SinDatos texto="Ninguna persona tiene carpeta todavía, por eso no hay documentos que revisar." />
+            <SinDatos texto="Ninguna persona tiene carpeta todavía." />
           ) : (
             <>
               {[...doc.faltantesPorTipo].sort((a, b) => b.faltan - a.faltan).map((f) => (
@@ -116,22 +127,32 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
                   detalle={f.faltan === 0 ? 'Nadie lo debe' : `Lo debe${f.faltan === 1 ? '' : 'n'} ${plural(f.faltan, 'persona', 'personas')} de ${doc.conCarpeta}`}
                 />
               ))}
-              <p style={{ margin: '6px 0 0', fontSize: 12.5, color: '#718096' }}>Se mira que el documento esté dentro de su carpeta de Drive.</p>
             </>
           )}
         </Tarjeta>
 
         <Tarjeta
           titulo="Documentos vencidos o por vencer"
-          hint="Requisitos de las entidades con fecha de vencimiento (Cumplimiento por entidad)."
+          hint="Requisitos con fecha de vencimiento de cada entidad."
           accion={<button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/rrhh/cumplimiento')}>Cumplimiento →</button>}
         >
           {!venc ? (
-            <SinDatos texto={errorVenc ? 'No se pudo leer Cumplimiento. Recarga la página para intentarlo de nuevo.' : 'Cargando…'} />
+            <SinDatos texto={errorVenc ? 'No se pudo leer Cumplimiento. Recarga la página.' : 'Cargando…'} />
           ) : venc.revisadas === 0 ? (
-            <SinDatos texto="Ningún guardia tiene asignación a una entidad con requisitos, por eso no hay vencimientos que revisar." />
+            <SinDatos texto="Ningún guardia está asignado a una entidad con requisitos." />
           ) : totalVenc === 0 ? (
-            <p style={{ margin: 0, fontSize: 13, color: '#2f855a', fontWeight: 600 }}>Ningún documento vencido ni por vencer en los {venc.revisadas} guardias revisados.</p>
+            // Solo se dice «todo bien» en verde si se revisó a casi todos; si no, queda en ámbar con la cobertura.
+            venc.revisadas >= doc.activos * 0.8 ? (
+              <>
+                <p style={{ margin: 0, fontSize: 13, color: '#2f855a', fontWeight: 600 }}>Ningún documento vencido ni por vencer.</p>
+                <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
+              </>
+            ) : (
+              <>
+                <p style={{ margin: 0, fontSize: 13, color: '#4a5568', fontWeight: 600 }}>Sin vencidos entre los revisados.</p>
+                <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
+              </>
+            )
           ) : (
             <>
               <p style={{ margin: '0 0 10px', fontSize: 12.5, color: '#4a5568' }}>
@@ -140,13 +161,14 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
               {venc.porRequisito.slice(0, 6).map((x) => (
                 <BarraH key={x.nombre} etiqueta={x.nombre} valor={x.vencidos + x.porVencer} max={maxVenc} color={x.vencidos > 0 ? '#c53030' : '#d97706'} detalle={`${x.vencidos} vencidos · ${x.porVencer} por vencer`} />
               ))}
+              <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
             </>
           )}
         </Tarjeta>
       </div>
 
       <div className="dash-grid dash-grid--2">
-        <Tarjeta titulo={`Sin carpeta (${doc.sinCarpeta})`} hint="Personal activo al que no se le encontró carpeta en Drive.">
+        <Tarjeta titulo={`Sin carpeta (${doc.sinCarpeta})`} hint="Personal en servicio al que no se le encontró carpeta en Drive.">
           {!doc.leida ? (
             <SinDatos texto="Se verá cuando se lea Drive por primera vez." />
           ) : doc.personasSinCarpeta.length === 0 ? (

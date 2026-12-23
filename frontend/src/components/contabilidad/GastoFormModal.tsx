@@ -1,12 +1,15 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import AyudaTermino from './AyudaTermino';
+import { opcionesSustento, tiposElegibles } from './opcionesCatalogo';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import ProveedorFormModal from './ProveedorFormModal';
 import CampoEmpresa from './CampoEmpresa';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import {
-  actualizarGasto, crearGasto, getProveedores, subirAdjuntoGasto,
-  type FormaPagoGasto, type GastoDetalle, type GastoForm, type Proveedor, type VistaPreviaXml,
+  actualizarGasto, crearGasto, getPosiblesDuplicados, getProveedores, getSugerenciaProveedor, subirAdjuntoGasto,
+  type FormaPagoGasto, type GastoDetalle, type GastoForm, type PosibleDuplicado, type Proveedor, type SugerenciaGasto, type VistaPreviaXml,
 } from '../../services/contabilidad-gastos.service';
 import { ivaDe, normalizarNumero, numeroDe, r2, useCatalogosGastos } from '../../utils/gastos';
 import { hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
@@ -14,11 +17,11 @@ import '../../pages/contabilidad/gastos.css';
 
 const CENTROS_SUGERIDOS = ['Guayaquil', 'Loja', 'Machala', 'Administración', 'Operaciones'];
 const MONTOS = [
-  { k: 'subtotal15', label: 'Base 15 %', ayuda: 'Gravada con IVA 15 %' },
-  { k: 'subtotal5', label: 'Base 5 %', ayuda: 'Gravada con IVA 5 %' },
-  { k: 'subtotal0', label: 'Base 0 %', ayuda: 'Con tarifa 0 %' },
-  { k: 'subtotalNoObjeto', label: 'No objeto de IVA', ayuda: '' },
-  { k: 'subtotalExento', label: 'Exento de IVA', ayuda: '' },
+  { k: 'subtotal15', label: 'Base 15 %', ayuda: 'Lo que cuesta sin IVA y lleva IVA del 15 %. Es lo más común en facturas de compras.' },
+  { k: 'subtotal5', label: 'Base 5 %', ayuda: 'Lo que cuesta sin IVA y lleva IVA del 5 % (algunos materiales de construcción).' },
+  { k: 'subtotal0', label: 'Base 0 %', ayuda: 'Lo que está en la factura con IVA de 0 %: lleva tarifa pero no se cobra IVA (alimentos, medicinas, libros).' },
+  { k: 'subtotalNoObjeto', label: 'No objeto de IVA', ayuda: 'Valores que la ley no considera una venta, por eso no tienen IVA: por ejemplo, el reembolso de gastos o una propina.' },
+  { k: 'subtotalExento', label: 'Exento de IVA', ayuda: 'Valores que la ley libera del IVA aunque sí son una venta: por ejemplo, un servicio de salud o de educación.' },
 ] as const;
 type ClaveMonto = (typeof MONTOS)[number]['k'];
 const ACEPTA = '.pdf,.jpg,.jpeg,.png,.xml,application/pdf,image/jpeg,image/png,text/xml,application/xml';
@@ -28,12 +31,14 @@ const ACEPTA = '.pdf,.jpg,.jpeg,.png,.xml,application/pdf,image/jpeg,image/png,t
  * lo que falta antes de guardar. Con `xml` llega precargado desde una factura electrónica (vista previa antes de guardar).
  */
 export default function GastoFormModal({
-  gasto, xml, archivoXml, proveedorIdInicial, onClose, onGuardado,
+  gasto, xml, archivoXml, proveedorIdInicial, inicial, onClose, onGuardado,
 }: {
   gasto?: GastoDetalle | null;
   xml?: VistaPreviaXml | null;
   archivoXml?: File | null;
   proveedorIdInicial?: number;
+  /** Datos de arranque cuando el gasto sale de otra pantalla (p. ej. una comisión del banco en la Conciliación). */
+  inicial?: { fecha: string; descripcion: string; categoria: string; subtotal0: number; referencia?: string };
   onClose: () => void;
   onGuardado: (g: GastoDetalle, nuevo: boolean, aviso?: string) => void;
 }) {
@@ -49,17 +54,17 @@ export default function GastoFormModal({
   const [tipo, setTipo] = useState(gasto?.tipoComprobante ?? xml?.tipoComprobante ?? '01');
   const [numero, setNumero] = useState(gasto?.numero ?? xml?.numero ?? '');
   const [autorizacion, setAutorizacion] = useState(gasto?.autorizacion ?? xml?.autorizacion ?? '');
-  const [fecha, setFecha] = useState(gasto?.fechaEmision ?? xml?.fechaEmision ?? hoy);
+  const [fecha, setFecha] = useState(gasto?.fechaEmision ?? xml?.fechaEmision ?? inicial?.fecha ?? hoy);
   const [fechaInvalida, setFechaInvalida] = useState(false);
-  const [sustento, setSustento] = useState(gasto?.sustento ?? '02');
-  const [categoria, setCategoria] = useState(gasto?.categoria ?? xml?.categoriaSugerida ?? '');
+  const [sustento, setSustento] = useState(gasto?.sustento ?? '');
+  const [categoria, setCategoria] = useState(gasto?.categoria ?? xml?.categoriaSugerida ?? inicial?.categoria ?? '');
   const [centro, setCentro] = useState(gasto?.centroCosto ?? '');
   const [viajeRef, setViajeRef] = useState(gasto?.viajeRef ?? '');
   const [medioTransp, setMedioTransp] = useState(gasto?.medioTransporte ?? '');
   const esViaje = categoria === 'ALIMENTACION_VIATICOS' || categoria === 'PASAJES';
-  const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? xml?.descripcion ?? '');
+  const [descripcion, setDescripcion] = useState(gasto?.descripcion ?? xml?.descripcion ?? inicial?.descripcion ?? '');
   const inicialMonto = (k: ClaveMonto) => {
-    const v = gasto ? gasto[k] : xml ? xml.subtotales[k] : 0;
+    const v = gasto ? gasto[k] : xml ? xml.subtotales[k] : k === 'subtotal0' ? inicial?.subtotal0 ?? 0 : 0;
     return v ? String(v) : '';
   };
   const [montos, setMontos] = useState<Record<ClaveMonto, string>>(() => ({
@@ -72,9 +77,9 @@ export default function GastoFormModal({
   const [vence, setVence] = useState(gasto?.fechaVencimiento ?? xml?.fechaVencimientoSugerida ?? '');
   const [venceInvalido, setVenceInvalido] = useState(false);
   const [medio, setMedio] = useState(pagoAuto?.medio ?? 'TRANSFERENCIA');
-  const [fechaPago, setFechaPago] = useState(pagoAuto?.fecha ?? '');
+  const [fechaPago, setFechaPago] = useState(pagoAuto?.fecha ?? (inicial ? inicial.fecha : ''));
   const [fechaPagoInvalida, setFechaPagoInvalida] = useState(false);
-  const [referencia, setReferencia] = useState(pagoAuto?.referencia ?? '');
+  const [referencia, setReferencia] = useState(pagoAuto?.referencia ?? inicial?.referencia ?? '');
   const [archivo, setArchivo] = useState<File | null>(archivoXml ?? null);
   const archivoRef = useRef<HTMLInputElement>(null);
   const [guardando, setGuardando] = useState(false);
@@ -87,10 +92,21 @@ export default function GastoFormModal({
   const proveedor = proveedores?.find((p) => String(p.id) === proveedorId) ?? null;
   const opciones = (proveedores ?? []).filter((p) => p.activo || String(p.id) === proveedorId);
 
-  // Categoría habitual del proveedor, si aún no se eligió una.
+  // Sugerencia según cómo se registraron los últimos gastos de este proveedor (con su motivo, siempre editable). Solo al crear:
+  // rellena lo que esté vacío; el sustento solo viene si todos los gastos recientes de esa categoría usaron el mismo.
+  const [sugerencia, setSugerencia] = useState<SugerenciaGasto | null>(xml?.sugerencia?.motivo ? xml.sugerencia : null);
   useEffect(() => {
-    if (!gasto && proveedor?.categoriaDefecto && !categoria) setCategoria(proveedor.categoriaDefecto);
-  }, [proveedor, gasto, categoria]);
+    if (gasto || !proveedorId) { setSugerencia(null); return undefined; }
+    let vivo = true;
+    getSugerenciaProveedor(Number(proveedorId)).then((sg) => {
+      if (!vivo) return;
+      setSugerencia(sg.motivo ? sg : null);
+      if (sg.categoria) setCategoria((c) => c || sg.categoria);
+      if (sg.centroCosto) setCentro((c) => c || sg.centroCosto);
+      if (sg.sustento) setSustento((c) => c || sg.sustento);
+    }).catch((e) => console.error(e));
+    return () => { vivo = false; };
+  }, [proveedorId, gasto]);
 
   const n = (k: ClaveMonto) => numeroDe(montos[k]);
   const montosMalos = MONTOS.filter((m) => n(m.k) === null).map((m) => m.k);
@@ -102,6 +118,20 @@ export default function GastoFormModal({
   const ivaFuera = ivaNum !== null && Math.abs(ivaNum - ivaCalc) > 0.05;
   const subtotal = r2(MONTOS.reduce((s, m) => s + val(m.k), 0));
   const total = r2(subtotal + (ivaNum ?? 0));
+
+  // Aviso (no bloqueo) de un gasto parecido ya registrado: mismo proveedor y total, fecha a menos de 3 días y otro número.
+  const [parecidos, setParecidos] = useState<PosibleDuplicado[]>(xml?.posiblesDuplicados ?? []);
+  useEffect(() => {
+    const nro = numero.trim();
+    if (!proveedorId || !(total > 0) || !fecha || fechaInvalida) { setParecidos([]); return undefined; }
+    let vivo = true;
+    const espera = setTimeout(() => {
+      getPosiblesDuplicados({ proveedorId: Number(proveedorId), total, fecha, numero: nro, excepto: gasto?.id })
+        .then((l) => { if (vivo) setParecidos(l); })
+        .catch((e) => console.error(e));
+    }, 400);
+    return () => { vivo = false; clearTimeout(espera); };
+  }, [proveedorId, total, fecha, numero, fechaInvalida, gasto?.id]);
 
   const conSerie = !cat || cat.tiposConSerie.includes(tipo);
   const pideAutorizacion = !!cat && cat.tiposConAutorizacion.includes(tipo);
@@ -123,6 +153,7 @@ export default function GastoFormModal({
     // Una fecha imposible (31/02) deja `fecha` vacía: se pide «Revisar», no «Falta», porque sí se escribió algo.
     if (fechaInvalida || fechaFutura) f.push({ id: 'gasto-fecha', etiqueta: 'Fecha de emisión', tipo: 'revisar' });
     else if (!fecha) f.push({ id: 'gasto-fecha', etiqueta: 'Fecha de emisión' });
+    if (!sustento) f.push({ id: 'gasto-sustento', etiqueta: 'Sustento' });
     if (!categoria) f.push({ id: 'gasto-categoria', etiqueta: 'Categoría' });
     if (montosMalos.length) f.push({ id: `gasto-${montosMalos[0]}`, etiqueta: 'Valores', tipo: 'revisar' });
     else if (subtotal <= 0) f.push({ id: 'gasto-subtotal15', etiqueta: 'Valores' });
@@ -176,7 +207,7 @@ export default function GastoFormModal({
 
   return (
     <>
-      <FormModal
+      <FormModal avisarAlDescartar
         title={gasto ? `Editar gasto ${gasto.numero}` : xml ? 'Revisar factura importada' : 'Registrar gasto'}
         descripcion={xml
           ? 'Estos datos salieron del XML. Revísalos, completa la categoría y guarda: nada se registra hasta que pulses «Guardar gasto».'
@@ -198,6 +229,14 @@ export default function GastoFormModal({
           </div>
         )}
 
+        {parecidos.length > 0 && (
+          <div className="gasto-nota gasto-nota--aviso" role="status">
+            <strong>Se parece a un gasto ya registrado.</strong> Mismo proveedor y mismo total, con fecha dentro de 3 días antes o después, pero otro número:
+            <ul>{parecidos.map((p) => <li key={p.id}>{p.numero} del {textoDia(p.fechaEmision)} por {dinero(p.total)}</li>)}</ul>
+            Si es el mismo comprobante, no lo guardes dos veces; si es otro, puedes continuar.
+          </div>
+        )}
+
         <div className="form-row">
           <div id="gasto-empresa" className={clase('gasto-empresa') ? 'gasto-campo-error' : undefined} style={{ flex: 1 }}>
             <CampoEmpresa valor={emisorId} onChange={setEmisorId} etiqueta="Empresa" soloLectura={!!gasto}
@@ -211,19 +250,19 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
             <label htmlFor="gasto-proveedor">Proveedor *</label>
-            <select id="gasto-proveedor" className={clase('gasto-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
+            <SelectPropio id="gasto-proveedor" buscable placeholderBusqueda="Buscar por nombre o RUC..." className={clase('gasto-proveedor')} value={proveedorId} onChange={(e) => setProveedorId(e.target.value)} disabled={proveedores === null}>
               <option value="">{proveedores === null ? 'Cargando...' : 'Elegir proveedor...'}</option>
               {opciones.map((p) => <option key={p.id} value={p.id}>{`${p.razonSocial} · ${p.identificacion}`}</option>)}
-            </select>
+            </SelectPropio>
             <p className="gasto-ayuda">
               ¿No está en la lista? <button type="button" className="gasto-inline-btn" onClick={() => setNuevoProveedor(true)}>Crear proveedor</button>
             </p>
           </div>
           <div className="form-group">
             <label htmlFor="gasto-tipo">Tipo de comprobante *</label>
-            <select id="gasto-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
-              {cat ? Object.entries(cat.tiposComprobante).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
-            </select>
+            <SelectPropio id="gasto-tipo" value={tipo} onChange={(e) => setTipo(e.target.value)}>
+              {cat ? tiposElegibles(cat.tiposComprobante, tipo).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={tipo}>{tipo}</option>}
+            </SelectPropio>
           </div>
         </div>
 
@@ -238,7 +277,7 @@ export default function GastoFormModal({
             </p>
           </div>
           <div className="form-group">
-            <label htmlFor="gasto-aut">{pideAutorizacion ? 'Autorización del SRI *' : 'Autorización del SRI'}</label>
+            <label htmlFor="gasto-aut">{pideAutorizacion ? 'Autorización del SRI *' : 'Autorización del SRI'} <AyudaTermino titulo="Autorización del SRI">Es el número largo (de 10 a 49 dígitos) que el SRI le da a cada factura electrónica; sale en el XML o en el PDF del proveedor.</AyudaTermino></label>
             <input id="gasto-aut" className={clase('gasto-aut', autMala)} value={autorizacion} onChange={(e) => setAutorizacion(e.target.value)}
               placeholder="Ej: 1123456789 o los 49 dígitos" inputMode="numeric" maxLength={60} autoComplete="off" />
             <p className={autMala ? 'gasto-ayuda gasto-ayuda--error' : 'gasto-ayuda'}>{autMala ? 'Son 10 dígitos (impreso) o 49 (electrónico), solo números.' : 'En la electrónica es la clave de acceso.'}</p>
@@ -254,21 +293,23 @@ export default function GastoFormModal({
 
         <div className="form-row">
           <div className="form-group" style={{ flex: 2 }}>
-            <label htmlFor="gasto-sustento">Sustento tributario *</label>
-            <select id="gasto-sustento" value={sustento} onChange={(e) => setSustento(e.target.value)}>
-              {cat ? Object.entries(cat.sustentos).map(([k, v]) => <option key={k} value={k}>{`${k} · ${v}`}</option>) : <option value={sustento}>{sustento}</option>}
-            </select>
+            <label htmlFor="gasto-sustento">Sustento tributario * <AyudaTermino titulo="Sustento tributario">Le dice al SRI para qué sirve este comprobante. «01» (crédito tributario) deja descontar el IVA de esta compra de tu IVA por pagar; «02» (costo o gasto) solo sirve para el impuesto a la renta. Si dudas, pregunta a tu contador.</AyudaTermino></label>
+            <SelectPropio id="gasto-sustento" className={`${clase('gasto-sustento') ?? ''} sel-propio--largo`.trim()} value={sustento} onChange={(e) => setSustento(e.target.value)}>
+              <option value="">Elegir...</option>
+              {cat ? opcionesSustento(cat.sustentos) : <option value={sustento}>{sustento}</option>}
+            </SelectPropio>
             <p className="gasto-ayuda">Código del SRI. Lo usual en un gasto de la empresa: 01 si da crédito tributario de IVA, 02 si no.</p>
           </div>
           <div className="form-group">
             <label htmlFor="gasto-categoria">Categoría *</label>
-            <select id="gasto-categoria" className={clase('gasto-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+            <SelectPropio id="gasto-categoria" className={clase('gasto-categoria')} value={categoria} onChange={(e) => setCategoria(e.target.value)}>
               <option value="">Elegir...</option>
               {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-            </select>
+            </SelectPropio>
+            {sugerencia && !gasto && categoria === sugerencia.categoria && <p className="gasto-ayuda gasto-ayuda--sugerencia">{sugerencia.categoria ? 'Sugerido: ' : ''}{sugerencia.motivo}</p>}
           </div>
           <div className="form-group">
-            <label htmlFor="gasto-centro">Centro de costo</label>
+            <label htmlFor="gasto-centro">Centro de costo <AyudaTermino titulo="Centro de costo">Una etiqueta propia para saber a qué área o proyecto se le carga este gasto (por ejemplo «Custodias» u «Oficina»). Es opcional.</AyudaTermino></label>
             <input id="gasto-centro" list="gasto-centros" value={centro} onChange={(e) => setCentro(e.target.value)} maxLength={80} placeholder="Ej: Guayaquil" />
             <datalist id="gasto-centros">{CENTROS_SUGERIDOS.map((c) => <option key={c} value={c} />)}</datalist>
           </div>
@@ -284,10 +325,10 @@ export default function GastoFormModal({
             {categoria === 'PASAJES' && (
               <div className="form-group">
                 <label htmlFor="gasto-medio-transp">Medio de transporte</label>
-                <select id="gasto-medio-transp" value={medioTransp} onChange={(e) => setMedioTransp(e.target.value)}>
+                <SelectPropio id="gasto-medio-transp" value={medioTransp} onChange={(e) => setMedioTransp(e.target.value)}>
                   <option value="">Sin indicar</option>
                   {Object.entries(cat?.mediosTransporte ?? {}).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </SelectPropio>
               </div>
             )}
           </div>
@@ -302,7 +343,7 @@ export default function GastoFormModal({
         <div className="gasto-montos">
           {MONTOS.map((m) => (
             <div className="form-group" key={m.k}>
-              <label htmlFor={`gasto-${m.k}`}>{m.label}</label>
+              <label htmlFor={`gasto-${m.k}`}>{m.label} <AyudaTermino titulo={m.label}>{m.ayuda}</AyudaTermino></label>
               <input id={`gasto-${m.k}`} className={n(m.k) === null ? 'gasto-campo-error' : clase(`gasto-${m.k}`)} value={montos[m.k]}
                 onChange={(e) => setMontos((x) => ({ ...x, [m.k]: e.target.value }))} inputMode="decimal" placeholder="0.00" autoComplete="off" />
             </div>
@@ -333,14 +374,14 @@ export default function GastoFormModal({
         <div className="form-row">
           <div className="form-group">
             <label htmlFor="gasto-forma">Forma de pago *</label>
-            <select id="gasto-forma" value={formaPago} onChange={(e) => {
+            <SelectPropio id="gasto-forma" value={formaPago} onChange={(e) => {
               const f = e.target.value as FormaPagoGasto;
               setFormaPago(f);
               if (f === 'CREDITO' && !vence && fecha && plazo) setVence(sumarDias(fecha, plazo));
             }}>
               <option value="CONTADO">Contado (ya se pagó)</option>
               <option value="CREDITO">Crédito (se paga después)</option>
-            </select>
+            </SelectPropio>
           </div>
           {formaPago === 'CREDITO' ? (
             <div className="form-group">
@@ -360,9 +401,9 @@ export default function GastoFormModal({
             <>
               <div className="form-group">
                 <label htmlFor="gasto-medio">Medio de pago *</label>
-                <select id="gasto-medio" value={medio} onChange={(e) => setMedio(e.target.value)}>
+                <SelectPropio id="gasto-medio" value={medio} onChange={(e) => setMedio(e.target.value)}>
                   {cat && Object.entries(cat.mediosPago).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-                </select>
+                </SelectPropio>
               </div>
               <div className="form-group">
                 <label htmlFor="gasto-fechapago">Fecha del pago</label>

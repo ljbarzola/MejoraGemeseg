@@ -13,6 +13,7 @@ import { CPSupervisionModule } from './supervision/supervision.module';
 import { CPDashboardModule } from './dashboard/cp-dashboard.module';
 import { CPLlegadasModule } from './llegadas/llegadas.module';
 import { GuardiaModule } from './guardia/guardia.module';
+import { CPCobrosModule } from './cobros/cp-cobros.module';
 
 @Module({
   imports: [
@@ -24,6 +25,7 @@ import { GuardiaModule } from './guardia/guardia.module';
     // App del guardia (/guardia): marca, novedades, rondas, visitas y pánico desde el celular del guardia.
     GuardiaModule,
     CPDashboardModule,
+    CPCobrosModule,
     CPEntidadesModule,
     CPContratosModule,
     CPPuestosModule,

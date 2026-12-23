@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal from '../common/FormModal';
 import {
   actualizarClienteContab,
@@ -66,17 +67,17 @@ export default function ClienteFiscalModal({
     return (
       <div className="form-group">
         <label>{c.label}</label>
-        <select value={extra[clave]} onChange={(e) => setExtra({ ...extra, [clave]: e.target.value })}>
+        <SelectPropio value={extra[clave]} onChange={(e) => setExtra({ ...extra, [clave]: e.target.value })}>
           <option value="">Sin definir</option>
           {opciones.map((o) => <option key={o.key} value={o.key}>{o.label}</option>)}
           {fuera && <option value={extra[clave]}>{extra[clave]}</option>}
-        </select>
+        </SelectPropio>
       </div>
     );
   };
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Datos para facturar: ${cliente.name}`}
       descripcion="Los mismos datos que se ven en Ventas. Aquí solo se corrigen los fiscales y de contacto; el nombre y el resto de la ficha se editan en Ventas."
       onClose={onClose}
@@ -89,10 +90,10 @@ export default function ClienteFiscalModal({
       <div className="form-row">
         <div className="form-group">
           <label>Tipo de identificación</label>
-          <select value={tipoIdentificacion} onChange={(e) => setTipoIdentificacion(e.target.value)}>
+          <SelectPropio value={tipoIdentificacion} onChange={(e) => setTipoIdentificacion(e.target.value)}>
             <option value="">Elegir...</option>
             {Object.entries(TIPO_ID_LABEL).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label>RUC o cédula</label>

@@ -93,6 +93,7 @@
   background: #c53030; color: #fff; font-size: 0.85rem; transition: left 0.25s ease;
 }
 .monitoreo-franja-texto { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.franja-corto { display: none; }
 .monitoreo-franja-guias { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 0.8rem; opacity: 0.92; }
 .monitoreo-franja-botones { display: flex; align-items: center; gap: 6px; flex: none; }
 .monitoreo-franja-btn {
@@ -106,9 +107,27 @@
 .monitoreo-franja-btn--aviso:hover { background: #fefcbf; }
 body.monitoreo-franja-activa .main-content { padding-top: var(--franja-alarma-alto); }
 @media (max-width: 768px) {
-  .monitoreo-franja { left: 0; padding-left: 60px; }
-  .monitoreo-franja-guias, .monitoreo-franja-btn--detalle { display: none; }
-  body.monitoreo-franja-activa .main-content { padding-top: calc(56px + var(--franja-alarma-alto)); }
+  /* En celular la franja ocupa la misma banda de 56 px de arriba donde ya van el botón del menú (izquierda) y la campana
+     (derecha). Esos botones NO se mueven: la franja les deja su lugar a los lados, cabe en el ancho y no deja hueco blanco
+     debajo. Lleva texto («1 alarma sin atender», «Ver», «Monitoreo»); solo el sonido va con ícono. */
+  /* Dos renglones: arriba el texto, entre el botón del menú y la campana (que están fijos en la banda de 56 px y NO se
+     mueven); abajo los botones, todos con su nombre, que no dejan nada tapado ni cortado. */
+  /* Nunca más ancha que la pantalla, pase lo que pase con su contenido: no ensancha la página ni se sale por un lado. */
+  .monitoreo-franja { left: 0; right: 0; width: 100%; max-width: 100vw; contain: paint; height: 92px; z-index: 250; padding: 0 12px 10px; gap: 0; flex-wrap: wrap; align-content: flex-start; }
+  .monitoreo-alarma-capa { max-width: 100vw; }
+  .monitoreo-franja-guias, .monitoreo-franja .monitoreo-campana { display: none; }
+  .monitoreo-franja-texto { flex: 1 1 100%; height: 56px; display: flex; align-items: center; box-sizing: border-box; padding: 0 56px 0 52px; white-space: normal; line-height: 1.15; overflow: visible; text-overflow: clip; }
+  .monitoreo-franja-texto strong { font-size: 0.86rem; }
+  .monitoreo-franja-botones { flex: 1 1 100%; justify-content: flex-end; gap: 8px; }
+  /* Si el sonido está bloqueado, el botón que importa es «Activar sonido»: «Silenciar» sobra. */
+  .monitoreo-franja-botones:has(.monitoreo-franja-btn--aviso) .monitoreo-franja-btn:last-child { display: none; }
+  .franja-largo { display: none; }
+  .franja-corto { display: inline; }
+  .monitoreo-franja-btn { padding: 0 10px; height: 32px; font-size: 0.8rem; }
+  body.monitoreo-franja-activa .main-content { padding-top: 92px; }
+  /* Ventana completa en celular: cabe en la pantalla, con su botón «Minimizar» siempre a la vista. */
+  .monitoreo-alarma-capa { padding: 10px; }
+  .monitoreo-alarma-tarjeta { max-height: calc(100dvh - 20px); }
 }
 @media print { .monitoreo-franja { display: none; } body.monitoreo-franja-activa .main-content { padding-top: 0; } }
 

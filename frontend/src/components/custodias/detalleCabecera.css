@@ -9,3 +9,12 @@
   .cdm-cab .modal-close { order: 2; flex: 0 0 auto; }
   .cdm-cab-acc > button:not(.modal-close) { order: 3; flex: 1 1 auto; justify-content: center; }
 }
+
+/* Celular (2026-12-22): «Enviar al cliente», «Novedad» y «Reporte» van en el menú «Acciones»; en pantalla ancha, los tres botones. */
+.cdm-solo-cel { display: none; }
+@media (max-width: 640px) {
+  .cdm-solo-pc { display: none !important; }
+  .cdm-solo-cel { display: inline-flex; order: 3; flex: 1 1 auto; }
+  .cdm-solo-cel > * { width: 100%; }
+  .cdm-solo-cel .btn-secondary { width: 100%; justify-content: center; }
+}
