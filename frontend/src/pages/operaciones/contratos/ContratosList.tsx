@@ -13,6 +13,7 @@ import OperacionesPageHeader from '../../../components/operaciones/OperacionesPa
 import AvisoDatosPendientes from '../../../components/datos-pendientes/AvisoDatosPendientes';
 import CPComoFunciona from '../../../components/contratacion-publica/CPComoFunciona';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { filtrosDeEnlace, idsDeEnlace } from '../../../utils/enlacesDashboardCP';
@@ -166,7 +167,7 @@ export default function ContratosList() {
               {enCP && <CPComoFunciona pantalla="contratos" />}
               {canEdit && !enCP && (
                 <button className="btn-secondary" onClick={() => setImportando(true)}>
-                  <FileSpreadsheet size={16} /> Importar desde Excel
+                  <FileSpreadsheet size={16} /> <span>Importar <span className="txt-solo-escritorio">desde </span>Excel</span>
                 </button>
               )}
               {canEdit && (
@@ -206,6 +207,7 @@ export default function ContratosList() {
               if (!guardado) setError('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');
             }}
           />
+          <FiltrarOrdenarMovil cf={cf} ordenDe={ordenDe} ordenables={['numero', 'entidad', 'tipo', 'objeto', 'provincia', 'puestos', 'fechaInicio', 'fechaFin', 'estado']} resultados={filas.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
         </div>
       </div>

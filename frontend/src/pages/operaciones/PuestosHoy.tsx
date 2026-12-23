@@ -591,6 +591,8 @@ export default function PuestosHoy() {
           }
           limpiador={<ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />}
           chipsFiltros={<ChipsFiltros cf={cf} />}
+          cf={cf}
+          nPuestos={cf.filas.length}
           puedeFaltas={puedeFaltas}
           onCubrir={() => setCubriendo(true)}
           grupos={grupos}

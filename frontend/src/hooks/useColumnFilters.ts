@@ -61,6 +61,8 @@ function ordenarFilas<T>(filas: T[], c: ColumnaFiltro<T>, dir: SortDirection): T
 export interface ControlFiltros {
   /** ¿Esta columna tiene filtro declarado? (Si no, `<ColumnFilter>` no dibuja nada.) */
   tiene: (key: string) => boolean;
+  /** Las columnas con filtro declarado, en su orden (la hoja «Filtrar y ordenar» del celular las lista). */
+  columnas: () => { key: string; etiqueta: string; tipo: TipoFiltroColumna }[];
   etiqueta: (key: string) => string;
   tipo: (key: string) => TipoFiltroColumna | undefined;
   /** El filtro activo de la columna, o undefined. */
@@ -183,6 +185,7 @@ export function useColumnFilters<T>(
     limpiar,
     fijar,
     tiene: (key) => !!col(key),
+    columnas: () => columnasRef.current.map((c) => ({ key: c.key, etiqueta: c.etiqueta, tipo: c.tipo })),
     etiqueta: (key) => col(key)?.etiqueta ?? key,
     tipo: (key) => col(key)?.tipo,
     sinFecha: (key) => col(key)?.sinFecha,

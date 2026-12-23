@@ -28,6 +28,7 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import OpenFolderButton from '../../components/common/OpenFolderButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { diaDe, fechaDia } from '../../components/personal/padron/fechas';
 
@@ -312,6 +313,7 @@ export default function AdministrativeStaff() {
                   onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
                 />
               )}
+              <FiltrarOrdenarMovil cf={cf} ordenDe={ordenDe} resultados={filasVisibles.length} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
             </div>
           </div>

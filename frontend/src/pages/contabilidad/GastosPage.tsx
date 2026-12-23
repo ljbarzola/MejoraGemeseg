@@ -6,6 +6,7 @@ import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import FiltroFecha from '../../components/common/FiltroFecha';
@@ -269,6 +270,7 @@ export default function GastosPage() {
             <div className="filter-bar-actions">
               <ColumnPickerMenu columns={columnasDisponibles} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                 fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+              <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
               <ExportTableButton titulo="Gastos" columns={[{ key: 'fecha', label: 'Fecha' }, { key: 'ruc', label: 'RUC o cédula' }, ...columnasDisponibles]}
                 defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valor} />

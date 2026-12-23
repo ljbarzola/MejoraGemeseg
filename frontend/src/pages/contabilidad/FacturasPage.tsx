@@ -6,6 +6,7 @@ import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ContratosMesTab from '../../components/contabilidad/ContratosMesTab';
 import OportunidadFacturarModal from '../../components/contabilidad/OportunidadFacturarModal';
 import ViajesFacturarTab from '../../components/contabilidad/ViajesFacturarTab';
@@ -320,6 +321,7 @@ export default function FacturasPage() {
                 fixedLabel="Número"
                 onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
               />
+              <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
               <ExportTableButton
                 titulo="Facturas"
@@ -561,6 +563,7 @@ function PorFacturarTabla({
             fixedLabel="Oportunidad"
             onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
           />
+          <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton titulo="Por facturar" columns={COLUMNAS_PF_EXPORTAR} defaultKeys={['oportunidad', ...visibles]} rows={filas} getValue={valorExportar} />
         </div>

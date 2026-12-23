@@ -8,6 +8,7 @@ import FormModal from '../../components/common/FormModal';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -335,6 +336,7 @@ export default function ConciliacionPage() {
             <div className="filter-bar-actions">
               <ColumnPickerMenu columns={COLUMNAS_TABLA} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                 fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+              <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
               <ExportTableButton
                 titulo={`Conciliación ${detalle?.extracto.nombre ?? ''}`.trim()}

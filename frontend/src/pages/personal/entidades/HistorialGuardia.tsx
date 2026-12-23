@@ -247,8 +247,8 @@ export default function HistorialGuardia() {
             <button type="button" className="btn-secondary" onClick={() => setShowConfigSistemas(true)} title="Los sistemas por donde se registran las entradas y salidas">
               <Settings size={16} /> Sistemas de ingreso y salida
             </button>
-            <button className="btn-secondary" onClick={load} disabled={loading}>
-              <RefreshCw size={16} className={loading ? 'spin' : undefined} /> {loading ? 'Cargando...' : 'Actualizar'}
+            <button className="btn-secondary" onClick={load} disabled={loading} title="Actualizar el historial" aria-label="Actualizar el historial">
+              <RefreshCw size={16} className={loading ? 'spin' : undefined} /> <span className="txt-solo-escritorio">{loading ? 'Cargando...' : 'Actualizar'}</span>
             </button>
           </>
         }

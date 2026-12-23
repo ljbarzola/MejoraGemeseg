@@ -8,6 +8,7 @@ import ErrorBanner from '../common/ErrorBanner';
 import ConfirmDialog from '../common/ConfirmDialog';
 import FormModal from '../common/FormModal';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import ExportTableButton from '../common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
@@ -242,6 +243,7 @@ export default function CajaChicaDetalle({
                 <div className="filter-bar-actions">
                   <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                     fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+                  <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
                   <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
                   <ExportTableButton titulo={`Caja chica ${caja.nombre}`} columns={[{ key: 'fecha', label: 'Fecha' }, ...COLUMNAS]}
                     defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valor} />

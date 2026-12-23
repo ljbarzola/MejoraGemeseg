@@ -8,6 +8,7 @@ import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import { PorCobrarTab, RecordatoriosEnviadosTab } from '../../components/contabilidad/RecordatoriosCobro';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -222,6 +223,7 @@ export default function CobrosPage() {
             fixedLabel="Fecha"
             onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
           />
+          <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton titulo="Cobros" columns={COLUMNAS_EXPORTAR} defaultKeys={['fecha', ...visibles]} rows={filas} getValue={valorExportar} />
         </div>

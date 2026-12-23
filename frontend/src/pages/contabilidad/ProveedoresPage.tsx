@@ -5,6 +5,7 @@ import { Pencil, Receipt, UserPlus } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ExportTableButton from '../../components/common/ExportTableButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -176,6 +177,7 @@ export default function ProveedoresPage() {
         <div className="filter-bar-actions">
           <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
             fixedLabel="Proveedor" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+          <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton titulo="Proveedores" columns={[{ key: 'nombre', label: 'Proveedor' }, { key: 'tipo', label: 'Tipo de identificación' }, ...COLUMNAS]}
             defaultKeys={['nombre', ...visibles]} rows={filas} getValue={valor} />

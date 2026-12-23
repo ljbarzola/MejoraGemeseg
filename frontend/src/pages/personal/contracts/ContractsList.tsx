@@ -11,6 +11,7 @@ import { fechaDia } from '../../../components/personal/padron/fechas';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
@@ -220,6 +221,7 @@ export default function ContractsList() {
                   fixedLabel="Guardia"
                   onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
                 />
+                <FiltrarOrdenarMovil cf={cf} resultados={filas.length} />
                 <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
               </div>
             </div>

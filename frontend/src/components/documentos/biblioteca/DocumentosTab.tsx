@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
 import { ExternalLink, Eye, History, Pencil, Plus, RefreshCw, ShieldCheck, Upload, X } from 'lucide-react';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../common/FiltrarOrdenarMovil';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
 import ColumnPickerMenu from '../../common/ColumnPickerMenu';
 import ExportTableButton from '../../common/ExportTableButton';
@@ -398,6 +399,7 @@ export default function DocumentosTab({
               if (!guardado) setError('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');
             }}
           />
+          <FiltrarOrdenarMovil cf={cf} ordenDe={(k) => cf.ordenDe(k, k === 'estado' ? ['Más urgente primero', 'Menos urgente primero'] : undefined)} resultados={visibles.length} />
           <ClearFiltersButton onClear={limpiar} disabled={!hayFiltros} />
           <ExportTableButton
             titulo="Documentos"

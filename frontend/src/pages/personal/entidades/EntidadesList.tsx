@@ -26,6 +26,7 @@ import {
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import AvisoCorto from '../../../components/personal/AvisoCorto';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -373,7 +374,7 @@ export default function EntidadesList() {
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
             <Building2 size={16} /> Catálogo de Entidades ({visibleEntidades.length})
           </h2>
-          <div style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div className="barra-lista-movil" style={{ display: 'flex', gap: '10px', flexWrap: 'wrap', alignItems: 'center' }}>
             <input
               type="text"
               aria-label="Buscar entidad"
@@ -390,6 +391,7 @@ export default function EntidadesList() {
               fixedLabel="Entidad"
               onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
             />}
+            <FiltrarOrdenarMovil cf={cf} resultados={visibleEntidades.length} />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!cf.hayFiltros && !busqueda} />
             {puedeIrACP && (
               <button className="btn-secondary" style={{ display: 'flex', alignItems: 'center', gap: '6px', padding: '6px 14px', fontSize: '0.78rem' }} onClick={() => navigate('/contratacion-publica/entidades', { state: { from: location.pathname } })} title="Las entidades nuevas se crean en Contratación Pública">

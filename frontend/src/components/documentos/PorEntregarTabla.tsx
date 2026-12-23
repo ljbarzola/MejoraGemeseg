@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { Search, Upload } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
@@ -153,6 +154,7 @@ export default function PorEntregarTabla({
               if (!guardado) setAviso('Se aplicó en este navegador, pero no se pudo guardar en tu cuenta.');
             }}
           />
+          <FiltrarOrdenarMovil cf={cf} ordenDe={(k) => ordenDe(k, k === 'prioridad' ? ['Más urgente primero', 'Menos urgente primero'] : undefined)} ordenables={['nombre', 'aplica', 'pidio', 'fechaLimite', { key: 'prioridad', etiqueta: 'Estado' }]} resultados={ordenadas.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
           <ExportTableButton titulo="Documentos para mí" columns={COLS} defaultKeys={COLS.map((c) => c.key)} rows={ordenadas} getValue={textoExportar} />
         </div>

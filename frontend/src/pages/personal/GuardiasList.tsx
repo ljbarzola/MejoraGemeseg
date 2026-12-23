@@ -6,6 +6,7 @@ import OperacionesPageHeader from '../../components/operaciones/OperacionesPageH
 import GuardiaFechaIngresoModal from '../../components/personal/GuardiaFechaIngresoModal';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../components/custodias/EmpleadoSelect';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
@@ -1027,6 +1028,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
               fixedLabel="Apellidos"
               onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
             />
+            <FiltrarOrdenarMovil cf={cf} ordenDe={(k) => ordenDe(k, ORDEN_CALCULADAS[k])} resultados={filasOrdenadas.length} />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
             <button className="btn-secondary btn-exportar" onClick={() => setShowExportModal(true)} disabled={filtered.length === 0} aria-label="Exportar" title="Exportar la lista" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <ArrowDownToLine size={16} aria-hidden /> <span className="btn-exportar-txt">Exportar</span>

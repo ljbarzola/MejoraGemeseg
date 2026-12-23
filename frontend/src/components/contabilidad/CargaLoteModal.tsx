@@ -10,6 +10,7 @@ import ConfirmDialog from '../common/ConfirmDialog';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../common/FiltrarOrdenarMovil';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
@@ -460,6 +461,7 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
             <div className="filter-bar-actions" style={{ marginLeft: 'auto' }}>
               <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
                 fixedLabel="Marcar" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+              <FiltrarOrdenarMovil cf={cf} resultados={cf.filas.length} />
               <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
             </div>
           </div>

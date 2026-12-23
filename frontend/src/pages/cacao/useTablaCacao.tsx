@@ -2,6 +2,7 @@ import { Children, isValidElement, useEffect, useMemo, useState, type CSSPropert
 import { Download, Search } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
@@ -310,29 +311,39 @@ export function useTablaCacao<T>({
     </label>
   );
 
+  // En el celular (≤ 768 px) «Filtrar y ordenar» va junto a «Columnas»: las tarjetas no tienen cabecera donde ordenar y filtrar.
   const selectorColumnas = (
-    <ColumnPickerMenu
-      columns={columnas.map((c) => ({ key: c.key, label: c.label }))}
-      visible={columnPrefs.visible}
-      pinned={columnPrefs.pinned}
-      maxPinned={columnPrefs.maxPinned}
-      fixedLabel={principal.label}
-      onApply={async (keys, fijas) => { await columnPrefs.set(keys, fijas); }}
-    />
+    <>
+      <FiltrarOrdenarMovil
+        cf={cf}
+        ordenDe={ordenDe}
+        ordenables={[principal, ...columnas].filter((c) => c.orden).map((c) => ({ key: c.key, etiqueta: c.label }))}
+        resultados={ordenadas.length}
+      />
+      <ColumnPickerMenu
+        columns={columnas.map((c) => ({ key: c.key, label: c.label }))}
+        visible={columnPrefs.visible}
+        pinned={columnPrefs.pinned}
+        maxPinned={columnPrefs.maxPinned}
+        fixedLabel={principal.label}
+        onApply={async (keys, fijas) => { await columnPrefs.set(keys, fijas); }}
+      />
+    </>
   );
 
   // Siempre visible (no aparece ni desaparece): se desactiva cuando no hay filas que exportar.
   const botonExportar = (
     <button
       type="button"
-      className="btn-secondary"
+      className="btn-secondary btn-exportar"
+      aria-label="Exportar"
       onClick={exportar}
       disabled={exportando || ordenadas.length === 0}
       title={falloExportar ? 'No se pudo exportar. Inténtalo de nuevo.' : 'Descarga en una hoja de cálculo lo que ves en la tabla'}
       style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', ...(falloExportar ? { color: '#c53030' } : {}) }}
     >
       <Download size={14} aria-hidden />
-      {exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar'}
+      <span className="btn-exportar-txt">{exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar'}</span>
     </button>
   );
 

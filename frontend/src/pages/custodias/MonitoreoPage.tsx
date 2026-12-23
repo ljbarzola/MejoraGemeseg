@@ -3,6 +3,7 @@ import { Check, Copy, Phone, Play, RefreshCw, Volume2, VolumeX } from 'lucide-re
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import SoloAdminDialog from '../../components/common/SoloAdminDialog';
@@ -448,6 +449,7 @@ export default function MonitoreoPage() {
             fixedLabel="Guía"
             onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
           />
+          <FiltrarOrdenarMovil cf={cf} resultados={filasVisibles.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
         </div>
       </div>

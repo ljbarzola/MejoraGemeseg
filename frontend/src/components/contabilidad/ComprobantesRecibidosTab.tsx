@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { CheckCheck, RefreshCw, Undo2 } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
@@ -107,6 +108,7 @@ export default function ComprobantesRecibidosTab({ puedeEscribir, recarga, onCam
         <div className="filter-bar-actions" style={{ marginLeft: 'auto' }}>
           <ColumnPickerMenu columns={COLUMNAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
             fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
+          <FiltrarOrdenarMovil cf={cf} />
           <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
         </div>
       </div>

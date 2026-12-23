@@ -4,6 +4,8 @@ import {
   BookOpen, CalendarDays, Camera, ChevronDown, CircleCheck, Clock, Hourglass, MapPin, Minus, SlidersHorizontal, UserCheck, UserX, Users,
 } from 'lucide-react';
 import SelectorPropio from '../../components/common/SelectorPropio';
+import { HojaFiltrarOrdenar } from '../../components/common/FiltrarOrdenarMovil';
+import type { ColumnFilters } from '../../hooks/useColumnFilters';
 import SelectorDia from '../../components/bitacora/SelectorDia';
 import TabsDeslizables from '../../components/common/TabsDeslizables';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
@@ -108,6 +110,10 @@ export interface PuestosHoyMovilProps {
   selectorColumnas: ReactNode;
   limpiador: ReactNode;
   chipsFiltros: ReactNode;
+  /** Filtros de columna (Estado, Contrato, Quién está): en el celular se eligen en la hoja «Filtrar». */
+  cf: ColumnFilters<FilaPuesto>;
+  /** Cuántos puestos quedan a la vista. */
+  nPuestos: number;
   puedeFaltas: boolean;
   onCubrir: () => void;
   grupos: GrupoContrato[];
@@ -233,7 +239,8 @@ function resumenOrden(enOrden: number, total: number): { texto: string; tono: To
 
 export default function PuestosHoyMovil(props: PuestosHoyMovilProps) {
   const [filtros, setFiltros] = useState(false);
-  const nFiltros = (props.tipo ? 1 : 0) + (props.buscar.trim() ? 1 : 0);
+  const [hoja, setHoja] = useState(false);
+  const nFiltros = (props.tipo ? 1 : 0) + (props.buscar.trim() ? 1 : 0) + props.cf.chips.length;
   return (
     <div className="phm" style={{ opacity: props.cargando ? 0.6 : 1 }}>
       <div className="phm-cab">
@@ -279,6 +286,9 @@ export default function PuestosHoyMovil(props: PuestosHoyMovilProps) {
             <span>Buscar</span>
             <input type="text" className="admin-search" placeholder="Puesto, guardia o entidad" aria-label="Buscar puesto, guardia o entidad" value={props.buscar} onChange={(e) => props.onBuscar(e.target.value)} />
           </label>
+          <button type="button" className="btn-secondary phm-libres" onClick={() => setHoja(true)} aria-haspopup="dialog">
+            <SlidersHorizontal size={15} aria-hidden />Estado, contrato y quién está{props.cf.chips.length > 0 ? ` · ${props.cf.chips.length}` : ''}
+          </button>
           {props.nLibres !== null && (
             <button type="button" className="btn-secondary phm-libres" onClick={props.onLibres} data-testid="libres-hoy-btn">
               <UserCheck size={15} aria-hidden />{props.esHoy ? 'Ver guardias libres hoy' : 'Ver guardias libres ese día'} ({props.nLibres})
@@ -286,6 +296,7 @@ export default function PuestosHoyMovil(props: PuestosHoyMovilProps) {
           )}
         </div>
       )}
+      {hoja && <HojaFiltrarOrdenar cf={props.cf} soloFiltros resultados={props.nPuestos} onCerrar={() => setHoja(false)} />}
       {props.chipsFiltros}
 
       {props.grupos.length === 0 && (

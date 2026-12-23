@@ -10,6 +10,7 @@ import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
 import { cedulaVisible } from '../../../utils/postulacionValidacion';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import AvisoCorto from '../../../components/personal/AvisoCorto';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -148,7 +149,7 @@ export default function CumplimientoEntidades() {
           Solo cuenta a quienes siguen en servicio con una entidad de RRHH; en Guardias, «Con asignación» suma también los puestos de Operaciones.
         </p>
 
-        <div className="filter-bar" style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
+        <div className="filter-bar barra-lista-movil" style={{ display: 'flex', gap: '10px', alignItems: 'center', marginBottom: '16px', flexWrap: 'wrap' }}>
           <input
             type="text"
             placeholder="Buscar por guardia, cédula o documento..."
@@ -164,6 +165,7 @@ export default function CumplimientoEntidades() {
             fixedLabel="Guardia"
             onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
           />}
+          <FiltrarOrdenarMovil cf={cf} resultados={filtered.length} />
           <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltrosActivos} />
         </div>
 

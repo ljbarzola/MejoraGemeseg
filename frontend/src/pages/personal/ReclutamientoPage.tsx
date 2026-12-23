@@ -70,6 +70,7 @@ import { REVIEW_COLORS } from '../../components/personal/reviewStatus';
 import { cedulaVisible, validarDatosPostulacion, valorCampoPostulacion } from '../../utils/postulacionValidacion';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
+import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
@@ -1495,7 +1496,7 @@ export default function ReclutamientoPage() {
           <h2 style={{ display: 'flex', alignItems: 'center', gap: '8px', fontSize: '1rem', fontWeight: 700, color: 'var(--azul-oscuro)', margin: 0 }}>
             <Users size={16} /> {verDescartados ? 'Candidatos descartados' : 'Candidatos postulados'} ({hayFiltrosCandidatos ? `${filteredCandidates.length} de ${candidatosVista.length}` : candidatosVista.length})
           </h2>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
+          <div className="barra-lista-movil" style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
             <input
               type="text"
               placeholder="Buscar por nombre, cédula o vacante..."
@@ -1513,6 +1514,7 @@ export default function ReclutamientoPage() {
                 onApply={(keys, fijas) => columnPrefsCand.set(keys, fijas)}
               />
             )}
+            <FiltrarOrdenarMovil cf={cf} resultados={filteredCandidates.length} />
             <ClearFiltersButton onClear={limpiarCandidatos} disabled={!hayFiltrosCandidatos} />
           </div>
         </div>

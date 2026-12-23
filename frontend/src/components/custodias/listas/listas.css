@@ -62,7 +62,7 @@
 .tasks-table-wrapper.tabla-viva:has(.cus-lista) { max-height: calc(var(--tabla-alto, 100vh) - 90px); }
 
 /* Monitoreo en el celular (2026-12-22): cada viaje es una tarjeta, no una tabla que corta «Próxima» y «Estado».
-   Se busca por la caja de arriba; los filtros por columna siguen en la computadora. */
+   Se busca por la caja de arriba y se filtra y ordena con «Filtros» (hoja «Filtrar y ordenar»). */
 @media (max-width: 768px) {
   .tasks-table-wrapper.tabla-viva:has(.monitoreo-tabla) { max-height: none; overflow: visible; }
   .monitoreo-tabla tr > td { background: transparent !important; }
@@ -95,7 +95,7 @@
 .monitoreo-alerta .btn-secondary:hover { background: #edf2f7; }
 
 /* Viajes en el celular (2026-12-22): cada viaje es una tarjeta con su guía, cliente, estado completo y acciones, no una tabla
-   cortada. Los filtros por columna siguen en la computadora; en el celular se busca por la caja de arriba. */
+   cortada. Los filtros y el orden por columna se eligen con el botón «Filtros» (hoja «Filtrar y ordenar»). */
 @media (max-width: 768px) {
   .tasks-table-wrapper.tabla-viva:has(.viajes-tabla) { max-height: none; overflow: visible; }
   .viajes-tabla tr > td { background: transparent !important; }
