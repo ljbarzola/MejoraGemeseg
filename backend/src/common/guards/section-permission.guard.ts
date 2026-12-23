@@ -8,6 +8,7 @@ import { Reflector } from '@nestjs/core';
 import {
   PermissionsService,
   esAdminDeEmpresaEnSeccionBase,
+  empleadoSinFilaEnSeccionBase,
   esSeccionSiempreVisible,
   fijaDaAcceso,
   permiteEscribirSinFila,
@@ -109,10 +110,12 @@ export class SectionPermissionGuard implements CanActivate {
     const perm = perms.find((p) => p.section === requirement.section);
     if (!perm) {
       // Contratación Pública y Operaciones: sin fila se ve, pero no se escribe.
+      // Empleado sin fila: no entra a Administración ni a Mi Empresa (ver permissions.service, 2026-12-21).
       if (
-        requirement.access === 'write'
+        !empleadoSinFilaEnSeccionBase(user, requirement.section) &&
+        (requirement.access === 'write'
           ? permiteEscribirSinFila(requirement.section)
-          : permiteSinFila(requirement.section)
+          : permiteSinFila(requirement.section))
       ) {
         return true;
       }

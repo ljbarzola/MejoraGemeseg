@@ -44,6 +44,10 @@ interface FormModalProps {
    * (`cierreDeModales`, `data-sin-esc`) para no preguntar dos veces. Sin ninguna, el aviso global se encarga.
    */
   conCambios?: boolean;
+  /** Clase extra del cuadro (p. ej. `cc-modal` de Cacao, que compacta los campos). */
+  className?: string;
+  /** Resultado calculado que debe verse siempre (peso neto, total): va fijo en la barra de abajo, a la izquierda de los botones. */
+  resumen?: ReactNode;
   children: ReactNode;
 }
 
@@ -54,7 +58,7 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, conCambios = false, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, conCambios = false, className, resumen, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -98,7 +102,7 @@ export default function FormModal({
   return (
     <>
     <div className="modal-overlay" ref={superficieRef} data-sin-esc={preguntaPropia ? '' : undefined} onClick={pedirCierre}>
-      <div className={tamano ? `modal modal-ventas-${tamano}` : 'modal'} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
+      <div className={`${tamano ? `modal modal-ventas-${tamano}` : 'modal'}${className ? ` ${className}` : ''}`} style={tamano ? undefined : { maxWidth: ancho }} role="dialog" aria-modal="true" aria-labelledby={titleId} onClick={(e) => e.stopPropagation()}>
         <form onSubmit={alEnviar} noValidate onInput={avisarAlDescartar ? () => setSucio(true) : undefined}>
           <div className="modal-header">
             <h3 id={titleId}>{title}</h3>
@@ -110,6 +114,7 @@ export default function FormModal({
             {children}
           </div>
           <div className="modal-actions">
+            {resumen && <div className="form-modal-resumen">{resumen}</div>}
             <FaltaLista faltan={faltan} onIrACampo={onIrACampo} />
             {!sinCancelar && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>}
             {!soloLectura && <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>}

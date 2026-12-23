@@ -5,7 +5,14 @@ import {
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { PaymentDto, round2, TOLERANCIA_MONTO } from '../common/payment.dto';
+import {
+  PagoCuentaDto,
+  fechaDePago,
+  round2,
+  TOLERANCIA_MONTO,
+  usd,
+  validarPagoNoAnterior,
+} from '../common/payment.dto';
 
 @Injectable()
 export class CacaoPayablesService {
@@ -19,7 +26,7 @@ export class CacaoPayablesService {
       include: {
         supplier: true,
         settlement: true,
-        payments: { orderBy: { createdAt: 'asc' } },
+        payments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
         // Lo que ya está pedido o autorizado y aún no se pagó: la pantalla lo descuenta del saldo.
         requests: {
           where: { status: { in: ['REQUESTED', 'AUTHORIZED'] } },
@@ -36,12 +43,14 @@ export class CacaoPayablesService {
    */
   async pay(
     id: number,
-    dto: PaymentDto,
+    dto: PagoCuentaDto,
     companyId: number,
     userId: number,
     solicitudId?: number,
   ) {
     const amount = round2(dto.amount);
+    // Fecha en que se pagó (opcional): se valida antes de abrir la transacción.
+    const fechaPago = fechaDePago(dto.date);
 
     await this.prisma.$transaction(async (tx) => {
       await tx.$queryRaw`SELECT "id" FROM "CacaoPayable" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
@@ -60,11 +69,18 @@ export class CacaoPayablesService {
         throw new BadRequestException(
           'La liquidación aún no está aprobada, no se puede pagar',
         );
+      // El pago no puede ser anterior a la liquidación (vale para el pago directo y para el de una solicitud autorizada).
+      validarPagoNoAnterior(
+        fechaPago,
+        payable.settlement?.date
+          ? { fecha: payable.settlement.date, de: 'liquidación' }
+          : { fecha: payable.createdAt, de: 'cuenta por pagar' },
+      );
 
       const balance = round2(payable.totalAmount - payable.paidAmount);
       if (amount > balance + TOLERANCIA_MONTO)
         throw new BadRequestException(
-          `El monto excede el saldo pendiente ($${balance.toFixed(2)})`,
+          `El monto excede el saldo pendiente (${usd(balance)})`,
         );
 
       const newPaid = round2(payable.paidAmount + amount);
@@ -79,6 +95,8 @@ export class CacaoPayablesService {
           reference: dto.reference?.trim() || null,
           companyId,
           createdBy: userId,
+          // La fecha elegida pasa a ser la fecha del pago (es la que muestran el historial y los reportes).
+          ...(fechaPago ? { createdAt: fechaPago } : {}),
         },
       });
       // Si el pago sale de una solicitud autorizada, esa solicitud queda pagada en la misma
@@ -177,7 +195,7 @@ export class CacaoPayablesService {
       include: {
         supplier: true,
         settlement: true,
-        payments: { orderBy: { createdAt: 'asc' } },
+        payments: { orderBy: [{ createdAt: 'asc' }, { id: 'asc' }] },
       },
     });
   }

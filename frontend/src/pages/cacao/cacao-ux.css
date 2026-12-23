@@ -1,0 +1,329 @@
+/* ══════════════════════════════════════════════════════════════════
+   Cacao: sistema visual del módulo (2026-12-21, rediseño UX/UI pedido por Leidy).
+   - Formularios en ventana (`FormModal` con className="cc-modal"): secciones con título sobrio, cuadrícula de
+     12 columnas con anchos según el dato y campos más compactos que el estándar (menos carga visual).
+   - Fichas de detalle (`.cc-ficha`): etiqueta y valor en pares, dos columnas.
+   - Códigos e ids en monoespaciada (`.cc-id`), cifras a la derecha con separadores (`.cc-num`).
+   - Estados con una sola pastilla (`.cc-estado`), color solo cuando significa algo.
+   Las piezas de React están en `ui.tsx`.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* ---------- Ventana de formulario ---------- */
+.modal.cc-modal .modal-body { gap: 0; padding-top: 12px; }
+.modal.cc-modal .modal-body > p:first-child { margin-bottom: 4px !important; }
+.modal.cc-modal .modal-body > .form-error { margin: 8px 0; }
+
+.cc-seccion { padding: 14px 0 16px; border-top: 1px solid #edf0f4; }
+.cc-seccion:first-of-type { border-top: 0; padding-top: 8px; }
+.cc-seccion:last-child { padding-bottom: 4px; }
+.cc-seccion-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; margin: 0 0 10px; }
+.cc-seccion-titulo { margin: 0; font-size: 0.86rem; font-weight: 700; color: var(--azul-oscuro); letter-spacing: 0; }
+.cc-seccion-nota { font-size: 0.76rem; color: #718096; font-weight: 400; }
+
+.cc-grid { display: grid; grid-template-columns: repeat(12, minmax(0, 1fr)); gap: 12px 14px; align-items: start; }
+.cc-c2 { grid-column: span 2; }
+.cc-c3 { grid-column: span 3; }
+.cc-c4 { grid-column: span 4; }
+.cc-c5 { grid-column: span 5; }
+.cc-c6 { grid-column: span 6; }
+.cc-c7 { grid-column: span 7; }
+.cc-c8 { grid-column: span 8; }
+.cc-c9 { grid-column: span 9; }
+.cc-c12 { grid-column: 1 / -1; }
+
+/* Campos compactos dentro de la ventana de Cacao: 40 px de alto, borde fino. */
+.cc-modal .form-group { gap: 4px; min-width: 0; }
+.cc-modal .form-group > label,
+.cc-campo-etiqueta { font-size: 0.78rem; font-weight: 600; color: #4a5568; line-height: 1.25; }
+.cc-modal :is(.form-group, .cc-grid) :is(input:not([type='checkbox']):not([type='radio']):not([type='color']), select, textarea) {
+  width: 100%;
+  min-width: 0;
+  box-sizing: border-box;
+  min-height: 40px;
+  padding: 8px 12px;
+  border: 1.5px solid var(--borde-input);
+  border-radius: 10px;
+  font-size: 0.9rem;
+  font-family: inherit;
+  background-color: #fff;
+}
+.cc-modal :is(.form-group, .cc-grid) select { padding-right: 34px; }
+.cc-modal :is(.form-group, .cc-grid) :is(input, select, textarea):focus { border-color: var(--azul-claro); outline: none; box-shadow: 0 0 0 3px rgba(49, 130, 206, 0.12); }
+.cc-modal :is(.form-group, .cc-grid) input[type='number'] { font-variant-numeric: tabular-nums; padding-right: 6px; }
+.cc-modal :is(.form-group, .cc-grid) :is(input, select):disabled { background: #f7fafc; color: #718096; cursor: not-allowed; }
+.cc-modal .form-group input.input-error, .cc-modal .form-group select.input-error { border-color: #e53e3e !important; }
+.cc-modal .field-error { margin-top: 0; font-size: 0.75rem; }
+.cc-ayuda { font-size: 0.74rem; color: #718096; line-height: 1.4; margin: 0; }
+.cc-ayuda--aviso { color: #975a16; }
+
+/* Casilla con su texto (en vez del checkbox suelto del navegador). */
+.cc-check { display: flex; align-items: flex-start; gap: 8px; font-size: 0.84rem; color: #2d3748; cursor: pointer; line-height: 1.35; font-weight: 500; }
+.cc-check input { margin: 2px 0 0; width: 16px; height: 16px; accent-color: var(--azul-claro); flex: 0 0 auto; cursor: pointer; }
+.cc-check small { display: block; color: #718096; font-weight: 400; font-size: 0.74rem; }
+
+/* Dato calculado de solo lectura dentro de la cuadrícula (mismo alto que un campo). */
+.cc-calculado { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
+.cc-calculado-valor {
+  min-height: 40px; box-sizing: border-box; display: flex; align-items: center; justify-content: flex-end;
+  padding: 8px 12px; border-radius: 10px; background: #f1f5f9; color: var(--azul-oscuro);
+  font-weight: 700; font-size: 0.95rem; font-variant-numeric: tabular-nums; white-space: nowrap;
+}
+.cc-calculado-valor small { font-weight: 500; color: #718096; margin-left: 6px; font-size: 0.78rem; }
+
+/* Línea informativa sobria (calidad elegida, conversión de unidad). */
+.cc-nota { display: flex; flex-wrap: wrap; gap: 4px 18px; padding: 8px 12px; border-radius: 10px; background: #f7fafc; border: 1px solid #edf0f4; font-size: 0.8rem; color: #4a5568; }
+.cc-nota strong { color: #2d3748; font-weight: 600; font-variant-numeric: tabular-nums; }
+
+/* Resumen fijo en la barra de botones (peso neto, total). */
+.form-modal-resumen { margin-right: auto; display: flex; align-items: center; gap: 18px; min-width: 0; flex-wrap: wrap; }
+.cc-resumen-item { display: flex; flex-direction: column; line-height: 1.15; }
+.cc-resumen-item span { font-size: 0.7rem; color: #718096; font-weight: 600; }
+.cc-resumen-item strong { font-size: 1.02rem; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cc-resumen-item--fuerte strong { color: #276749; }
+.modal.cc-modal .modal-actions:has(.form-modal-resumen) .form-falta { flex: 0 1 auto; }
+
+/* Filas repetibles (pesadas por tandas): encabezado una sola vez. */
+.cc-filas { display: flex; flex-direction: column; gap: 6px; }
+.cc-fila { display: grid; grid-template-columns: 72px minmax(0, 1fr) minmax(0, 1fr) 130px 36px; gap: 10px; align-items: center; }
+.cc-fila--cab { font-size: 0.74rem; font-weight: 600; color: #718096; }
+.cc-fila-n { font-size: 0.8rem; color: #4a5568; font-weight: 600; }
+.cc-fila-neto { text-align: right; font-size: 0.85rem; font-weight: 600; color: var(--azul-oscuro); font-variant-numeric: tabular-nums; }
+.cc-fila .icon-btn { width: 36px; height: 36px; padding: 0; display: inline-flex; align-items: center; justify-content: center; }
+.cc-agregar { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; font-size: 0.84rem; }
+
+@media (max-width: 640px) {
+  .cc-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cc-grid > * { grid-column: 1 / -1; }
+  .cc-grid > :is(.cc-c2, .cc-c3, .cc-c4) { grid-column: span 1; }
+  .cc-fila { grid-template-columns: 52px minmax(0, 1fr) minmax(0, 1fr) 36px; }
+  .cc-fila .cc-fila-neto { display: none; }
+  .form-modal-resumen { flex: 1 1 100%; }
+}
+
+/* ---------- Ids, códigos y cifras ---------- */
+.cc-id {
+  font-family: ui-monospace, 'SFMono-Regular', 'Cascadia Mono', Consolas, monospace;
+  font-size: 0.82rem; font-weight: 600; color: #2d3748; letter-spacing: 0; white-space: nowrap;
+}
+a.cc-id, button.cc-id { color: var(--azul-claro); text-decoration: none; background: none; border: 0; padding: 0; cursor: pointer; }
+a.cc-id:hover, button.cc-id:hover { text-decoration: underline; }
+.cc-num { font-variant-numeric: tabular-nums; white-space: nowrap; }
+.tasks-table :is(td, th).cc-num { text-align: right; }
+.tasks-table th.cc-num { justify-content: flex-end; }
+.cc-sub { color: #718096; font-size: 0.75rem; font-weight: 500; margin-left: 4px; }
+.cc-pos { color: #276749; }
+.cc-neg { color: #c53030; }
+.cc-vacio { color: #a0aec0; }
+
+/* ---------- Pastilla de estado (una sola en todo el módulo) ---------- */
+.cc-estado {
+  display: inline-flex; align-items: center; gap: 6px; white-space: nowrap;
+  padding: 2px 10px; border-radius: 999px; font-size: 0.75rem; font-weight: 600; line-height: 1.6;
+  background: #edf2f7; color: #4a5568;
+}
+.cc-estado::before { content: ''; width: 6px; height: 6px; border-radius: 50%; background: currentColor; opacity: 0.75; }
+.cc-estado--neutro { background: #edf2f7; color: #4a5568; }
+.cc-estado--espera { background: #fef6d8; color: #8a5a00; }
+.cc-estado--info { background: #e6f0fb; color: #2b6cb0; }
+.cc-estado--ok { background: #e3f4ea; color: #276749; }
+.cc-estado--alerta { background: #fde8e8; color: #9b2c2c; }
+.cc-estado--naranja { background: #feecd9; color: #9c4221; }
+.cc-estado--morado { background: #efe7fb; color: #553c9a; }
+
+/* ---------- Ficha de detalle: etiqueta y valor en pares ---------- */
+.cc-ficha-tarjeta { background: #fff; border-radius: 16px; padding: 20px 24px; box-shadow: 0 1px 3px rgba(15, 23, 42, 0.06); border: 1px solid #edf0f4; }
+.cc-ficha-tarjeta + .cc-ficha-tarjeta { margin-top: 16px; }
+.cc-ficha-tarjeta > h2, .cc-ficha-tarjeta > .cc-seccion-cab > h2 { margin: 0; font-size: 0.95rem; font-weight: 700; color: var(--azul-oscuro); }
+.cc-ficha-tarjeta > h2 { margin-bottom: 12px; }
+.cc-ficha { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 40px; margin: 0; }
+.cc-ficha--3 { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.cc-par { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; padding: 9px 0; border-bottom: 1px solid #f0f2f5; min-width: 0; }
+.cc-par dt { color: #718096; font-size: 0.82rem; font-weight: 500; flex: 0 0 auto; }
+.cc-par dd { margin: 0; color: #1a202c; font-size: 0.9rem; font-weight: 600; text-align: right; min-width: 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.cc-par--total dt { color: #2d3748; font-weight: 700; }
+.cc-par--total dd { font-size: 1.05rem; color: #276749; }
+@media (max-width: 768px) {
+  .cc-ficha, .cc-ficha--3 { grid-template-columns: 1fr; }
+  .cc-ficha-tarjeta { padding: 16px; }
+}
+
+/* ---------- Cabecera de una ficha (código + estado) ---------- */
+.cc-titulo-codigo { display: inline-flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+
+/* ---------- Barra de herramientas de las listas: botones del tamaño de las demás tablas ---------- */
+.filter-bar--cacao .filter-bar-actions .btn-secondary { padding: 8px 14px; font-size: 0.85rem; border-radius: 10px; }
+.filter-bar--cacao .filter-bar-actions .btn-secondary.icon-btn { padding: 8px 10px; }
+
+/* ---------- Aviso sobrio sobre la tabla (algo que hay que atender) ---------- */
+.cc-aviso { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 10px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #fffaf0; border: 1px solid #f6e0b5; border-left: 4px solid #dd8a1e; font-size: 0.85rem; color: #6b3a10; }
+.cc-aviso strong { font-weight: 700; }
+.cc-resumen-item span { white-space: nowrap; }
+.modal.cc-modal .modal-actions > button { white-space: nowrap; }
+/* Cabecera y botones fijos; solo el contenido se desplaza (también en el celular). */
+.modal.cc-modal { display: flex; flex-direction: column; overflow: hidden; }
+.modal.cc-modal > form { display: flex; flex-direction: column; flex: 1 1 auto; min-height: 0; }
+.modal.cc-modal > form > .modal-body { flex: 1 1 auto; min-height: 0; overflow-y: auto; }
+
+/* ---------- Precio con unidad ($/qq o $/kg) ---------- */
+.cc-precio { display: flex; gap: 6px; align-items: stretch; min-width: 0; }
+.cc-precio > input { flex: 1 1 auto; min-width: 0; }
+.cc-precio-unidad { display: inline-flex; flex: 0 0 auto; border: 1.5px solid var(--borde-input); border-radius: 10px; overflow: hidden; background: #fff; }
+.cc-precio-unidad button { border: 0; background: transparent; padding: 0 10px; font: inherit; font-size: 0.8rem; font-weight: 600; color: #718096; cursor: pointer; min-height: 37px; }
+.cc-precio-unidad button[aria-pressed='true'] { background: var(--azul-oscuro); color: #fff; }
+.cc-precio-unidad button:disabled { cursor: not-allowed; opacity: 0.6; }
+.cc-precio-unidad button:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: -2px; }
+.cc-ayuda strong { color: #2d3748; font-variant-numeric: tabular-nums; }
+
+/* ---------- Aviso de éxito único (useAvisoExito) ---------- */
+.cc-exito { display: flex; flex-wrap: wrap; align-items: center; gap: 6px 12px; margin: 0 0 14px; padding: 10px 14px; border-radius: 10px; background: #f0faf4; border: 1px solid #c6e8d3; border-left: 4px solid #38a169; font-size: 0.86rem; color: #22543d; }
+.cc-exito-icono { color: #38a169; flex: 0 0 auto; }
+.cc-exito-cerrar { margin-left: auto; border: 0; background: transparent; color: #22543d; cursor: pointer; padding: 4px; border-radius: 6px; display: inline-flex; }
+.cc-exito-cerrar:hover { background: rgba(56, 161, 105, 0.12); }
+
+/* ---------- Sin controles del navegador en Cacao ---------- */
+/* Campos numéricos sin flechitas (tapaban el valor). */
+.cc-modal input[type='number']::-webkit-outer-spin-button,
+.cc-modal input[type='number']::-webkit-inner-spin-button,
+.cc-sin-flechas input[type='number']::-webkit-outer-spin-button,
+.cc-sin-flechas input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.cc-modal input[type='number'], .cc-sin-flechas input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+/* Casillas con el estilo de la app. */
+.cc-check input[type='checkbox'], .cc-casilla {
+  appearance: none; -webkit-appearance: none; width: 18px; height: 18px; flex: 0 0 auto; margin: 1px 0 0;
+  border: 1.5px solid #a0aec0; border-radius: 5px; background: #fff; cursor: pointer; display: inline-grid; place-content: center;
+  transition: background-color 0.12s, border-color 0.12s;
+}
+.cc-check input[type='checkbox']::before, .cc-casilla::before {
+  content: ''; width: 10px; height: 10px; transform: scale(0); transition: transform 0.12s;
+  background: #fff; clip-path: polygon(14% 44%, 0 65%, 50% 100%, 100% 16%, 80% 0%, 43% 62%);
+}
+.cc-check input[type='checkbox']:checked, .cc-casilla:checked { background: var(--azul-oscuro); border-color: var(--azul-oscuro); }
+.cc-check input[type='checkbox']:checked::before, .cc-casilla:checked::before { transform: scale(1); }
+.cc-check input[type='checkbox']:focus-visible, .cc-casilla:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 2px; }
+.cc-casilla:disabled { opacity: 0.5; cursor: not-allowed; }
+
+/* Los botones flotantes (reportar problema y chat) no tapan la última fila ni el último botón: en Cacao la
+   página deja un espacio libre al final del alto de esos botones (2026-12-21). */
+/* Ronda 7: en escritorio el espacio libre al final ya lo da el relleno de la página (64 px, styles.css) más el marco: 76 px bajo la última
+   fila, más que el alto de los botones (64 px). El hueco extra de 110 px se quitó; en el celular se conserva. */
+@media (max-width: 768px) {
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 124px; }
+}
+/* La tabla de una lista, con su encabezado fijo, mide como máximo el alto de la pantalla (menos el marco y el espacio de los botones);
+   si hay más filas se desplaza por dentro, y la página se desplaza fuera de la tabla. */
+.tasks-table-wrapper.tabla-viva.cc-tabla-caja { max-height: calc(100vh - 110px); }
+
+/* ══════════ Ronda 3 (2026-12-21) ══════════ */
+
+/* Intro de una ventana: aire entre el texto introductorio y la primera sección/etiqueta. */
+.modal.cc-modal .modal-body > p:first-child { margin-bottom: 14px !important; }
+.modal.cc-modal .modal-body > p:first-child + .cc-seccion { padding-top: 0; }
+
+/* Icono de ayuda junto a un término técnico (Tara, Castigo, Kárdex…): el texto sale en el title. */
+/* Es un botón (se puede tocar en el celular); el área de toque es mayor que el dibujo gracias al relleno con margen negativo. */
+.cc-ayuda-icono { display: inline-flex; vertical-align: -2px; margin: -5px -5px -5px 0; padding: 5px; border: 0; background: none; font: inherit; color: #a0aec0; cursor: help; border-radius: 50%; text-transform: none; letter-spacing: 0; line-height: 1; }
+.cc-ayuda-icono:hover, .cc-ayuda-icono:focus-visible, .cc-ayuda-icono[aria-expanded='true'] { color: var(--azul-claro); }
+.cc-ayuda-icono:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 0; }
+@media (pointer: coarse) { .cc-ayuda-icono { margin: -9px -9px -9px -4px; padding: 9px; } }
+/* Globo con el texto de la ayuda: se pinta en el body con posición fija para que ninguna ventana ni tabla lo corte. */
+.cc-ayuda-globo {
+  position: fixed; z-index: var(--z-popover, 1100); box-sizing: border-box; width: max-content; max-width: min(280px, calc(100vw - 16px));
+  padding: 9px 12px; border-radius: 8px; background: #1a202c; color: #fff; box-shadow: 0 8px 24px rgba(15, 23, 42, 0.28);
+  font-family: inherit; font-size: 0.8rem; font-weight: 500; line-height: 1.4; letter-spacing: 0; text-transform: none; text-align: left;
+}
+.cc-par dt .cc-ayuda-icono { vertical-align: -2px; }
+
+/* Cabecera de tabla con nombre largo («Ganancia sobre costo»): baja a dos líneas en vez de ensanchar la columna. */
+.tasks-table.cc-tabla th.cc-th-varias { white-space: normal; line-height: 1.25; padding-top: 8px; padding-bottom: 8px; }
+
+/* Registro no encontrado (id inventado o ya borrado). */
+.cc-no-encontrado { max-width: 520px; margin: 48px auto 0; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 8px; padding: 32px 28px; }
+.cc-no-encontrado-icono { color: #a0aec0; }
+.cc-no-encontrado h2 { margin: 4px 0 0; font-size: 1.05rem; color: var(--azul-oscuro); }
+.cc-no-encontrado p { margin: 0 0 10px; color: #718096; font-size: 0.9rem; line-height: 1.45; }
+.cc-no-encontrado .auth-btn { text-decoration: none; display: inline-flex; align-items: center; }
+
+/* Botones flotantes (chat y reportar problema): regla de Leidy (2026-12-22): NO se mueven ni se esconden, en ninguna pantalla
+   ni con una ventana abierta. Las páginas de Cacao terminan más arriba: dejan libre abajo el alto de los dos botones
+   (ver el padding-bottom de .main-content más arriba y el de celular aquí debajo). En celular: 52 px del botón de chat + 20 de borde = 72 px, más margen: 124 px. */
+@media (max-width: 640px) {
+  .main-content:has(.filter-bar--cacao, .cc-tarjetas, .cc-ficha, .cc-ficha-tarjeta, .cc-guia, .cc-pagina) { padding-bottom: 124px; }
+
+  /* Pie de las ventanas más compacto: botones en una fila, menos aire. */
+  .modal.cc-modal .modal-actions { padding: 10px 14px; gap: 8px; flex-wrap: wrap; }
+  .modal.cc-modal .modal-actions > button { flex: 1 1 0; padding: 9px 12px; font-size: 0.88rem; }
+  .modal.cc-modal .form-modal-resumen { gap: 14px; flex: 1 1 100%; }
+  .cc-resumen-item strong { font-size: 0.95rem; }
+}
+
+/* Celular: el campo de precio (con su selector $/qq · $/kg) necesita el ancho completo para verse. */
+@media (max-width: 640px) {
+  .cc-grid > :is(.cc-c2, .cc-c3, .cc-c4):has(.cc-precio) { grid-column: 1 / -1; }
+}
+
+/* ══════════ Ronda 5 (2026-12-21) ══════════ */
+
+/* D. Botones flotantes: en las pantallas de detalle y en la Guía las tarjetas dejan libre la columna de los botones
+   (chat y reportar problema), así que ya no tapan «Pagado» ni el final de la página, ni al cargar ni al bajar. */
+
+/* Texto de los diálogos de confirmación (Aprobar, Reabrir…): el mismo tamaño que los de motivo, ni grande ni pequeño. */
+.main-content .modal .dialogo-texto { font-size: 0.88rem; line-height: 1.5; }
+
+/* Conmutador $/qq – $/kg con su rótulo visible. */
+.cc-unidad-barra { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.cc-unidad-barra > span:first-child { font-size: 0.8rem; font-weight: 600; color: #4a5568; white-space: nowrap; }
+
+/* E. La etiqueta («prov.», «parcial») va debajo de la cifra, en su propia línea, y no la corta la columna. */
+.cc-sub.cc-sub--bloque { display: block; margin-left: 0; line-height: 1.15; }
+
+/* G. Botones de acción de la fila: un solo estilo y el mismo ancho en todas las tablas (también donde no hay menú «⋯»).
+   (La sombra vertical de la columna fija de acciones se quitó en cacao-tablas.css.) */
+.tasks-table.cc-tabla td.col-acciones .btn-sm-edit--texto { min-width: 100px; justify-content: center; text-align: center; }
+/* Dos botones de fila («Historial» + «Pagar»/«Cobrar»): siempre pegados al borde derecho; el último (el siguiente paso) queda en el mismo sitio en todas las filas. */
+.cc-acciones-fijas { display: flex; gap: 6px; justify-content: flex-end; align-items: center; }
+.cc-acciones-fijas > span:empty { display: none; }
+.cc-acciones-fijas > .btn-sm-edit--texto { width: 100px; min-width: 0; flex: 0 0 100px; }
+/* D. Con la columna libre a la derecha, las tablas de las fichas (liquidación: 9 columnas) pierden unos píxeles: celdas un poco más juntas para que no haga falta desplazarlas. */
+@media (min-width: 769px) {
+  .cc-ficha-tarjeta .tasks-table :is(th, td) { padding-left: 12px; padding-right: 12px; }
+}
+
+/* ---------- Ronda 6: el aviso de éxito FLOTA (abajo a la izquierda del contenido) y ya no empuja la tabla hacia abajo.
+   Mismo componente y mismo texto; solo cambia dónde se pinta. Los botones flotantes de la derecha quedan libres. ---------- */
+.cc-exito {
+  position: fixed; z-index: 400; bottom: 20px; left: 268px;
+  width: max-content; max-width: min(520px, calc(100vw - 268px - 96px));
+  margin: 0; background: #f0faf4; box-shadow: 0 10px 28px rgba(16, 15, 49, 0.18);
+  animation: cc-exito-entra 0.22s ease-out;
+}
+@keyframes cc-exito-entra { from { opacity: 0; transform: translateY(10px); } to { opacity: 1; transform: none; } }
+@media (prefers-reduced-motion: reduce) { .cc-exito { animation: none; } }
+@media (max-width: 768px) {
+  .cc-exito { left: 12px; right: 76px; bottom: 12px; max-width: none; width: auto; }
+}
+
+/* Ronda 7: la columna de acciones lleva su título y un margen a la derecha (los botones ya no tocan el borde de la tabla). */
+.tasks-table.cc-tabla :is(th, td).col-acciones { padding-right: 16px; }
+.tasks-table.cc-tabla th.col-acciones { white-space: nowrap; }
+
+/* ══════════ Ronda 8 (2026-12-22) ══════════ */
+
+/* Segmentado de una opción elegida con role="radio" (periodo del panel): mismo aspecto que «$/qq | $/kg». */
+.cc-precio-unidad button[aria-checked='true'] { background: var(--azul-oscuro); color: #fff; }
+.cc-periodo button { padding: 0 12px; white-space: nowrap; }
+@media (max-width: 640px) { .cc-periodo { max-width: 100%; } .cc-periodo button { padding: 0 10px; flex: 1 1 auto; } }
+
+/* Ayudas «?» en el celular: zona táctil de unos 33 px (icono de 15 px + 9 px de relleno por lado), sin mover el texto de al lado. */
+@media (max-width: 640px), (pointer: coarse) {
+  .cc-ayuda-icono { margin: -9px -9px -9px -4px; padding: 9px; }
+  .cc-ayuda-icono svg { width: 15px; height: 15px; }
+}
+
+/* «Falta: …» en el celular: caben tres filas de etiquetas sin cortar la última. */
+@media (max-width: 640px) {
+  .modal.cc-modal > form > .modal-actions > .form-falta { max-height: 6.6em; }
+}
+.cc-inventario-linea { margin: 0 0 8px; }
+
+/* Ronda 9 (2026-12-22): un ejemplo (placeholder) más largo que el campo en el celular termina en «…» en vez de cortarse a media letra. */
+.cc-modal input:not([type='checkbox']):not([type='radio']) { text-overflow: ellipsis; }

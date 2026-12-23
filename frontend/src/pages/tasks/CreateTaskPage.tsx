@@ -1,5 +1,6 @@
 ﻿import { useState, useEffect } from 'react';
 import { useForm } from 'react-hook-form';
+import { useCompany } from '../../contexts/ThemeContext';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -32,6 +33,7 @@ type TaskForm = {
 };
 
 export default function CreateTaskPage() {
+  const { theme } = useCompany();
   const { id: projectIdParam } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
@@ -117,7 +119,7 @@ export default function CreateTaskPage() {
 
       <div className="page-card">
         <div className="page-header">
-          <p className="page-eyebrow">GEMESEG</p>
+          <p className="page-eyebrow">{theme.name.toUpperCase()}</p>
           <h1>Tarea nueva</h1>
         </div>
 

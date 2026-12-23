@@ -136,7 +136,7 @@ describe('CacaoSuppliersService: ficha del proveedor', () => {
     a.prisma.cacaoSupplier.findFirst.mockResolvedValue({ name: 'Otro' });
     await expect(
       a.service.create({ name: 'X', idNumber: 'abc123' }, 4),
-    ).rejects.toThrow(/Ya hay un proveedor con esa identificación: Otro/);
+    ).rejects.toThrow(/Esta identificación ya es de Otro/);
     const filtro = a.prisma.cacaoSupplier.findFirst.mock.calls[0][0] as {
       where: {
         companyId: number;

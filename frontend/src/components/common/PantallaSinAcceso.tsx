@@ -17,6 +17,7 @@ function Aviso({ icono, titulo, texto }: { icono: React.ReactNode; titulo: strin
         <h1>{titulo}</h1>
         <p>{texto}</p>
         <div className="pantalla-aviso-acciones">
+          <button type="button" className="btn-secondary" onClick={() => (window.history.length > 1 ? navigate(-1) : navigate(landingRoute || '/'))}>Volver</button>
           <button type="button" className="auth-btn" onClick={() => navigate(landingRoute || '/', { replace: true })}>Ir al Inicio</button>
         </div>
       </div>

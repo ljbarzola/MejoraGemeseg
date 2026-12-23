@@ -37,9 +37,10 @@ export async function getCompanyBySlug(slug: string): Promise<Company> {
   return res.data;
 }
 
-export async function getCompanyByDomain(domain: string): Promise<Company> {
-  const res = await api.get<Company>(`/companies/domain/${encodeURIComponent(domain)}`);
-  return res.data;
+/** null = ninguna empresa usa ese dominio (el servidor responde 200 vacío). */
+export async function getCompanyByDomain(domain: string): Promise<Company | null> {
+  const res = await api.get<Company | null>(`/companies/domain/${encodeURIComponent(domain)}`);
+  return res.data && typeof res.data === 'object' ? res.data : null;
 }
 
 /** La empresa de quien tiene la sesión abierta (`GET /companies/mine`). */

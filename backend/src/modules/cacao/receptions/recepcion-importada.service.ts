@@ -22,6 +22,8 @@ export interface TicketImportado {
   tare: number;
   humidity: number;
   impurities: number;
+  /** Calificación % (descuenta peso al liquidar); 0 o ausente = sin calificación. */
+  calificacionPct?: number;
   /** $/kg, obligatorio y mayor a cero (el de la fila o, si no trae, el de la calidad). */
   provisionalPrice: number;
   guideNumber?: string | null;
@@ -72,6 +74,7 @@ export class CacaoRecepcionImportadaService {
     return this.recepciones.insertarRecepcion(tx, companyId, userId, {
       fecha: t.fecha,
       supplierId: t.supplierId,
+      calificacionPct: t.calificacionPct ? t.calificacionPct : null,
       guideNumber: (t.guideNumber ?? t.ticketNumber).trim(),
       unit: t.unit,
       ticketNumber: t.ticketNumber,

@@ -118,6 +118,7 @@ export function CompanyProvider({ children }: { children: React.ReactNode }) {
     try {
       const company = await getCompanyByDomain(key);
       if (domainRequest.current !== key) return true;
+      if (!company) return !!cached; // ninguna empresa con ese dominio: sin marca propia
       const next = { ...company, logoUrl: resolveLogoUrl(company.logoUrl, company.slug) };
       writeThemeCache(key, next);
       applyTheme(next);

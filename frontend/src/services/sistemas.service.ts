@@ -44,7 +44,16 @@ export const uploadTicketFile = (file: File): Promise<{ url: string; nombre: str
   formData.append('file', file);
   return api.post('/sistemas/upload', formData, {
     headers: { 'Content-Type': 'multipart/form-data' },
-  }).then((r) => r.data);
+  }).then((r) => {
+    const d = r.data as { url: string; nombre: string };
+    // Si el archivo se guardó en la propia base (empresa sin carpeta de Drive), el servidor da una ruta relativa
+    // («/api/sistemas/adjuntos/…»): se completa con la dirección del servidor para que el enlace abra desde cualquier pantalla.
+    if (d.url.startsWith('/api/')) {
+      const base = String(api.defaults.baseURL ?? '').replace(/\/api\/?$/, '');
+      return { ...d, url: `${base}${d.url}` };
+    }
+    return d;
+  });
 };
 
 export interface SistemasDriveConfig {

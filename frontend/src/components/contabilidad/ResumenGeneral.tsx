@@ -4,10 +4,11 @@ import LineasGrafico from '../ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta, dinero, formatoDia } from '../ventas/dashboard/DashboardBits';
 import { getContabilidadDashboard, getFacturacionDashboard, type FacturacionDashboard } from '../../services/contabilidad.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { usePerm } from '../../contexts/PermissionsContext';
 import { COBRO_COLOR, COBRO_LABEL, plural } from '../../utils/facturacion';
 import { mesCorto, type FiltrosLista } from './ResumenFacturacion';
 import { COLOR_SECTOR, etiquetaOpcion, type OpcionesSegmento, type Segmento } from './dashboardComun';
-import { KPIS_SIETE, dineroCorto, dolaresLeyenda } from './graficos';
+import { KPIS_SEIS, KPIS_SIETE, dineroCorto, dolaresLeyenda } from './graficos';
 import { getReporteGastos } from '../../services/contabilidad-gastos.service';
 import PanelPendientes from '../common/PanelPendientes';
 import ExportTableButton from '../common/ExportTableButton';
@@ -53,6 +54,11 @@ export default function ResumenGeneral({
   const [gastos, setGastos] = useState<{ periodo: number; cantidad: number; porMes: Record<string, number> } | null>(null);
   const [error, setError] = useState(false);
   const { clave: claveEmpresas } = useEmpresasContab();
+  // Lo del personal de custodia y las ventas ganadas solo se muestra si la empresa tiene esos módulos (2026-12-18);
+  // Gemeseg los tiene y ve lo mismo de siempre.
+  const { tieneModulo } = usePerm();
+  const conCustodias = tieneModulo('CUSTODIAS');
+  const conVentas = tieneModulo('VENTAS');
 
   const cargar = useCallback(async () => {
     setError(false);
@@ -96,25 +102,28 @@ export default function ResumenGeneral({
     { grupo: 'Periodo', concepto: 'Cobrado', valor: f2(fact.cobradoMes), detalle: 'Lo que los clientes pagaron en el periodo' },
     { grupo: 'Hoy', concepto: 'Por cobrar', valor: f2(fact.porCobrar), detalle: 'Lo que se debe hoy' },
     { grupo: 'Hoy', concepto: 'Vencido', valor: f2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
-    { grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` },
-    { grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: String(fact.nPorFacturar), detalle: '' },
-    { grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: f2(saldo), detalle: '' },
+    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` }] : []),
+    ...(conVentas ? [{ grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: String(fact.nPorFacturar), detalle: '' }] : []),
+    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: f2(saldo), detalle: '' }] : []),
     ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: f2(gastos.periodo), detalle: `${gastos.cantidad} ${plural(gastos.cantidad, 'gasto')} registrados, con IVA, sin anulados` }] : []),
     ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: f2(e.monto), detalle: `${e.cantidad} ${plural(e.cantidad, 'factura')}` })),
     ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: f2(s.monto), detalle: `${s.cantidad} ${plural(s.cantidad, 'factura')}` })),
     ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: f2(c.saldo), detalle: `${c.nFacturas} ${plural(c.nFacturas, 'factura')}` })),
-    ...fact.serie.map((s, i) => ({ grupo: 'Por mes', concepto: mesCorto(s.mes), valor: f2(s.facturado), detalle: `Cobrado ${f2(s.cobrado)} · Costo del personal ${f2(cust.por_mes[i]?.total_usd ?? 0)} · Pagado al personal ${f2(cust.por_mes[i]?.pagado_usd ?? 0)}` })),
+    ...fact.serie.map((s, i) => ({ grupo: 'Por mes', concepto: mesCorto(s.mes), valor: f2(s.facturado), detalle: conCustodias ? `Cobrado ${f2(s.cobrado)} · Costo del personal ${f2(cust.por_mes[i]?.total_usd ?? 0)} · Pagado al personal ${f2(cust.por_mes[i]?.pagado_usd ?? 0)}` : `Cobrado ${f2(s.cobrado)}` })),
   ];
+
+  // Cuántas tarjetas hay arriba (4 fijas + las que dependen de los módulos de la empresa + Gastos): decide el ancho de la fila.
+  const nKpis = 4 + (conCustodias ? 1 : 0) + (conVentas ? 1 : 0) + (gastos ? 1 : 0);
 
   return (
     <div className="dash-pila">
-      <KpiFila className={KPIS_SIETE}>
+      <KpiFila className={nKpis === 7 ? KPIS_SIETE : nKpis === 6 ? KPIS_SEIS : 'dash-kpis--cuatro'}>
         <Contador titulo="Facturado" valor={dinero(fact.facturadoMes)} color="#2b6cb0" detalle={`${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} en el periodo · con IVA`} onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Cobrado" valor={dinero(fact.cobradoMes)} color="#2f855a" detalle="Lo que los clientes pagaron en el periodo" onClick={() => onDetalle('facturacion')} />
         <Contador titulo="Por cobrar" valor={dinero(fact.porCobrar)} color="#d97706" detalle="Lo que se debe hoy" onClick={() => onVerLista({ cobro: ['PENDIENTE', 'PARCIAL', 'VENCIDA'] })} />
         <Contador titulo="Vencido" valor={dinero(fact.vencido)} color="#c53030" detalle="Ya pasó su fecha de pago" onClick={() => onVerLista({ cobro: ['VENCIDA'] })} />
-        <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={textoFaltaPagar(porPagar, k.por_asignar_usd ?? 0, k.pagos_sin_tarifa ?? 0) ?? (k.viajes_finalizados === 0 ? 'Sin viajes en el periodo' : `${k.viajes_finalizados} viaje${k.viajes_finalizados === 1 ? '' : 's'}, todo pagado`)} onClick={() => onDetalle('custodias')} />
-        <Contador titulo="Por facturar" valor={fact.nPorFacturar} color="#718096" detalle="Ventas ganadas sin factura" onClick={onPorFacturar} />
+        {conCustodias && <Contador titulo="Pagado al personal" valor={dinero(pagado)} color="#6b46c1" detalle={textoFaltaPagar(porPagar, k.por_asignar_usd ?? 0, k.pagos_sin_tarifa ?? 0) ?? (k.viajes_finalizados === 0 ? 'Sin viajes en el periodo' : `${k.viajes_finalizados} viaje${k.viajes_finalizados === 1 ? '' : 's'}, todo pagado`)} onClick={() => onDetalle('custodias')} />}
+        {conVentas && <Contador titulo="Por facturar" valor={fact.nPorFacturar} color="#718096" detalle="Ventas ganadas sin factura" onClick={onPorFacturar} />}
         {gastos && <Contador titulo="Gastos" valor={dinero(gastos.periodo)} color="#b7791f" detalle={`${gastos.cantidad} registrado${gastos.cantidad === 1 ? '' : 's'} en el periodo`} onClick={onGastos} />}
       </KpiFila>
 
@@ -123,13 +132,17 @@ export default function ResumenGeneral({
       <div className="dash-grid">
         <Tarjeta titulo="Lo que entra y lo que sale por mes" hint="Los 6 meses hasta el final del periodo" className="dash-span2">
           <LineasGrafico
-            aria="Facturado, cobrado, costo del personal, pagado al personal y gastos por mes en dólares"
+            aria={`Facturado, cobrado${conCustodias ? ', costo del personal, pagado al personal' : ''} y gastos por mes en dólares`}
             etiquetas={fact.serie.map((s) => mesCorto(s.mes))} formato={dineroCorto} formatoLargo={dinero}
             series={[
               { nombre: 'Facturado', color: '#2b6cb0', valores: fact.serie.map((s) => Math.round(s.facturado)) },
               { nombre: 'Cobrado', color: '#2f855a', valores: fact.serie.map((s) => Math.round(s.cobrado)) },
-              { nombre: 'Costo del personal', color: '#a0aec0', valores: cust.por_mes.map((m: any) => Math.round(m.total_usd)) },
-              { nombre: 'Pagado al personal', color: '#6b46c1', valores: cust.por_mes.map((m: any) => Math.round(m.pagado_usd ?? 0)) },
+              ...(conCustodias
+                ? [
+                    { nombre: 'Costo del personal', color: '#a0aec0', valores: cust.por_mes.map((m: any) => Math.round(m.total_usd)) },
+                    { nombre: 'Pagado al personal', color: '#6b46c1', valores: cust.por_mes.map((m: any) => Math.round(m.pagado_usd ?? 0)) },
+                  ]
+                : []),
               ...(gastos ? [{ nombre: 'Gastos', color: '#b7791f', valores: fact.serie.map((s) => Math.round(gastos.porMes[s.mes] ?? 0)) }] : []),
             ]}
           />
@@ -188,7 +201,7 @@ export default function ResumenGeneral({
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="Cobrado menos pagado al personal" hint="Solo lo ya pagado de los viajes del periodo; no incluye otros gastos de la empresa">
+        {conCustodias && <Tarjeta titulo="Cobrado menos pagado al personal" hint="Solo lo ya pagado de los viajes del periodo; no incluye otros gastos de la empresa">
           <p style={{ margin: 0, fontSize: '2.2rem', fontWeight: 800, color: saldo >= 0 ? '#2f855a' : '#c53030' }}>
             {saldo < 0 ? '−' : ''}{dinero(Math.abs(saldo))}
           </p>
@@ -208,7 +221,7 @@ export default function ResumenGeneral({
           <p style={{ margin: '4px 0 0', fontSize: 12.5, color: '#718096' }}>
             No es el «Resultado de gestión» de Reportes → Gastos: ese compara lo facturado sin IVA con los gastos del mes.
           </p>
-        </Tarjeta>
+        </Tarjeta>}
       </div>
 
       <div className="filter-bar" style={{ marginTop: 0 }}>

@@ -24,7 +24,7 @@ export default function PanelConfig({
     <div className={sinMarco ? undefined : 'admin-section'}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-start', gap: '12px 20px', flexWrap: 'wrap', marginBottom: 12 }}>
         <p style={{ flex: '1 1 420px', minWidth: 0, margin: 0, fontSize: '0.86rem', color: '#4a5568', lineHeight: 1.5 }}>{descripcion}</p>
-        {acciones && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: 'none' }}>{acciones}</div>}
+        {acciones && <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap', flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}>{acciones}</div>}
       </div>
       {estado}
       {children}

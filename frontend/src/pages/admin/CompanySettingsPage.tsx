@@ -236,7 +236,7 @@ export default function CompanySettingsPage() {
         {success && <div style={{ padding: '12px 16px', background: '#dcfce7', color: '#166534', borderRadius: 8, marginBottom: 16 }}>{success}</div>}
 
         <div className="mi-empresa-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 20 }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>Logo</h3>
             <input
               ref={fileInputRef}
@@ -262,7 +262,7 @@ export default function CompanySettingsPage() {
               onClick={(e) => { if (soloLectura) { bloquear('cambie el logo de la empresa')(e); return; } fileInputRef.current?.click(); }}
             >
               {logoPreview ? (
-                <img src={logoPreview} alt="Logo" style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', padding: 8 }} />
+                <img src={logoPreview} alt="Logo" onError={() => setLogoPreview(null)} style={{ maxHeight: '100%', maxWidth: '100%', objectFit: 'contain', padding: 8 }} />
               ) : (
                 <>
                   <span style={{ fontSize: 32, marginBottom: 4 }}>+</span>
@@ -279,7 +279,7 @@ export default function CompanySettingsPage() {
               { key: 'bgColor', label: 'Color de fondo' },
               { key: 'textColor', label: 'Color de texto' },
             ].map(({ key, label }) => (
-              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
+              <div key={key} style={{ display: 'flex', alignItems: 'center', gap: 12, minWidth: 0 }}>
                 <SelectorColor
                   aria-label={label}
                   value={(form as any)[key]}
@@ -287,7 +287,7 @@ export default function CompanySettingsPage() {
                   onBloqueado={bloquear('cambie los colores de la empresa')}
                   onChange={(hex) => setForm({ ...form, [key]: hex })}
                 />
-                <label style={{ fontSize: '0.85rem', color: '#64748b', flex: 1 }}>{label}</label>
+                <label style={{ fontSize: '0.85rem', color: '#64748b', flex: 1, minWidth: 0 }}>{label}</label>
                 <input
                   type="text"
                   readOnly={soloLectura}
@@ -300,7 +300,7 @@ export default function CompanySettingsPage() {
             ))}
           </div>
 
-          <div>
+          <div style={{ minWidth: 0 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 16px' }}>Vista previa</h3>
             <div style={{
               background: form.bgColor,
@@ -316,7 +316,10 @@ export default function CompanySettingsPage() {
                 gap: 12,
               }}>
                 {logoPreview && (
-                  <img src={logoPreview} alt="Logo" style={{ height: 24, filter: 'brightness(0) invert(1)' }} />
+                  // El logo se muestra tal cual sobre una cajita blanca: con el filtro anterior un logo con fondo salía como un rectángulo vacío.
+                  <span style={{ background: 'white', borderRadius: 6, padding: '3px 6px', display: 'inline-flex' }}>
+                    <img src={logoPreview} alt="Logo" style={{ height: 24, maxWidth: 120, objectFit: 'contain' }} />
+                  </span>
                 )}
                 <span style={{ color: 'white', fontWeight: 700, fontSize: '0.9rem' }}>{company.name}</span>
               </div>
@@ -344,7 +347,7 @@ export default function CompanySettingsPage() {
             Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) en los espacios de «RUC de la empresa» y «Representante legal».
           </p>
           <div className="mi-empresa-cols mi-empresa-cols--legal" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 16 }}>
-            <div className="form-group">
+            <div className="form-group" style={{ minWidth: 0 }}>
               <label>RUC</label>
               <input
                 type="text"
@@ -366,7 +369,7 @@ export default function CompanySettingsPage() {
                 </p>
               )}
             </div>
-            <div className="form-group">
+            <div className="form-group" style={{ minWidth: 0 }}>
               <label>Representante legal</label>
               <input
                 type="text"

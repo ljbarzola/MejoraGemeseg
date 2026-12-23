@@ -12,6 +12,10 @@ import {
   saveStoredFile,
 } from '../../../common/utils/stored-file.util';
 import { saldosAnticipos } from '../common/anticipos.util';
+import {
+  frasePertenece,
+  problemaIdentificacion,
+} from '../common/identificacion.util';
 import { CreateSupplierDto } from './dto/create-supplier.dto';
 import { UpdateSupplierDto } from './dto/update-supplier.dto';
 
@@ -43,9 +47,11 @@ type ArchivoSubido = {
 export class CacaoSuppliersService {
   constructor(private readonly prisma: PrismaService) {}
 
-  async findAll(companyId: number) {
+  /** `conDinero`: solo con el permiso de Pagos y cobros (CACAO_PAGOS) se calcula y se manda el saldo de anticipos. */
+  async findAll(companyId: number, conDinero = true) {
+    // «Sin proveedor» (genérico) no es un proveedor de verdad: no sale en la lista ni en los selectores.
     const proveedores = await this.prisma.cacaoSupplier.findMany({
-      where: { companyId },
+      where: { companyId, esGenerico: false },
       orderBy: { name: 'asc' },
     });
     // Cuántos documentos tiene cada uno, para mostrarlo en la lista sin pedirlos todos.
@@ -57,18 +63,21 @@ export class CacaoSuppliersService {
     const porProveedor = new Map(
       documentos.map((d) => [d.supplierId, d._count._all]),
     );
-    const saldos = await saldosAnticipos(this.prisma, companyId);
+    const saldos = conDinero
+      ? await saldosAnticipos(this.prisma, companyId)
+      : new Map<number, number>();
     return proveedores.map((p) => ({
       ...p,
       documentCount: porProveedor.get(p.id) ?? 0,
-      // Anticipo que se le adelantó y todavía no se le descuenta en ninguna liquidación.
-      advanceBalance: saldos.get(p.id) ?? 0,
+      // Anticipo que se le adelantó y todavía no se le descuenta en ninguna liquidación (solo con CACAO_PAGOS).
+      ...(conDinero ? { advanceBalance: saldos.get(p.id) ?? 0 } : {}),
     }));
   }
 
   async create(dto: CreateSupplierDto, companyId: number) {
     const data = this.normalizar(dto);
-    await this.assertIdentificacionLibre(data.idNumber, companyId);
+    this.assertIdentificacionValida(data.idType, data.idNumber);
+    await this.assertIdentificacionLibre(data.idNumber, data.idType, companyId);
     return this.prisma.cacaoSupplier.create({
       data: { ...data, name: dto.name, companyId },
     });
@@ -79,8 +88,21 @@ export class CacaoSuppliersService {
       where: { id, companyId },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    if (supplier.esGenerico) {
+      throw new BadRequestException('«Sin proveedor» es de uso interno: no se edita');
+    }
     const data = this.normalizar(dto);
-    await this.assertIdentificacionLibre(data.idNumber, companyId, id);
+    // Un número guardado mal antes no impide editar el resto: solo se revisa si se cambió el número o el tipo.
+    const cambioId =
+      (data.idNumber !== undefined && data.idNumber !== supplier.idNumber) ||
+      (data.idType !== undefined && data.idType !== supplier.idType);
+    if (cambioId) {
+      this.assertIdentificacionValida(
+        data.idType !== undefined ? data.idType : supplier.idType,
+        data.idNumber !== undefined ? data.idNumber : supplier.idNumber,
+      );
+    }
+    await this.assertIdentificacionLibre(data.idNumber, data.idType, companyId, id);
     return this.prisma.cacaoSupplier.update({ where: { id }, data });
   }
 
@@ -89,6 +111,9 @@ export class CacaoSuppliersService {
       where: { id, companyId },
     });
     if (!supplier) throw new NotFoundException('Proveedor no encontrado');
+    if (supplier.esGenerico) {
+      throw new BadRequestException('«Sin proveedor» es de uso interno: no se elimina');
+    }
     // Con entregas o liquidaciones a su nombre no se borra: se perdería el rastro de lo comprado.
     const [recepciones, liquidaciones] = await Promise.all([
       this.prisma.cacaoReception.count({ where: { supplierId: id } }),
@@ -265,9 +290,19 @@ export class CacaoSuppliersService {
     return data as Omit<T, 'idNumber'> & { idNumber?: string | null };
   }
 
+  /** Cédula o RUC con dígitos que no cuadran: se rechaza. Pasaporte, «Otro» o sin tipo no se revisan. */
+  private assertIdentificacionValida(
+    idType: string | null | undefined,
+    idNumber: string | null | undefined,
+  ) {
+    const problema = problemaIdentificacion(idType, idNumber);
+    if (problema) throw new BadRequestException(problema);
+  }
+
   /** Dos proveedores de la misma empresa no comparten identificación (evita duplicados). */
   private async assertIdentificacionLibre(
     idNumber: string | null | undefined,
+    idType: string | null | undefined,
     companyId: number,
     exceptId?: number,
   ) {
@@ -278,12 +313,13 @@ export class CacaoSuppliersService {
         idNumber: { equals: idNumber, mode: 'insensitive' },
         ...(exceptId ? { id: { not: exceptId } } : {}),
       },
-      select: { name: true },
+      select: { name: true, idType: true },
     });
     if (existente) {
-      throw new ConflictException(
-        `Ya hay un proveedor con esa identificación: ${existente.name}`,
-      );
+      throw new ConflictException({
+        message: frasePertenece(idType ?? existente.idType, existente.name),
+        campo: 'idNumber',
+      });
     }
   }
 

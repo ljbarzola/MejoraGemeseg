@@ -6,8 +6,9 @@ import {
 } from '../../../services/cacao.service';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import ErrorBanner from '../../../components/common/ErrorBanner';
-import SoloAdminDialog from '../../../components/common/SoloAdminDialog';
 import { apiErrorMessage } from '../utils';
+import { Seccion, Rejilla, Campo } from '../ui';
+import { useTablaCacao } from '../useTablaCacao';
 
 const MAX_MB = 10;
 
@@ -15,7 +16,7 @@ const tamano = (bytes: number) => (bytes >= 1024 * 1024 ? `${(bytes / 1024 / 102
 
 /**
  * Documentos de un proveedor (cédula, RUT, certificados de origen...). Se ven y se abren desde aquí;
- * subir y borrar es del administrador (quien no puede ve los botones y se le explica a quién acudir).
+ * subir y borrar es del administrador (el servidor no deja a nadie más): quien no puede, no ve esos botones.
  */
 export default function SupplierDocumentsModal({
   supplierId, supplierName, puedeEditar, onClose, onChange,
@@ -33,7 +34,6 @@ export default function SupplierDocumentsModal({
   const [nombre, setNombre] = useState('');
   const [error, setError] = useState('');
   const [borrando, setBorrando] = useState<SupplierDocument | null>(null);
-  const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
 
@@ -91,53 +91,68 @@ export default function SupplierDocumentsModal({
     }
   }
 
+  // Documentos guardados con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
+  const t = useTablaCacao<SupplierDocument>({
+    clave: 'proveedor-documentos',
+    filas: docs,
+    idFila: (d) => d.id,
+    anchoAcciones: 100,
+    principal: { key: 'documento', ancho: 230, label: 'Documento', filtro: { tipo: 'texto', getValue: (d) => d.name }, orden: (d) => d.name, excel: { titulo: 'Documento', valor: (d) => d.name }, celda: (d) => <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, minWidth: 0 }}><FileText size={16} color="#718096" aria-hidden /><span className="truncate">{d.name}</span></span> },
+    columnas: [
+      { key: 'tamano', ancho: 100, anchoExacto: true, derecha: true, label: 'Tamaño', filtro: { tipo: 'numero', getValue: (d) => d.size, formato: (n: number) => tamano(n) }, orden: (d) => d.size, excel: { titulo: 'Tamaño (bytes)' }, celda: (d) => tamano(d.size) },
+      { key: 'subido', ancho: 120, anchoExacto: true, derecha: true, label: 'Subido', filtro: { tipo: 'fecha', getValue: (d) => d.createdAt }, orden: (d) => new Date(d.createdAt).getTime(), excel: { tipo: 'fecha', titulo: 'Subido' }, celda: (d) => new Date(d.createdAt).toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric' }) },
+    ],
+    acciones: (d) => (
+      <div className="tools-actions-cell">
+        <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title={`Abrir ${d.name}`} aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
+        {puedeEditar && (
+          <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
+            onClick={() => setBorrando(d)} title={`Eliminar ${d.name}`} aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
+        )}
+      </div>
+    ),
+  });
+
   return (
     <div className="modal-overlay" onClick={onClose}>
-      <div className="modal modal-ventas-md" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
+      <div className="modal modal-ventas-md cc-modal" role="dialog" aria-modal="true" aria-label={`Documentos de ${supplierName}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <h3>Documentos de {supplierName}</h3>
           <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
         </div>
         <div className="modal-body">
-          <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>
-            Cédula, RUT, certificados de origen u otros papeles del proveedor. PDF o imagen (JPG, PNG, WebP), hasta {MAX_MB} MB cada uno.
+          <p className="cc-ayuda" style={{ fontSize: '0.82rem' }}>
+            Cédula, RUC, certificados de origen u otros papeles del proveedor. PDF o imagen (JPG, PNG, WebP), hasta {MAX_MB} MB cada uno.
           </p>
           <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
 
-          <div className="form-row" style={{ alignItems: 'flex-end' }}>
-            <div className="form-group">
-              <label htmlFor="doc-nombre">Nombre del documento (opcional)</label>
-              <input id="doc-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Cédula, RUC, Certificado orgánico" value={nombre} onChange={(e) => setNombre(e.target.value)} />
-            </div>
-            <div className="form-group">
-              <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={alElegirArchivo} style={{ display: 'none' }} />
-              <button type="button" className="auth-btn" disabled={subiendo}
-                onClick={() => (puedeEditar ? inputRef.current?.click() : setSoloAdmin('suba documentos'))}>
-                <Upload size={14} style={{ marginRight: 6, verticalAlign: '-2px' }} />{subiendo ? 'Subiendo…' : 'Subir documento'}
-              </button>
-            </div>
-          </div>
+          {puedeEditar && <Seccion titulo="Agregar documento">
+            <Rejilla>
+              <Campo etiqueta="Nombre del documento (opcional)" htmlFor="doc-nombre" ancho={8}>
+                <input id="doc-nombre" type="text" maxLength={120} autoComplete="off" placeholder="Ej: Cédula, RUC, Certificado orgánico" value={nombre} onChange={(e) => setNombre(e.target.value)} />
+              </Campo>
+              <div className="cc-c4" style={{ alignSelf: 'end' }}>
+                <input ref={inputRef} type="file" accept="application/pdf,image/jpeg,image/png,image/webp" onChange={alElegirArchivo} style={{ display: 'none' }} />
+                <button type="button" className="auth-btn" disabled={subiendo} style={{ width: '100%', minHeight: 40, display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}
+                  onClick={() => inputRef.current?.click()}>
+                  <Upload size={14} aria-hidden />{subiendo ? 'Subiendo…' : 'Elegir archivo'}
+                </button>
+              </div>
+            </Rejilla>
+          </Seccion>}
 
-          {loading ? (
-            <div className="loading-state">Cargando documentos...</div>
-          ) : docs.length === 0 ? (
-            <div className="empty-state">Este proveedor todavía no tiene documentos.</div>
-          ) : (
-            <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
-              {docs.map((d) => (
-                <li key={d.id} style={{ display: 'flex', alignItems: 'center', gap: 10, padding: '8px 10px', border: '1px solid #e2e8f0', borderRadius: 8 }}>
-                  <FileText size={18} color="#718096" />
-                  <div style={{ flex: 1, minWidth: 0 }}>
-                    <div className="truncate" style={{ fontWeight: 600 }}>{d.name}</div>
-                    <div style={{ fontSize: 12, color: '#718096' }}>{tamano(d.size)} · {new Date(d.createdAt).toLocaleDateString('es-EC')}</div>
-                  </div>
-                  <button type="button" className="btn-secondary icon-btn" onClick={() => abrir(d)} title="Abrir" aria-label={`Abrir ${d.name}`}><ExternalLink size={14} /></button>
-                  <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }}
-                    onClick={() => (puedeEditar ? setBorrando(d) : setSoloAdmin('elimine documentos'))} title="Eliminar" aria-label={`Eliminar ${d.name}`}><Trash2 size={14} /></button>
-                </li>
-              ))}
-            </ul>
-          )}
+          <Seccion titulo="Documentos guardados" nota={docs.length > 0 ? `${docs.length} ${docs.length === 1 ? 'archivo' : 'archivos'}` : undefined}>
+            {loading ? (
+              <div className="loading-state">Cargando documentos...</div>
+            ) : docs.length === 0 ? (
+              <div className="empty-state">{puedeEditar ? 'Este proveedor todavía no tiene documentos. Elige un archivo arriba para agregar el primero.' : 'Este proveedor todavía no tiene documentos. Un administrador de tu empresa puede agregarlos.'}</div>
+            ) : (
+              <>
+                <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: 8 }}>{t.selectorColumnas}</div>
+                {t.tabla}
+              </>
+            )}
+          </Seccion>
         </div>
         <div className="modal-actions">
           <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
@@ -154,7 +169,6 @@ export default function SupplierDocumentsModal({
           onCancel={() => setBorrando(null)}
         />
       )}
-      {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
   );
 }

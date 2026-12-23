@@ -764,7 +764,7 @@ export class AiService implements OnModuleInit {
       userId,
       clavesVisibles,
     );
-    const systemPrompt = this.armarPartesDelPrompt({
+    const textoDelPrompt = this.armarPartesDelPrompt({
       basePrompt,
       perfil,
       clavesVisibles,
@@ -780,6 +780,11 @@ export class AiService implements OnModuleInit {
     })
       .map((p) => p.texto)
       .join('\n\n');
+    // El asistente general se llama «Agente Gemeseg» en los textos; una empresa cliente lo conoce con el nombre de su empresa.
+    const nombreMarca = await this.nombreMarcaDeEmpresa(companyId);
+    const systemPrompt = nombreMarca
+      ? textoDelPrompt.replace(/Agente Gemeseg/g, `Agente ${nombreMarca}`)
+      : textoDelPrompt;
 
     // Abierto desde la ficha de un cliente: su expediente ya se conoce, así que no hace falta que
     // el modelo lo pida (una sola llamada, más rápida y sin riesgo de buscar al cliente equivocado).
@@ -863,12 +868,21 @@ export class AiService implements OnModuleInit {
     }
 
     const inicio = Date.now();
-    const dataResult = await this.processor.executeQuery(
-      intent,
-      params,
-      userId,
-      companyId,
-    );
+    // El resumen y la ficha de proveedor de Cacao mezclan acopio y dinero: el dinero solo se cuenta si quien
+    // pregunta tiene el permiso de Pagos y cobros. Las demás consultas se llaman como siempre.
+    const dataResult =
+      intent === 'cacao_resumen' ||
+      intent === 'cacao_proveedor' ||
+      intent === 'cacao_recepciones' ||
+      intent === 'cacao_lotes'
+        ? await this.processor.executeQuery(
+            intent,
+            params,
+            userId,
+            companyId,
+            await this.canUseIntent(userId, companyId, 'CACAO_PAGOS'),
+          )
+        : await this.processor.executeQuery(intent, params, userId, companyId);
     return this.redactarConDatos({
       perfil,
       message,
@@ -1131,6 +1145,17 @@ export class AiService implements OnModuleInit {
         role: m.role === 'assistant' ? 'assistant' : 'user',
         content: m.content,
       }));
+  }
+
+  /** Nombre de la empresa si NO es Gemeseg (para llamar al asistente «Agente <empresa>»); null en Gemeseg o sin empresa. */
+  private async nombreMarcaDeEmpresa(companyId: number | null): Promise<string | null> {
+    if (!companyId) return null;
+    try {
+      const c = await this.prisma.company.findUnique({ where: { id: companyId }, select: { name: true, slug: true } });
+      return c && c.slug !== 'gemeseg' ? c.name : null;
+    } catch {
+      return null;
+    }
   }
 
   private async getSystemPromptForAgent(agentId: number): Promise<string> {

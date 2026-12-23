@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useCompany } from '../../contexts/ThemeContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { getProjects } from '../../services/project.service';
 import type { Project } from '../../types/project';
@@ -18,6 +19,7 @@ const STATUS_LABELS: Record<string, string> = {
 };
 
 export default function ProjectsListPage() {
+  const { theme } = useCompany();
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
   const [projects, setProjects] = useState<Project[]>([]);
@@ -68,7 +70,7 @@ export default function ProjectsListPage() {
     <div className="page-container">
       <div className="page-header-row">
         <div>
-          <p className="page-eyebrow">GEMESEG</p>
+          <p className="page-eyebrow">{theme.name.toUpperCase()}</p>
           <h1>Proyectos</h1>
         </div>
         <button className="auth-btn" onClick={() => navigate('/projects/new')}>

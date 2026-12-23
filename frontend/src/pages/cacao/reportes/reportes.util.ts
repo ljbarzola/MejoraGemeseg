@@ -1,3 +1,5 @@
+import { gananciaSobreCosto } from '../utils';
+
 /**
  * Cálculos de los reportes de Cacao (antigüedad de cuentas, ventas por cliente, inventario por
  * calidad). Son funciones puras: reciben lo que ya devuelve el servidor y no tocan la red.
@@ -99,6 +101,8 @@ export interface EmbarqueVenta {
   precioKg: number;
   /** Costo total del embarque en $. */
   costo: number;
+  /** Monto de la venta ya redondeado por el servidor (si viene, manda sobre kg × precio). */
+  venta?: number;
 }
 
 export interface FilaVentaCliente {
@@ -119,7 +123,7 @@ export function ventasPorCliente(embarques: EmbarqueVenta[], desde: number | nul
     const f = porCliente.get(e.cliente) ?? { embarques: 0, kg: 0, venta: 0, costo: 0 };
     f.embarques++;
     f.kg += e.kg;
-    f.venta += e.kg * e.precioKg;
+    f.venta += e.venta ?? e.kg * e.precioKg;
     f.costo += e.costo;
     porCliente.set(e.cliente, f);
   }
@@ -131,7 +135,7 @@ export function ventasPorCliente(embarques: EmbarqueVenta[], desde: number | nul
       venta: round2(f.venta),
       costo: round2(f.costo),
       margen: round2(f.venta - f.costo),
-      margenPct: f.costo > 0 ? Math.round(((f.venta / f.costo - 1) * 100) * 10) / 10 : null,
+      margenPct: f.costo > 0 ? gananciaSobreCosto(f.venta, f.costo) : null,
     }))
     .sort((a, b) => b.venta - a.venta);
 }
@@ -148,17 +152,23 @@ export interface FilaInventarioCalidad {
   kg: number;
   valor: number;
   costoPromedioKg: number | null;
+  /** Kilos de lotes que aún no tienen precio (valen $0 y no entran al costo promedio). */
+  kgSinPrecio: number;
 }
 
-/** Inventario abierto agrupado por calidad: kilos, valor y costo promedio ponderado. Ignora lotes en cero. */
+/**
+ * Inventario abierto agrupado por calidad: kilos, valor y costo promedio ponderado. Ignora lotes en cero.
+ * El costo promedio solo cuenta los lotes CON precio (2026-12-21): un lote sin precio entraba con $0 y bajaba el promedio.
+ */
 export function inventarioPorCalidad(lotes: LoteInventario[]): FilaInventarioCalidad[] {
-  const porCalidad = new Map<string, { lotes: number; kg: number; valor: number }>();
+  const porCalidad = new Map<string, { lotes: number; kg: number; valor: number; kgConPrecio: number }>();
   for (const l of lotes) {
     if (!(l.kg > 0)) continue;
-    const f = porCalidad.get(l.calidad) ?? { lotes: 0, kg: 0, valor: 0 };
+    const f = porCalidad.get(l.calidad) ?? { lotes: 0, kg: 0, valor: 0, kgConPrecio: 0 };
     f.lotes++;
     f.kg += l.kg;
     f.valor += l.kg * l.costoPorKg;
+    if (l.costoPorKg > 0) f.kgConPrecio += l.kg;
     porCalidad.set(l.calidad, f);
   }
   return [...porCalidad.entries()]
@@ -167,7 +177,8 @@ export function inventarioPorCalidad(lotes: LoteInventario[]): FilaInventarioCal
       lotes: f.lotes,
       kg: Math.round(f.kg * 10000) / 10000,
       valor: round2(f.valor),
-      costoPromedioKg: f.kg > 0 ? Math.round((f.valor / f.kg) * 10000) / 10000 : null,
+      costoPromedioKg: f.kgConPrecio > 0 ? Math.round((f.valor / f.kgConPrecio) * 10000) / 10000 : null,
+      kgSinPrecio: Math.round((f.kg - f.kgConPrecio) * 10000) / 10000,
     }))
     .sort((a, b) => b.valor - a.valor);
 }

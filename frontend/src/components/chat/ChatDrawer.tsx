@@ -17,6 +17,7 @@ import { getAvailableAgents, setActiveAgent } from '../../services/agent.service
 import type { Agent } from '../../types/agent';
 import ConfirmDialog from '../common/ConfirmDialog';
 import ChatMarkdown from './ChatMarkdown';
+import { useCompany } from '../../contexts/ThemeContext';
 import ChatEsperando from './ChatEsperando';
 
 interface ChatDrawerProps {
@@ -73,6 +74,10 @@ interface ClienteDeLaConversacion {
 }
 
 export default function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
+  const { theme } = useCompany();
+  // El agente general se crea con el nombre «Agente Gemeseg»; una empresa cliente lo ve con el nombre de su empresa.
+  const nombreAgente = (a: Agent | null | undefined) =>
+    !a ? (theme.slug === "gemeseg" ? "Agente Gemeseg" : `Agente ${theme.name}`) : a.scope === 'GLOBAL' && a.name === 'Agente Gemeseg' && theme.slug !== 'gemeseg' ? `Agente ${theme.name}` : a.name;
   const location = useLocation();
   const context = detectContext(location.pathname);
 
@@ -370,7 +375,7 @@ export default function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
             <div className="chat-bot-icon">{getAgentEmoji(currentAgent)}</div>
             <div className="chat-header-title-wrapper">
               <button className="chat-header-title-btn" onClick={() => setShowAgentMenu(!showAgentMenu)}>
-                <span className="chat-header-title">{currentAgent?.name || 'Agente Gemeseg'}</span>
+                <span className="chat-header-title">{nombreAgente(currentAgent)}</span>
                 <span className="chat-agent-arrow">{showAgentMenu ? '▲' : '▼'}</span>
               </button>
               <div className="chat-header-context">
@@ -399,7 +404,7 @@ export default function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
                       className={`chat-agent-option ${activeAgentId === agent.id ? 'active' : ''}`}
                       onClick={() => handleSelectAgent(agent)}
                     >
-                      <span className="chat-agent-option-name">{getAgentEmoji(agent)} {agent.name}</span>
+                      <span className="chat-agent-option-name">{getAgentEmoji(agent)} {nombreAgente(agent)}</span>
                       <span className="chat-agent-option-desc">
                         {esAgenteDeVentas(agent)
                           ? 'Analiza clientes y sugiere qué hacer'
@@ -446,7 +451,7 @@ export default function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
                     {sugerencias}
                   </>
                 ) : (
-                  <p>¡Hola! Soy {currentAgent.name}. Pregúntame sobre esta sección.</p>
+                  <p>¡Hola! Soy {nombreAgente(currentAgent)}. Pregúntame sobre esta sección.</p>
                 )}
               </div>
             ) : (
@@ -542,7 +547,7 @@ export default function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
               ref={inputRef}
               rows={1}
               className="chat-input"
-              placeholder={`Pregúntale a ${currentAgent?.name || 'tu agente'}…  (Mayús+Enter para otra línea)`}
+              placeholder={`Pregúntale a ${currentAgent ? nombreAgente(currentAgent) : 'tu agente'}…  (Mayús+Enter para otra línea)`}
               value={input}
               onChange={(e) => { setInput(e.target.value); ajustarAltura(e.target); }}
               onKeyDown={handleKeyDown}

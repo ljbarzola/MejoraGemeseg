@@ -5466,6 +5466,24 @@ textarea.chat-input {
   user-select: none;
 }
 
+/* Título de grupo plegable (menú de Cacao): se comporta como botón pero se ve como el título. */
+.sidebar-sub-grupo-btn {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  text-align: left;
+  font-family: inherit;
+  padding-right: 14px;
+}
+.sidebar-sub-grupo-btn:hover,
+.sidebar-sub-grupo-btn:focus-visible { color: rgba(255, 255, 255, 0.85); outline: none; }
+.sidebar-sub-grupo-flecha { font-size: 0.75rem; }
+
 .sidebar-sub-separador {
   height: 1px;
   margin: 8px 12px 6px 16px;
@@ -6569,3 +6587,59 @@ textarea.chat-input {
   .contratos-tabla tr.cf-sin-filas { border: 0; }
 }
 .contratos-tabla td .truncate { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+
+/* Menú lateral en pantallas bajas (740 px): los grupos no se encogen (se cortaban los últimos ítems del
+   submenú abierto); el menú se desplaza con su propia barra (2026-12-21). */
+.sidebar-nav > * { flex-shrink: 0; }
+
+/* Menú lateral con poca altura (Cacao, ronda 6, 2026-12-22): el pie con usuario y «Salir» ocupaba 120 px y el
+   menú se cortaba sin avisar que había más. (1) El pie pasa a una sola fila y los enlaces se compactan en
+   pantallas de hasta 800 px de alto; (2) en cualquier altura, una sombra clara arriba/abajo del menú avisa
+   que se puede desplazar (técnica de sombras con background-attachment: local; no ocupa espacio). */
+.sidebar-nav {
+  background:
+    linear-gradient(var(--azul-oscuro) 30%, rgba(0, 0, 0, 0)) 0 0 / 100% 36px no-repeat local,
+    linear-gradient(rgba(0, 0, 0, 0), var(--azul-oscuro) 70%) 0 100% / 100% 36px no-repeat local,
+    radial-gradient(farthest-side at 50% 0, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0)) 0 0 / 100% 12px no-repeat scroll,
+    radial-gradient(farthest-side at 50% 100%, rgba(255, 255, 255, 0.22), rgba(255, 255, 255, 0)) 0 100% / 100% 12px no-repeat scroll;
+  scrollbar-width: thin;
+  scrollbar-color: rgba(255, 255, 255, 0.35) transparent;
+}
+.sidebar-nav::-webkit-scrollbar { width: 8px; }
+.sidebar-nav::-webkit-scrollbar-thumb { background: rgba(255, 255, 255, 0.35); }
+
+@media (min-width: 769px) and (max-height: 800px) {
+  .sidebar-header { padding: 8px 16px; min-height: 48px; }
+  .sidebar-nav { padding: 6px 8px; gap: 1px; }
+  .sidebar-link { padding: 7px 12px; }
+  .sidebar-link-sub { padding-top: 4px; padding-bottom: 4px; }
+  .sidebar-sub-grupo { padding-top: 7px; }
+  .sidebar-sub-separador { margin: 5px 12px 4px 16px; }
+  .sidebar-footer { display: flex; align-items: center; gap: 4px; padding: 6px 8px; }
+  .sidebar-footer .sidebar-user { flex: 1; min-width: 0; margin-bottom: 0; padding: 6px 8px; }
+  .sidebar-footer .sidebar-logout { width: auto; flex-shrink: 0; padding: 8px 10px; gap: 6px; }
+  .sidebar-footer .sidebar-logout .sidebar-icon { width: auto; }
+  .sidebar.sidebar-collapsed .sidebar-footer { display: block; }
+  .sidebar.sidebar-collapsed .sidebar-footer .sidebar-logout { width: 100%; }
+}
+
+/* Menú lateral en pantallas de 740 px de alto (Cacao, ronda 7, 2026-12-22): con «Cacao» abierto sobraban ~28 px y
+   «Sistemas» quedaba cortado bajo el usuario. Enlaces un poco más compactos solo en esa altura. */
+@media (min-width: 769px) and (max-height: 760px) {
+  .sidebar-link { padding-top: 5px; padding-bottom: 5px; }
+  .sidebar-link-sub { padding-top: 3px; padding-bottom: 3px; }
+  .sidebar-sub-grupo { padding-top: 5px; }
+}
+
+/* Pie del menú en pantallas bajas (Cacao, ronda 8, 2026-12-22): en una sola fila, con «Salir» solo con su icono (sigue con su
+   título «Cerrar sesión»), el nombre y el correo cortados dejaban de leerse. Nombre completo en el título; el correo en minúsculas
+   y con puntos suspensivos. */
+.sidebar-user-role { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+@media (min-width: 769px) and (max-height: 800px) {
+  .sidebar:not(.sidebar-collapsed) .sidebar-footer .sidebar-logout .sidebar-label { display: none; }
+  .sidebar-footer .sidebar-logout { padding: 8px; }
+  .sidebar-footer .sidebar-user { gap: 8px; padding: 6px 4px 6px 8px; }
+  .sidebar-footer .sidebar-avatar { width: 28px; height: 28px; font-size: 0.78rem; }
+  .sidebar-footer .sidebar-user-name { font-size: 0.8rem; }
+  .sidebar-footer .sidebar-user-role { text-transform: none; letter-spacing: 0; font-size: 0.68rem; }
+}

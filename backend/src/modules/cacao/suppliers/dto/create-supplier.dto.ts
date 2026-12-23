@@ -12,6 +12,7 @@ import {
   ValidateIf,
 } from 'class-validator';
 import { Transform } from 'class-transformer';
+import { IdentificacionEcuatoriana } from '../../common/identificacion.util';
 
 export const TIPOS_IDENTIFICACION = [
   'CEDULA',
@@ -58,6 +59,7 @@ export class CreateSupplierDto {
   @Matches(/^[A-Za-z0-9-]*$/, {
     message: 'La identificación solo admite letras, números y guion',
   })
+  @IdentificacionEcuatoriana()
   idNumber?: string | null;
 
   @ValidateIf((o: { email?: string | null }) => !!o.email)

@@ -5,6 +5,25 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { idDeQuery } from '../common/query.util';
+import { valoresDeLotes, valorarKardex, valorSaldo, costoKgValorar, type ValorLote } from '../common/valor-lote.util';
+
+/** Valor del lote con la fuente única (liquidación si existe; si no, provisional) y su estado para rotularlo. */
+function conValor<T extends { id: number; netWeight: number }>(lot: T, v: ValorLote | undefined) {
+  if (!v) return lot;
+  return {
+    ...lot,
+    valorActual: valorSaldo(v, lot.netWeight), // liquidado: lo pagado al centavo
+    valorRecibido: round2(v.valorRecibido),
+    valorLiquidado: round2(v.liquidado),
+    costoKgReal: v.costoKg, // 4 decimales, para mostrar
+    // El costo con el que se valora un embarque (6 decimales, igual que shipments.service): el borrador y lo guardado coinciden.
+    costoKgEmbarque: Math.round(costoKgValorar(v) * 1e6) / 1e6,
+    valorEstado: v.estado,
+    // Una liquidación del lote sigue «Por aprobar»: la pantalla dice «En aprobación», no «Liquidada».
+    valorEnAprobacion: v.enAprobacion,
+    sinPrecio: !(v.costoKg > 0),
+  };
+}
 
 const TOLERANCIA_KG = 0.001;
 const round2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
@@ -47,7 +66,8 @@ export class CacaoLotsService {
       include: { quality: true, receptions: { include: { supplier: true } } },
       orderBy: { id: 'desc' },
     });
-    return lots.map(conMerma);
+    const valores = await valoresDeLotes(this.prisma, companyId, lots.map((l) => l.id));
+    return lots.map((l) => conValor(conMerma(l), valores.get(l.id)));
   }
 
   async getNextCode(companyId: number) {
@@ -66,7 +86,7 @@ export class CacaoLotsService {
       include: {
         quality: true,
         receptions: { include: { supplier: true }, orderBy: { date: 'asc' } },
-        kardex: { orderBy: { date: 'asc' } },
+        kardex: { orderBy: { id: 'asc' } }, // por id: es el orden en que se calcularon los saldos (una corrección de hoy puede ir antes que un embarque fechado hoy a las 00:00)
         priceFixings: true,
       },
     });
@@ -76,8 +96,11 @@ export class CacaoLotsService {
       where: { companyId, receptionId: { in: lot.receptions.map((r) => r.id) } },
       orderBy: [{ receptionId: 'asc' }, { lineNo: 'asc' }],
     });
+    const valores = await valoresDeLotes(this.prisma, companyId, [lot.id]);
     return {
-      ...conMerma(lot),
+      ...conValor(conMerma(lot), valores.get(lot.id)),
+      // El kárdex del lote se valora con la misma regla que el lote: los dos cuadran en la misma página.
+      kardex: valorarKardex(lot.kardex, valores),
       differential: lot.differential ?? lot.receptions[0]?.differential ?? null,
       weighings,
     };

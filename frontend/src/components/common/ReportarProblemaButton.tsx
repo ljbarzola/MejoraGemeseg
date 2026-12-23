@@ -1,4 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
+import './ReportarProblemaButton.css';
+import './select-flecha.css';
 import { Wrench, X, Plus, Trash2, Upload, Link as LinkIcon, ClipboardPaste } from 'lucide-react';
 import { createTicketSoporte, uploadTicketFile, type TicketSoporteTipo } from '../../services/sistemas.service';
 import Selector from './Selector';
@@ -196,7 +198,7 @@ export default function ReportarProblemaButton() {
                   </div>
                 </>
               ) : (
-                <form onSubmit={handleSubmit} onPaste={handlePaste} style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
+                <form className="reportar-form" onSubmit={handleSubmit} onPaste={handlePaste}>
                   {error && <div className="form-error" ref={errorRef} style={{ marginBottom: '14px' }}>{error}</div>}
 
                   <div className="form-group">
@@ -224,7 +226,7 @@ export default function ReportarProblemaButton() {
                   </div>
 
                   <div className="form-group">
-                    <label style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between' }}>
+                    <label className="reportar-adjuntos-titulo">
                       Adjuntos (capturas, archivos)
                       <button
                         type="button"
@@ -240,15 +242,15 @@ export default function ReportarProblemaButton() {
                     </label>
 
                     {adjuntos.length === 0 && (
-                      <p style={{ fontSize: '0.78rem', color: '#94a3b8', margin: '4px 0 0' }}>
+                      <p style={{ fontSize: '0.78rem', color: '#94a3b8', margin: '8px 0 0' }}>
                         Opcional: adjunta capturas de pantalla o archivos
                       </p>
                     )}
 
                     {adjuntos.map((adj, idx) => (
                       <div key={idx} style={{
-                        border: '1px solid #e2e8f0', borderRadius: '8px', padding: '10px',
-                        marginTop: '8px', display: 'flex', flexDirection: 'column', gap: '8px',
+                        border: '1px solid #e2e8f0', borderRadius: '8px', padding: '12px',
+                        marginTop: '10px', display: 'flex', flexDirection: 'column', gap: '10px',
                       }}>
                         <div style={{ display: 'flex', gap: '4px' }}>
                           <button
@@ -293,15 +295,19 @@ export default function ReportarProblemaButton() {
                         ) : (
                           <div>
                             <div style={{ display: 'flex', gap: '8px', alignItems: 'center', flexWrap: 'wrap' }}>
-                              <input
-                                type="file"
-                                accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
-                                style={{ flex: '1 1 200px', minWidth: 0 }}
-                                onChange={(e) => {
-                                  const file = e.target.files?.[0];
-                                  if (file) handleFileUpload(idx, file);
-                                }}
-                              />
+                              <label className="btn-secondary reportar-archivo">
+                                <Upload size={14} /> Elegir archivo
+                                <input
+                                  type="file"
+                                  className="reportar-archivo-input"
+                                  accept="image/*,.pdf,.doc,.docx,.xls,.xlsx,.txt"
+                                  onChange={(e) => {
+                                    const file = e.target.files?.[0];
+                                    if (file) handleFileUpload(idx, file);
+                                    e.target.value = '';
+                                  }}
+                                />
+                              </label>
                               <button
                                 type="button"
                                 className="btn-secondary"
@@ -331,7 +337,7 @@ export default function ReportarProblemaButton() {
                     ))}
                   </div>
 
-                  <button type="submit" className="auth-btn" disabled={saving || subiendo > 0 || !titulo.trim() || !descripcion.trim()} style={{ width: '100%' }}>
+                  <button type="submit" className="auth-btn" disabled={saving || subiendo > 0 || !titulo.trim() || !descripcion.trim()} style={{ width: '100%', marginTop: 18 }}>
                     {saving ? 'Enviando...' : subiendo > 0 ? 'Subiendo adjunto...' : 'Enviar reporte'}
                   </button>
                 </form>

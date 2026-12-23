@@ -20,7 +20,11 @@ function armar() {
     ) as jest.Mock,
     cacaoSupplier: { findFirst: jest.fn().mockResolvedValue({ id: 5 }) },
     cacaoQuality: { findFirst: jest.fn().mockResolvedValue({ id: 2 }) },
-    cacaoReception: { findFirst: jest.fn().mockResolvedValue(null) },
+    cacaoReception: {
+      findFirst: jest.fn().mockResolvedValue(null),
+      // Recepciones ya registradas con la misma guía del proveedor (ninguna por defecto).
+      findMany: jest.fn().mockResolvedValue([]),
+    },
     // Cuántas pesadas tiene cada entrega (la lista lo consulta aparte).
     cacaoReceptionWeighing: { groupBy: jest.fn().mockResolvedValue([]) },
     // Cuántas correcciones tiene cada entrega protegida (la lista también lo consulta aparte).
@@ -121,12 +125,44 @@ describe('CacaoReceptionsService.create: rango de precio de la calidad', () => {
     expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
   });
 
+  it('un peso de más de 50.000 kg o un precio de menos de $50/qq se avisa (409) y se guarda al confirmar', async () => {
+    const a = armar();
+    await expect(
+      a.service.create(dto({ grossWeight: 60000, tare: 0 }), 4, 9),
+    ).rejects.toMatchObject({ response: { code: 'VALOR_INUSUAL' } });
+    await expect(
+      a.service.create(dto({ provisionalPrice: 0.04 }), 4, 9),
+    ).rejects.toMatchObject({ response: { code: 'VALOR_INUSUAL' } });
+    expect(a.tx.cacaoReception.create).not.toHaveBeenCalled();
+    await a.service.create(
+      dto({ grossWeight: 60000, tare: 0, confirmUnusual: true }),
+      4,
+      9,
+    );
+    expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('un peso de más de 1.000.000 kg se rechaza aunque se confirme', async () => {
+    const a = armar();
+    await expect(
+      a.service.create(
+        dto({ grossWeight: 1_000_001, tare: 0, confirmUnusual: true }),
+        4,
+        9,
+      ),
+    ).rejects.toThrow(/no puede pasar de 1,000,000 kg/);
+  });
+
   it('un rango con un solo extremo solo vigila ese extremo', async () => {
     const a = armar();
     a.prisma.cacaoQuality.findFirst.mockResolvedValue(
       calidad({ minPrice: null }),
     );
-    await a.service.create(dto({ provisionalPrice: 0.5 }), 4, 9); // sin mínimo
+    await a.service.create(
+      dto({ provisionalPrice: 0.5, confirmUnusual: true }),
+      4,
+      9,
+    ); // sin mínimo (y confirmado: $0.5/kg es poco habitual)
     await expect(
       a.service.create(dto({ provisionalPrice: 6 }), 4, 9),
     ).rejects.toThrow(/por encima del máximo/);
@@ -139,6 +175,47 @@ describe('CacaoReceptionsService.create: rango de precio de la calidad', () => {
     );
     await a.service.create(dto({ provisionalPrice: 99 }), 4, 9);
     expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('CacaoReceptionsService.create: guía repetida del mismo proveedor', () => {
+  const previa = { date: new Date('2026-10-18T00:00:00Z'), netWeight: 1480 };
+
+  it('avisa con 409 si el proveedor ya tiene esa guía y no se confirmó', async () => {
+    const a = armar();
+    a.prisma.cacaoReception.findMany.mockResolvedValue([previa]);
+    await expect(a.service.create(dto(), 4, 9)).rejects.toMatchObject({
+      status: 409,
+      response: {
+        message: expect.stringMatching(
+          /La guía EJ-001 de este proveedor ya se registró el 18\/10\/2026 \(1,480\.00 kg\)\. ¿Es otra pesada de la misma guía\?/,
+        ),
+      },
+    });
+    expect(a.tx.cacaoReception.create).not.toHaveBeenCalled();
+  });
+
+  it('la registra si la persona confirma que es otra pesada', async () => {
+    const a = armar();
+    a.prisma.cacaoReception.findMany.mockResolvedValue([previa]);
+    await a.service.create(dto({ confirmDuplicateGuide: true }), 4, 9);
+    expect(a.tx.cacaoReception.create).toHaveBeenCalledTimes(1);
+  });
+
+  it('busca solo recepciones vigentes del mismo proveedor y de la empresa', async () => {
+    const a = armar();
+    await a.service.create(dto(), 4, 9);
+    const consulta = a.prisma.cacaoReception.findMany.mock.calls[0][0] as {
+      where: { companyId: number; supplierId: number; voidedAt: null };
+    };
+    expect(consulta.where).toMatchObject({ companyId: 4, supplierId: 5, voidedAt: null });
+  });
+
+  it('rechaza descuentos que suman más de 100 %', async () => {
+    const a = armar();
+    await expect(
+      a.service.create(dto({ humidity: 60, impurities: 30, calificacionPct: 20 }), 4, 9),
+    ).rejects.toThrow(/no puede pasar de 100 %/);
   });
 });
 

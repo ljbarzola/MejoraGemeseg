@@ -24,14 +24,16 @@ export const INTENT_SECTION: Record<string, string | null> = {
   // coincidir con INTENCIONES_CACAO (agent-profiles.util.ts) y con CACAO_AYUDA.
   cacao_resumen: 'CACAO',
   cacao_proveedor: 'CACAO',
-  cacao_por_pagar: 'CACAO',
-  cacao_liquidaciones: 'CACAO',
+  // El dinero de Cacao (2026-12-18) va con su propio permiso: cacao_resumen y cacao_proveedor son mixtas
+  // (acopio + dinero), así que corren con CACAO pero sin cifras de dinero salvo que se tenga CACAO_PAGOS.
+  cacao_por_pagar: 'CACAO_PAGOS',
+  cacao_liquidaciones: 'CACAO_PAGOS',
   cacao_recepciones: 'CACAO',
   cacao_lotes: 'CACAO',
-  cacao_precios: 'CACAO',
-  cacao_anticipos: 'CACAO',
+  cacao_precios: 'CACAO_PAGOS',
+  cacao_anticipos: 'CACAO_PAGOS',
   cacao_proveedores_incompletos: 'CACAO',
-  cacao_reglas: 'CACAO',
+  cacao_reglas: 'CACAO_PAGOS',
   // Custodias (2026-11-16): las consultas en vivo son del Agente de Custodia, sin dinero.
   custodias_resumen: 'CUSTODIAS',
   custodia_viajes: 'CUSTODIAS',
@@ -91,6 +93,8 @@ export class AiProcessor {
     params: any,
     userId: number,
     companyId?: number | null,
+    /** Solo para las consultas mixtas de Cacao: ¿quien pregunta tiene el permiso de dinero (CACAO_PAGOS)? Sin decirlo, no. */
+    conDineroCacao = false,
   ): Promise<string> {
     switch (intent) {
       case 'list_projects':
@@ -113,7 +117,7 @@ export class AiProcessor {
       case 'cacao_anticipos':
       case 'cacao_proveedores_incompletos':
       case 'cacao_reglas':
-        return this.cacaoQuery(intent, params, userId, companyId);
+        return this.cacaoQuery(intent, params, userId, companyId, conDineroCacao);
       case 'custodias_resumen':
       case 'custodia_viajes':
       case 'custodia_lista':
@@ -158,20 +162,21 @@ export class AiProcessor {
     intent: string,
     params: any,
     userId: number,
-    companyId?: number | null,
+    companyId: number | null | undefined,
+    conDinero: boolean,
   ): Promise<string> {
     if (!companyId) return 'No hay empresa asociada para consultar Cacao.';
     switch (intent) {
       case 'cacao_proveedor':
-        return this.cacao.proveedor(companyId, textoParam(params?.nombre));
+        return this.cacao.proveedor(companyId, textoParam(params?.nombre), conDinero);
       case 'cacao_por_pagar':
         return this.cacao.porPagar(companyId, textoParam(params?.estado));
       case 'cacao_liquidaciones':
         return this.cacao.liquidaciones(companyId, userId, textoParam(params?.estado));
       case 'cacao_recepciones':
-        return this.cacao.recepciones(companyId, textoParam(params?.rango));
+        return this.cacao.recepciones(companyId, textoParam(params?.rango), conDinero);
       case 'cacao_lotes':
-        return this.cacao.lotes(companyId, textoParam(params?.estado));
+        return this.cacao.lotes(companyId, textoParam(params?.estado), conDinero);
       case 'cacao_precios':
         return this.cacao.precios(companyId, textoParam(params?.rango));
       case 'cacao_anticipos':
@@ -181,7 +186,7 @@ export class AiProcessor {
       case 'cacao_reglas':
         return this.cacao.reglas(companyId, userId);
       default:
-        return this.cacao.resumen(companyId);
+        return this.cacao.resumen(companyId, conDinero);
     }
   }
 

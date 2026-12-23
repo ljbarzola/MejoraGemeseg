@@ -28,14 +28,19 @@ import { MAX_BYTES_IMPORTACION } from '../common/cacao-import.util';
 import { CloseReceptionDto } from './dto/close-reception.dto';
 import { ReasonDto } from '../common/reason.dto';
 import { UseInterceptors } from '@nestjs/common';
+import { SetReceptionPriceDto } from './dto/set-price.dto';
+import { AssignSupplierDto } from './dto/assign-supplier.dto';
+import { PermissionsService } from '../../permissions/permissions.service';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/receptions')
-@UseInterceptors(CacaoEmpresaInterceptor)
+@UseInterceptors(CacaoEmpresaInterceptor, CacaoSinDineroInterceptor)
 export class CacaoReceptionsController {
   constructor(
     private readonly service: CacaoReceptionsService,
     private readonly importador: CacaoTicketsImportService,
+    private readonly permisos: PermissionsService,
   ) {}
 
   @Get()
@@ -100,6 +105,30 @@ export class CacaoReceptionsController {
     );
   }
 
+  /**
+   * Consulta ligera para avisar al escribir: ¿este proveedor ya tiene una recepción vigente con esa guía?
+   * No bloquea nada; `excludeId` deja fuera la recepción que se está corrigiendo.
+   */
+  @Get('guia-repetida')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO', 'view')
+  guiaRepetida(
+    @Req() req: any,
+    @Query() query: { supplierId?: string; guideNumber?: string; excludeId?: string },
+  ) {
+    const supplierId = Number(query.supplierId);
+    const excluirId = Number(query.excludeId);
+    if (!Number.isInteger(supplierId) || supplierId <= 0 || !query.guideNumber?.trim()) {
+      return { repetida: false, veces: 0, ultimaFecha: null, kg: 0, mensaje: null };
+    }
+    return this.service.consultarGuiaRepetida(
+      req.user.companyId,
+      supplierId,
+      query.guideNumber,
+      Number.isInteger(excluirId) && excluirId > 0 ? excluirId : undefined,
+    );
+  }
+
   @Get('qualities')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
   @Section('CACAO', 'view')
@@ -108,11 +137,56 @@ export class CacaoReceptionsController {
   }
 
   @Post()
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  // Cualquier persona con Cacao en escritura registra la entrega (la báscula no es administradora, 2026-12-21).
+  @Section('CACAO', 'write')
+  async create(@Body() dto: CreateReceptionDto, @Req() req: any) {
+    // Sin el permiso de Pagos y cobros no se escribe dinero: el precio sale de la calidad (o queda sin
+    // precio, y quien lleva los pagos se lo pone después con «Poner precio»).
+    const conDinero = await this.permisos.hasSectionAccess(req.user, 'CACAO_PAGOS', 'write');
+    if (!conDinero) {
+      dto.provisionalPrice = undefined;
+      dto.differential = undefined;
+      dto.confirmPriceOutOfRange = undefined;
+    }
+    return this.service.create(dto, req.user.companyId, req.user.userId);
+  }
+
+  /** Asigna el proveedor real a un ticket que entró «Sin proveedor» (admin o gerente). */
+  @Post(':id/proveedor')
+  @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
+  @Roles(UserRole.ADMIN, UserRole.MANAGER)
+  @Section('CACAO', 'write')
+  asignarProveedor(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: AssignSupplierDto,
+    @Req() req: any,
+  ) {
+    return this.service.asignarProveedor(
+      id,
+      req.user.companyId,
+      req.user.userId,
+      dto.supplierId,
+      dto.confirmDuplicateGuide,
+    );
+  }
+
+  /** Le pone precio a una entrega que entró sin precio (solo con el permiso de Pagos y cobros). */
+  @Post(':id/precio')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
-  create(@Body() dto: CreateReceptionDto, @Req() req: any) {
-    return this.service.create(dto, req.user.companyId, req.user.userId);
+  @Section('CACAO_PAGOS', 'write')
+  ponerPrecio(
+    @Param('id', ParseIntPipe) id: number,
+    @Body() dto: SetReceptionPriceDto,
+    @Req() req: any,
+  ) {
+    return this.service.ponerPrecio(
+      id,
+      req.user.companyId,
+      dto.price,
+      dto.confirmUnusual,
+    );
   }
 
   /**

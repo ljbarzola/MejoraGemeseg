@@ -26,10 +26,18 @@ import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
 export class CacaoSupplierAdvancesController {
   constructor(private readonly service: CacaoSupplierAdvancesService) {}
 
+  /** Todos los proveedores con anticipos: anticipado, descontado y saldo (pantalla de Anticipos). */
+  @Get('resumen')
+  @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
+  @Section('CACAO_PAGOS', 'view')
+  resumen(@Req() req: any) {
+    return this.service.resumen(req.user.companyId);
+  }
+
   /** Movimientos y saldo de anticipos de un proveedor. */
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   list(@Query('supplierId', ParseIntPipe) supplierId: number, @Req() req: any) {
     return this.service.list(supplierId, req.user.companyId);
   }
@@ -37,7 +45,7 @@ export class CacaoSupplierAdvancesController {
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   create(@Body() dto: CreateAdvanceDto, @Req() req: any) {
     return this.service.create(dto, req.user.companyId, req.user.userId);
   }
@@ -45,7 +53,7 @@ export class CacaoSupplierAdvancesController {
   @Post(':id/void')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   void(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: VoidPaymentDto,

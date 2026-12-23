@@ -21,6 +21,7 @@ import { SettlementDecisionDto } from './dto/decision.dto';
 import { ApproveManySettlementsDto } from './dto/approve-many.dto';
 import { UseInterceptors } from '@nestjs/common';
 import { CacaoEmpresaInterceptor } from '../common/empresa.interceptor';
+import { CacaoSinDineroInterceptor } from '../common/sin-dinero.interceptor';
 
 @Controller('cacao/settlements')
 @UseInterceptors(CacaoEmpresaInterceptor)
@@ -29,21 +30,22 @@ export class CacaoSettlementsController {
 
   @Get()
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   findAll(@Req() req: any) {
     return this.service.findAll(req.user.companyId);
   }
 
   @Get('next-id')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   nextId(@Req() req: any) {
     return this.service.getNextId(req.user.companyId);
   }
 
   @Get('available-lots')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO', 'view') // lo de acopio: qué entregas se pueden liquidar; el dinero va en CACAO_PAGOS
+  @UseInterceptors(CacaoSinDineroInterceptor) // sin CACAO_PAGOS se omiten los costos del lote
   availableLots(
     @Query('supplierId', ParseIntPipe) supplierId: number,
     @Req() req: any,
@@ -53,7 +55,7 @@ export class CacaoSettlementsController {
 
   @Get(':id')
   @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
-  @Section('CACAO', 'view')
+  @Section('CACAO_PAGOS', 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.findOne(id, req.user.companyId);
   }
@@ -61,7 +63,7 @@ export class CacaoSettlementsController {
   @Post()
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   create(@Body() dto: CreateSettlementDto, @Req() req: any) {
     return this.service.create(dto, req.user.companyId, req.user.userId);
   }
@@ -70,7 +72,7 @@ export class CacaoSettlementsController {
   @Post('approve-bulk')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   approveBulk(@Body() dto: ApproveManySettlementsDto, @Req() req: any) {
     return this.service.approveMany(
       dto.ids,
@@ -83,7 +85,7 @@ export class CacaoSettlementsController {
   @Post(':id/approve')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   approve(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.approve(
       id,
@@ -96,7 +98,7 @@ export class CacaoSettlementsController {
   @Post(':id/reject')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   reject(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SettlementDecisionDto,
@@ -113,7 +115,7 @@ export class CacaoSettlementsController {
   @Post(':id/cancel')
   @UseGuards(AuthGuard('jwt'), RolesGuard, SectionPermissionGuard)
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
-  @Section('CACAO', 'write')
+  @Section('CACAO_PAGOS', 'write')
   cancel(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: SettlementDecisionDto,

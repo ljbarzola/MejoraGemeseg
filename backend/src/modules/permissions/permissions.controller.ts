@@ -29,7 +29,7 @@ export class PermissionsController {
   @Get('my')
   @UseGuards(AuthGuard('jwt'))
   getMyPermissions(@Req() req: any) {
-    return this.service.getMyPermissions(req.user.userId, req.user.companyId);
+    return this.service.getMyPermissions(req.user.userId, req.user.companyId, req.user.role);
   }
 
   // Las dos lecturas (secciones y permisos por usuario) las ve también el

@@ -33,10 +33,13 @@ const PERIODO_INICIAL: FiltroFechaValor = { atajo: 'mes', ...rangoDeAtajo('mes')
 /** Dashboard de Contabilidad: resumen general y el detalle de facturación y de pagos de custodia, con un solo periodo. */
 export default function ContabilidadDashboard() {
   const navigate = useNavigate();
-  const { canView } = usePerm();
+  const { canView, tieneModulo } = usePerm();
+  // «Pagos de custodia» solo existe en una empresa con Custodias (2026-12-18); para Gemeseg no cambia nada.
+  const conCustodias = tieneModulo('CUSTODIAS');
+  const pestanasVisibles = PESTANAS.filter((t) => t.key !== 'custodias' || conCustodias);
   const [params, setParams] = useSearchParams();
   const p = params.get('pestana');
-  const pestana: Pestana = p === 'facturacion' || p === 'custodias' || p === 'reportes' ? p : 'resumen';
+  const pestana: Pestana = p === 'facturacion' || (p === 'custodias' && conCustodias) || p === 'reportes' ? p : 'resumen';
   const irA = (t: Pestana) => setParams(t === 'resumen' ? {} : { pestana: t }, { replace: true });
 
   // Público/privado y tipo de negocio: datos del cliente del Directorio (configurados en Ventas). Valen para las tres pestañas.
@@ -72,11 +75,11 @@ export default function ContabilidadDashboard() {
       <PageHeader
         eyebrow="Contabilidad"
         title="Dashboard"
-        description="Lo que se factura y se cobra a los clientes, y lo que se paga al personal de custodia."
+        description={conCustodias ? 'Lo que se factura y se cobra a los clientes, y lo que se paga al personal de custodia.' : 'Lo que se factura y se cobra a los clientes.'}
         actions={<><ContabilidadComoFunciona pantalla="resumen" /><FiltroEmpresas /></>}
       />
 
-      <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Secciones del dashboard" />
+      <PageTabs tabs={pestanasVisibles} value={pestana} onChange={irA} label="Secciones del dashboard" />
 
       {pestana !== 'reportes' && (
       <div className="dash-barra">
