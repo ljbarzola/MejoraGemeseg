@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Pencil, Receipt, UserPlus } from 'lucide-react';
@@ -16,6 +17,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getProveedores, type Proveedor } from '../../services/contabilidad-gastos.service';
 import { TIPO_ID_PROVEEDOR_LABEL, useCatalogosGastos } from '../../utils/gastos';
@@ -35,9 +37,10 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'contacto', label: 'Correo y teléfono' },
   { key: 'estado', label: 'Estado' },
 ];
-const POR_DEFECTO = ['identificacion', 'categoria', 'gastos', 'totalGastado', 'saldo', 'vencido', 'ultimoGasto'];
+// «Categoría habitual» sale vacía casi siempre: no entra por defecto (cada usuario la agrega desde «Columnas»).
+const POR_DEFECTO = ['identificacion', 'gastos', 'totalGastado', 'saldo', 'vencido', 'ultimoGasto'];
 const ANCHO: Record<string, number> = {
-  identificacion: 140, categoria: 170, gastos: 80, totalGastado: 120, saldo: 115, vencido: 105, ultimoGasto: 110, diasCredito: 100, contacto: 220, estado: 95,
+  identificacion: 150, categoria: 190, gastos: 105, totalGastado: 140, saldo: 125, vencido: 115, ultimoGasto: 125, diasCredito: 100, contacto: 220, estado: 95,
 };
 const NUM = new Set(['gastos', 'totalGastado', 'saldo', 'vencido', 'diasCredito']);
 
@@ -83,6 +86,7 @@ export default function ProveedoresPage() {
   const etiquetaCat = (k: string) => (k ? cat?.categorias[k] ?? k : '');
   const columnPrefs = useColumnPreferences('contabilidad-proveedores', POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-proveedores', ['nombre', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Proveedor>(lista, [
@@ -137,7 +141,7 @@ export default function ProveedoresPage() {
   ];
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Proveedores"
@@ -185,11 +189,11 @@ export default function ProveedoresPage() {
         ) : lista.length === 0 ? (
           <div className="empty-state"><div>Todavía no hay proveedores. Créalos con «Nuevo proveedor» o al importar el XML de una factura.</div></div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 240 }}>Proveedor <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: 290 }}>Proveedor <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], textAlign: NUM.has(k) ? 'right' : undefined }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />

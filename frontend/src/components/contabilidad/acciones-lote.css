@@ -1,0 +1,5 @@
+/* Barra de acciones sobre varias facturas (2026-12-22). */
+.lote-fact-barra { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 10px 0; padding: 10px 14px; border: 1px solid #bee3f8; border-radius: 8px; background: #ebf8ff; color: #2c5282; font-size: 13px; }
+.lote-fact-barra > span { flex: 1 1 280px; }
+.lote-celda { display: inline-flex; align-items: center; gap: 8px; white-space: nowrap; }
+.lote-check { margin: 0; flex: none; }

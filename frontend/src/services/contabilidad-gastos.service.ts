@@ -38,6 +38,8 @@ export interface Catalogos {
 }
 
 export interface PagoGasto {
+  /** El pago está conciliado con un movimiento del banco: al deshacerlo, ese movimiento vuelve a pendiente. */
+  conciliado?: boolean;
   id: number;
   fecha: string;
   monto: number;
@@ -147,7 +149,21 @@ export interface VistaPreviaXml {
   duplicado: { id: number; fechaEmision: string } | null;
   /** Empresa cuyo RUC es el comprador del XML (si coincide con una); la pantalla la propone. */
   emisorSugeridoId?: number | null;
+  /** Categoría (y centro de costo y sustento) según el historial del proveedor, con el motivo. */
+  sugerencia?: SugerenciaGasto;
+  /** Gastos parecidos (mismo proveedor y total, fecha cercana, otro número): solo aviso. */
+  posiblesDuplicados?: PosibleDuplicado[];
 }
+
+export interface SugerenciaGasto {
+  categoria: string;
+  centroCosto: string;
+  sustento: string;
+  motivo: string;
+  n: number;
+  origen?: 'HISTORIAL' | 'HABITUAL' | 'NINGUNA';
+}
+export interface PosibleDuplicado { id: number; numero: string; fechaEmision: string; total: number }
 
 export interface CuentasPorPagar {
   hoy: string;
@@ -175,6 +191,8 @@ export interface ReporteGastos {
     sinViaje: number;
   };
   empresas?: string[];
+  /** Cada gasto del periodo (sin anulados): lo usa el Dashboard para sumar el periodo exacto. */
+  detalle?: { fechaEmision: string; total: number }[];
 }
 export interface ResultadoGestion {
   mes: string;
@@ -235,3 +253,107 @@ export const getReporteGastosExcel = (params: { desde: string; hasta: string }):
   api.get('/contabilidad/gastos/reporte/excel', { params, responseType: 'blob' }).then((r) => r.data);
 export const getResultadoGestion = (mes: string): Promise<ResultadoGestion> =>
   api.get('/contabilidad/gastos/resultado', { params: { mes } }).then((r) => r.data);
+
+export const getSugerenciaProveedor = (proveedorId: number): Promise<SugerenciaGasto> =>
+  api.get(`/contabilidad/proveedores/${proveedorId}/sugerencia`).then((r) => r.data);
+export const getPosiblesDuplicados = (p: { proveedorId: number; total: number; fecha: string; numero?: string; excepto?: number }): Promise<PosibleDuplicado[]> =>
+  api.get('/contabilidad/gastos/posible-duplicado', { params: p }).then((r) => r.data);
+
+// ───────────── Carga en lote de comprobantes recibidos (2026-12-22) ─────────────
+
+export type EstadoFilaLote = 'NUEVO' | 'DUPLICADO' | 'ERROR' | 'RETENCION' | 'NOTA_CREDITO' | 'IGNORADO' | 'OTRO_RUC';
+export interface FilaLote {
+  clave: string;
+  archivo?: string;
+  estado: EstadoFilaLote;
+  tipo: string;
+  tipoNombre: string;
+  mensaje: string;
+  numero: string;
+  fechaEmision: string;
+  contraparteIdentificacion: string;
+  contraparteNombre: string;
+  total: number;
+  avisos: string[];
+  gastoId?: number;
+  factura?: {
+    subtotales: VistaPreviaXml['subtotales'];
+    iva: number;
+    descripcion: string;
+    proveedorExistente: { id: number; razonSocial: string } | null;
+    proveedor: VistaPreviaXml['proveedor'];
+    formaPago: FormaPagoGasto;
+    fechaVencimiento: string | null;
+    sugerencia: SugerenciaGasto;
+    posiblesDuplicados: PosibleDuplicado[];
+    emisorId: number | null;
+    emisorNombre: string;
+    ajena: boolean;
+  };
+  retencion?: {
+    agente: { identificacion: string; razonSocial: string };
+    facturas: { numero: string; renta: number; iva: number }[];
+    totalRenta: number;
+    totalIva: number;
+    coincidencia: { id: number; numero: string; clienteNombre: string; total: number } | null;
+  };
+  notaCredito?: { numeroFacturaModificada: string; motivo: string; subtotal: number; iva: number; gastoRelacionado: { id: number } | null };
+}
+export interface ArchivoSriLeido {
+  total: number;
+  porTipo: Record<string, number>;
+  cargables: number;
+  ignorados: number;
+  repetidas: number;
+  invalidas: { fila: number; texto: string }[];
+  cantidadInvalidas: number;
+  sinClave: number;
+  yaRegistradas: number;
+  claves: { clave: string; tipo: string; fecha: string; rucEmisor: string; numero: string; razonSocial?: string; total?: number }[];
+  tamanoLote: number;
+}
+export interface DecisionFilaLote { clave: string; categoria?: string; sustento?: string; centroCosto?: string; emisorId?: number | null; formaPago?: string }
+export interface ResultadoFilaLote { clave: string; numero: string; estado: 'GUARDADO' | 'DUPLICADO' | 'ERROR' | 'ASOCIADA' | 'PENDIENTE'; mensaje: string; gastoId?: number }
+export interface ComprobanteRecibido {
+  id: number;
+  tipo: string;
+  numero: string;
+  fechaEmision: string | null;
+  contraparteIdentificacion: string;
+  contraparteNombre: string;
+  documentoRelacionado: string;
+  subtotal: number;
+  iva: number;
+  total: number;
+  estado: 'PENDIENTE' | 'ASOCIADA' | 'REVISADA';
+  motivo: string;
+  facturaId: number | null;
+  facturaNumero: string | null;
+  gastoId: number | null;
+  gastoNumero: string | null;
+  createdAt: string;
+}
+
+const LARGO = { timeout: 120000 };
+export const leerArchivoSriLote = (archivo: File): Promise<ArchivoSriLeido> => {
+  const fd = new FormData();
+  fd.append('archivo', archivo);
+  return api.post('/contabilidad/gastos-lote/leer-archivo', fd, MULTIPART).then((r) => r.data);
+};
+export const analizarClavesLote = (claves: string[], emisorId?: number | null): Promise<FilaLote[]> =>
+  api.post('/contabilidad/gastos-lote/analizar-claves', { claves, emisorId: emisorId || undefined }, LARGO).then((r) => r.data);
+export const analizarXmlLote = (archivos: File[], emisorId?: number | null): Promise<FilaLote[]> => {
+  const fd = new FormData();
+  archivos.forEach((a) => fd.append('archivos', a));
+  if (emisorId) fd.append('emisorId', String(emisorId));
+  return api.post('/contabilidad/gastos-lote/analizar-xml', fd, { ...MULTIPART, timeout: 120000 }).then((r) => r.data);
+};
+export const confirmarLote = (filas: DecisionFilaLote[]): Promise<ResultadoFilaLote[]> =>
+  api.post('/contabilidad/gastos-lote/confirmar', { filas }, LARGO).then((r) => r.data);
+export const getComprobantesRecibidos = (estado?: string): Promise<ComprobanteRecibido[]> =>
+  api.get('/contabilidad/comprobantes-recibidos', { params: estado ? { estado } : {} }).then((r) => r.data);
+export const reintentarComprobanteRecibido = (id: number): Promise<{ ok: boolean; mensaje: string }> =>
+  api.post(`/contabilidad/comprobantes-recibidos/${id}/reintentar`).then((r) => r.data);
+export const reabrirComprobanteRecibido = (id: number) => api.post(`/contabilidad/comprobantes-recibidos/${id}/reabrir`).then((r) => r.data as { ok: boolean });
+export const marcarComprobanteRevisado = (id: number): Promise<{ ok: boolean }> =>
+  api.post(`/contabilidad/comprobantes-recibidos/${id}/revisada`).then((r) => r.data);

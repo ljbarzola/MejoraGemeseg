@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
+import { ChevronRight } from 'lucide-react';
 import {
   detectarCorreoEnvio,
   getCorreoEnvioModulo,
@@ -426,7 +427,7 @@ export default function CorreoEnvioPanel({
           aria-controls={`correo-avanzadas-${modulo}`}
           style={{ background: 'none', border: 'none', padding: 0, cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600, color: 'var(--azul-oscuro)', display: 'inline-flex', alignItems: 'center', gap: 6 }}
         >
-          <span aria-hidden="true" style={{ display: 'inline-block', transform: avanzadas ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }}>▸</span>
+          <ChevronRight size={14} aria-hidden="true" style={{ transform: avanzadas ? 'rotate(90deg)' : 'none', transition: 'transform .15s' }} />
           Opciones avanzadas
         </button>
         {avanzadas && (

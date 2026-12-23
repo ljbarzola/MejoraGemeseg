@@ -68,3 +68,4 @@ select[id^="ret-"], input[id^="ret-"], input[id^="cod-"], select[id^="cod-"] { m
   .gasto-acciones > * { flex: 1 1 calc(50% - 8px); justify-content: center; }
   .gasto-acciones > * > button { width: 100%; justify-content: center; }
 }
+.gasto-ayuda--sugerencia { color: #2c5282; }

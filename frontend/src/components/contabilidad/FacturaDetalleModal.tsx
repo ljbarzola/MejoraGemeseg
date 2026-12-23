@@ -17,7 +17,8 @@ import {
 } from '../../services/contabilidad.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import {
-  COBRO_COLOR, COBRO_LABEL, ESTADO_FACTURA_COLOR, ESTADO_FACTURA_LABEL, FORMA_LABEL, TIPO_ID_LABEL, mensajeDe, textoDia,
+  AVISO_CONCILIADO, COBRO_COLOR, COBRO_LABEL, ESTADO_FACTURA_COLOR, ESTADO_FACTURA_LABEL, FORMA_LABEL, TIPO_ID_LABEL, mensajeDe, textoDia,
+  plural,
 } from '../../utils/facturacion';
 
 const BOTON = { display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' } as const;
@@ -204,7 +205,7 @@ export default function FacturaDetalleModal({
                 <div className="form-ayuda ficha-ayuda-aviso"><p>Anulada{f.anuladaMotivo ? `: ${f.anuladaMotivo}` : '.'}</p></div>
               )}
               {f.estado === 'EMITIDA' && f.estadoCobro === 'VENCIDA' && f.diasVencida != null && (
-                <div className="form-ayuda ficha-ayuda-aviso"><p>Vencida hace {f.diasVencida} día(s).</p></div>
+                <div className="form-ayuda ficha-ayuda-aviso"><p>Vencida hace {f.diasVencida} {plural(f.diasVencida, 'día')}.</p></div>
               )}
 
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: '10px 16px' }}>
@@ -450,7 +451,7 @@ export default function FacturaDetalleModal({
       {cobroADeshacer && (
         <ConfirmDialog
           title="Deshacer cobro"
-          message={`Se quitará el cobro de ${dinero(cobroADeshacer.monto)} del ${textoDia(cobroADeshacer.fecha)}. El saldo de la factura volverá a subir.`}
+          message={`Se quitará el cobro de ${dinero(cobroADeshacer.monto)} del ${textoDia(cobroADeshacer.fecha)}. El saldo de la factura volverá a subir.${cobroADeshacer.conciliado ? AVISO_CONCILIADO : ''}`}
           confirmLabel="Deshacer cobro"
           danger
           onConfirm={deshacer}
@@ -481,7 +482,7 @@ function AnularModal({ facturaId, numero, onClose, onAnulada }: { facturaId: num
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Anular factura${numero ? ` ${numero}` : ''}`}
       descripcion="La factura queda anulada y deja de contar en las cifras. El número no se reutiliza."
       onClose={onClose}

@@ -1,0 +1,15 @@
+/* «?» junto a un término técnico: abre una explicación corta al pasar el mouse, al enfocar con el teclado o al TOCAR (celular). */
+.ayuda-termino { position: relative; display: inline-flex; vertical-align: middle; margin-left: 4px; }
+.ayuda-termino-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 18px; height: 18px; padding: 0; border-radius: 50%;
+  border: 1.5px solid #8a96a8; background: #fff; color: #4a5568; font: 700 11px/1 inherit; font-family: inherit; cursor: help;
+}
+.ayuda-termino-btn:hover, .ayuda-termino-btn:focus-visible, .ayuda-termino-btn[aria-expanded='true'] { background: var(--azul-claro, #12375f); border-color: var(--azul-claro, #12375f); color: #fff; outline: none; }
+.ayuda-termino-pop {
+  position: fixed; z-index: 1200; max-width: min(320px, calc(100vw - 24px)); padding: 10px 12px; border-radius: 10px; background: #1a202c; color: #fff;
+  font-size: 12.5px; font-weight: 400; line-height: 1.45; text-transform: none; letter-spacing: 0; text-align: left; box-shadow: 0 10px 28px rgba(0, 0, 0, 0.3);
+}
+.ayuda-termino-pop strong { color: #fff; }
+.archivo-input { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; min-width: 0; }
+.archivo-input-nombre { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: 13px; color: #1a202c; }
+.archivo-input-nombre--vacio { color: #718096; }

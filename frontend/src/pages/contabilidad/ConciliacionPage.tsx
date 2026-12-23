@@ -1,6 +1,10 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban } from 'lucide-react';
+import CargoBancoModal from '../../components/contabilidad/CargoBancoModal';
+import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban, Landmark, StickyNote, Pencil } from 'lucide-react';
+import FormModal from '../../components/common/FormModal';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -16,12 +20,15 @@ import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/Das
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import {
-  confirmarPropuestas, deshacerConciliacion, eliminarExtracto, getExtracto, getExtractos, marcarSinPareja,
+  confirmarPropuestas, deshacerConciliacion, eliminarExtracto, getExtracto, getExtractos, guardarNotaMovimiento, marcarSinPareja,
   type ExtractoDetalle, type ExtractoResumen, type MovimientoExtracto, type PropuestaPareja,
 } from '../../services/contabilidad.service';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
 const badge = (texto: string, color: string) => <span className="status-badge" style={{ background: `${color}1f`, color }}>{texto}</span>;
@@ -36,8 +43,26 @@ const COLUMNAS_EXPORTAR = [
   { key: 'fecha', label: 'Fecha' }, { key: 'descripcion', label: 'Descripción' }, { key: 'referencia', label: 'Referencia' },
   { key: 'monto', label: 'Monto' }, { key: 'estado', label: 'Estado' }, { key: 'pareja', label: 'Coincidencia' },
 ];
+/** Neto con su signo: «−$2.50» si salió más de lo que entró. */
+const COLUMNAS_TABLA: { key: string; label: string }[] = [
+  { key: 'descripcion', label: 'Descripción' },
+  { key: 'referencia', label: 'Referencia' },
+  { key: 'monto', label: 'Monto' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'pareja', label: 'Coincidencia' },
+];
+const COLUMNAS_POR_DEFECTO = ['descripcion', 'monto', 'estado', 'pareja'];
+const ANCHO_COL: Record<string, number> = { descripcion: 200, referencia: 120, monto: 115, estado: 110, pareja: 280 };
+const netoTxt = (n: number) => `${n < 0 ? '−' : ''}${dinero(Math.abs(n))}`;
+// El número grande es lo que entró menos lo que salió («neto»); abajo se ven las dos partes.
+const flujoTxt = (f: { entro: number; salio: number }) => `Neto: entró ${dinero(f.entro)} − salió ${dinero(f.salio)}`;
+/** «Nota de Ana · 22/12/2026 10:30»: quién y cuándo la escribió. */
+const autoriaNota = (m: MovimientoExtracto) => {
+  const cuando = m.notaAt ? new Date(m.notaAt).toLocaleString('es-EC', { timeZone: 'America/Guayaquil', day: '2-digit', month: '2-digit', year: 'numeric', hour: '2-digit', minute: '2-digit' }) : '';
+  return [m.notaAutor ? `Nota de ${m.notaAutor}` : 'Nota', cuando].filter(Boolean).join(' · ');
+};
 const textoPareja = (m: MovimientoExtracto) =>
-  m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? (m.nota || 'Marcado sin pareja') : '';
+  m.parejas.length ? m.parejas.map((p) => p.etiqueta).join(' + ') : m.propuesta ? m.propuesta.etiqueta : m.estado === 'SIN_PAREJA' ? 'Marcado sin pareja' : '';
 
 /**
  * Conciliación bancaria: se sube el estado de cuenta, el sistema propone con qué cobro (créditos) o pago (débitos) se
@@ -62,8 +87,14 @@ export default function ConciliacionPage() {
   const [subiendo, setSubiendo] = useState(false);
   const [manual, setManual] = useState<MovimientoExtracto | null>(null);
   const [sinParejaDe, setSinParejaDe] = useState<MovimientoExtracto | null>(null);
+  const [gastoDe, setGastoDe] = useState<MovimientoExtracto | null>(null);
   const [notaSinPareja, setNotaSinPareja] = useState('');
   const [borrando, setBorrando] = useState(false);
+  const [notaDe, setNotaDe] = useState<MovimientoExtracto | null>(null);
+  const [textoNota, setTextoNota] = useState('');
+  const [quitarNotaDe, setQuitarNotaDe] = useState<MovimientoExtracto | null>(null);
+  const [errorNota, setErrorNota] = useState('');
+  const [guardandoNota, setGuardandoNota] = useState(false);
   const [porConfirmar, setPorConfirmar] = useState<MovimientoExtracto[] | null>(null);
   const [ocupado, setOcupado] = useState(false);
 
@@ -92,7 +123,10 @@ export default function ConciliacionPage() {
   const refrescar = () => Promise.all([cargarDetalle(), cargarLista()]);
 
   const movs = detalle?.movimientos ?? [];
-  const tablaRef = useResizableColumns('contabilidad-conciliacion', ['sel', 'fecha', 'descripcion', 'referencia', 'monto', 'estado', 'pareja', 'acciones']);
+  const columnPrefs = useColumnPreferences('contabilidad-conciliacion', COLUMNAS_POR_DEFECTO);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-conciliacion', [...(puedeEscribir ? ['sel'] : []), 'fecha', ...visibles, ...(puedeEscribir ? ['acciones'] : [])]);
+  const refTarjetas = useTablaTarjetas();
   const cf = useColumnFilters<MovimientoExtracto>(movs, [
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (m) => m.fecha.slice(0, 10) },
     { key: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', getValue: (m) => m.descripcion },
@@ -110,7 +144,7 @@ export default function ConciliacionPage() {
   const filas = useMemo(() => {
     const q = sinTildes(busqueda.trim());
     if (!q) return cf.filas;
-    return cf.filas.filter((m) => sinTildes(`${m.descripcion} ${m.referencia} ${textoPareja(m)}`).includes(q));
+    return cf.filas.filter((m) => sinTildes(`${m.descripcion} ${m.referencia} ${textoPareja(m)} ${m.notaLibre ?? ""}`).includes(q));
   }, [cf.filas, busqueda]);
 
   const confirmables = filas.filter((m) => m.estado === 'PENDIENTE' && m.propuesta);
@@ -131,7 +165,7 @@ export default function ConciliacionPage() {
     setError('');
     try {
       const r = await confirmarPropuestas(detalle.extracto.id, lista.map((m) => ({ movId: m.id, clave: m.propuesta!.clave })));
-      showToast(`${r.confirmados} movimiento(s) conciliado(s)`, r.omitidos.length ? 'info' : 'success');
+      showToast(`${r.confirmados} ${plural(r.confirmados, 'movimiento')} ${plural(r.confirmados, 'conciliado')}`, r.omitidos.length ? 'info' : 'success');
       if (r.omitidos.length) setError(`${r.omitidos.length} no se pudieron conciliar: ${r.omitidos.slice(0, 3).map((o) => o.motivo).join(' ')}`);
       await refrescar();
     } catch (e) {
@@ -167,6 +201,30 @@ export default function ConciliacionPage() {
     }
   }
 
+  function abrirNota(m: MovimientoExtracto) {
+    setTextoNota(m.notaLibre ?? '');
+    setErrorNota('');
+    setNotaDe(m);
+  }
+
+  async function guardarNota(m: MovimientoExtracto, texto: string) {
+    setGuardandoNota(true);
+    setErrorNota('');
+    try {
+      await guardarNotaMovimiento(m.id, texto);
+      showToast(texto.trim() ? 'Nota guardada' : 'Nota quitada', 'success');
+      setNotaDe(null);
+      setQuitarNotaDe(null);
+      await refrescar();
+    } catch (e) {
+      console.error(e);
+      const msg = mensajeDe(e, 'No se pudo guardar la nota. Inténtalo de nuevo.');
+      if (quitarNotaDe) { setQuitarNotaDe(null); setError(msg); } else setErrorNota(msg);
+    } finally {
+      setGuardandoNota(false);
+    }
+  }
+
   async function confirmarBorrar() {
     if (!detalle) return;
     const id = detalle.extracto.id;
@@ -184,8 +242,13 @@ export default function ConciliacionPage() {
 
   const accionesDe = (m: MovimientoExtracto): RowAction[] => {
     const a: RowAction[] = [];
+    if (puedeEscribir) {
+      a.push({ label: m.notaLibre ? 'Editar nota' : 'Agregar nota', icon: m.notaLibre ? <Pencil size={14} /> : <StickyNote size={14} />, onClick: () => abrirNota(m), hint: 'Un recordatorio para el equipo; se queda aunque se concilie o se deshaga' });
+      if (m.notaLibre) a.push({ label: 'Quitar nota', icon: <Trash2 size={14} />, danger: true, onClick: () => setQuitarNotaDe(m) });
+    }
     if (m.estado === 'PENDIENTE') {
       a.push({ label: 'Asignar a mano', icon: <HandCoins size={14} />, onClick: () => setManual(m), hint: m.propuesta ? 'Elegir otro cobro o pago distinto de la propuesta' : undefined });
+      if (m.monto < 0 && puedeEscribir) a.push({ label: 'Registrar como gasto', icon: <Landmark size={14} />, onClick: () => setGastoDe(m), hint: 'Comisión u otro cargo del banco sin factura' });
       a.push({ label: 'Marcar sin pareja', icon: <Ban size={14} />, onClick: () => { setNotaSinPareja(''); setSinParejaDe(m); }, hint: 'No corresponde a ningún cobro ni pago registrado' });
     }
     return a;
@@ -197,7 +260,7 @@ export default function ConciliacionPage() {
   const tituloExtracto = (e: ExtractoResumen) => `${variasMarcadas && e.emisorNombre ? `${e.emisorNombre} · ` : ''}${e.nombre || 'Estado de cuenta'} · ${e.banco ? `${e.banco} · ` : ''}${e.desde ? `${textoDia(e.desde)} al ${textoDia(e.hasta)}` : ''}`;
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Conciliación bancaria"
@@ -231,14 +294,14 @@ export default function ConciliacionPage() {
       ) : (
         <>
           <div style={{ marginTop: 16, display: 'flex', gap: 8, alignItems: 'center' }}>
-            <div style={{ flex: '0 1 auto', minWidth: 0, maxWidth: '100%' }}>
-              <select
+            <div style={{ flex: '0 1 560px', minWidth: 0, maxWidth: '100%' }}>
+              <SelectPropio
                 className="filter-select" style={{ width: '100%', minWidth: 'min(560px, 100%)' }}
                 value={extractoUrl ?? ''} onChange={(e) => { setBusqueda(''); setParams({ extracto: e.target.value }, { replace: true }); }}
                 aria-label="Estado de cuenta"
               >
                 {extractos.map((e) => <option key={e.id} value={e.id}>{tituloExtracto(e)} ({e.pendientes} pendientes)</option>)}
-              </select>
+              </SelectPropio>
             </div>
             {ext?.emisorNombre && <span className="status-badge" style={{ background: '#2b6cb01f', color: '#2b6cb0', flex: 'none' }} title="Solo se concilia con cobros y pagos de esta empresa">{ext.emisorNombre}</span>}
             {puedeEscribir && ext && (
@@ -251,10 +314,11 @@ export default function ConciliacionPage() {
 
           {r && (
             <div style={{ marginTop: 16 }}>
-              <KpiFila>
-                <Contador titulo="Conciliado" valor={dinero(r.conciliado.monto)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos (${pct}% resuelto)`} />
-                <Contador titulo="Pendiente" valor={dinero(r.pendiente.monto)} color="#b7791f" detalle={`${r.pendiente.cantidad} movimientos${r.conPropuesta ? ` · ${r.conPropuesta} con propuesta` : ''}`} />
-                <Contador titulo="Sin pareja" valor={dinero(r.sinPareja.monto)} color="#718096" detalle={`${r.sinPareja.cantidad} movimientos marcados`} />
+              <KpiFila className="conc-kpis-6">
+                <Contador titulo="Entradas conciliadas" valor={dinero(r.conciliado.entro)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos conciliados${r.sinPareja.cantidad > 0 ? ` · ${r.sinPareja.cantidad} sin pareja` : ''} · ${pct}% resuelto`} />
+                <Contador titulo="Salidas conciliadas" valor={dinero(r.conciliado.salio)} color="#6b46c1" detalle="Lo que salió del banco y ya tiene su pago o gasto" />
+                <Contador titulo={`Pendiente · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
+                <Contador titulo={`Sin pareja · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} />
                 <Contador titulo="Entró al banco" valor={dinero(r.creditos)} color="#2b6cb0" detalle="Créditos del estado de cuenta" />
                 <Contador titulo="Salió del banco" valor={dinero(r.debitos)} color="#c53030" detalle="Débitos del estado de cuenta" />
               </KpiFila>
@@ -269,6 +333,8 @@ export default function ConciliacionPage() {
               />
             </div>
             <div className="filter-bar-actions">
+              <ColumnPickerMenu columns={COLUMNAS_TABLA} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+                fixedLabel="Fecha" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
               <ExportTableButton
                 titulo={`Conciliación ${detalle?.extracto.nombre ?? ''}`.trim()}
@@ -279,7 +345,7 @@ export default function ConciliacionPage() {
               {puedeEscribir && (
                 <>
                   <button
-                    className="auth-btn" disabled={sugeridos.length === 0 || ocupado} onClick={() => pedirConfirmar(sugeridos)}
+                    className="auth-btn conc-confirmar-sugeridos" disabled={sugeridos.length === 0 || ocupado} onClick={() => pedirConfirmar(sugeridos)}
                     style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
                     title={marcados.length ? 'Concilia solo las filas que marcaste' : 'Concilia las coincidencias de confianza alta (mismo monto, fecha cercana y referencia o nombre). Marca filas para elegir otras.'}
                   >
@@ -297,7 +363,7 @@ export default function ConciliacionPage() {
             ) : movs.length === 0 ? (
               <div className="empty-state"><div>Este estado de cuenta no tiene movimientos.</div></div>
             ) : (
-              <div className="tasks-table-wrapper">
+              <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
                   <thead>
                     <tr>
@@ -307,17 +373,17 @@ export default function ConciliacionPage() {
                         </th>
                       )}
                       <th style={{ width: 105 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>
-                      <th style={{ width: 200 }}>Descripción <ColumnFilter cf={cf} col="descripcion" orden={cf.ordenDe('descripcion')} /></th>
-                      <th style={{ width: 130 }}>Referencia <ColumnFilter cf={cf} col="referencia" orden={cf.ordenDe('referencia')} /></th>
-                      <th style={{ width: 115, textAlign: 'right' }}>Monto <ColumnFilter cf={cf} col="monto" orden={cf.ordenDe('monto')} /></th>
-                      <th style={{ width: 110 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
-                      <th style={{ width: 320 }}>Coincidencia <ColumnFilter cf={cf} col="pareja" orden={cf.ordenDe('pareja')} /></th>
-                      {puedeEscribir && <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>}
+                      {visibles.map((k) => (
+                        <th key={k} style={{ width: ANCHO_COL[k], textAlign: k === 'monto' ? 'right' : undefined }}>
+                          {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                        </th>
+                      ))}
+                      {puedeEscribir && <th className="col-acciones col-acciones--ancha" style={{ width: 215 }}><span className="visually-hidden">Acciones</span></th>}
                     </tr>
                   </thead>
                   <tbody>
                     {filas.length === 0 && (
-                      <FilaSinResultados columnas={puedeEscribir ? 8 : 6} mensaje="No hay movimientos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
+                      <FilaSinResultados columnas={visibles.length + 1 + (puedeEscribir ? 2 : 0)} mensaje="No hay movimientos que coincidan con los filtros." onLimpiar={hayFiltros ? limpiarTodo : undefined} />
                     )}
                     {filas.map((m) => (
                       <tr key={m.id}>
@@ -325,41 +391,70 @@ export default function ConciliacionPage() {
                           <td><input type="checkbox" checked={elegidos.has(m.id)} disabled={!(m.estado === 'PENDIENTE' && m.propuesta)} onChange={() => alternar(m.id)} aria-label={`Marcar el movimiento del ${textoDia(m.fecha)}`} /></td>
                         )}
                         <td style={{ whiteSpace: 'nowrap' }}>{textoDia(m.fecha)}</td>
-                        <td><span className="truncate" title={m.descripcion}>{m.descripcion || '—'}</span></td>
-                        <td><span className="truncate" title={m.referencia} style={{ fontFamily: 'monospace' }}>{m.referencia || '—'}</span></td>
-                        <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: m.monto > 0 ? '#2f855a' : '#c53030' }}>{m.monto > 0 ? '+' : '−'}{dinero(Math.abs(m.monto))}</td>
-                        <td>{badge(ESTADO_LABEL[m.estado], ESTADO_COLOR[m.estado])}</td>
-                        <td>
-                          {m.estado === 'CONCILIADO' && m.parejas.map((p, i) => (
-                            <div key={i}><span className="truncate" title={p.etiqueta}>{p.etiqueta}</span> <span style={{ color: '#718096', fontSize: 12 }}>· {dinero(p.monto)}</span></div>
-                          ))}
-                          {m.estado === 'PENDIENTE' && m.propuesta && (
-                            <div title={m.propuesta.razones.join(', ')}>
-                              <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                                {badge(CONF_LABEL[m.propuesta.confianza], CONF_COLOR[m.propuesta.confianza])}
-                                <span style={{ fontSize: 12, color: '#718096' }}>{m.propuesta.tipoEtiqueta}</span>
-                              </div>
-                              <span className="truncate">{m.propuesta.etiqueta}</span>
-                              <div style={{ fontSize: 11.5, color: '#718096' }}>{textoDia(m.propuesta.fecha)} · {m.propuesta.razones.join(', ')}</div>
-                            </div>
-                          )}
-                          {m.estado === 'PENDIENTE' && !m.propuesta && <span style={{ color: '#a0aec0', fontSize: 12.5 }}>Sin coincidencia automática</span>}
-                          {m.estado === 'SIN_PAREJA' && <span style={{ color: '#718096', fontSize: 12.5 }}>{m.nota || 'Marcado sin pareja'}</span>}
-                        </td>
+                        {visibles.map((k) => {
+                          switch (k) {
+                            case 'descripcion': return (
+                              <td key="descripcion">
+                                <div className="conc-desc">
+                                <span className="truncate" title={m.descripcion}>{m.descripcion || '—'}</span>
+                                {m.notaLibre && (
+                                  <>
+                                    <button type="button" className="conc-nota-icono" title={`${m.notaLibre}\n— ${autoriaNota(m)}`} aria-label={`Nota del movimiento: ${m.notaLibre}`} onClick={() => (puedeEscribir ? abrirNota(m) : undefined)}>
+                                      <StickyNote size={14} />
+                                    </button>
+                                  </>
+                                )}
+                                </div>
+                                {m.notaLibre && <div className="conc-nota-texto"><strong>{autoriaNota(m)}:</strong> {m.notaLibre}</div>}
+                              </td>
+                            );
+                            case 'referencia': return (
+                              <td key="referencia"><span className="truncate" title={m.referencia} style={{ fontFamily: 'monospace' }}>{m.referencia || '—'}</span></td>
+                            );
+                            case 'monto': return (
+                              <td key="monto" style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700, color: m.monto > 0 ? '#2f855a' : '#c53030' }}>{m.monto > 0 ? '+' : '−'}{dinero(Math.abs(m.monto))}</td>
+                            );
+                            case 'estado': return (
+                              <td key="estado">{badge(ESTADO_LABEL[m.estado], ESTADO_COLOR[m.estado])}</td>
+                            );
+                            case 'pareja': return (
+                              <td key="pareja">
+                              {m.estado === 'CONCILIADO' && m.parejas.map((p, i) => (
+                                <div key={i}><span className="truncate" title={p.etiqueta}>{p.etiqueta}</span> <span style={{ color: '#718096', fontSize: 12 }}>· {dinero(p.monto)}</span></div>
+                              ))}
+                              {m.estado === 'PENDIENTE' && m.propuesta && (
+                                <div title={m.propuesta.razones.join(', ')}>
+                                  <div style={{ display: 'flex', gap: 6, alignItems: 'center', flexWrap: 'wrap' }}>
+                                    {badge(CONF_LABEL[m.propuesta.confianza], CONF_COLOR[m.propuesta.confianza])}
+                                    <span style={{ fontSize: 12, color: '#718096' }}>{m.propuesta.tipoEtiqueta}</span>
+                                  </div>
+                                  <span className="truncate">{m.propuesta.etiqueta}</span>
+                                  <div style={{ fontSize: 11.5, color: '#718096' }}>{textoDia(m.propuesta.fecha)} · {m.propuesta.razones.join(', ')}</div>
+                                </div>
+                              )}
+                              {m.estado === 'PENDIENTE' && !m.propuesta && <span style={{ color: '#a0aec0', fontSize: 12.5 }}>Sin coincidencia automática</span>}
+                              {m.estado === 'SIN_PAREJA' && <span style={{ color: '#718096', fontSize: 12.5 }}>{m.notaLibre ? 'Marcado sin pareja' : m.nota || 'Marcado sin pareja'}</span>}
+                            </td>
+                            );
+                            default: return null;
+                          }
+                        })}
                         {puedeEscribir && (
                           <td className="col-acciones">
                             {m.estado === 'PENDIENTE' && m.propuesta && (
                               <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} disabled={ocupado} onClick={() => pedirConfirmar([m])}>Confirmar</button>
                             )}
-                            {m.estado === 'PENDIENTE' && !m.propuesta && (
+                            {m.estado === 'PENDIENTE' && !m.propuesta && (m.monto < 0 ? (
+                              <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => setGastoDe(m)} title="Comisión u otro cargo del banco que no tiene factura">Registrar como gasto</button>
+                            ) : (
                               <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => setManual(m)}>Asignar</button>
-                            )}
+                            ))}
                             {m.estado !== 'PENDIENTE' && (
                               <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} disabled={ocupado} onClick={() => deshacer(m)}>
                                 <Undo2 size={13} /> Deshacer
                               </button>
                             )}
-                            {m.estado === 'PENDIENTE' && <RowActionsMenu actions={accionesDe(m)} />}
+                            {accionesDe(m).length > 0 && <RowActionsMenu actions={accionesDe(m)} />}
                           </td>
                         )}
                       </tr>
@@ -378,14 +473,47 @@ export default function ConciliacionPage() {
           onImportado={(id) => { setSubiendo(false); cargarLista(); setParams({ extracto: String(id) }, { replace: true }); }}
         />
       )}
+      {gastoDe && (
+        <CargoBancoModal mov={gastoDe} onClose={() => setGastoDe(null)}
+          onHecho={() => { setGastoDe(null); showToast('Cargo del banco registrado y conciliado', 'success'); refrescar(); }} />
+      )}
       {manual && <AsignarManualModal mov={manual} onClose={() => setManual(null)} onHecho={() => { setManual(null); showToast('Movimiento conciliado', 'success'); refrescar(); }} />}
+      {notaDe && (
+        <FormModal
+          title={notaDe.notaLibre ? 'Editar nota del movimiento' : 'Nota del movimiento'}
+          descripcion={`Movimiento del ${textoDia(notaDe.fecha)} por ${notaDe.monto > 0 ? '+' : '−'}${dinero(Math.abs(notaDe.monto))}. La nota se queda aunque se concilie o se deshaga; queda anotado quién y cuándo la escribió.`}
+          tamano="sm"
+          onClose={() => setNotaDe(null)}
+          onSubmit={() => guardarNota(notaDe, textoNota)}
+          submitLabel="Guardar nota"
+          saving={guardandoNota}
+          error={errorNota}
+          avisarAlDescartar={textoNota.trim() !== (notaDe.notaLibre ?? '')}
+        >
+          <div className="form-group">
+            <label htmlFor="conc-nota-texto">Nota</label>
+            <textarea id="conc-nota-texto" className="form-textarea" rows={4} value={textoNota} maxLength={500} autoFocus onChange={(e) => setTextoNota(e.target.value)} placeholder="Ej: el cliente dijo que lo transfirió desde la cuenta de su socio; esperar el comprobante" />
+            <small style={{ color: '#718096' }}>{textoNota.length}/500 · Si la dejas vacía, la nota se quita.</small>
+          </div>
+        </FormModal>
+      )}
+      {quitarNotaDe && (
+        <ConfirmDialog
+          title="Quitar la nota"
+          message={<p style={{ margin: 0 }}>Se borrará la nota de este movimiento: «{quitarNotaDe.notaLibre}». Esto no cambia su estado.</p>}
+          confirmLabel="Quitar nota"
+          danger
+          onConfirm={() => guardarNota(quitarNotaDe, '')}
+          onCancel={() => setQuitarNotaDe(null)}
+        />
+      )}
       {sinParejaDe && (
         <ConfirmDialog
           title="Marcar sin pareja"
           message={
             <div>
               <p style={{ margin: '0 0 10px' }}>El movimiento del {textoDia(sinParejaDe.fecha)} por {dinero(Math.abs(sinParejaDe.monto))} quedará como «sin pareja»: no corresponde a ningún cobro ni pago registrado. Puedes deshacerlo después.</p>
-              <label htmlFor="sp-nota" style={{ fontSize: 13 }}>Nota (opcional)</label>
+              <label htmlFor="sp-nota" style={{ fontSize: 13 }}>Nota (opcional): queda como la nota del movimiento</label>
               <input id="sp-nota" value={notaSinPareja} onChange={(e) => setNotaSinPareja(e.target.value)} maxLength={300} placeholder="Ej: comisión bancaria" style={{ width: '100%', boxSizing: 'border-box' }} />
             </div>
           }
@@ -400,7 +528,7 @@ export default function ConciliacionPage() {
           message={
             <div>
               <p style={{ margin: '0 0 8px' }}>
-                Se concilian <strong>{porConfirmar.length} movimiento(s)</strong> por <strong>{dinero(porConfirmar.reduce((t, m) => t + Math.abs(m.monto), 0))}</strong> con el cobro o pago que se propone para cada uno. No cambia ningún cobro ni pago; puedes deshacer cada conciliación después.
+                Se concilian <strong>{porConfirmar.length} {porConfirmar.length === 1 ? 'movimiento' : 'movimientos'}</strong>: entran <strong>{dinero(porConfirmar.filter((m) => m.monto > 0).reduce((t, m) => t + m.monto, 0))}</strong> y salen <strong>{dinero(porConfirmar.filter((m) => m.monto < 0).reduce((t, m) => t + Math.abs(m.monto), 0))}</strong> (neto <strong>{netoTxt(porConfirmar.reduce((t, m) => t + m.monto, 0))}</strong>), cada uno con el cobro o pago que se propone. No cambia ningún cobro ni pago; puedes deshacer cada conciliación después.
               </p>
               <ul style={{ margin: 0, paddingLeft: 18, fontSize: 13, maxHeight: 150, overflow: 'auto' }}>
                 {porConfirmar.slice(0, 8).map((m) => <li key={m.id}>{textoDia(m.fecha)} · {m.monto > 0 ? '+' : '−'}{dinero(Math.abs(m.monto))} → {m.propuesta?.etiqueta}</li>)}
@@ -418,10 +546,10 @@ export default function ConciliacionPage() {
           title="Eliminar estado de cuenta"
           message={
             <div>
-              <p style={{ margin: '0 0 8px' }}>Vas a eliminar «{ext.nombre || 'Estado de cuenta'}» con sus <strong>{r?.movimientos ?? 0} movimiento(s)</strong>.</p>
+              <p style={{ margin: '0 0 8px' }}>Vas a eliminar «{ext.nombre || 'Estado de cuenta'}» con sus <strong>{r?.movimientos ?? 0} {plural(r?.movimientos ?? 0, 'movimiento')}</strong>.</p>
               <p style={{ margin: '0 0 8px' }}>Se pierde:{' '}
                 {r && r.conciliado.cantidad + r.sinPareja.cantidad > 0
-                  ? <>las <strong>{r.conciliado.cantidad} conciliación(es)</strong> y las <strong>{r.sinPareja.cantidad} marca(s) «sin pareja»</strong> que ya hiciste (los cobros y pagos quedan libres otra vez).</>
+                  ? <>las <strong>{r.conciliado.cantidad} {plural(r.conciliado.cantidad, 'conciliación')}</strong> y las <strong>{r.sinPareja.cantidad} {plural(r.sinPareja.cantidad, 'marca')} «sin pareja»</strong> que ya hiciste (los cobros y pagos quedan libres otra vez).</>
                   : 'el avance de esta conciliación (aún no confirmaste ninguna).'}
               </p>
               <p style={{ margin: 0 }}>Los cobros y pagos de Contabilidad no se tocan. Podrás volver a importar el archivo.</p>

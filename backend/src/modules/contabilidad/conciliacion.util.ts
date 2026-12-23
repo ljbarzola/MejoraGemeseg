@@ -391,7 +391,7 @@ export function puntuar(mov: MovimientoParaPareja, u: UnidadPareja): Propuesta |
   const razones = ['Mismo monto'];
   let puntos = 50;
   if (d === 0) { puntos += 25; razones.push('mismo día'); }
-  else if (d <= 2) { puntos += 20; razones.push(`${d} día(s) de diferencia`); }
+  else if (d <= 2) { puntos += 20; razones.push(`${d} ${d === 1 ? 'día' : 'días'} de diferencia`); }
   else if (d <= 5) { puntos += 12; razones.push(`${d} días de diferencia`); }
   else if (d <= 10) { puntos += 5; razones.push(`${d} días de diferencia`); }
   else razones.push(`${d} días de diferencia`);

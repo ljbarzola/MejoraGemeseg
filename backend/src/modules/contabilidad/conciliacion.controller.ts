@@ -1,5 +1,5 @@
 import {
-  BadRequestException, Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Post, Query, Req, UploadedFile, UseGuards, UseInterceptors,
+  BadRequestException, Body, Controller, Delete, Get, Logger, Param, ParseIntPipe, Post, Put, Query, Req, UploadedFile, UseGuards, UseInterceptors,
 } from '@nestjs/common';
 import { AuthGuard } from '@nestjs/passport';
 import { FileInterceptor } from '@nestjs/platform-express';
@@ -105,6 +105,20 @@ export class ConciliacionController {
   @Section('CONTABILIDAD', 'write')
   deshacer(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
     return this.service.deshacer(this.empresa(req), id);
+  }
+
+  /** Un cargo del banco sin comprobante (comisión, mantenimiento): crea el gasto y lo concilia, sin pedir datos de factura. */
+  @Post('movimientos/:id/registrar-gasto')
+  @Section('CONTABILIDAD', 'write')
+  registrarGasto(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() body: { descripcion?: string }) {
+    return this.service.registrarCargoBanco(this.empresa(req), req.user.userId, id, body?.descripcion);
+  }
+
+  /** Nota libre en cualquier movimiento; `nota` vacía la borra. */
+  @Put('movimientos/:id/nota')
+  @Section('CONTABILIDAD', 'write')
+  nota(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() body: { nota?: string }) {
+    return this.service.guardarNota(this.empresa(req), req.user.userId, id, body?.nota);
   }
 
   @Post('movimientos/:id/sin-pareja')

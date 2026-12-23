@@ -11,3 +11,15 @@
 @media (max-width: 600px) {
   .dash-kpis.conta-kpis-seis { grid-template-columns: 1fr; }
 }
+
+/* 7 cifras (2026-12-22: se suman los gastos): 7 en una fila en pantallas anchas, 4 + 3 en las medianas y de a 2 en el celular. */
+.dash-kpis.conta-kpis-siete { grid-template-columns: repeat(7, minmax(0, 1fr)); }
+.conta-kpis-siete .dash-kpi { padding: 13px 14px 12px; }
+.conta-kpis-siete .dash-kpi-v { font-size: 1.4rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1399px) {
+  .dash-kpis.conta-kpis-siete { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+  .conta-kpis-siete .dash-kpi-v { font-size: 1.55rem; }
+}
+@media (max-width: 600px) {
+  .dash-kpis.conta-kpis-siete { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}

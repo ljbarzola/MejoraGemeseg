@@ -76,7 +76,7 @@ export default function RetencionModal({
   );
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Registrar retención · factura ${factura.numero ?? ''}`}
       descripcion={`${factura.clienteNombre} retuvo una parte del IVA y/o de la renta y te dio un comprobante de retención. Esa parte queda saldada en la factura, pero no es dinero que entró al banco. Saldo actual: ${dinero(factura.saldo)}.`}
       onClose={onClose}

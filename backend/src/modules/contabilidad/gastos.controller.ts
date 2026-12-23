@@ -61,6 +61,13 @@ export class GastosController {
     return this.service.getProveedor(this.empresa(req), id);
   }
 
+  /** Categoría (y centro de costo y sustento, si coinciden) según el historial del proveedor, con el motivo. */
+  @Get('proveedores/:id/sugerencia')
+  @Section('CONTABILIDAD', 'view')
+  sugerenciaProveedor(@Req() req: any, @Param('id', ParseIntPipe) id: number) {
+    return this.service.sugerenciaProveedor(this.empresa(req), id);
+  }
+
   @Patch('proveedores/:id')
   @Section('CONTABILIDAD', 'write')
   actualizarProveedor(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Body() dto: ProveedorDto) {
@@ -79,6 +86,16 @@ export class GastosController {
   @UseInterceptors(FileInterceptor('archivo', { storage: memoryStorage(), limits: { fileSize: 2 * 1024 * 1024 } }))
   importarXml(@Req() req: any, @UploadedFile() archivo?: Archivo, @Body('emisorId') emisorId?: string) {
     return this.service.vistaPreviaXml(this.empresa(req), archivo?.buffer, Number(emisorId) || undefined);
+  }
+
+  /** Aviso (no bloqueo) de un gasto parecido: mismo proveedor y total, fecha a menos de 3 días, otro número. */
+  @Get('gastos/posible-duplicado')
+  @Section('CONTABILIDAD', 'view')
+  posibleDuplicado(@Req() req: any, @Query('proveedorId') proveedorId?: string, @Query('total') total?: string, @Query('fecha') fecha?: string,
+    @Query('numero') numero?: string, @Query('excepto') excepto?: string) {
+    return this.service.posiblesDuplicados(this.empresa(req), {
+      proveedorId: Number(proveedorId), total: Number(total), fecha: fecha ?? '', numero: numero ?? '', excepto: Number(excepto) || undefined,
+    });
   }
 
   @Get('gastos/por-pagar')

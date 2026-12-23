@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import './gastos.css';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
@@ -8,6 +10,7 @@ import FiltroFecha from '../../components/common/FiltroFecha';
 import FilterField from '../../components/common/FilterField';
 import { SelectFiltro } from '../../components/contabilidad/dashboardComun';
 import AtsPanel from '../../components/contabilidad/AtsPanel';
+import AyudaTermino from '../../components/contabilidad/AyudaTermino';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
 import {
   getAnexoMensual, getClientesConFacturas, getEstadoCuenta, getNotaCreditoPdf, getNotasCredito, getReporteCartera, getReporteExcel,
@@ -17,7 +20,7 @@ import {
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 
 type Pestana = 'ventas' | 'cartera' | 'estado' | 'notas' | 'retenciones' | 'anexo' | 'ats';
 const PESTANAS: PageTab<Pestana>[] = [
@@ -135,7 +138,7 @@ function VentasTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
+        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('ventas', { desde: periodo.desde, hasta: periodo.hasta }, `ventas_${periodo.desde}_${periodo.hasta}`)} />
       </div>
       <ErrorBanner mensaje={error} />
@@ -192,14 +195,14 @@ function CarteraTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <p className="dash-barra-nota" style={{ margin: 0, flex: '1 1 340px' }}>Lo que se debe <strong>hoy</strong>. «Días vencida» cuenta desde la fecha de pago de cada factura; «Al día» aún no vence. El semáforo de cada cliente: <strong style={{ color: '#c53030' }}>vencido</strong> si tiene una factura vencida, <strong style={{ color: '#b7791f' }}>por vencer</strong> si alguna vence en 7 días, <strong style={{ color: '#2f855a' }}>al día</strong> en lo demás.</p>
+        <p className="dash-barra-nota" style={{ margin: 0, flex: '1 1 340px' }}>La cartera es lo que tus clientes todavía no te han pagado: lo que se debe <strong>hoy</strong>. «Días vencida» cuenta desde la fecha de pago de cada factura; «Al día» aún no vence. El semáforo de cada cliente: <strong style={{ color: '#c53030' }}>vencido</strong> si tiene una factura vencida, <strong style={{ color: '#b7791f' }}>por vencer</strong> si alguna vence en 7 días, <strong style={{ color: '#2f855a' }}>al día</strong> en lo demás.</p>
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('cartera', {}, 'cartera')} />
       </div>
       <ErrorBanner mensaje={error} />
       {datos && (
         <>
           <KpiFila>
-            <Contador titulo="Por cobrar" valor={dinero(datos.totales.total)} color="#d97706" detalle={`${datos.totales.facturas} factura(s)`} />
+            <Contador titulo="Por cobrar" valor={dinero(datos.totales.total)} color="#d97706" detalle={`${datos.totales.facturas} ${plural(datos.totales.facturas, 'factura')}`} />
             <Contador titulo="Al día" valor={dinero(datos.totales.alDia)} color="#2f855a" detalle="Aún no vence" />
             <Contador titulo="Vencido 1-60 días" valor={dinero(datos.totales.d1a30 + datos.totales.d31a60)} color="#d97706" detalle="Para cobrar ya" />
             <Contador titulo="Vencido más de 60" valor={dinero(datos.totales.d61a90 + datos.totales.masDe90)} color="#c53030" detalle="Cobranza difícil" />
@@ -263,7 +266,7 @@ function EstadoCuentaTab() {
         {elegido && <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('estado-cuenta', { cliente: elegido.clienteNombre, identificacion: elegido.identificacion }, `estado_cuenta_${elegido.clienteNombre}`)} />}
       </div>
       <ErrorBanner mensaje={error || errorLista} />
-      {!clave && <p style={{ color: '#718096', fontSize: 13 }}>Elige un cliente para ver sus facturas, cobros, retenciones y notas de crédito en orden, con lo que debe en cada momento.</p>}
+      {!clave && <p style={{ color: '#718096', fontSize: 13 }}>Elige un cliente para ver sus facturas, cobros, retenciones y notas de crédito en orden, con lo que debe en cada momento. <AyudaTermino titulo="Estado de cuenta">Es la hoja de un cliente con todo lo que pasó entre ustedes, de la más antigua a la más reciente: lo que se le facturó, lo que pagó y lo que todavía debe. Sirve para enviársela y aclarar saldos.</AyudaTermino></p>}
       {estado && (
         <>
           <KpiFila>
@@ -311,7 +314,7 @@ function NotasTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <FiltroFecha propio label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('notas-credito', { desde: periodo.desde, hasta: periodo.hasta }, `notas_credito_${periodo.desde}_${periodo.hasta}`)} />
         <p className="dash-barra-nota" style={{ margin: 0 }}>Se emiten desde el detalle de una factura (botón «Nota de crédito»).</p>
       </div>
@@ -355,7 +358,7 @@ function RetencionesTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <FiltroFecha propio label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('retenciones', { desde: periodo.desde, hasta: periodo.hasta }, `retenciones_${periodo.desde}_${periodo.hasta}`)} />
       </div>
       <ErrorBanner mensaje={error} />
@@ -402,9 +405,9 @@ function AnexoTab() {
     <div className="dash-pila">
       <div className="dash-barra">
         <FilterField label="Mes">
-          <select className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
+          <SelectPropio className="filter-select" value={mes} onChange={(e) => setMes(e.target.value)}>
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
         <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('anexo', { mes }, `anexo_ventas_${mes}`)} />
       </div>
@@ -436,7 +439,7 @@ function AnexoTab() {
             </tbody>
           </Tabla>
           <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>
-            {datos.ventas.length} factura(s), {datos.notasCredito.length} nota(s) de crédito y {datos.retenciones.length} comprobante(s) de retención en el mes. El detalle completo va en el Excel.
+            {datos.ventas.length} {plural(datos.ventas.length, 'factura')}, {datos.notasCredito.length} {plural(datos.notasCredito.length, 'nota')} de crédito y {datos.retenciones.length} {plural(datos.retenciones.length, 'comprobante')} de retención en el mes. El detalle completo va en el Excel.
           </p>
         </>
       )}

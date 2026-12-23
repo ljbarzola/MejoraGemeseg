@@ -19,7 +19,11 @@ export const TIPOS_COMPROBANTE: Record<string, string> = {
   '12': 'Documento de institución financiera',
   '20': 'Documento de institución del Estado',
   '41': 'Comprobante por reembolso',
+  // Cargo del banco (comisión, mantenimiento de cuenta) que no trae comprobante: no va al ATS. Solo lo crea Conciliación.
+  '99': 'Sin comprobante (cargo del banco)',
 };
+/** Tipo de comprobante de un cargo del banco sin comprobante. */
+export const TIPO_CARGO_BANCO = '99';
 /** Comprobantes con número establecimiento-punto-secuencial (EEE-PPP-SSSSSSSSS). */
 export const TIPOS_CON_SERIE = ['01', '02', '03', '05', '41'];
 /** Comprobantes que siempre traen número de autorización del SRI. */
@@ -58,6 +62,7 @@ export const CATEGORIAS_GASTO: Record<string, string> = {
   ALIMENTACION_VIATICOS: 'Alimentación y viáticos',
   PASAJES: 'Pasajes y transporte del personal',
   PUBLICIDAD: 'Publicidad',
+  COMISIONES_BANCARIAS: 'Comisiones y gastos bancarios',
   OTROS: 'Otros gastos',
 };
 
@@ -179,14 +184,14 @@ export interface FacturaXml {
   avisos: string[];
 }
 
-const desescapar = (s: string) =>
+export const desescapar = (s: string) =>
   s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
 
-function etiqueta(xml: string, nombre: string): string {
+export function etiqueta(xml: string, nombre: string): string {
   const m = new RegExp(`<${nombre}(?:\\s[^>]*)?>([\\s\\S]*?)</${nombre}>`).exec(xml);
   return m ? desescapar(m[1].trim()) : '';
 }
-function bloques(xml: string, nombre: string): string[] {
+export function bloques(xml: string, nombre: string): string[] {
   return [...xml.matchAll(new RegExp(`<${nombre}(?:\\s[^>]*)?>([\\s\\S]*?)</${nombre}>`, 'g'))].map((m) => m[1]);
 }
 const numero_ = (s: string) => {

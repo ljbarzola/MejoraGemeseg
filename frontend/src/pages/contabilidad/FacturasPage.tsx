@@ -1,3 +1,4 @@
+import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { Ban, CalendarCheck, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Truck, Send, Trash2, Wallet } from 'lucide-react';
@@ -13,6 +14,7 @@ import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
+import AccionesLoteFacturas from '../../components/contabilidad/AccionesLoteFacturas';
 import FacturaFormModal from '../../components/contabilidad/FacturaFormModal';
 import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
@@ -25,6 +27,7 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { filtroDeFecha, filtroDeValores } from '../../utils/columnFilters';
 import {
@@ -35,6 +38,7 @@ import { descargarBlob, nombreSeguro } from '../../utils/archivos';
 import {
   COBRO_COLOR, COBRO_LABEL, ESTADO_FACTURA_COLOR, ESTADO_FACTURA_LABEL, TIPO_ID_LABEL,
   mensajeDe, textoDia,
+  plural,
 } from '../../utils/facturacion';
 
 type Pestana = 'facturas' | 'por-facturar' | 'contratos' | 'viajes';
@@ -73,7 +77,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'origen', label: 'Origen' },
   { key: 'correo', label: 'Correo' },
 ];
-const COLUMNAS_POR_DEFECTO = ['cliente', 'emision', 'vence', 'total', 'saldo', 'estado', 'cobro'];
+const COLUMNAS_POR_DEFECTO = ['cliente', 'emision', 'total', 'saldo', 'estado', 'cobro'];
 const ANCHO: Record<string, number> = { empresa: 120, cliente: 180, identificacion: 125, emision: 120, vence: 120, subtotal: 105, iva: 90, total: 105, cobrado: 105, saldo: 105, estado: 100, cobro: 110, origen: 105, correo: 100 };
 // Con la columna «Empresa» (varias empresas marcadas) las demás se estrechan para que la tabla siga cabiendo a 1530 px sin scroll.
 const ANCHO_CON_EMPRESA: Record<string, number> = { ...ANCHO, empresa: 105, cliente: 140, identificacion: 115, emision: 105, vence: 105, subtotal: 95, iva: 80, total: 95, cobrado: 95, saldo: 95, estado: 95, cobro: 100, origen: 95, correo: 90 };
@@ -131,6 +135,8 @@ export default function FacturasPage() {
   const [cobrando, setCobrando] = useState<Factura | null>(null);
   const [eliminando, setEliminando] = useState<Factura | null>(null);
   const [abrirPaso, setAbrirPaso] = useState<'emitir' | 'anular' | null>(null);
+  // Facturas marcadas con las casillas para emitirlas o enviarlas de una vez (2026-12-22).
+  const [seleccion, setSeleccion] = useState<Set<number>>(new Set());
 
   // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
@@ -153,6 +159,7 @@ export default function FacturasPage() {
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('cliente') + 1), 0, 'empresa');
     return lista;
   }, [columnPrefs.visible, variasMarcadas]);
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-facturas', ['numero', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Factura>(facturas, [
@@ -244,13 +251,20 @@ export default function FacturasPage() {
     const a: RowAction[] = [{ label: 'Ver', icon: <Eye size={14} />, onClick: () => setDetalleId(f.id) }];
     if (puedeEscribir && f.estado === 'EMITIDA' && f.saldo > 0) a.push({ label: 'Registrar cobro', icon: <Wallet size={14} />, onClick: () => setCobrando(f) });
     a.push({ label: 'Descargar PDF', icon: <Download size={14} />, onClick: () => descargar(f) });
-    if (puedeEscribir && f.estado === 'EMITIDA' && f.cobrado === 0) a.push({ label: 'Anular', icon: <Ban size={14} />, danger: true, onClick: () => { setAbrirPaso('anular'); setDetalleId(f.id); } });
+    if (puedeEscribir && f.estado === 'EMITIDA') {
+      const conCobros = f.cobrado > 0;
+      a.push({
+        label: 'Anular factura', icon: <Ban size={14} />, danger: true, disabled: conCobros,
+        hint: conCobros ? 'Tiene cobros: primero deshazlos' : 'Pide el motivo; no se puede anular si tiene notas de crédito',
+        onClick: () => { setAbrirPaso('anular'); setDetalleId(f.id); },
+      });
+    }
     if (puedeEscribir && f.estado === 'BORRADOR') a.push({ label: 'Eliminar borrador', icon: <Trash2 size={14} />, danger: true, onClick: () => setEliminando(f) });
     return a;
   };
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Facturas"
@@ -309,17 +323,27 @@ export default function FacturasPage() {
 
           <ChipsFiltros cf={cf} />
 
+          {puedeEscribir && <AccionesLoteFacturas visibles={filas} seleccion={seleccion} onSeleccion={setSeleccion} onCambio={cambio} />}
+
           <div className="admin-section">
             {loading && facturas.length === 0 ? (
               <div className="loading-state">Cargando facturas...</div>
             ) : facturas.length === 0 ? (
               <div className="empty-state"><div>Todavía no hay facturas. Crea una con «Nueva factura» o desde «Por facturar».</div></div>
             ) : (
-              <div className="tasks-table-wrapper">
+              <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
                 <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
-                      <th style={{ width: variasMarcadas ? 160 : 175 }}>Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} /></th>
+                      <th style={{ width: variasMarcadas ? 180 : 188 }}>
+                        <span className="lote-celda">
+                        {puedeEscribir && (
+                          <input type="checkbox" className="lote-check" aria-label="Marcar o desmarcar todas las facturas que se ven"
+                            checked={filas.length > 0 && filas.every((x) => seleccion.has(x.id))}
+                            onChange={(e) => setSeleccion(e.target.checked ? new Set(filas.map((x) => x.id)) : new Set())} />
+                        )}
+                        Número <ColumnFilter cf={cf} col="numero" orden={cf.ordenDe('numero')} />
+                        </span></th>
                       {visibles.map((k) => (
                         <th key={k} style={{ width: (variasMarcadas ? ANCHO_CON_EMPRESA : ANCHO)[k], textAlign: NUMERICAS.includes(k) ? 'right' : undefined }}>
                           {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
@@ -335,10 +359,16 @@ export default function FacturasPage() {
                     {filas.map((f) => (
                       <tr key={f.id}>
                         <td>
+                          <span className="lote-celda">
+                          {puedeEscribir && f.estado !== 'ANULADA' && (
+                            <input type="checkbox" className="lote-check" aria-label={`Marcar ${numeroTexto(f)}`} checked={seleccion.has(f.id)}
+                              onChange={(e) => setSeleccion((prev) => { const n = new Set(prev); if (e.target.checked) n.add(f.id); else n.delete(f.id); return n; })} />
+                          )}
                           <a href="#" className="enlace-tabla" style={{ fontFamily: f.numero ? 'monospace' : undefined, fontStyle: f.numero ? undefined : 'italic', whiteSpace: 'nowrap' }}
                             onClick={(e) => { e.preventDefault(); setDetalleId(f.id); }}>
                             {numeroTexto(f)}
                           </a>
+                          </span>
                         </td>
                         {visibles.map((k) => {
                           switch (k) {
@@ -357,7 +387,7 @@ export default function FacturasPage() {
                               return (
                                 <td key={k}>
                                   {f.estado === 'EMITIDA' && f.estadoCobro
-                                    ? <span title={f.estadoCobro === 'VENCIDA' && f.diasVencida != null ? `Vencida hace ${f.diasVencida} día(s)` : undefined}>{badge(COBRO_LABEL[f.estadoCobro], COBRO_COLOR[f.estadoCobro])}</span>
+                                    ? <span title={f.estadoCobro === 'VENCIDA' && f.diasVencida != null ? `Vencida hace ${f.diasVencida} ${plural(f.diasVencida, 'día')}` : undefined}>{badge(COBRO_LABEL[f.estadoCobro], COBRO_COLOR[f.estadoCobro])}</span>
                                     : '—'}
                                 </td>
                               );
@@ -422,7 +452,7 @@ const COLUMNAS_PF: { key: string; label: string }[] = [
   { key: 'ganada', label: 'Ganada el' },
   { key: 'cotizacion', label: 'Cotización' },
 ];
-const ANCHO_PF: Record<string, number> = { empresa: 140, cliente: 220, monto: 110, ganada: 110, cotizacion: 130 };
+const ANCHO_PF: Record<string, number> = { empresa: 130, cliente: 200, monto: 110, ganada: 115, cotizacion: 150 };
 const COLUMNAS_PF_EXPORTAR = [{ key: 'oportunidad', label: 'Oportunidad' }, ...COLUMNAS_PF];
 
 /** Pestaña Por facturar: oportunidades ganadas sin factura emitida. Se crea el borrador desde su cotización aceptada. */
@@ -537,7 +567,7 @@ function PorFacturarTabla({
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 240 }}>Oportunidad <ColumnFilter cf={cf} col="oportunidad" orden={cf.ordenDe('oportunidad')} /></th>
+                  <th style={{ width: 215 }}>Oportunidad <ColumnFilter cf={cf} col="oportunidad" orden={cf.ordenDe('oportunidad')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO_PF[k], textAlign: k === 'monto' ? 'right' : undefined }}>
                       {COLUMNAS_PF.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />

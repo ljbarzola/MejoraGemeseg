@@ -34,6 +34,8 @@ export const eliminarTarifa = (id: number): Promise<TarifasRespuesta> =>
 
 /** Un pago es lo que cobra UNA persona por UN viaje que llegó a su destino. */
 export interface Pago {
+  /** El pago está conciliado con el banco (ver Conciliación bancaria). */
+  conciliado?: boolean;
   id: string;
   /** Fecha del viaje (salida o, sin hora de salida, registro). */
   fecha: string;
@@ -178,6 +180,7 @@ export interface FacturaLinea {
 }
 
 export interface FacturaCobro {
+  conciliado?: boolean;
   id: number;
   fecha: string;
   monto: number;
@@ -247,6 +250,7 @@ export interface CobroForm {
 }
 
 export interface Cobro {
+  conciliado?: boolean;
   id: number;
   emisorId?: number | null;
   emisorNombre?: string | null;
@@ -385,6 +389,14 @@ export interface EnvioFactura {
 }
 export const getEnviosFactura = (id: number): Promise<EnvioFactura[]> =>
   api.get(`/contabilidad/facturas/${id}/envios`).then((r) => r.data);
+export interface ResultadoEmisionLote { facturaId: number; estado: 'EMITIDA' | 'ERROR'; numero: string | null; cliente: string; total: number; mensaje: string }
+export interface ResultadoEnvioLote { facturaId: number; estado: 'ENVIADA' | 'YA_ENVIADA' | 'SIN_CORREO' | 'OMITIDA' | 'RECHAZADA' | 'FALLA' | 'ERROR'; numero: string | null; cliente: string; destinatario: string; mensaje: string }
+/** Emite varios borradores (en orden de fecha); un error no detiene a los demás. */
+export const emitirFacturasLote = (ids: number[]): Promise<{ resultados: ResultadoEmisionLote[]; emitidas: number; conError: number; totalEmitido: number }> =>
+  api.post('/contabilidad/facturas-lote/emitir', { ids }, { timeout: 180000 }).then((r) => r.data);
+export const enviarFacturasLote = (ids: number[], reenviar = false): Promise<{ resultados: ResultadoEnvioLote[]; enviadas: number; yaEnviadas: number; sinCorreo: number; omitidas: number; rechazadas: number; fallas: number; conError: number }> =>
+  api.post('/contabilidad/facturas-lote/enviar', { ids, reenviar }, { timeout: 180000 }).then((r) => r.data);
+
 export const enviarFactura = (id: number, destinatario?: string): Promise<{ ok: boolean; destinatario: string }> =>
   api.post(`/contabilidad/facturas/${id}/enviar`, { destinatario }).then((r) => r.data);
 
@@ -754,15 +766,19 @@ export interface MovimientoExtracto {
   monto: number;
   estado: 'PENDIENTE' | 'CONCILIADO' | 'SIN_PAREJA';
   nota: string; conciliadoAt: string | null;
+  /** Nota libre del equipo (2026-12-22): sobrevive a conciliar y deshacer; guarda quién y cuándo. */
+  notaLibre: string | null; notaAutor: string | null; notaAt: string | null;
   parejas: { tipo: TipoPareja; etiqueta: string; ids: number[]; monto: number }[];
   propuesta: PropuestaPareja | null;
   otras: (PropuestaPareja | null)[];
 }
+/** Entradas y salidas por separado y su neto: el «monto» (suma sin signo) ya no se muestra, mezclaba lo que entró con lo que salió. */
+export interface FlujoConciliacion { cantidad: number; monto: number; entro: number; salio: number; neto: number }
 export interface ExtractoDetalle {
   extracto: { id: number; emisorId?: number | null; emisorNombre?: string; nombre: string; banco: string; cuenta: string; desde: string | null; hasta: string | null; createdAt: string };
   resumen: {
     movimientos: number; creditos: number; debitos: number; conciliadoMov?: number;
-    conciliado: { cantidad: number; monto: number }; pendiente: { cantidad: number; monto: number }; sinPareja: { cantidad: number; monto: number };
+    conciliado: FlujoConciliacion; pendiente: FlujoConciliacion; sinPareja: FlujoConciliacion;
     conPropuesta: number;
   };
   movimientos: MovimientoExtracto[];
@@ -797,4 +813,9 @@ export const getCandidatosPareja = (movId: number, q?: string): Promise<Candidat
 export const conciliarMovimiento = (movId: number, parejas: { tipo: TipoPareja; ids: number[] }[]) =>
   api.post(`/contabilidad/conciliacion/movimientos/${movId}/conciliar`, { parejas }).then((r) => r.data);
 export const deshacerConciliacion = (movId: number) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/deshacer`).then((r) => r.data);
+/** Guarda la nota libre de un movimiento; texto vacío la borra. */
+export const guardarNotaMovimiento = (movId: number, nota: string) => api.put(`/contabilidad/conciliacion/movimientos/${movId}/nota`, { nota }).then((r) => r.data);
 export const marcarSinPareja = (movId: number, nota?: string) => api.post(`/contabilidad/conciliacion/movimientos/${movId}/sin-pareja`, { nota }).then((r) => r.data);
+/** Un cargo del banco sin comprobante (comisión, mantenimiento): crea el gasto y lo concilia con el movimiento. */
+export const registrarCargoBanco = (movId: number, descripcion?: string) =>
+  api.post(`/contabilidad/conciliacion/movimientos/${movId}/registrar-gasto`, { descripcion }).then((r) => r.data as { ok: boolean; gastoId: number });

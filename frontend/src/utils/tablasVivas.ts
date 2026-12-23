@@ -76,6 +76,8 @@ function activarRuedaPrimeroPagina(w: HTMLElement) {
 function marcarDesplazamiento(w: HTMLElement) {
   w.toggleAttribute('data-scrolled', w.scrollLeft > 0);
   w.toggleAttribute('data-desborda', w.scrollWidth > w.clientWidth + 1);
+  // Todavía quedan columnas a la derecha (la sombra de «Acciones» avisa; al llegar al final se quita).
+  w.toggleAttribute('data-hay-mas', w.scrollWidth > w.clientWidth + 1 && w.scrollLeft + w.clientWidth < w.scrollWidth - 1);
 }
 
 function activarArrastre(w: HTMLElement) {

@@ -46,7 +46,7 @@ export default function CajaChicaIngresoModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Registrar ingreso"
       descripcion={`Dinero que entra a «${caja.nombre}» fuera de la reposición (devolución, aporte, reintegro). Hoy hay ${dinero(caja.saldo)} en caja.`}
       onClose={onClose} onSubmit={guardar} submitLabel={montoNum >= 0.01 ? `Registrar ${dinero(montoNum)}` : 'Registrar ingreso'} saving={guardando} error={error}

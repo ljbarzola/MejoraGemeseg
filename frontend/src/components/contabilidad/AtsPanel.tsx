@@ -1,4 +1,6 @@
 import { useEffect, useMemo, useState } from 'react';
+import AyudaTermino from './AyudaTermino';
+import SelectPropio from './SelectPropio';
 import { useNavigate } from 'react-router-dom';
 import { CheckCircle2, Download, ShieldCheck } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -7,12 +9,14 @@ import ExportTableButton from '../common/ExportTableButton';
 import FilterField from '../common/FilterField';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { Contador, KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { getXmlAts, validarAts, type ProblemaAts, type SeccionAts, type ValidacionAts } from '../../services/contabilidad-ats.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob } from '../../utils/archivos';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 import '../../pages/contabilidad/gastos.css';
 import '../../pages/contabilidad/cajachica.css';
 
@@ -27,6 +31,8 @@ const ultimosMeses = () => {
   });
 };
 const SECCION_LABEL: Record<SeccionAts, string> = { INFORMANTE: 'Informante', COMPRAS: 'Compras', VENTAS: 'Ventas', ANULADOS: 'Anulados' };
+const COLUMNAS_PROBLEMAS = [{ key: 'seccion', label: 'Sección' }, { key: 'documento', label: 'Documento' }, { key: 'detalle', label: 'Qué hacer' }];
+const ANCHO_COL: Record<string, number> = { seccion: 110, documento: 280, detalle: 460 };
 const NIVEL_LABEL = { ERROR: 'Error', AVISO: 'Aviso' } as const;
 const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
 
@@ -68,7 +74,9 @@ export default function AtsPanel() {
     { key: 'documento', etiqueta: 'Documento', tipo: 'texto', getValue: (p) => p.documento },
     { key: 'detalle', etiqueta: 'Qué hacer', tipo: 'texto', getValue: (p) => p.detalle },
   ]);
-  const tablaRef = useResizableColumns('contabilidad-ats-problemas', ['nivel', 'seccion', 'documento', 'detalle', 'acciones']);
+  const columnPrefs = useColumnPreferences('contabilidad-ats-problemas', ['seccion', 'documento', 'detalle']);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_PROBLEMAS.some((c) => c.key === k));
+  const tablaRef = useResizableColumns('contabilidad-ats-problemas', ['nivel', ...visibles, 'acciones']);
 
   const errores = datos?.problemas.filter((p) => p.nivel === 'ERROR').length ?? 0;
   const avisos = datos ? datos.problemas.length - errores : 0;
@@ -96,17 +104,21 @@ export default function AtsPanel() {
 
   return (
     <div className="dash-pila">
+      <p style={{ margin: 0, fontSize: 13, color: '#4a5568' }}>
+        ATS: el anexo mensual de compras y ventas que se presenta al SRI.
+        <AyudaTermino titulo="ATS (Anexo Transaccional Simplificado)">Es el reporte del mes con todas tus compras, ventas y retenciones que el SRI pide a quien lleva contabilidad. Aquí se revisa que no falte ni sobre nada antes de descargar el archivo XML y subirlo al portal del SRI.</AyudaTermino>
+      </p>
       <div className="dash-barra">
         <FilterField label="Empresa (RUC)">
-          <select className="filter-select" value={emisorId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del ATS"
+          <SelectPropio className="filter-select" value={emisorId ?? ''} onChange={(e) => cambiarEmpresa(Number(e.target.value))} aria-label="Empresa del ATS"
             title="El ATS se presenta por RUC: se arma solo con lo de esta empresa">
             {emisores.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.ruc ? ` · ${e.ruc}` : ''}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
         <FilterField label="Mes">
-          <select className="filter-select" value={mes} onChange={(e) => cambiarMes(e.target.value)} aria-label="Mes del ATS">
+          <SelectPropio className="filter-select" value={mes} onChange={(e) => cambiarMes(e.target.value)} aria-label="Mes del ATS">
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
-          </select>
+          </SelectPropio>
         </FilterField>
         <button type="button" className="btn-secondary" onClick={validar} disabled={validando || !emisorId} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
           <ShieldCheck size={15} /> {validando ? 'Validando…' : 'Validar'}
@@ -119,7 +131,7 @@ export default function AtsPanel() {
         </button>
       </div>
       <div className="dash-aviso" role="status">
-        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos fuera de esta app (no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo.</span>
+        <span><strong>Qué no incluye:</strong> exportaciones, reembolsos, pagos al exterior, ICE, partes relacionadas, comprobantes electrónicos emitidos fuera de esta app (no los conoce) ni anulados de facturas internas. Revisa el XML en el DIMM del SRI antes de subirlo. <AyudaTermino titulo="DIMM">Es el programa gratuito del SRI (DIMM Formularios) donde se cargan los anexos antes de enviarlos: lo abres, importas el XML y él avisa si algo no cuadra.</AyudaTermino></span>
       </div>
       <ErrorBanner mensaje={error} />
 
@@ -137,7 +149,7 @@ export default function AtsPanel() {
           </div>
           <KpiFila>
             <Contador titulo="Compras" valor={c.documentos} color="#6b46c1" detalle={`IVA ${dinero(c.montoIva)} · base ${dinero(c.baseImpGrav + c.baseImponible + c.baseNoGraIva + c.baseImpExe)}`} />
-            <Contador titulo="Ventas" valor={dinero(datos.resumen.totalVentas)} color="#2b6cb0" detalle={`${v.documentos} ${v.documentos === 1 ? "documento" : "documentos"} a ${v.clientes} ${v.clientes === 1 ? "cliente" : "clientes"}`} />
+            <Contador titulo="Ventas (sin IVA)" valor={dinero(datos.resumen.totalVentas)} color="#2b6cb0" detalle={`${v.documentos} ${v.documentos === 1 ? "documento" : "documentos"} a ${v.clientes} ${v.clientes === 1 ? "cliente" : "clientes"}`} />
             <Contador titulo="Retenciones emitidas" valor={dinero(c.retenidoRenta + c.retenidoIva)} color="#d97706" detalle={`Renta ${dinero(c.retenidoRenta)} · IVA ${dinero(c.retenidoIva)}`} />
             <Contador titulo="Retenciones recibidas" valor={dinero(v.retenidoRenta + v.retenidoIva)} color="#0e7490" detalle={`Renta ${dinero(v.retenidoRenta)} · IVA ${dinero(v.retenidoIva)}`} />
           </KpiFila>
@@ -158,7 +170,7 @@ export default function AtsPanel() {
               </tbody>
             </table>
           </div>
-          {datos.resumen.anulados > 0 && <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>{datos.resumen.anulados} retención(es) anulada(s) con autorización irán en la sección de anulados.</p>}
+          {datos.resumen.anulados > 0 && <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>{datos.resumen.anulados} {plural(datos.resumen.anulados, 'retención')} {plural(datos.resumen.anulados, 'anulada')} con autorización irán en la sección de anulados.</p>}
 
           <div className={errores ? 'gasto-nota gasto-nota--error' : avisos ? 'gasto-nota gasto-nota--aviso' : 'gasto-nota'} role="status" style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
             {errores === 0 && <CheckCircle2 size={16} />}
@@ -173,6 +185,8 @@ export default function AtsPanel() {
               <div className="filter-bar" style={{ marginTop: 0 }}>
                 <div className="filter-bar-fields" />
                 <div className="filter-bar-actions">
+                  <ColumnPickerMenu columns={COLUMNAS_PROBLEMAS} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+                    fixedLabel="Nivel" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
                   <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
                   <ExportTableButton
                     titulo={`ATS ${mes} detalle de revisión`}
@@ -184,26 +198,33 @@ export default function AtsPanel() {
               </div>
               <ChipsFiltros cf={cf} />
               <div className="tasks-table-wrapper" data-tablas-vivas="off">
-                <table className="tasks-table resizable-table tabla-compacta ats-tabla" ref={tablaRef}>
+                <table className="tasks-table resizable-table tabla-compacta ats-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
                       <th style={{ width: 90 }}>Nivel <ColumnFilter cf={cf} col="nivel" orden={cf.ordenDe('nivel')} /></th>
-                      <th style={{ width: 110 }}>Sección <ColumnFilter cf={cf} col="seccion" orden={cf.ordenDe('seccion')} /></th>
-                      <th style={{ width: 280 }}>Documento <ColumnFilter cf={cf} col="documento" orden={cf.ordenDe('documento')} /></th>
-                      <th style={{ width: 460 }}>Qué hacer <ColumnFilter cf={cf} col="detalle" orden={cf.ordenDe('detalle')} /></th>
-                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Corregir</span></th>
+                      {visibles.map((k) => (
+                        <th key={k} style={{ width: ANCHO_COL[k] }}>
+                          {COLUMNAS_PROBLEMAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
+                        </th>
+                      ))}
+                      <th className="col-acciones col-acciones--ancha"><span className="visually-hidden">Acciones</span></th>
                     </tr>
                   </thead>
                   <tbody>
-                    {cf.filas.length === 0 && <FilaSinResultados columnas={5} mensaje="No hay problemas que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
+                    {cf.filas.length === 0 && <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay problemas que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
                     {cf.filas.map((p, i) => (
                       <tr key={i}>
                         <td><span className={`ats-niv ats-niv--${p.nivel}`}>{NIVEL_LABEL[p.nivel]}</span></td>
-                        <td>{SECCION_LABEL[p.seccion] ?? p.seccion}</td>
-                        <td style={{ whiteSpace: 'normal' }}>{p.documento}</td>
-                        <td style={{ whiteSpace: 'normal' }}>{p.detalle}</td>
+                        {visibles.map((k) => {
+                          switch (k) {
+                            case 'seccion': return <td key={k}>{SECCION_LABEL[p.seccion] ?? p.seccion}</td>;
+                            case 'documento': return <td key={k} style={{ whiteSpace: 'normal' }}>{p.documento}</td>;
+                            case 'detalle': return <td key={k} style={{ whiteSpace: 'normal' }}>{p.detalle}</td>;
+                            default: return null;
+                          }
+                        })}
                         <td className="col-acciones col-acciones--ancha">
-                          {p.enlace ? <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => navigate(p.enlace!)}>Corregir</button> : null}
+                          {p.enlace ? <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12 }} onClick={() => navigate(p.enlace!)}>{p.nivel === 'ERROR' ? 'Corregir' : 'Ver documento'}</button> : null}
                         </td>
                       </tr>
                     ))}

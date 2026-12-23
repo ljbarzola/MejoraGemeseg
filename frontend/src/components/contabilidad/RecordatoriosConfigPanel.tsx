@@ -7,7 +7,7 @@ import {
   getConfigRecordatorios, guardarConfigRecordatorios, revisarRecordatoriosAhora,
   type ConfigRecordatorios, type RevisionAutomatica,
 } from '../../services/contabilidad.service';
-import { mensajeDe, textoDia } from '../../utils/facturacion';
+import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 
 /**
  * Configuración de los recordatorios de cobro: encender o apagar el envío automático, cuántos días antes y después del
@@ -148,7 +148,7 @@ export default function RecordatoriosConfigPanel({ puedeEscribir }: { puedeEscri
                   : revision.candidatos.length === 0
                     ? <strong>Hoy no le toca recordatorio a ninguna factura.</strong>
                     : <>
-                      <strong>{revision.simulacion ? `Hoy le tocaría a ${revision.candidatos.length} factura(s)` : `Se revisaron ${revision.candidatos.length} factura(s): ${revision.enviados} enviada(s), ${revision.omitidos} no enviada(s), ${revision.errores} con error`}:</strong>{' '}
+                      <strong>{revision.simulacion ? `Hoy le tocaría a ${revision.candidatos.length} ${plural(revision.candidatos.length, 'factura')}` : `Se revisaron ${revision.candidatos.length} ${plural(revision.candidatos.length, 'factura')}: ${revision.enviados} ${plural(revision.enviados, 'enviada')}, ${revision.omitidos} no ${plural(revision.omitidos, 'enviada')}, ${revision.errores} con error`}:</strong>{' '}
                       {revision.candidatos.map((c) => `${c.numero ?? 's/n'} ${c.clienteNombre} (vence ${textoDia(c.fechaVencimiento)}, saldo $${c.saldo.toFixed(2)})`).join('; ')}
                     </>}
               </span>

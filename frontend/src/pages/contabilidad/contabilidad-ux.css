@@ -1,0 +1,145 @@
+/* ══════════════════════════════════════════════════════════════════
+   Contabilidad · revisión de usuario nuevo (2026-12-22)
+   Todo va dentro de `.contab-pagina` (la clase de cada pantalla del módulo): nada de esto toca otros módulos.
+   ══════════════════════════════════════════════════════════════════ */
+
+/* Los botones flotantes (llave y chat) se quedan en su esquina: el contenido deja justo el margen que ocupan abajo. */
+.contab-pagina.page-container { padding-bottom: 96px; }
+/* La tabla (con su encabezado) mide como máximo el alto de la pantalla; si tiene más filas, se desliza dentro de la tabla
+   con el encabezado fijo, y la página se desliza por fuera. Abajo queda solo el margen de los botones flotantes. */
+.contab-pagina .tasks-table-wrapper.tabla-viva { max-height: calc(100vh - 96px); }
+
+/* El aviso de «guardado» (toast) no debe tapar la campana de notificaciones. */
+body:has(.contab-pagina) .toast-pila { top: 70px !important; }
+
+/* La columna de acciones queda pegada al borde derecho de la tabla: aunque haya más columnas de las que caben,
+   «Cobrar», «Confirmar», «Deshacer» o el «⋯» siempre se ven. */
+.contab-pagina .tabla-viva .tasks-table td.col-acciones { position: sticky; right: 0; z-index: 2; background: #fff; }
+.contab-pagina .tabla-viva .tasks-table th.col-acciones { position: sticky; right: 0; z-index: 4; }
+.contab-pagina .tabla-viva .tasks-table tbody tr:hover > td.col-acciones { background: #f6f7f9; }
+.contab-pagina .tabla-viva[data-desborda] .tasks-table :is(th, td).col-acciones { box-shadow: -6px 0 8px -6px rgba(16, 15, 49, 0.28); }
+/* Mientras queden columnas a la derecha, la sombra de «Acciones» es más marcada (como en Cacao); al llegar al final se quita. */
+.contab-pagina .tabla-viva[data-hay-mas] .tasks-table :is(th, td).col-acciones { box-shadow: -16px 0 14px -8px rgba(16, 15, 49, 0.34), -1px 0 0 #c5cedb; }
+.contab-pagina .tabla-viva[data-desborda]:not([data-hay-mas]) .tasks-table :is(th, td).col-acciones { box-shadow: -1px 0 0 #e2e8f0; }
+.contab-pagina .tasks-table td.col-acciones > div { justify-content: flex-end; }
+
+/* Dashboard: cada tarjeta mide lo que mide su contenido (antes se estiraban a la más alta de la fila y dejaban 150-300 px en blanco). */
+.contab-pagina .dash-grid { align-items: start; }
+
+/* Casillas y botones de opción con el estilo de la app (antes salían los azules del navegador). */
+.contab-pagina input[type='checkbox'], .contab-pagina input[type='radio'] {
+  -webkit-appearance: none; appearance: none; flex: none; width: 18px; height: 18px; margin: 0; padding: 0; vertical-align: middle;
+  border: 2px solid var(--borde-input, #a0aec0); background: #fff; cursor: pointer; position: relative; transition: background 0.12s, border-color 0.12s, box-shadow 0.12s;
+}
+.contab-pagina input[type='checkbox'] { border-radius: 5px; }
+.contab-pagina input[type='radio'] { border-radius: 50%; }
+.contab-pagina input[type='checkbox']:hover:not(:disabled), .contab-pagina input[type='radio']:hover:not(:disabled) { border-color: var(--azul-claro, #12375f); }
+.contab-pagina input[type='checkbox']:checked, .contab-pagina input[type='radio']:checked { background: var(--azul-claro, #12375f); border-color: var(--azul-claro, #12375f); }
+.contab-pagina input[type='checkbox']:checked::after {
+  content: ''; position: absolute; left: 4.5px; top: 1px; width: 5px; height: 10px; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg);
+}
+.contab-pagina input[type='radio']:checked::after { content: ''; position: absolute; inset: 3px; border-radius: 50%; background: #fff; }
+.contab-pagina input[type='checkbox']:focus-visible, .contab-pagina input[type='radio']:focus-visible { outline: none; box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.2); }
+.contab-pagina input[type='checkbox']:disabled, .contab-pagina input[type='radio']:disabled { opacity: 0.45; cursor: not-allowed; }
+
+/* Celular: la barra de búsqueda ocupa su propia línea y «Columnas / limpiar / exportar» van debajo (antes «Columnas» tapaba el buscador).
+   Con la primera columna fija, la de acciones no se pega a la derecha: dejaría la tabla sin sitio para el resto. */
+@media (max-width: 768px) {
+  .contab-pagina .filter-bar { flex-wrap: wrap; overflow-x: visible; }
+  .contab-pagina .filter-bar-fields { flex: 1 1 100%; }
+  .contab-pagina .filter-bar-fields > input { flex: 1 1 100% !important; min-width: 0 !important; }
+  .contab-pagina .filter-bar-actions { margin-left: 0; flex: 1 1 100%; justify-content: flex-end; align-self: auto; }
+  .contab-pagina .tabla-viva .tasks-table td.col-acciones,
+  .contab-pagina .tabla-viva .tasks-table th.col-acciones { position: static; box-shadow: none !important; }
+}
+
+/* ── Celular: la tabla se ve como tarjetas (una por fila); «Emitir», «Cobrar» y «…» quedan siempre a la vista ── */
+@media (max-width: 768px) {
+  .contab-pagina .tabla-tarjetas.tabla-viva { max-height: none; overflow: visible; cursor: default; }
+  .contab-pagina .tabla-tarjetas .tasks-table, .contab-pagina .tabla-tarjetas .tasks-table tbody { display: block; min-width: 0 !important; width: 100% !important; }
+  .contab-pagina .tabla-tarjetas .tasks-table thead { display: none; }
+  .contab-pagina .tabla-tarjetas .tasks-table tbody tr:not(.cf-sin-filas) {
+    display: flex; flex-direction: column; gap: 6px; padding: 12px 14px; margin-bottom: 10px;
+    background: #fff; border: 1px solid #e2e6ee; border-radius: 12px; box-shadow: 0 1px 3px rgba(16, 15, 49, 0.06);
+  }
+  .contab-pagina .tabla-tarjetas .tasks-table td {
+    display: flex; justify-content: space-between; align-items: center; gap: 12px; width: 100% !important;
+    padding: 2px 0 !important; border: 0 !important; background: transparent !important; position: static !important; box-shadow: none !important;
+    text-align: right !important; white-space: normal !important;
+  }
+  .contab-pagina .tabla-tarjetas .tasks-table td[data-label]:not(:first-child):not(.col-acciones)::before {
+    content: attr(data-label); flex: 0 0 auto; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; font-size: 11px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #6b7280; text-align: left;
+  }
+  /* Celdas con varias líneas (nombre + RUC, coincidencia + detalle): el nombre del campo a la izquierda y todas las líneas apiladas a la derecha, sin montarse. */
+  .contab-pagina .tabla-tarjetas .tasks-table td[data-label]:not(:first-child):not(.col-acciones):has(> * + *) { display: grid; grid-template-columns: auto minmax(0, 1fr); align-items: start; column-gap: 12px; }
+  .contab-pagina .tabla-tarjetas .tasks-table td[data-label]:not(:first-child):not(.col-acciones):has(> * + *)::before { grid-column: 1; grid-row: 1; }
+  .contab-pagina .tabla-tarjetas .tasks-table td[data-label]:not(:first-child):not(.col-acciones):has(> * + *) > * { grid-column: 2; min-width: 0; }
+  /* Barra de búsqueda y botones: en el celular se parten en filas y «Confirmar sugeridos» ocupa todo el ancho (antes se salía de la pantalla). */
+  .contab-pagina .filter-bar { flex-wrap: wrap; }
+  .contab-pagina .filter-bar .filter-bar-actions { flex-wrap: wrap; max-width: 100%; }
+  .contab-pagina .conc-confirmar-sugeridos { flex: 1 1 100%; max-width: 100%; justify-content: center; }
+  .contab-pagina .tabla-tarjetas .tasks-table td:first-child { justify-content: flex-start; font-size: 15px; font-weight: 700; padding-bottom: 4px !important; text-align: left !important; }
+  .contab-pagina .tabla-tarjetas .tasks-table td .truncate { max-width: 62vw; white-space: normal; overflow: visible; text-overflow: clip; }
+  .contab-pagina .tabla-tarjetas .tasks-table td.col-acciones { justify-content: flex-end; padding-top: 8px !important; margin-top: 4px; border-top: 1px solid #eef0f5 !important; }
+  .contab-pagina .tabla-tarjetas .tasks-table td.col-acciones > div { width: 100%; justify-content: flex-end; }
+}
+
+/* Encabezados que se leen completos: si el nombre no cabe, baja a una segunda línea (antes se cortaba con «…»). */
+.contab-pagina .resizable-table th { white-space: normal; text-overflow: clip; line-height: 1.25; vertical-align: middle; word-break: normal; overflow-wrap: normal; }
+
+/* Campos numéricos: sin las flechitas del navegador (tapaban el valor); se escribe el número completo. */
+.contab-pagina input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.contab-pagina input[type='number']::-webkit-outer-spin-button,
+.contab-pagina input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Franjas de cifras: si una fila queda con huecos (5 cifras en 6 columnas), el hueco es blanco, no gris; los separadores van en cada cifra. */
+.contab-pagina .dash-kpis { background: #fff; gap: 0; }
+.contab-pagina .dash-kpis > .dash-kpi { box-shadow: inset -1px 0 0 var(--v-linea, #e5e8ef), inset 0 -1px 0 var(--v-linea, #e5e8ef); }
+/* La frase de debajo de cada cifra se lee completa (antes se cortaba con «…»); pasa a otra línea si hace falta. */
+.contab-pagina .dash-kpi-d { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.3; }
+
+/* Menú lateral en pantallas bajas (1530×740): se compacta mientras se está en Contabilidad y, si quedan opciones más abajo,
+   se ve un degradado al pie (desaparece al llegar al final). Solo afecta a estas pantallas; no cambia el menú de otros módulos. */
+@media (max-height: 860px) {
+  body:has(.contab-pagina) .sidebar-nav > .sidebar-link,
+  body:has(.contab-pagina) .sidebar-nav > div > .sidebar-link:not(.sidebar-link-sub) { padding-top: 7px; padding-bottom: 7px; }
+  body:has(.contab-pagina) .sidebar-nav .sidebar-link-sub { padding-top: 4px; padding-bottom: 4px; }
+  body:has(.contab-pagina) .sidebar-nav .sidebar-sub-grupo { padding-top: 6px; padding-bottom: 2px; }
+  body:has(.contab-pagina) .sidebar-nav { gap: 0; }
+}
+@supports (animation-timeline: scroll()) {
+  body:has(.contab-pagina) .sidebar-nav::after {
+    content: ''; position: sticky; bottom: -8px; flex: none; height: 38px; margin: -30px -8px -8px; opacity: 0; pointer-events: none;
+    background: linear-gradient(to bottom, rgba(16, 15, 49, 0), rgba(16, 15, 49, 0.95) 80%);
+    animation: contab-menu-mas linear both; animation-timeline: scroll(self block);
+  }
+  @keyframes contab-menu-mas { from { opacity: 1; } 92% { opacity: 1; } to { opacity: 0; } }
+}
+
+/* Celular: el aviso de «guardado» sale abajo, sobre los botones flotantes, y no tapa los botones de arriba («Registrar cobro», «Nueva factura»…). */
+@media (max-width: 768px) {
+  body:has(.contab-pagina) .toast-pila { top: auto !important; bottom: 92px; left: 12px !important; right: 12px !important; max-width: none !important; }
+}
+
+/* Nota libre en un movimiento del banco (2026-12-22): ícono con el texto al pasar el mouse; en el celular se ve el texto en la tarjeta. */
+.conc-nota-icono {
+  display: inline-flex; align-items: center; justify-content: center; vertical-align: middle; margin-left: 6px; padding: 2px; border: 0; border-radius: 6px;
+  background: #fffaf0; color: #b7791f; cursor: pointer; line-height: 0;
+}
+.conc-nota-icono:hover, .conc-nota-icono:focus-visible { background: #feebc8; outline: none; box-shadow: 0 0 0 2px rgba(183, 121, 31, 0.35); }
+.conc-nota-texto { display: none; margin-top: 4px; padding: 6px 8px; border-radius: 8px; background: #fffaf0; border: 1px solid #f6e0b4; color: #744210; font-size: 12.5px; line-height: 1.35; text-align: left; }
+@media (max-width: 768px) {
+  .conc-nota-icono { display: none; }
+  .contab-pagina .tabla-tarjetas .tasks-table td .conc-nota-texto { display: block; flex: 1 0 100%; }
+  .contab-pagina .tabla-tarjetas .tasks-table td:has(.conc-nota-texto) { flex-wrap: wrap; }
+}
+.conc-desc { display: flex; align-items: center; gap: 4px; min-width: 0; }
+.conc-desc .truncate { min-width: 0; }
+.conc-desc .conc-nota-icono { flex: none; margin-left: 2px; }
+
+/* Conciliación: seis cifras = 3 por fila en 2 filas parejas (antes la sexta caía sola en otra línea). */
+@media (min-width: 701px) { .contab-pagina .dash-kpis.conc-kpis-6 { grid-template-columns: repeat(3, minmax(0, 1fr)); } }
+@media (max-width: 768px) {
+  .contab-pagina .tabla-tarjetas .tasks-table td:has(> * + *) .truncate { max-width: 100%; display: block; }
+  .contab-pagina .tabla-tarjetas .tasks-table td:has(> * + *) > div[style*='flex'] { justify-content: flex-end; }
+}

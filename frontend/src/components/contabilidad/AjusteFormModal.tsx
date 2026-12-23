@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import CampoEmpresa from './CampoEmpresa';
@@ -124,7 +125,7 @@ export default function AjusteFormModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={editando ? 'Editar ajuste' : 'Nuevo ajuste'}
       descripcion="Un extra suma a lo que se le paga a la persona; un descuento lo resta. Sale en su rol de pago y en los totales."
       onClose={onClose}
@@ -138,10 +139,10 @@ export default function AjusteFormModal({
       <div className="form-row">
         <div className="form-group">
           <label>Tipo *</label>
-          <select value={tipo} onChange={(e) => setTipo(e.target.value)}>
+          <SelectPropio value={tipo} onChange={(e) => setTipo(e.target.value)}>
             <option value="EXTRA">Extra (se le paga más)</option>
             <option value="DESCUENTO">Descuento (se le resta)</option>
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label>Monto (USD) *</label>
@@ -154,12 +155,12 @@ export default function AjusteFormModal({
 
       <div className="form-group">
         <label>Persona *</label>
-        <select value={persona} onChange={(e) => cambiarPersona(e.target.value)}>
+        <SelectPropio value={persona} onChange={(e) => cambiarPersona(e.target.value)}>
           <option value="">— Elegir persona —</option>
           {personas.map((p) => (
             <option key={p.clave} value={p.clave}>{p.nombre}{p.cedula ? ` (${p.cedula})` : ''}</option>
           ))}
-        </select>
+        </SelectPropio>
         {personas.length === 0 && (
           <p style={{ fontSize: '0.78rem', color: '#718096', margin: '4px 0 0' }}>
             Todavía no hay personas: aparecen cuando un viaje llega a su destino.
@@ -170,10 +171,10 @@ export default function AjusteFormModal({
       <div className="form-row">
         <div className="form-group">
           <label>Viaje (opcional)</label>
-          <select value={custodiaId} onChange={(e) => setCustodiaId(e.target.value)} disabled={!persona}>
+          <SelectPropio value={custodiaId} onChange={(e) => setCustodiaId(e.target.value)} disabled={!persona}>
             <option value="">Ninguno: ajuste del período</option>
             {viajes.map(([id, texto]) => <option key={id} value={id}>{texto}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label>Fecha {ligado ? '' : '*'}</label>

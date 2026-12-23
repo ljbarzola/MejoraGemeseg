@@ -64,7 +64,7 @@ export default function AsignarManualModal({ mov, onClose, onHecho }: { mov: Mov
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Asignar a mano"
       descripcion={`${textoDia(mov.fecha)} · ${mov.descripcion || 'Sin descripción'} · ${entrada ? 'Crédito' : 'Débito'} de ${dinero(objetivo)}. Elige ${entrada ? 'el cobro o los cobros' : 'el pago o los pagos'} que corresponden.`}
       onClose={onClose}

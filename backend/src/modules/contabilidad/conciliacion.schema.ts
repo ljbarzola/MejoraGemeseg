@@ -38,6 +38,12 @@ export const CONCILIACION_DDL: string[] = [
     CONSTRAINT "ContabExtractoMov_pkey" PRIMARY KEY ("id"),
     CONSTRAINT "ContabExtractoMov_monto_check" CHECK ("monto" <> 0)
   )`,
+  // 2026-12-22: nota libre del equipo en cualquier movimiento (distinta de la nota del «sin pareja»; no se borra al conciliar ni al deshacer).
+  `ALTER TABLE "ContabExtractoMov" ADD COLUMN IF NOT EXISTS "notaLibre" TEXT`,
+  `ALTER TABLE "ContabExtractoMov" ADD COLUMN IF NOT EXISTS "notaPor" INTEGER`,
+  `ALTER TABLE "ContabExtractoMov" ADD COLUMN IF NOT EXISTS "notaAt" TIMESTAMPTZ`,
+  // Una sola nota por movimiento: la antigua «nota del sin pareja» pasa a la nota libre (se copia una vez; no se borra nada).
+  `UPDATE "ContabExtractoMov" SET "notaLibre" = "nota", "notaPor" = "conciliadoPor", "notaAt" = COALESCE("conciliadoAt", CURRENT_TIMESTAMP) WHERE "estado" = 'SIN_PAREJA' AND "nota" <> '' AND "notaLibre" IS NULL`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "ContabExtractoMov_huella_key" ON "ContabExtractoMov"("companyId", "huella")`,
   `CREATE INDEX IF NOT EXISTS "ContabExtractoMov_extracto_idx" ON "ContabExtractoMov"("extractoId")`,
   `DO $$ BEGIN

@@ -35,22 +35,43 @@ export function mensajeDe(err: any, porDefecto = 'No se pudo completar la acció
 }
 
 /**
- * Totales de una factura con la MISMA regla que el servidor: el descuento va antes del IVA y se reparte en proporción
- * entre las líneas; el IVA se calcula sobre lo gravado después del descuento. El servidor recalcula y manda.
+ * Totales de una factura con la MISMA regla que el servidor y que el XML del SRI: cada línea se redondea a centavos, el
+ * descuento se reparte por línea (la última se lleva el resto), la base de cada tarifa es la suma de sus líneas y el IVA
+ * sale de esa base ya redondeada. El servidor recalcula y manda: aquí solo se muestra lo mismo que va a guardar.
  */
 export function calcularTotales(
   lineas: { cantidad: number; precioUnitario: number; ivaPct: number }[],
   descuentoTipo: DescuentoTipo,
   descuentoValor: number,
 ) {
-  const r2 = (n: number) => Math.round((n + Number.EPSILON) * 100) / 100;
+  // Mitad hacia arriba sin el ruido de los decimales binarios (37.575 da 37.58).
+  const r2 = (n: number) => Math.round(Number(n.toPrecision(12)) * 100) / 100;
   const totales = lineas.map((l) => r2((Number(l.cantidad) || 0) * (Number(l.precioUnitario) || 0)));
   const bruto = r2(totales.reduce((s, t) => s + t, 0));
   let descuento = 0;
   if (descuentoTipo === 'percent') descuento = r2(bruto * Math.min(100, Math.max(0, descuentoValor || 0)) / 100);
   else if (descuentoTipo === 'fixed') descuento = r2(Math.min(bruto, Math.max(0, descuentoValor || 0)));
-  const factor = bruto > 0 ? (bruto - descuento) / bruto : 0;
-  const iva = r2(lineas.reduce((s, l, i) => s + (totales[i] * factor * (Number(l.ivaPct) || 0)) / 100, 0));
+  let asignado = 0;
+  const netos = totales.map((b, i) => {
+    const d = i === totales.length - 1 ? r2(descuento - asignado) : bruto > 0 ? r2((descuento * b) / bruto) : 0;
+    asignado = r2(asignado + d);
+    return r2(b - d);
+  });
+  const basePorPct = new Map<number, number>();
+  lineas.forEach((l, i) => basePorPct.set(Number(l.ivaPct) || 0, r2((basePorPct.get(Number(l.ivaPct) || 0) ?? 0) + netos[i])));
+  let iva = 0;
+  basePorPct.forEach((base, pct) => { iva = r2(iva + r2((base * pct) / 100)); });
   const base = r2(bruto - descuento);
   return { totales, bruto, descuento, base, iva, total: r2(base + iva) };
+}
+
+/** Aviso que se agrega al deshacer algo que ya está conciliado con el banco. */
+export const AVISO_CONCILIADO = ' Está conciliado con el banco: al deshacerlo, el movimiento del banco vuelve a «Pendiente» y deja de contar como conciliado.';
+
+/** «1 factura» / «2 facturas»: la palabra en singular o plural según la cantidad (en lugar de «factura(s)»). */
+export function plural(n: number, palabra: string): string {
+  if (n === 1) return palabra;
+  if (/ón$/.test(palabra)) return `${palabra.slice(0, -2)}ones`;
+  if (/[aeiouáéíóú]$/.test(palabra)) return `${palabra}s`;
+  return `${palabra}es`;
 }

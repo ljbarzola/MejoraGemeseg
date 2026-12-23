@@ -1,4 +1,6 @@
 import { useMemo, useState } from 'react';
+import ArchivoInput from './ArchivoInput';
+import SelectPropio from './SelectPropio';
 import { Plus, Sparkles, Trash2 } from 'lucide-react';
 import FormModal from '../common/FormModal';
 import CampoEmpresa from './CampoEmpresa';
@@ -6,7 +8,7 @@ import {
   importarExtracto, importarExtractoRevisado, leerExtractoConIA, vistaPreviaExtracto,
   type ImportarExtractoResultado, type MapeoExtracto, type ModoMonto, type VistaPreviaExtracto,
 } from '../../services/contabilidad.service';
-import { mensajeDe } from '../../utils/facturacion';
+import { mensajeDe, plural } from '../../utils/facturacion';
 
 interface FilaIA { id: number; fecha: string; descripcion: string; referencia: string; tipo: 'CREDITO' | 'DEBITO'; monto: string }
 const esTabla = (f: File) => /\.(xlsx|csv)$/i.test(f.name);
@@ -126,11 +128,11 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
         <div className="modal modal-ventas-sm" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
           <div className="modal-header"><h3>Estado de cuenta importado</h3></div>
           <div className="modal-body">
-            <p style={{ margin: 0, fontWeight: 700, color: '#2f855a' }}>{resultado.importados} movimiento(s) importado(s).</p>
+            <p style={{ margin: 0, fontWeight: 700, color: '#2f855a' }}>{resultado.importados} {plural(resultado.importados, 'movimiento')} {plural(resultado.importados, 'importado')}.</p>
             {resultado.yaExistian > 0 && <p style={{ margin: 0, fontSize: 13 }}>{resultado.yaExistian} ya estaban de una importación anterior y se omitieron.</p>}
             {resultado.ignoradas > 0 && (
               <p style={{ margin: 0, fontSize: 13, color: '#718096' }}>
-                {resultado.ignoradas} fila(s) no se tomaron (títulos, totales o filas sin monto), por ejemplo la fila {resultado.ejemplosIgnoradas.map((x) => x.fila).join(', ')}.
+                {resultado.ignoradas} {plural(resultado.ignoradas, 'fila')} no se tomaron (títulos, totales o filas sin monto), por ejemplo la fila {resultado.ejemplosIgnoradas.map((x) => x.fila).join(', ')}.
               </p>
             )}
             <p style={{ margin: 0, fontSize: 13, color: '#718096' }}>Ahora se proponen las coincidencias con tus cobros y pagos. Nada se confirma solo.</p>
@@ -142,19 +144,19 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Importar estado de cuenta"
       descripcion="Sube el movimiento del banco: PDF o foto (la IA lo lee y tú lo revisas) o Excel/CSV (indicas qué columna es cada dato). Nada se guarda hasta que confirmes; no se cambia ningún cobro ni pago."
       onClose={onClose}
       onSubmit={importar}
-      submitLabel={filasIA ? `Importar ${filasIA.length} movimiento(s)` : 'Importar movimientos'}
+      submitLabel={filasIA ? `Importar ${filasIA.length} ${plural(filasIA.length, 'movimiento')}` : 'Importar movimientos'}
       saving={importando}
       error={error}
       tamano="lg"
       faltan={[
         ...(emisorId ? [] : [{ id: 'ex-empresa', etiqueta: 'Empresa' }]),
         ...(filasIA
-          ? (filasIA.length === 0 ? [{ id: 'ex-ia-tabla', etiqueta: 'Dejar al menos un movimiento' }] : incompletas > 0 ? [{ id: 'ex-ia-tabla', etiqueta: `${incompletas} fila(s) sin fecha o sin monto`, tipo: 'revisar' as const }] : [])
+          ? (filasIA.length === 0 ? [{ id: 'ex-ia-tabla', etiqueta: 'Dejar al menos un movimiento' }] : incompletas > 0 ? [{ id: 'ex-ia-tabla', etiqueta: `${incompletas} ${plural(incompletas, 'fila')} sin fecha o sin monto`, tipo: 'revisar' as const }] : [])
           : !previa ? [{ id: 'ex-archivo', etiqueta: 'Elegir el archivo' }] : []),
       ]}
     >
@@ -164,7 +166,7 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
       </div>
       <div className="form-group">
         <label htmlFor="ex-archivo">Archivo del banco *</label>
-        <input id="ex-archivo" type="file" accept=".xlsx,.csv,text/csv,.pdf,application/pdf,image/*" onChange={(e) => elegir(e.target.files?.[0] ?? null)} disabled={importando} />
+        <ArchivoInput id="ex-archivo" accept=".xlsx,.csv,text/csv,.pdf,application/pdf,image/*" onChange={(f) => elegir(f)} disabled={importando} />
         {leyendo && <p style={{ fontSize: 12.5, color: '#718096', margin: '4px 0 0' }}>{archivo && !esTabla(archivo) ? 'La IA está leyendo el estado de cuenta, puede tardar hasta un minuto...' : 'Leyendo el archivo...'}</p>}
       </div>
 
@@ -173,8 +175,8 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
           <div style={{ display: 'flex', gap: 8, alignItems: 'flex-start', background: '#f5f0ff', border: '1px solid #e1d5f7', borderRadius: 8, padding: '8px 12px', fontSize: 13, color: '#4a3a7a' }}>
             <Sparkles size={16} style={{ flexShrink: 0, marginTop: 2 }} />
             <span>
-              La IA leyó <strong>{filasIA.length} movimiento(s)</strong>. Compara las cifras con tu estado de cuenta: corrige lo que esté mal, quita lo que sobre o agrega lo que falte. Hasta que confirmes, no se guarda nada.
-              {descartadas > 0 && <> {descartadas} línea(s) no se pudieron usar y no aparecen.</>}
+              La IA leyó <strong>{filasIA.length} {plural(filasIA.length, 'movimiento')}</strong>. Compara las cifras con tu estado de cuenta: corrige lo que esté mal, quita lo que sobre o agrega lo que falte. Hasta que confirmes, no se guarda nada.
+              {descartadas > 0 && <> {descartadas} {plural(descartadas, 'línea')} no se pudieron usar y no aparecen.</>}
             </span>
           </div>
           <div className="tasks-table-wrapper" id="ex-ia-tabla" style={{ maxHeight: 'max(220px, calc(100vh - 430px))', overflow: 'auto' }}>
@@ -192,10 +194,10 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
                       <td><input value={f.descripcion} onChange={(e) => setFila(f.id, { descripcion: e.target.value })} maxLength={300} style={campo} aria-label="Descripción" /></td>
                       <td><input value={f.referencia} onChange={(e) => setFila(f.id, { referencia: e.target.value })} maxLength={80} style={{ ...campo, fontFamily: 'monospace' }} aria-label="Referencia" /></td>
                       <td>
-                        <select value={f.tipo} onChange={(e) => setFila(f.id, { tipo: e.target.value as FilaIA['tipo'] })} style={{ ...campo, color: f.tipo === 'CREDITO' ? '#2f855a' : '#c53030', fontWeight: 600 }} aria-label="Tipo de movimiento">
+                        <SelectPropio value={f.tipo} onChange={(e) => setFila(f.id, { tipo: e.target.value as FilaIA['tipo'] })} style={{ ...campo, color: f.tipo === 'CREDITO' ? '#2f855a' : '#c53030', fontWeight: 600 }} aria-label="Tipo de movimiento">
                           <option value="CREDITO">Entró</option>
                           <option value="DEBITO">Salió</option>
-                        </select>
+                        </SelectPropio>
                       </td>
                       <td><input type="number" min={0} step="0.01" value={f.monto} onChange={(e) => setFila(f.id, { monto: e.target.value })} style={{ ...campo, textAlign: 'right', fontFamily: 'monospace', ...(!(Number(f.monto) > 0) ? { borderColor: '#e53e3e' } : {}) }} aria-label="Monto" /></td>
                       <td><button type="button" className="icon-btn" onClick={() => setFilasIA((fs) => (fs ? fs.filter((x) => x.id !== f.id) : fs))} title="Quitar esta fila" aria-label="Quitar esta fila"><Trash2 size={15} /></button></td>
@@ -256,42 +258,42 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
             </div>
             <div className="form-group">
               <label htmlFor="ex-fecha">Fecha *</label>
-              <select id="ex-fecha" value={mapeo.fecha} onChange={(e) => set('fecha', Number(e.target.value))}>
+              <SelectPropio id="ex-fecha" value={mapeo.fecha} onChange={(e) => set('fecha', Number(e.target.value))}>
                 {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-              </select>
+              </SelectPropio>
             </div>
           </div>
           <div className="form-row">
             <div className="form-group">
               <label htmlFor="ex-desc">Descripción *</label>
-              <select id="ex-desc" value={mapeo.descripcion} onChange={(e) => set('descripcion', Number(e.target.value))}>
+              <SelectPropio id="ex-desc" value={mapeo.descripcion} onChange={(e) => set('descripcion', Number(e.target.value))}>
                 {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-              </select>
+              </SelectPropio>
             </div>
             <div className="form-group">
               <label htmlFor="ex-ref">Referencia o n.º de documento</label>
-              <select id="ex-ref" value={mapeo.referencia} onChange={(e) => set('referencia', Number(e.target.value))}>
+              <SelectPropio id="ex-ref" value={mapeo.referencia} onChange={(e) => set('referencia', Number(e.target.value))}>
                 <option value={-1}>No tiene</option>
                 {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-              </select>
+              </SelectPropio>
             </div>
           </div>
           <div className="form-row">
             <div className="form-group">
               <label htmlFor="ex-modo">El monto viene en *</label>
-              <select id="ex-modo" value={mapeo.modo} onChange={(e) => set('modo', e.target.value as ModoMonto)}>
+              <SelectPropio id="ex-modo" value={mapeo.modo} onChange={(e) => set('modo', e.target.value as ModoMonto)}>
                 <option value="MONTO">Una columna con signo (los retiros en negativo)</option>
                 <option value="DEBITO_CREDITO">Dos columnas: débito y crédito</option>
                 <option value="MONTO_TIPO">Una columna de monto y otra que dice débito o crédito</option>
-              </select>
+              </SelectPropio>
             </div>
             {mapeo.modo !== 'DEBITO_CREDITO' ? (
               <div className="form-group">
                 <label htmlFor="ex-monto">Columna del monto *</label>
-                <select id="ex-monto" value={mapeo.monto} onChange={(e) => set('monto', Number(e.target.value))}>
+                <SelectPropio id="ex-monto" value={mapeo.monto} onChange={(e) => set('monto', Number(e.target.value))}>
                   <option value={-1}>Elegir…</option>
                   {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-                </select>
+                </SelectPropio>
               </div>
             ) : (
               <div className="form-group" />
@@ -301,27 +303,27 @@ export default function ImportarExtractoModal({ onClose, onImportado }: { onClos
             <div className="form-row">
               <div className="form-group">
                 <label htmlFor="ex-deb">Columna de débitos (sale dinero) *</label>
-                <select id="ex-deb" value={mapeo.debito} onChange={(e) => set('debito', Number(e.target.value))}>
+                <SelectPropio id="ex-deb" value={mapeo.debito} onChange={(e) => set('debito', Number(e.target.value))}>
                   <option value={-1}>Elegir…</option>
                   {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-                </select>
+                </SelectPropio>
               </div>
               <div className="form-group">
                 <label htmlFor="ex-cre">Columna de créditos (entra dinero) *</label>
-                <select id="ex-cre" value={mapeo.credito} onChange={(e) => set('credito', Number(e.target.value))}>
+                <SelectPropio id="ex-cre" value={mapeo.credito} onChange={(e) => set('credito', Number(e.target.value))}>
                   <option value={-1}>Elegir…</option>
                   {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-                </select>
+                </SelectPropio>
               </div>
             </div>
           )}
           {mapeo.modo === 'MONTO_TIPO' && (
             <div className="form-group">
               <label htmlFor="ex-tipo">Columna que dice débito o crédito *</label>
-              <select id="ex-tipo" value={mapeo.tipo} onChange={(e) => set('tipo', Number(e.target.value))}>
+              <SelectPropio id="ex-tipo" value={mapeo.tipo} onChange={(e) => set('tipo', Number(e.target.value))}>
                 <option value={-1}>Elegir…</option>
                 {opcionesColumna.map((o) => <option key={o.valor} value={o.valor}>{o.texto}</option>)}
-              </select>
+              </SelectPropio>
             </div>
           )}
           <div className="form-row">

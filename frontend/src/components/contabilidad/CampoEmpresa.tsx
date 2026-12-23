@@ -1,4 +1,5 @@
 import { useEffect, useRef } from 'react';
+import SelectPropio from './SelectPropio';
 import { getEmisorSugerido, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 /**
@@ -36,10 +37,10 @@ export default function CampoEmpresa({
   return (
     <div className="form-group">
       <label>{etiqueta} *</label>
-      <select value={valor ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} disabled={disabled || soloLectura} required>
+      <SelectPropio value={valor ?? ''} onChange={(e) => onChange(e.target.value ? Number(e.target.value) : null)} disabled={disabled || soloLectura} required>
         <option value="">Elige la empresa…</option>
         {opciones.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.ruc ? ` · RUC ${e.ruc}` : ''}</option>)}
-      </select>
+      </SelectPropio>
       {ayuda && <small style={{ color: '#718096' }}>{ayuda}</small>}
     </div>
   );

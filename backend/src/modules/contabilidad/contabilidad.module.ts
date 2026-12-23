@@ -14,6 +14,9 @@ import { SriController } from './sri/sri.controller';
 import { MailModule } from '../mail/mail.module';
 import { GastosController } from './gastos.controller';
 import { GastosService } from './gastos.service';
+// 2026-12-22: carga en lote de comprobantes recibidos (archivo del SRI o varios XML).
+import { GastosLoteController } from './gastos-lote.controller';
+import { GastosLoteService } from './gastos-lote.service';
 // Etapa 2 (2026-12-07): retenciones emitidas, caja chica y ATS.
 import { RetencionesEmitidasController } from './retenciones-emitidas.controller';
 import { RetencionesEmitidasService } from './retenciones-emitidas.service';
@@ -45,9 +48,9 @@ import { PlanCuentasController } from './plan-cuentas.controller';
 
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule],
-  controllers: [ContabilidadController, FacturacionController, SriController, GastosController,
+  controllers: [GastosLoteController, ContabilidadController, FacturacionController, SriController, GastosController,
     RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController, EmisoresController, ContabilidadResumenController, CobroViajesController, PlanCuentasController],
-  providers: [EmisoresService, ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService,
+  providers: [EmisoresService, ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService, GastosLoteService,
     RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService, ContabilidadResumenService, CobroViajesService, PlanCuentasService],
   exports: [FacturacionService, EmisoresService],
 })

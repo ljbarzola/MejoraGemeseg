@@ -75,7 +75,7 @@ export async function generarExcelCobro(d: ExportCobro): Promise<Buffer> {
     r.getCell(18).numFmt = '#,##0.00';
     r.getCell(18).font = { bold: true };
   }
-  if (t.sinPrecio > 0) ws.addRow([`Nota: ${t.sinPrecio} viaje(s) todavía sin precio no suman en los totales.`]).font = { italic: true, color: { argb: 'FFB91C1C' } };
+  if (t.sinPrecio > 0) ws.addRow([`Nota: ${t.sinPrecio} ${t.sinPrecio === 1 ? 'viaje todavía sin precio no suma' : 'viajes todavía sin precio no suman'} en los totales.`]).font = { italic: true, color: { argb: 'FFB91C1C' } };
   ws.views = [{ state: 'frozen', ySplit: 4 }];
   return Buffer.from(await wb.xlsx.writeBuffer());
 }
@@ -131,7 +131,7 @@ export function generarPdfCobro(d: ExportCobro): Promise<Buffer> {
     }
     if (t.sinPrecio > 0) {
       doc.moveDown(0.5).font('Helvetica-Oblique').fontSize(8).fillColor('#b91c1c')
-        .text(`Nota: ${t.sinPrecio} viaje(s) todavía sin precio no suman en los totales.`, 28, doc.y, { width: ancho });
+        .text(`Nota: ${t.sinPrecio} ${t.sinPrecio === 1 ? 'viaje todavía sin precio no suma' : 'viajes todavía sin precio no suman'} en los totales.`, 28, doc.y, { width: ancho });
     }
     doc.end();
   });

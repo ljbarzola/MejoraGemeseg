@@ -1,35 +1,13 @@
 import { useMemo, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import FormModal, { type FaltaFormulario } from '../common/FormModal';
 import AvisoCampo from '../custodias/AvisoCampo';
 import { actualizarProveedor, crearProveedor, type Proveedor, type ProveedorForm, type TipoIdProveedor } from '../../services/contabilidad-gastos.service';
-import { avisoCedula, avisoCorreo, avisoRuc, avisoTelefono } from '../../utils/validacionDatos';
+import { avisoCorreo, avisoRuc, avisoTelefono } from '../../utils/validacionDatos';
+import { problemaIdentificacion as problemaId } from '../../utils/problemaIdentificacion';
 import { TIPO_ID_PROVEEDOR_LABEL, useCatalogosGastos } from '../../utils/gastos';
 import { mensajeDe } from '../../utils/facturacion';
 import '../../pages/contabilidad/gastos.css';
-
-/** Lo que el servidor bloquea (largo y forma); el dígito verificador del RUC de sociedad solo se avisa. */
-function problemaId(tipo: TipoIdProveedor, id: string): string | null {
-  const v = id.trim().replace(/[\s.-]/g, '');
-  if (!v) return null;
-  if (tipo === 'RUC') {
-    if (!/^\d{13}$/.test(v)) return 'El RUC debe tener 13 números, sin letras.';
-    // Lo mismo que bloquea el servidor (`problemaIdentificacionProveedor`): antes salía solo como aviso ámbar y el
-    // botón dejaba guardar, pero el servidor lo rechazaba (verificación 2026-12-07).
-    const provincia = Number(v.slice(0, 2));
-    if (!((provincia >= 1 && provincia <= 24) || provincia === 30)) return 'Los dos primeros números (la provincia) van del 01 al 24 o son 30.';
-    if (v.slice(10) === '000') return 'El RUC termina en 001 (o en otro establecimiento), nunca en 000.';
-    const tercero = Number(v[2]);
-    if (tercero === 7 || tercero === 8) return 'El tercer número del RUC no puede ser 7 ni 8.';
-    if (tercero < 6 && avisoCedula(v.slice(0, 10))) return 'Es un RUC de persona natural: sus 10 primeros números deben ser una cédula válida.';
-  }
-  if (tipo === 'CEDULA') {
-    if (!/^\d{10}$/.test(v)) return 'La cédula debe tener 10 números. Si es un RUC, elige «RUC».';
-    const aviso = avisoCedula(v);
-    if (aviso) return aviso;
-  }
-  if ((tipo === 'PASAPORTE' || tipo === 'EXTERIOR') && !/^[A-Za-z0-9-]{3,20}$/.test(v)) return 'De 3 a 20 letras o números, sin espacios.';
-  return null;
-}
 
 /**
  * Crear o editar un proveedor (maestro propio de Contabilidad). Pide lo que exige el SRI para registrar sus comprobantes:
@@ -94,7 +72,7 @@ export default function ProveedorFormModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={proveedor ? 'Editar proveedor' : 'Nuevo proveedor'}
       descripcion="Quien te vende o te presta un servicio. Con su RUC se registran sus facturas y lo que se le debe."
       onClose={onClose}
@@ -110,9 +88,9 @@ export default function ProveedorFormModal({
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="prov-tipo">Tipo de identificación *</label>
-          <select id="prov-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoIdProveedor)}>
+          <SelectPropio id="prov-tipo" value={tipo} onChange={(e) => setTipo(e.target.value as TipoIdProveedor)}>
             {(Object.keys(TIPO_ID_PROVEEDOR_LABEL) as TipoIdProveedor[]).map((t) => <option key={t} value={t}>{TIPO_ID_PROVEEDOR_LABEL[t]}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
           <label htmlFor="prov-id">{tipo === 'RUC' ? 'RUC *' : tipo === 'CEDULA' ? 'Cédula *' : 'Identificación *'}</label>
@@ -134,10 +112,10 @@ export default function ProveedorFormModal({
         </div>
         <div className="form-group">
           <label htmlFor="prov-cat">Categoría habitual</label>
-          <select id="prov-cat" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
+          <SelectPropio id="prov-cat" value={categoria} onChange={(e) => setCategoria(e.target.value)}>
             <option value="">Sin categoría fija</option>
             {cat && Object.entries(cat.categorias).map(([k, v]) => <option key={k} value={k}>{v}</option>)}
-          </select>
+          </SelectPropio>
           <p className="gasto-ayuda">Se propone sola al registrar sus gastos.</p>
         </div>
       </div>
@@ -166,10 +144,10 @@ export default function ProveedorFormModal({
         {proveedor && (
           <div className="form-group">
             <label htmlFor="prov-activo">Estado</label>
-            <select id="prov-activo" value={activo ? '1' : '0'} onChange={(e) => setActivo(e.target.value === '1')}>
+            <SelectPropio id="prov-activo" value={activo ? '1' : '0'} onChange={(e) => setActivo(e.target.value === '1')}>
               <option value="1">Activo</option>
               <option value="0">Inactivo (no sale al registrar gastos)</option>
-            </select>
+            </SelectPropio>
           </div>
         )}
       </div>

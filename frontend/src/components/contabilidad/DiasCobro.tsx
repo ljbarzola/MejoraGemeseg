@@ -1,10 +1,11 @@
 import { useEffect, useState } from 'react';
 import { SinDatos, Tarjeta } from '../ventas/dashboard/DashboardBits';
 import { getDiasPromedio, type DiasPromedio, type PromedioDias } from '../../services/contabilidad.service';
+import { plural } from '../../utils/facturacion';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const texto = (p: PromedioDias) => (p.dias === null ? '—' : `${String(p.dias).replace('.', ',')} días`);
-const detalle = (p: PromedioDias, unidad: string) => (p.cobros ? `${p.cobros} ${unidad}${p.cobros === 1 ? '' : 's'}` : 'Sin datos en el periodo');
+const detalle = (p: PromedioDias, unidad: string) => (p.cobros ? `${p.cobros} ${unidad}${p.cobros === 1 ? '' : 's'}` : 'Sin datos');
 
 function Celda({ titulo, p, color, unidad = 'cobro' }: { titulo: string; p: PromedioDias; color: string; unidad?: string }) {
   return (
@@ -44,7 +45,7 @@ export default function DiasCobro({ desde, hasta }: { desde: string; hasta: stri
           </div>
           <p style={{ margin: '10px 0 0', fontSize: 12, color: '#718096', lineHeight: 1.45 }}>
             Todos los clientes: <strong>{texto(datos.cobro.todos)}</strong> ({detalle(datos.cobro.todos, 'cobro')}).
-            {datos.cobro.sinDefinir.cobros > 0 && <> {datos.cobro.sinDefinir.cobros} cobro(s) son de clientes sin sector marcado en Ventas ({texto(datos.cobro.sinDefinir)}): márcalos «Público» o «Privado» en la ficha del cliente para que cuenten arriba.</>}
+            {datos.cobro.sinDefinir.cobros > 0 && <> {datos.cobro.sinDefinir.cobros} {plural(datos.cobro.sinDefinir.cobros, 'cobro')} son de clientes sin sector marcado en Ventas ({texto(datos.cobro.sinDefinir)}): márcalos «Público» o «Privado» en la ficha del cliente para que cuenten arriba.</>}
             {' '}Los pagos a proveedores son solo de compras a crédito; lo retenido no cuenta como cobro.
           </p>
         </>

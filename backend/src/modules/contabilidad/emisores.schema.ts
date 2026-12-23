@@ -178,7 +178,7 @@ export function asegurarEsquemaContabilidad(prisma: PrismaCrudo): Promise<void> 
           for (const sql of lista) await prisma.$executeRawUnsafe(sql);
         }
         const sembrados = await prisma.$executeRawUnsafe(sqlSembrarPrimerEmisor(false));
-        if (sembrados > 0) logger.log(`Primer emisor creado en ${sembrados} empresa(s) con la configuración que ya tenían.`);
+        if (sembrados > 0) logger.log(`Primer emisor creado en ${sembrados} ${sembrados === 1 ? 'empresa' : 'empresas'} con la configuración que ya tenían.`);
         for (const t of TABLAS_CON_EMISOR) await prisma.$executeRawUnsafe(sqlAsignarSinEmisor(t, false));
         for (const sql of INDICES_POR_EMISOR) await prisma.$executeRawUnsafe(sql);
       } catch (err) {

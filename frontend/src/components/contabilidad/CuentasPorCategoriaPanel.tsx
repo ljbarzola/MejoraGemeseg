@@ -7,7 +7,9 @@ import ConfirmDialog from '../common/ConfirmDialog';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
+import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useToast } from '../../contexts/ToastContext';
 import {
   getCategoriasCuenta, guardarCategoriasCuenta, type CategoriaCuenta, type PlanCuentas,
@@ -23,6 +25,8 @@ const estadoDe = (c: CategoriaCuenta): Estado => (c.cuenta ? 'ASIGNADA' : c.suge
  * sistema sugiere la cuenta parecida; nada se asigna hasta que la persona lo confirma. Solo sirven cuentas de movimiento de
  * costos y gastos que estén activas.
  */
+const COLUMNAS_TABLA = [{ key: 'cuenta', label: 'Cuenta contable' }, { key: 'estado', label: 'Estado' }];
+
 export default function CuentasPorCategoriaPanel({ plan, puedeEscribir, onCambio }: { plan: PlanCuentas; puedeEscribir: boolean; onCambio: () => void }) {
   const { showToast } = useToast();
   const [filas, setFilas] = useState<CategoriaCuenta[]>([]);
@@ -43,6 +47,8 @@ export default function CuentasPorCategoriaPanel({ plan, puedeEscribir, onCambio
   // Se vuelve a cargar al cambiar de empresa o cuando el plan cambia (alta, importación, deshacer…).
   useEffect(cargar, [cargar, plan.resumen.total, plan.resumen.inactivas, plan.ultimoCambio?.id]);
 
+  const columnPrefs = useColumnPreferences('contabilidad-cuentas-categoria', ['cuenta', 'estado']);
+  const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
   const cf = useColumnFilters<CategoriaCuenta>(filas, [
     { key: 'categoria', etiqueta: 'Categoría de gasto', tipo: 'valores', getValues: (c) => c.etiqueta },
     { key: 'cuenta', etiqueta: 'Cuenta contable', tipo: 'texto', getValue: (c) => (c.cuenta ? `${c.cuenta.codigo} ${c.cuenta.nombre}` : '') },
@@ -101,6 +107,8 @@ export default function CuentasPorCategoriaPanel({ plan, puedeEscribir, onCambio
               <Sparkles size={14} /> Usar las {sugeridas.length} sugeridas
             </button>
           )}
+          <ColumnPickerMenu columns={COLUMNAS_TABLA} visible={columnPrefs.visible} pinned={columnPrefs.pinned} maxPinned={columnPrefs.maxPinned}
+            fixedLabel="Categoría de gasto" onApply={(keys, fijas) => columnPrefs.set(keys, fijas)} />
           <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
         </div>
       </div>
@@ -108,21 +116,27 @@ export default function CuentasPorCategoriaPanel({ plan, puedeEscribir, onCambio
       <div className="admin-section">
         {cargando && filas.length === 0 ? <div className="loading-state">Cargando categorías...</div> : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table tabla-compacta">
+            <table className="tasks-table tabla-compacta" data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 230 }}>Categoría de gasto <ColumnFilter cf={cf} col="categoria" /></th>
-                  <th>Cuenta contable <ColumnFilter cf={cf} col="cuenta" /></th>
-                  <th style={{ width: 130 }}>Estado <ColumnFilter cf={cf} col="estado" /></th>
+                  {visibles.map((k) => (
+                    <th key={k} style={{ width: k === 'estado' ? 130 : undefined }}>
+                      {COLUMNAS_TABLA.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} />
+                    </th>
+                  ))}
                   <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
-                {cf.filas.length === 0 && <FilaSinResultados columnas={4} mensaje="No hay categorías que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
+                {cf.filas.length === 0 && <FilaSinResultados columnas={visibles.length + 2} mensaje="No hay categorías que coincidan con los filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />}
                 {cf.filas.map((c) => (
                   <tr key={c.categoria}>
                     <td><strong style={{ fontWeight: 600 }}>{c.etiqueta}</strong></td>
-                    <td>
+                    {visibles.map((k) => {
+                      switch (k) {
+                        case 'cuenta': return (
+                    <td key={k}>
                       {c.cuenta ? (
                         <div className="plan-cuenta-celda">
                           <span><span className="plan-cod">{c.cuenta.codigo}</span> {c.cuenta.nombre}</span>
@@ -135,7 +149,13 @@ export default function CuentasPorCategoriaPanel({ plan, puedeEscribir, onCambio
                         </span>
                       ) : <span style={{ color: '#a0aec0' }}>—</span>}
                     </td>
-                    <td><span className={`plan-chip ${c.cuenta ? 'plan-chip--ok' : ''}`}>{ESTADO_ETIQUETA[estadoDe(c)]}</span></td>
+                        );
+                        case 'estado': return (
+                    <td key={k}><span className={`plan-chip ${c.cuenta ? 'plan-chip--ok' : ''}`}>{ESTADO_ETIQUETA[estadoDe(c)]}</span></td>
+                        );
+                        default: return null;
+                      }
+                    })}
                     <td className="col-acciones">{acciones(c).length > 0 && <RowActionsMenu actions={acciones(c)} />}</td>
                   </tr>
                 ))}
@@ -195,7 +215,7 @@ function ElegirCuentaModal({
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={`Cuenta para «${categoria.etiqueta}»`}
       descripcion={`Los gastos de ${empresa} con esta categoría mostrarán la cuenta que elijas.`}
       onClose={onClose}

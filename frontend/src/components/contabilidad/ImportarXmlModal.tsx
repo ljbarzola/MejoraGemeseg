@@ -1,4 +1,5 @@
 import { useState } from 'react';
+import ArchivoInput from './ArchivoInput';
 import FormModal from '../common/FormModal';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import { vistaPreviaXml, type VistaPreviaXml } from '../../services/contabilidad-gastos.service';
@@ -9,7 +10,7 @@ import '../../pages/contabilidad/gastos.css';
  * Primer paso de «Importar XML»: se elige el XML de una factura recibida (el que se baja del portal del SRI o llega por
  * correo) y se muestra lo que trae. Nada se guarda aquí: al continuar se abre el formulario del gasto ya lleno.
  */
-export default function ImportarXmlModal({ onClose, onListo }: { onClose: () => void; onListo: (v: VistaPreviaXml, archivo: File) => void }) {
+export default function ImportarXmlModal({ onClose, onListo, onVarios }: { onClose: () => void; onListo: (v: VistaPreviaXml, archivo: File) => void; onVarios?: () => void }) {
   const [archivo, setArchivo] = useState<File | null>(null);
   const [vista, setVista] = useState<VistaPreviaXml | null>(null);
   const [leyendo, setLeyendo] = useState(false);
@@ -30,7 +31,7 @@ export default function ImportarXmlModal({ onClose, onListo }: { onClose: () => 
       : !vista ? [{ id: 'xml-archivo', etiqueta: 'Archivo XML', tipo: 'revisar' as const }] : [];
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Importar factura (XML)"
       descripcion="Sube el XML de una factura que te emitió un proveedor. Se leen sus datos y los revisas antes de guardar."
       onClose={onClose}
@@ -43,8 +44,9 @@ export default function ImportarXmlModal({ onClose, onListo }: { onClose: () => 
     >
       <div className="form-group">
         <label htmlFor="xml-archivo">Archivo XML *</label>
-        <input id="xml-archivo" type="file" accept=".xml,text/xml,application/xml" onChange={(e) => void leer(e.target.files?.[0] ?? null)} />
+        <ArchivoInput id="xml-archivo" accept=".xml,text/xml,application/xml" onChange={(f) => void leer(f)} />
         <p className="gasto-ayuda">En el portal del SRI: «Comprobantes electrónicos recibidos» → descarga el XML. También sirve el que llega adjunto por correo.</p>
+        {onVarios && <p className="gasto-ayuda">¿Tienes varios? <button type="button" className="gasto-inline-btn" onClick={onVarios}>Cárgalos todos juntos</button></p>}
       </div>
       {leyendo && <div className="loading-state">Leyendo la factura...</div>}
       {vista && (

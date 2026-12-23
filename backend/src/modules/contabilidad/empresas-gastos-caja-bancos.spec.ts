@@ -168,7 +168,7 @@ describe('Bancos: las empresas no se cruzan', () => {
   function servicio(rutas: Ruta[], registro: Llamada[], sinEmpresa = false) {
     const tx = cliente(rutas, registro);
     const prisma = { ...tx, $transaction: jest.fn(async (cb: (t: unknown) => unknown) => cb(tx)) };
-    return new ConciliacionService(prisma as never, emisoresFalsos(sinEmpresa ? {} : {}) as never);
+    return new ConciliacionService(prisma as never, emisoresFalsos(sinEmpresa ? {} : {}) as never, {} as never);
   }
   const movimiento: Ruta = [/FROM "ContabExtractoMov" m JOIN "ContabExtracto" x/, [{ id: 1, monto: -50, estado: 'PENDIENTE', emisorId: 1 }]];
 

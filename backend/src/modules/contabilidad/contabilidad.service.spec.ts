@@ -372,6 +372,7 @@ describe('ContabilidadService', () => {
     });
 
     it('deshacer exige ids y avisa si no existen', async () => {
+      (prisma as unknown as { $transaction: jest.Mock }).$transaction = jest.fn((fn: (tx: unknown) => unknown) => fn(prisma));
       await expect(service.deshacerPagos(1, [])).rejects.toBeInstanceOf(BadRequestException);
       prisma.$executeRaw.mockResolvedValue(0);
       await expect(service.deshacerPagos(1, [5])).rejects.toBeInstanceOf(NotFoundException);

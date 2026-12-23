@@ -1,3 +1,5 @@
+import './contabilidad-ux.css';
+import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { BellRing, History, Undo2, Wallet } from 'lucide-react';
@@ -21,10 +23,11 @@ import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { deshacerCobro, getCobros, getFacturas, type Cobro, type CobroForma, type Factura } from '../../services/contabilidad.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { FORMA_LABEL, hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
+import { AVISO_CONCILIADO, FORMA_LABEL, hoyIso, mensajeDe, sumarDias, textoDia } from '../../utils/facturacion';
 
 type Pestana = 'cobros' | 'por-cobrar' | 'enviados';
 const PESTANAS: PageTab<Pestana>[] = [
@@ -83,7 +86,7 @@ export default function CobrosPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: 'mes', ...rangoDeAtajo('mes') });
+  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const { desde, hasta } = periodo;
   const [eligiendo, setEligiendo] = useState(false);
   const [cobrando, setCobrando] = useState<Factura | null>(null);
@@ -108,6 +111,7 @@ export default function CobrosPage() {
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('factura') + 1), 0, 'empresa');
     return lista;
   }, [columnPrefs.visible, variasMarcadas]);
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-cobros', ['fecha', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<Cobro>(cobros, [
@@ -163,7 +167,7 @@ export default function CobrosPage() {
   ];
 
   return (
-    <div className="page-container">
+    <div className="page-container contab-pagina">
       <PageHeader
         eyebrow="Contabilidad"
         title="Cobros"
@@ -207,7 +211,7 @@ export default function CobrosPage() {
             placeholder="Buscar por factura, cliente, banco o referencia..."
             style={{ flex: '1 1 200px', minWidth: 160, padding: '8px 12px', borderRadius: 4, border: '1px solid #ddd', fontSize: 13, boxSizing: 'border-box' }}
           />
-          <FiltroFecha label="Fecha del cobro" valor={periodo} onChange={setPeriodo} title="Día en que se recibió el pago" />
+          <FiltroFecha propio label="Fecha del cobro" valor={periodo} onChange={setPeriodo} title="Día en que se recibió el pago" />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu
@@ -231,7 +235,7 @@ export default function CobrosPage() {
         ) : cobros.length === 0 ? (
           <div className="empty-state"><div>No hay cobros registrados en estas fechas.</div></div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
@@ -285,7 +289,7 @@ export default function CobrosPage() {
       {deshaciendo && (
         <ConfirmDialog
           title="Deshacer cobro"
-          message={`Se quitará el cobro de ${dinero(deshaciendo.monto)} de ${deshaciendo.clienteNombre} (factura ${deshaciendo.facturaNumero ?? 'sin número'}). El saldo de la factura volverá a subir.`}
+          message={`Se quitará el cobro de ${dinero(deshaciendo.monto)} de ${deshaciendo.clienteNombre} (factura ${deshaciendo.facturaNumero ?? 'sin número'}). El saldo de la factura volverá a subir.${deshaciendo.conciliado ? AVISO_CONCILIADO : ''}`}
           confirmLabel="Deshacer cobro"
           danger
           onConfirm={confirmarDeshacer}
@@ -316,14 +320,14 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title="Registrar cobro"
       descripcion="Elige la factura que se está cobrando. Solo aparecen las emitidas con saldo pendiente."
       onClose={onClose}
       onSubmit={continuar}
       submitLabel="Continuar"
       error={error}
-      tamano="sm"
+      tamano="md"
     >
       {lista === null ? (
         <div className="loading-state">Cargando facturas...</div>
@@ -332,12 +336,12 @@ function ElegirFacturaModal({ onClose, onElegida }: { onClose: () => void; onEle
       ) : (
         <div className="form-group">
           <label>Factura *</label>
-          <select value={facturaId} onChange={(e) => setFacturaId(e.target.value)}>
+          <SelectPropio value={facturaId} onChange={(e) => setFacturaId(e.target.value)}>
             <option value="">Elegir...</option>
             {lista.map((f) => (
-              <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'}${f.emisorNombre ? ` (${f.emisorNombre})` : ''} · ${f.clienteNombre} · saldo ${dinero(f.saldo)}`}</option>
+              <option key={f.id} value={f.id}>{`${f.numero ?? 'Sin número'}${f.emisorNombre ? ` (${f.emisorNombre})` : ''} · ${f.clienteNombre}${f.clienteIdentificacion ? ` (${f.clienteIdentificacion})` : ''} · saldo ${dinero(f.saldo)}`}</option>
             ))}
-          </select>
+          </SelectPropio>
         </div>
       )}
     </FormModal>

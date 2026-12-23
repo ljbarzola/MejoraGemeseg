@@ -1,6 +1,11 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import SelectPropio from './SelectPropio';
 import { Plus, Trash2 } from 'lucide-react';
-import FormModal from '../common/FormModal';
+import FormModal, { type FaltaFormulario } from '../common/FormModal';
+import './factura-form.css';
+import '../../pages/contabilidad/gastos.css';
+import { avisoCorreo } from '../../utils/validacionDatos';
+import { problemaIdentificacion } from '../../utils/problemaIdentificacion';
 import DateInput from '../common/DateInput';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import {
@@ -11,7 +16,10 @@ import { TIPO_ID_LABEL, calcularTotales, hoyIso, mensajeDe } from '../../utils/f
 import CampoEmpresa from './CampoEmpresa';
 
 interface LineaEditable { codigo: string; descripcion: string; cantidad: string; precioUnitario: string; ivaPct: number }
-const CAMPO_LINEA: CSSProperties = { width: '100%', boxSizing: 'border-box', minWidth: 0 };
+/** Número escrito a mano: acepta coma o punto decimal. Vacío o texto = NaN. */
+const num = (t: string) => (t.trim() === '' ? NaN : Number(t.replace(',', '.')));
+/** Solo se escriben números (y el signo menos, para poder avisar que no se admite). */
+const soloNumero = (t: string) => /^-?[0-9]*[.,]?[0-9]*$/.test(t);
 const LINEA_VACIA = (): LineaEditable => ({ codigo: '', descripcion: '', cantidad: '1', precioUnitario: '', ivaPct: 15 });
 
 /** Tipo de identificación de un cliente de Ventas: el guardado, o el que sale de la longitud de su RUC / cédula. */
@@ -102,30 +110,63 @@ export default function FacturaFormModal({
 
   const calc = useMemo(
     () => calcularTotales(
-      lineas.map((l) => ({ cantidad: Number(l.cantidad), precioUnitario: Number(l.precioUnitario), ivaPct: l.ivaPct })),
-      descTipo, Number(descValor),
+      lineas.map((l) => ({ cantidad: num(l.cantidad) || 0, precioUnitario: num(l.precioUnitario) || 0, ivaPct: l.ivaPct })),
+      descTipo, (num(descValor) || 0),
     ),
     [lineas, descTipo, descValor],
   );
 
   const cambiarLinea = (i: number, parche: Partial<LineaEditable>) => setLineas((ls) => ls.map((l, j) => (j === i ? { ...l, ...parche } : l)));
 
+  // Como en el formulario de Proveedor: cada campo avisa al salir de él (`tocado`) y, al intentar guardar, todos a la vez.
+  const [tocado, setTocado] = useState<Set<string>>(new Set());
+  const [intentado, setIntentado] = useState(false);
+  const tocar = (id: string) => setTocado((t) => (t.has(id) ? t : new Set(t).add(id)));
+  const ver = (id: string) => intentado || tocado.has(id);
+
+  const errorId = tipoId === 'CONSUMIDOR_FINAL' ? null : problemaIdentificacion(tipoId, identificacion);
+  const errorCorreo = avisoCorreo(email);
+  const sinFechaVence = !!fechaVencimiento && !!fechaEmision && fechaVencimiento < fechaEmision;
+  const descMalo = (descTipo === 'percent' && ((num(descValor) || 0) < 0 || (num(descValor) || 0) > 100)) || (descTipo === 'fixed' && ((num(descValor) || 0) < 0 || (num(descValor) || 0) > calc.bruto));
+  // Las líneas que la persona de verdad llenó (una fila en blanco no cuenta).
+  const idxUtiles = lineas.map((l, i) => (l.descripcion.trim() || l.precioUnitario.trim() ? i : -1)).filter((i) => i >= 0);
+  const errorLinea = (i: number) => {
+    const l = lineas[i];
+    const cant = num(l.cantidad); const precio = num(l.precioUnitario);
+    return {
+      desc: l.descripcion.trim() ? null : 'Escribe qué se factura en esta línea.',
+      cant: Number.isFinite(cant) && cant > 0 ? null : 'La cantidad debe ser mayor que cero.',
+      precio: l.precioUnitario.trim() === '' ? 'Indica el precio unitario.' : !Number.isFinite(precio) ? 'Escribe el precio con números.' : precio < 0 ? 'El precio no puede ser negativo: escribe 0 o más.' : null,
+    };
+  };
+
+  const faltan = useMemo(() => {
+    const f: FaltaFormulario[] = [];
+    if (!emisorId) f.push({ id: 'fac-empresa', etiqueta: 'Empresa' });
+    if (nombre.trim().length < 2) f.push({ id: 'fac-nombre', etiqueta: 'Razón social' });
+    if (tipoId !== 'CONSUMIDOR_FINAL') {
+      if (!identificacion.trim()) f.push({ id: 'fac-id', etiqueta: 'Identificación' });
+      else if (errorId) f.push({ id: 'fac-id', etiqueta: tipoId === 'RUC' ? 'RUC' : 'Identificación', tipo: 'revisar' });
+    }
+    if (errorCorreo) f.push({ id: 'fac-email', etiqueta: 'Correo', tipo: 'revisar' });
+    if (!fechaEmision) f.push({ id: 'fac-emision', etiqueta: 'Fecha de emisión' });
+    if (sinFechaVence) f.push({ id: 'fac-vence', etiqueta: 'Vencimiento', tipo: 'revisar' });
+    if (idxUtiles.length === 0) f.push({ id: 'fac-l0-desc', etiqueta: 'Detalle' });
+    for (const i of idxUtiles) {
+      const e = errorLinea(i);
+      if (e.desc) f.push({ id: `fac-l${i}-desc`, etiqueta: `Línea ${i + 1}: descripción` });
+      if (e.cant) f.push({ id: `fac-l${i}-cant`, etiqueta: `Línea ${i + 1}: cantidad`, tipo: 'revisar' });
+      if (e.precio) f.push({ id: `fac-l${i}-precio`, etiqueta: `Línea ${i + 1}: precio`, tipo: lineas[i].precioUnitario.trim() === '' ? 'falta' : 'revisar' });
+    }
+    if (descMalo) f.push({ id: 'fac-descuento', etiqueta: 'Descuento', tipo: 'revisar' });
+    if (idxUtiles.length > 0 && !descMalo && !f.some((x) => x.id.startsWith('fac-l')) && !(calc.total > 0)) f.push({ id: 'fac-l0-precio', etiqueta: 'Total mayor a $0', tipo: 'revisar' });
+    return f;
+  }, [emisorId, nombre, tipoId, identificacion, errorId, errorCorreo, fechaEmision, sinFechaVence, lineas, idxUtiles.length, descMalo, calc.total]); // eslint-disable-line react-hooks/exhaustive-deps
+
   async function guardar() {
     setError('');
-    if (!emisorId) { setError('Elige la empresa que factura.'); return; }
-    if (!nombre.trim()) { setError('Escribe el nombre o razón social del cliente.'); return; }
-    if (!identificacion.trim() && tipoId !== 'CONSUMIDOR_FINAL') { setError('Escribe la identificación del cliente.'); return; }
-    if (!fechaEmision) { setError('Indica la fecha de emisión.'); return; }
-    if (fechaVencimiento && fechaVencimiento < fechaEmision) { setError('El vencimiento no puede ser anterior a la emisión.'); return; }
-    const utiles = lineas.filter((l) => l.descripcion.trim() || Number(l.precioUnitario) > 0);
-    if (utiles.length === 0) { setError('Agrega al menos una línea con su descripción y precio.'); return; }
-    for (const l of utiles) {
-      if (!l.descripcion.trim()) { setError('Todas las líneas necesitan una descripción.'); return; }
-      if (!(Number(l.cantidad) > 0)) { setError('La cantidad de cada línea debe ser mayor que cero.'); return; }
-      if (!(Number(l.precioUnitario) >= 0) || l.precioUnitario === '') { setError('Indica el precio unitario de cada línea.'); return; }
-    }
-    if (descTipo === 'percent' && (Number(descValor) < 0 || Number(descValor) > 100)) { setError('El descuento en porcentaje va de 0 a 100.'); return; }
-    if (descTipo === 'fixed' && Number(descValor) > calc.bruto) { setError('El descuento no puede superar el subtotal.'); return; }
+    if (faltan.length > 0 || !emisorId) { setIntentado(true); return; }
+    const utiles = idxUtiles.map((i) => lineas[i]);
     const body: FacturaForm = {
       emisorId,
       salesClientId,
@@ -140,10 +181,10 @@ export default function FacturaFormModal({
       fechaVencimiento: fechaVencimiento || null,
       observaciones: observaciones.trim() || undefined,
       descuentoTipo: descTipo,
-      descuentoValor: descTipo === 'none' ? 0 : Number(descValor) || 0,
+      descuentoValor: descTipo === 'none' ? 0 : (num(descValor) || 0) || 0,
       lineas: utiles.map((l) => ({
         codigo: l.codigo.trim() || undefined, descripcion: l.descripcion.trim(),
-        cantidad: Number(l.cantidad), precioUnitario: Number(l.precioUnitario), ivaPct: l.ivaPct,
+        cantidad: num(l.cantidad), precioUnitario: num(l.precioUnitario), ivaPct: l.ivaPct,
       })),
     };
     setGuardando(true);
@@ -158,7 +199,7 @@ export default function FacturaFormModal({
   }
 
   return (
-    <FormModal
+    <FormModal avisarAlDescartar
       title={editar ? `Editar borrador${editar.numero ? ` ${editar.numero}` : ''}` : 'Nueva factura'}
       descripcion={desdeOportunidad
         ? `Oportunidad sin cotización: escribe las líneas y el precio${desdeOportunidad.monto > 0 ? ` (monto registrado en Ventas: ${dinero(desdeOportunidad.monto)})` : ''}. Se guarda como borrador.`
@@ -169,23 +210,29 @@ export default function FacturaFormModal({
       saving={guardando}
       error={error}
       tamano="lg"
+      alineado
+      faltan={faltan}
+      onIrACampo={() => setIntentado(true)}
     >
-      <CampoEmpresa
-        valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que factura"
-        ayuda={editar ? 'Se puede cambiar mientras sea borrador; al emitirla queda fija y toma el número de esa empresa.' : 'Cada empresa tiene su RUC y su propia numeración. Se propone según el filtro de arriba o la línea de servicio.'}
-      />
+      <div id="fac-empresa">
+        <CampoEmpresa
+          valor={emisorId} onChange={setEmisorId} etiqueta="Empresa que factura"
+          ayuda={editar ? 'Se puede cambiar mientras sea borrador; al emitirla queda fija y toma el número de esa empresa.' : 'Cada empresa tiene su RUC y su propia numeración. Se propone según el filtro de arriba o la línea de servicio.'}
+        />
+      </div>
 
-      <div className="form-group" ref={pickerRef} style={{ position: 'relative' }}>
-        <label>Buscar cliente del Directorio (opcional)</label>
+      <div className="form-group" ref={pickerRef} style={{ position: 'relative' }} onBlur={(e) => { if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setListaAbierta(false); }}>
+        <label htmlFor="fac-buscar">Buscar cliente del Directorio (opcional)</label>
         <input
+          id="fac-buscar"
           value={busqueda}
           onChange={(e) => { setBusqueda(e.target.value); setListaAbierta(true); }}
-          onFocus={() => setListaAbierta(true)}
+          onClick={() => setListaAbierta(true)}
           placeholder="Escribe el nombre o el RUC para rellenar los datos del cliente..."
           autoComplete="off"
         />
         {listaAbierta && coincidencias.length > 0 && (
-          <div role="listbox" style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, top: '100%', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.08)', maxHeight: 230, overflowY: 'auto' }}>
+          <div role="listbox" onMouseDown={(e) => e.preventDefault()} style={{ position: 'absolute', zIndex: 5, left: 0, right: 0, top: '100%', background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8, boxShadow: '0 6px 18px rgba(0,0,0,0.08)', maxHeight: 230, overflowY: 'auto' }}>
             {coincidencias.map((c) => (
               <button
                 key={c.id} type="button" role="option" aria-selected={c.id === salesClientId}
@@ -202,119 +249,137 @@ export default function FacturaFormModal({
         {salesClientId && <small style={{ color: '#718096' }}>Ligada al cliente del Directorio; los datos de abajo se pueden corregir solo para esta factura.</small>}
       </div>
 
-      <div className="form-row">
+      <div className="form-row fac-fila">
         <div className="form-group">
-          <label>Tipo de identificación *</label>
-          <select value={tipoId} onChange={(e) => setTipoId(e.target.value as FacturaTipoId)}>
+          <label htmlFor="fac-tipo">Tipo de identificación *</label>
+          <SelectPropio id="fac-tipo" value={tipoId} onChange={(e) => setTipoId(e.target.value as FacturaTipoId)}>
             {(Object.keys(TIPO_ID_LABEL) as FacturaTipoId[]).map((t) => <option key={t} value={t}>{TIPO_ID_LABEL[t]}</option>)}
-          </select>
+          </SelectPropio>
         </div>
         <div className="form-group">
-          <label>Identificación {tipoId === 'CONSUMIDOR_FINAL' ? '' : '*'}</label>
-          <input value={identificacion} onChange={(e) => setIdentificacion(e.target.value)} maxLength={20} />
+          <label htmlFor="fac-id">{tipoId === 'RUC' ? 'RUC *' : tipoId === 'CEDULA' ? 'Cédula *' : tipoId === 'CONSUMIDOR_FINAL' ? 'Identificación' : 'Identificación *'}</label>
+          <input id="fac-id" className={ver('fac-id') && (errorId || (!identificacion.trim() && tipoId !== 'CONSUMIDOR_FINAL')) ? 'gasto-campo-error' : undefined}
+            value={identificacion} onChange={(e) => setIdentificacion(e.target.value)} onBlur={() => tocar('fac-id')} maxLength={20}
+            inputMode={tipoId === 'RUC' || tipoId === 'CEDULA' ? 'numeric' : undefined} autoComplete="off"
+            placeholder={tipoId === 'RUC' ? 'Ej: 0992345678001' : tipoId === 'CEDULA' ? 'Ej: 0912345678' : ''} />
+          {ver('fac-id') && errorId && <p className="gasto-ayuda gasto-ayuda--error">{errorId}</p>}
+          {ver('fac-id') && !errorId && !identificacion.trim() && tipoId !== 'CONSUMIDOR_FINAL' && <p className="gasto-ayuda gasto-ayuda--error">Escribe la identificación del cliente.</p>}
         </div>
       </div>
       <div className="form-group">
-        <label>Razón social / nombre *</label>
-        <input value={nombre} onChange={(e) => setNombre(e.target.value)} maxLength={200} />
+        <label htmlFor="fac-nombre">Razón social / nombre *</label>
+        <input id="fac-nombre" className={ver('fac-nombre') && nombre.trim().length < 2 ? 'gasto-campo-error' : undefined} value={nombre}
+          onChange={(e) => setNombre(e.target.value)} onBlur={() => tocar('fac-nombre')} maxLength={200} />
+        {ver('fac-nombre') && nombre.trim().length < 2 && <p className="gasto-ayuda gasto-ayuda--error">Escribe el nombre o la razón social del cliente.</p>}
       </div>
-      <div className="form-row">
+      <div className="form-row fac-fila">
         <div className="form-group">
-          <label>Dirección</label>
-          <input value={direccion} onChange={(e) => setDireccion(e.target.value)} maxLength={250} />
+          <label htmlFor="fac-dir">Dirección</label>
+          <input id="fac-dir" value={direccion} onChange={(e) => setDireccion(e.target.value)} maxLength={250} />
         </div>
         <div className="form-group">
-          <label>Correo</label>
-          <input type="email" value={email} onChange={(e) => setEmail(e.target.value)} maxLength={200} />
+          <label htmlFor="fac-email">Correo</label>
+          <input id="fac-email" type="text" inputMode="email" className={ver('fac-email') && errorCorreo ? 'gasto-campo-error' : undefined} value={email}
+            onChange={(e) => setEmail(e.target.value)} onBlur={() => tocar('fac-email')} maxLength={200} placeholder="Ej: facturacion@cliente.com" autoComplete="off" />
+          {ver('fac-email') && errorCorreo && <p className="gasto-ayuda gasto-ayuda--error">{errorCorreo}</p>}
         </div>
         <div className="form-group">
-          <label>Teléfono</label>
-          <input value={telefono} onChange={(e) => setTelefono(e.target.value)} maxLength={40} />
+          <label htmlFor="fac-tel">Teléfono</label>
+          <input id="fac-tel" value={telefono} onChange={(e) => setTelefono(e.target.value)} maxLength={40} />
         </div>
       </div>
-      <div className="form-row">
+      <div className="form-row fac-fila">
         <div className="form-group">
-          <label>Fecha de emisión *</label>
-          <DateInput value={fechaEmision} onChange={setFechaEmision} required />
+          <label htmlFor="fac-emision">Fecha de emisión *</label>
+          <DateInput id="fac-emision" value={fechaEmision} onChange={setFechaEmision} required />
         </div>
         <div className="form-group">
-          <label>Vence (opcional)</label>
-          <DateInput value={fechaVencimiento} onChange={setFechaVencimiento} min={fechaEmision} />
+          <label htmlFor="fac-vence">Vence (opcional)</label>
+          <DateInput id="fac-vence" value={fechaVencimiento} onChange={setFechaVencimiento} min={fechaEmision} />
+          {sinFechaVence && <p className="gasto-ayuda gasto-ayuda--error">El vencimiento no puede ser anterior a la emisión.</p>}
         </div>
       </div>
 
       <div>
         <label style={{ display: 'block', fontWeight: 600, fontSize: 13, marginBottom: 6 }}>Detalle</label>
-        <div style={{ flexShrink: 0 }}>
-          <table className="tasks-table" style={{ width: '100%', tableLayout: 'fixed' }}>
-            <colgroup>
-              <col style={{ width: 90 }} />
-              <col />
-              <col style={{ width: 80 }} />
-              <col style={{ width: 110 }} />
-              <col style={{ width: 84 }} />
-              <col style={{ width: 95 }} />
-              <col style={{ width: 40 }} />
-            </colgroup>
-            <thead>
-              <tr>
-                <th>Código</th>
-                <th>Descripción</th>
-                <th>Cant.</th>
-                <th>Precio</th>
-                <th>IVA</th>
-                <th style={{ textAlign: 'right' }}>Total</th>
-                <th><span className="visually-hidden">Quitar</span></th>
-              </tr>
-            </thead>
-            <tbody>
-              {lineas.map((l, i) => (
-                <tr key={i}>
-                  <td><input style={CAMPO_LINEA} value={l.codigo} onChange={(e) => cambiarLinea(i, { codigo: e.target.value })} maxLength={30} aria-label="Código" /></td>
-                  <td><input style={CAMPO_LINEA} value={l.descripcion} onChange={(e) => cambiarLinea(i, { descripcion: e.target.value })} maxLength={300} aria-label="Descripción" /></td>
-                  <td><input style={CAMPO_LINEA} type="number" min={0} step="any" value={l.cantidad} onChange={(e) => cambiarLinea(i, { cantidad: e.target.value })} aria-label="Cantidad" /></td>
-                  <td><input style={CAMPO_LINEA} type="number" min={0} step="0.01" value={l.precioUnitario} onChange={(e) => cambiarLinea(i, { precioUnitario: e.target.value })} aria-label="Precio unitario" /></td>
-                  <td>
-                    <select style={CAMPO_LINEA} value={l.ivaPct} onChange={(e) => cambiarLinea(i, { ivaPct: Number(e.target.value) })} aria-label="IVA">
+        <div className="fl-lista">
+          {lineas.map((l, i) => {
+            const e = errorLinea(i);
+            const tocada = (campo: string) => ver(`fac-l${i}-${campo}`);
+            const enUso = !!(l.descripcion.trim() || l.precioUnitario.trim());
+            return (
+              <div className="fl-linea" key={i}>
+                <div className="fl-linea-cab">
+                  <span className="fl-linea-n">Línea {i + 1}</span>
+                  <button type="button" className="btn-secondary icon-btn" onClick={() => setLineas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [LINEA_VACIA()]))} aria-label={`Quitar la línea ${i + 1}`} title="Quitar línea">
+                    <Trash2 size={15} />
+                  </button>
+                </div>
+                <div className="fl-fila1">
+                  <div className="form-group">
+                    <label htmlFor={`fac-l${i}-cod`}>Código</label>
+                    <input id={`fac-l${i}-cod`} value={l.codigo} onChange={(ev) => cambiarLinea(i, { codigo: ev.target.value })} maxLength={30} placeholder="Opcional" />
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor={`fac-l${i}-desc`}>Descripción *</label>
+                    <input id={`fac-l${i}-desc`} className={enUso && tocada('desc') && e.desc ? 'gasto-campo-error' : undefined} value={l.descripcion}
+                      onChange={(ev) => cambiarLinea(i, { descripcion: ev.target.value })} onBlur={() => tocar(`fac-l${i}-desc`)} maxLength={300} placeholder="Ej: Custodia de carga, mes de diciembre" />
+                    {enUso && tocada('desc') && e.desc && <p className="gasto-ayuda gasto-ayuda--error">{e.desc}</p>}
+                  </div>
+                </div>
+                <div className="fl-fila2">
+                  <div className="form-group">
+                    <label htmlFor={`fac-l${i}-cant`}>Cantidad *</label>
+                    <input id={`fac-l${i}-cant`} className={`fl-num${enUso && tocada('cant') && e.cant ? ' gasto-campo-error' : ''}`} inputMode="decimal" value={l.cantidad} autoComplete="off"
+                      onChange={(ev) => { if (soloNumero(ev.target.value)) cambiarLinea(i, { cantidad: ev.target.value }); }} onBlur={() => tocar(`fac-l${i}-cant`)} />
+                    {enUso && tocada('cant') && e.cant && <p className="gasto-ayuda gasto-ayuda--error">{e.cant}</p>}
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor={`fac-l${i}-precio`}>Precio unitario *</label>
+                    <input id={`fac-l${i}-precio`} className={`fl-num${enUso && tocada('precio') && e.precio ? ' gasto-campo-error' : ''}`} inputMode="decimal" value={l.precioUnitario} placeholder="0.00" autoComplete="off"
+                      onChange={(ev) => { if (soloNumero(ev.target.value)) cambiarLinea(i, { precioUnitario: ev.target.value }); }} onBlur={() => tocar(`fac-l${i}-precio`)} />
+                    {enUso && tocada('precio') && e.precio && <p className="gasto-ayuda gasto-ayuda--error">{e.precio}</p>}
+                  </div>
+                  <div className="form-group">
+                    <label htmlFor={`fac-l${i}-iva`}>IVA</label>
+                    <SelectPropio id={`fac-l${i}-iva`} value={l.ivaPct} onChange={(ev) => cambiarLinea(i, { ivaPct: Number(ev.target.value) })}>
                       <option value={15}>15%</option>
                       <option value={0}>0%</option>
-                    </select>
-                  </td>
-                  <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600 }}>{dinero(calc.totales[i])}</td>
-                  <td>
-                    <button type="button" className="icon-btn" onClick={() => setLineas((ls) => (ls.length > 1 ? ls.filter((_, j) => j !== i) : [LINEA_VACIA()]))} aria-label="Quitar línea" title="Quitar línea">
-                      <Trash2 size={15} />
-                    </button>
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                    </SelectPropio>
+                  </div>
+                  <div className="fl-total-linea">
+                    <span>Total línea</span>
+                    <span className={`fl-total-v${calc.totales[i] < 0 ? ' fl-total-v--neg' : ''}`}>{dinero(calc.totales[i])}</span>
+                  </div>
+                </div>
+              </div>
+            );
+          })}
         </div>
-        <button type="button" className="btn-secondary" style={{ marginTop: 8, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setLineas((ls) => [...ls, LINEA_VACIA()])}>
+        <button type="button" className="btn-secondary" style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }} onClick={() => setLineas((ls) => [...ls, LINEA_VACIA()])}>
           <Plus size={15} /> Agregar línea
         </button>
       </div>
 
       <div className="form-row" style={{ alignItems: 'flex-start' }}>
-        <div className="form-group" style={{ flex: 2 }}>
+        <div className="form-group fl-obs" style={{ flex: 2 }}>
           <label>Observaciones</label>
-          <textarea className="form-textarea" rows={4} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} maxLength={600} />
+          <textarea className="form-textarea" style={{ width: "100%", boxSizing: "border-box" }} rows={4} value={observaciones} onChange={(e) => setObservaciones(e.target.value)} maxLength={600} />
         </div>
-        <div style={{ flex: 1.4, border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', fontSize: 13, display: 'grid', gap: 6 }}>
+        <div className="fl-resumen">
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Subtotal</span><strong style={{ fontFamily: 'monospace' }}>{dinero(calc.bruto)}</strong></div>
           <div style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
             <span style={{ flex: 1 }}>Descuento</span>
-            <select value={descTipo} onChange={(e) => setDescTipo(e.target.value as DescuentoTipo)} aria-label="Tipo de descuento" style={{ width: 130 }}>
+            <SelectPropio id="fac-descuento" value={descTipo} onChange={(e) => setDescTipo(e.target.value as DescuentoTipo)} aria-label="Tipo de descuento" style={{ width: 130 }}>
               <option value="none">Ninguno</option>
               <option value="percent">%</option>
               <option value="fixed">Valor $</option>
-            </select>
+            </SelectPropio>
             {descTipo !== 'none' && (
-              <input type="number" min={0} step="0.01" value={descValor} onChange={(e) => setDescValor(e.target.value)} aria-label="Valor del descuento" style={{ width: 80 }} />
+              <input inputMode="decimal" className={descMalo ? 'gasto-campo-error' : undefined} value={descValor} onChange={(e) => { if (soloNumero(e.target.value)) setDescValor(e.target.value); }} aria-label="Valor del descuento" style={{ width: 100, textAlign: 'right' }} />
             )}
           </div>
-          <div style={{ display: 'flex', justifyContent: 'space-between', color: '#c53030' }}><span>Descuento aplicado</span><span style={{ fontFamily: 'monospace' }}>{calc.descuento > 0 ? `−${dinero(calc.descuento)}` : dinero(0)}</span></div>
+          <div style={{ display: 'flex', justifyContent: 'space-between', color: calc.descuento > 0 ? '#c53030' : undefined }}><span>Descuento aplicado</span><span style={{ fontFamily: 'monospace' }}>{calc.descuento > 0 ? `−${dinero(calc.descuento)}` : dinero(0)}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Base imponible</span><span style={{ fontFamily: 'monospace' }}>{dinero(calc.base)}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>IVA</span><span style={{ fontFamily: 'monospace' }}>{dinero(calc.iva)}</span></div>
           <div style={{ display: 'flex', justifyContent: 'space-between', borderTop: '1px solid #e2e8f0', paddingTop: 6, fontSize: 15 }}><strong>Total</strong><strong style={{ fontFamily: 'monospace' }}>{dinero(calc.total)}</strong></div>
