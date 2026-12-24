@@ -2,6 +2,8 @@ import { useEffect, useRef, useState } from 'react';
 import { getPuntualidadResumen } from '../../../services/llegadas.service';
 import type { FilaPuntualidadGuardia, PuntualidadResumen } from '../../../types/llegadas';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useTipoEntidad } from '../../../hooks/useTipoEntidad';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import DateInput from '../../../components/common/DateInput';
@@ -42,16 +44,17 @@ export default function PuntualidadGuardiasTab() {
   const [error, setError] = useState('');
   const [search, setSearch] = useState('');
   const pedido = useRef(0);
+  const [tipo, setTipo] = useTipoEntidad();
 
   useEffect(() => {
     if (!desde || !hasta) return;
     const mio = ++pedido.current;
     setCargando(true);
-    getPuntualidadResumen(desde, hasta)
+    getPuntualidadResumen(desde, hasta, tipo)
       .then((d) => { if (mio === pedido.current) { setDatos(d); setError(''); } })
       .catch((err) => { if (mio === pedido.current) setError(mensajeError(err, 'No se pudo cargar el resumen por guardia.')); })
       .finally(() => { if (mio === pedido.current) setCargando(false); });
-  }, [desde, hasta]);
+  }, [desde, hasta, tipo]);
 
   const cf = useColumnFilters<FilaPuntualidadGuardia>(datos?.filas ?? [], [
     { key: 'guardia', etiqueta: 'Guardia', tipo: 'texto', getValue: (f) => f.guardiaNombre },
@@ -113,6 +116,7 @@ export default function PuntualidadGuardiasTab() {
               <DateInput className="filtro-fecha-dia" value={hasta} onChange={setHasta} min={desde || undefined} max={hoyEcuador()} />
             </div>
           </FilterField>
+          <FiltroTipoEntidad value={tipo} onChange={setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

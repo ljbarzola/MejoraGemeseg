@@ -8,8 +8,8 @@ const BASE = '/contratacion-publica/llegadas';
 export const getPuntualidadHoy = (fecha?: string): Promise<PuntualidadHoy> =>
   api.get(`${BASE}/hoy`, { params: { fecha } }).then((r) => r.data);
 
-export const getPuntualidadResumen = (desde: string, hasta: string): Promise<PuntualidadResumen> =>
-  api.get(`${BASE}/resumen`, { params: { desde, hasta } }).then((r) => r.data);
+export const getPuntualidadResumen = (desde: string, hasta: string, tipo?: string): Promise<PuntualidadResumen> =>
+  api.get(`${BASE}/resumen`, { params: { desde, hasta, ...(tipo ? { tipo } : {}) } }).then((r) => r.data);
 
 export const getConfigLlegadas = (): Promise<{ toleranciaMin: number }> =>
   api.get(`${BASE}/config`).then((r) => r.data);

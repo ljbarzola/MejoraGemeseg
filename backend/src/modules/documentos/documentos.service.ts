@@ -981,8 +981,8 @@ export class DocumentosService {
     await this.asegurarCatalogo(companyId);
     const hoy = hoyEcuador();
     const umbral = await this.umbralPuestos(companyId);
-    const puestos = await this.prisma.$queryRaw<{ provincia: string | null; puestos: number }[]>`
-      SELECT e."provincia" AS "provincia", count(*)::int AS "puestos"
+    const puestos = await this.prisma.$queryRaw<{ provincia: string | null; puestos: number; privados: number }[]>`
+      SELECT e."provincia" AS "provincia", count(*)::int AS "puestos", (count(*) FILTER (WHERE e."tipo" = 'PRIVADA'))::int AS "privados"
       FROM "CPPuestoServicio" ps
       JOIN "CPContrato" c ON c."id" = ps."contratoId" AND c."companyId" = ${companyId}
       JOIN "CPEntidadPublica" e ON e."id" = c."entidadId"
@@ -997,19 +997,21 @@ export class DocumentosService {
       [...lista].sort((a, b) => (vigente(b.estado) ? 1 : 0) - (vigente(a.estado) ? 1 : 0) || (b.venceEl ?? '').localeCompare(a.venceEl ?? ''))[0];
 
     // Se juntan por provincia sin distinguir mayúsculas ni tildes («Manabí» = «MANABI»).
-    const grupos = new Map<string, { provincia: string; puestos: number }>();
+    const grupos = new Map<string, { provincia: string; puestos: number; privados: number }>();
     for (const f of puestos) {
       const nombre = f.provincia?.trim() ?? '';
       const clave = nombre ? claveTexto(nombre) : '';
       const actual = grupos.get(clave);
-      if (actual) actual.puestos += f.puestos;
-      else grupos.set(clave, { provincia: nombre, puestos: f.puestos });
+      if (actual) {
+        actual.puestos += f.puestos;
+        actual.privados += f.privados ?? 0;
+      } else grupos.set(clave, { provincia: nombre, puestos: f.puestos, privados: f.privados ?? 0 });
     }
 
     const orden = { ROJO: 0, AMARILLO: 1, GRIS: 2, VERDE: 3 } as const;
     const filas = [...grupos.entries()].map(([clave, g]) => {
       if (!clave) {
-        return { provincia: 'Sin provincia', puestos: g.puestos, nivel: 'GRIS' as const, mensaje: 'Falta indicar la provincia de la entidad de estos contratos.', agencia: null, sucursal: null };
+        return { provincia: 'Sin provincia', puestos: g.puestos, puestosPrivados: g.privados, nivel: 'GRIS' as const, mensaje: 'Falta indicar la provincia de la entidad de estos contratos.', agencia: null, sucursal: null };
       }
       const delaProvincia = docs.filter((p) => p.provincia && claveTexto(p.provincia) === clave);
       const agencia = mejor(delaProvincia.filter((p) => p.tipoCodigo === 'AGENCIA'));
@@ -1025,7 +1027,7 @@ export class DocumentosService {
         nivel = 'AMARILLO';
         mensaje = `Llegó al límite de ${umbral} puestos y falta el permiso de sucursal.`;
       }
-      return { provincia: g.provincia, puestos: g.puestos, nivel, mensaje, agencia: resumen(agencia), sucursal: resumen(sucursal) };
+      return { provincia: g.provincia, puestos: g.puestos, puestosPrivados: g.privados, nivel, mensaje, agencia: resumen(agencia), sucursal: resumen(sucursal) };
     });
     filas.sort((a, b) => orden[a.nivel] - orden[b.nivel] || b.puestos - a.puestos || a.provincia.localeCompare(b.provincia));
     return { umbral, filas };

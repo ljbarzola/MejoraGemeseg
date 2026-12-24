@@ -1,5 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
-import { Plus, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import RowActionsMenu from '../../components/common/RowActionsMenu';
+import { usePermissions } from '../../hooks/usePermissions';
 import PageHeader from '../../components/common/PageHeader';
 import {
   getNovedades,
@@ -8,6 +10,8 @@ import {
   type DestinatarioNovedad,
   type ExcluidoNovedad,
   publicarNovedad,
+  editarNovedad,
+  eliminarNovedad,
   type NovedadApp,
 } from '../../services/sistemas.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -24,6 +28,22 @@ export default function NovedadesPage() {
   const [error, setError] = useState('');
   const [showForm, setShowForm] = useState(false);
   const [detalle, setDetalle] = useState<NovedadApp | null>(null);
+  const [editando, setEditando] = useState<NovedadApp | null>(null);
+  const [borrando, setBorrando] = useState<NovedadApp | null>(null);
+  const { canWrite } = usePermissions();
+  const puedeEscribir = canWrite('SISTEMAS');
+
+  const borrar = async (n: NovedadApp) => {
+    setBorrando(null);
+    try {
+      await eliminarNovedad(n.id);
+      setError('');
+      load();
+    } catch (err: any) {
+      console.error(err);
+      setError(err.response?.data?.message || 'No se pudo eliminar la novedad.');
+    }
+  };
 
   const tablaRef = useResizableColumns('sistemas-novedades');
   const labelDe = (key: string) => secciones.find((s) => s.key === key)?.label || key;
@@ -71,9 +91,11 @@ export default function NovedadesPage() {
         title="Novedades de la app"
         description="Avisa de un cambio en la app. Llega como notificación en la app (no por correo) a quienes tienen acceso a los módulos que elijas."
         actions={
-          <button className="auth-btn" onClick={() => setShowForm(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            <Plus size={16} /> Nueva novedad
-          </button>
+          puedeEscribir && (
+            <button className="auth-btn" onClick={() => setShowForm(true)} style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+              <Plus size={16} /> Nueva novedad
+            </button>
+          )
         }
       />
 
@@ -104,11 +126,12 @@ export default function NovedadesPage() {
                   <th {...thProps('modulos')}>Módulos <ColumnFilter cf={cf} col="modulos" orden={ordenDe('modulos')} /></th>
                   <th {...thProps('autor')}>Publicada por <ColumnFilter cf={cf} col="autor" orden={ordenDe('autor')} /></th>
                   <th {...thProps('destinatarios')}>Recibieron <ColumnFilter cf={cf} col="destinatarios" orden={ordenDe('destinatarios')} /></th>
+                  {puedeEscribir && <th className="col-acciones" style={{ width: 70 }}><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
                 {filas.length === 0 && (
-                  <FilaSinResultados columnas={5} mensaje="No hay novedades que coincidan con los filtros." onLimpiar={cf.limpiar} />
+                  <FilaSinResultados columnas={puedeEscribir ? 6 : 5} mensaje="No hay novedades que coincidan con los filtros." onLimpiar={cf.limpiar} />
                 )}
                 {filas.map((n) => (
                   <tr key={n.id} onClick={() => setDetalle(n)} style={{ cursor: 'pointer' }}>
@@ -121,6 +144,17 @@ export default function NovedadesPage() {
                     <td>{n.secciones.map(labelDe).join(', ')}</td>
                     <td>{n.createdByNombre}</td>
                     <td>{n.destinatarios}</td>
+                    {puedeEscribir && (
+                      <td className="col-acciones" onClick={(e) => e.stopPropagation()}>
+                        <RowActionsMenu
+                          label={`Acciones de ${n.titulo}`}
+                          actions={[
+                            { label: 'Editar', icon: <Pencil size={16} />, onClick: () => setEditando(n) },
+                            { label: 'Eliminar', icon: <Trash2 size={16} />, danger: true, onClick: () => setBorrando(n) },
+                          ]}
+                        />
+                      </td>
+                    )}
                   </tr>
                 ))}
               </tbody>
@@ -153,28 +187,42 @@ export default function NovedadesPage() {
         </div>
       )}
 
-      {showForm && (
+      {(showForm || editando) && (
         <NovedadModal
           secciones={secciones}
-          onClose={() => setShowForm(false)}
+          novedad={editando ?? undefined}
+          onClose={() => { setShowForm(false); setEditando(null); }}
           onPublished={() => {
             setShowForm(false);
+            setEditando(null);
             load();
           }}
+        />
+      )}
+
+      {borrando && (
+        <ConfirmDialog
+          title="Eliminar novedad"
+          message={`«${borrando.titulo}» sale de esta lista y no se puede recuperar. Los avisos que ya llegaron a la campana no se quitan.`}
+          confirmLabel="Eliminar"
+          onConfirm={() => borrar(borrando)}
+          onCancel={() => setBorrando(null)}
         />
       )}
     </div>
   );
 }
 
-function NovedadModal({ secciones, onClose, onPublished }: {
+function NovedadModal({ secciones, novedad, onClose, onPublished }: {
+  /** Con una novedad se corrige (no se vuelve a avisar); sin ella se publica una nueva. */
+  novedad?: NovedadApp;
   secciones: { key: string; label: string }[];
   onClose: () => void;
   onPublished: () => void;
 }) {
-  const [titulo, setTitulo] = useState('');
-  const [descripcion, setDescripcion] = useState('');
-  const [elegidas, setElegidas] = useState<string[]>([]);
+  const [titulo, setTitulo] = useState(novedad?.titulo ?? '');
+  const [descripcion, setDescripcion] = useState(novedad?.descripcion ?? '');
+  const [elegidas, setElegidas] = useState<string[]>(novedad?.secciones ?? []);
   const [personas, setPersonas] = useState<DestinatarioNovedad[] | null>(null);
   const [noRecibiran, setNoRecibiran] = useState<ExcluidoNovedad[]>([]);
   const destinatarios = personas ? personas.length : null;
@@ -194,7 +242,7 @@ function NovedadModal({ secciones, onClose, onPublished }: {
 
   // Cuántas personas lo recibirían con los módulos marcados.
   useEffect(() => {
-    if (elegidas.length === 0) {
+    if (novedad || elegidas.length === 0) {
       setPersonas(null);
       setNoRecibiran([]);
       return;
@@ -207,7 +255,7 @@ function NovedadModal({ secciones, onClose, onPublished }: {
     return () => {
       vigente = false;
     };
-  }, [elegidas]);
+  }, [elegidas, novedad]);
 
   const handlePublicar = async () => {
     setConfirmando(false);
@@ -223,6 +271,21 @@ function NovedadModal({ secciones, onClose, onPublished }: {
     }
   };
 
+  const guardar = async () => {
+    if (!novedad) return;
+    setPublicando(true);
+    setError('');
+    try {
+      await editarNovedad(novedad.id, { titulo: titulo.trim(), descripcion: descripcion.trim(), secciones: elegidas });
+      onPublished();
+    } catch (err: any) {
+      console.error(err);
+      mostrarError(err.response?.data?.message || 'No se pudo guardar la novedad.');
+    } finally {
+      setPublicando(false);
+    }
+  };
+
   const completo = titulo.trim() && descripcion.trim() && elegidas.length > 0;
 
   // El diálogo de confirmar es HERMANO del fondo de esta ventana, no hijo: si fuera hijo en el DOM, un clic en
@@ -232,7 +295,7 @@ function NovedadModal({ secciones, onClose, onPublished }: {
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '520px' }}>
         <div className="modal-header">
-          <h3>Nueva novedad</h3>
+          <h3>{novedad ? 'Editar novedad' : 'Nueva novedad'}</h3>
           <button className="modal-close" onClick={onClose}><X size={16} /></button>
         </div>
         <div className="modal-body">
@@ -275,7 +338,9 @@ function NovedadModal({ secciones, onClose, onPublished }: {
           </div>
 
           <p style={{ fontSize: '0.82rem', color: '#718096', margin: '0 0 8px' }}>
-            {elegidas.length === 0
+            {novedad
+              ? 'Se corrige lo que se ve en esta lista. No se vuelve a avisar y los avisos que ya llegaron no cambian.'
+              : elegidas.length === 0
               ? 'Marca al menos un módulo para ver a cuántas personas llegará.'
               : destinatarios === null
                 ? 'Calculando destinatarios...'
@@ -329,11 +394,11 @@ function NovedadModal({ secciones, onClose, onPublished }: {
             <button className="btn-secondary" onClick={onClose} style={{ flex: 1 }}>Cancelar</button>
             <button
               className="auth-btn"
-              onClick={() => setConfirmando(true)}
+              onClick={() => (novedad ? guardar() : setConfirmando(true))}
               disabled={!completo || publicando || destinatarios === 0}
               style={{ flex: 1 }}
             >
-              {publicando ? 'Publicando...' : 'Publicar'}
+              {novedad ? (publicando ? 'Guardando...' : 'Guardar cambios') : publicando ? 'Publicando...' : 'Publicar'}
             </button>
           </div>
         </div>

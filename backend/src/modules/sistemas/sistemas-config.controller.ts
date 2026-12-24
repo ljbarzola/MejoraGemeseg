@@ -3,6 +3,11 @@ import {
   Controller,
   Get,
   Post,
+  Patch,
+  Delete,
+  Param,
+  ParseIntPipe,
+  NotFoundException,
   Req,
   UseGuards,
   UseInterceptors,
@@ -152,6 +157,31 @@ export class SistemasConfigController {
       this.logger.error(`Error al publicar novedad: ${err.message}`, err.stack);
       if (err instanceof BadRequestException) throw err;
       throw new BadRequestException('No se pudo publicar la novedad. Intenta de nuevo.');
+    }
+  }
+
+  // Corregir o quitar de la lista. No vuelve a avisar ni toca los avisos que ya llegaron a la campana.
+  @Patch('novedades/:id')
+  @Section('SISTEMAS', 'write')
+  async editarNovedad(@Param('id', ParseIntPipe) id: number, @Body() dto: CreateNovedadAppDto) {
+    try {
+      return await this.sistemasService.editarNovedad(id, dto);
+    } catch (err: any) {
+      if (err instanceof BadRequestException || err instanceof NotFoundException) throw err;
+      this.logger.error(`Error al editar novedad: ${err.message}`, err.stack);
+      throw new BadRequestException('No se pudo guardar la novedad. Intenta de nuevo.');
+    }
+  }
+
+  @Delete('novedades/:id')
+  @Section('SISTEMAS', 'write')
+  async eliminarNovedad(@Param('id', ParseIntPipe) id: number) {
+    try {
+      return await this.sistemasService.eliminarNovedad(id);
+    } catch (err: any) {
+      if (err instanceof NotFoundException) throw err;
+      this.logger.error(`Error al eliminar novedad: ${err.message}`, err.stack);
+      throw new BadRequestException('No se pudo eliminar la novedad. Intenta de nuevo.');
     }
   }
 }

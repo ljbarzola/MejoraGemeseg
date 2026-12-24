@@ -122,3 +122,8 @@ export const previewNovedad = (secciones: string[]): Promise<{
 
 export const publicarNovedad = (data: { titulo: string; descripcion: string; secciones: string[] }): Promise<NovedadApp> =>
   api.post('/sistemas/novedades', data).then((r) => r.data);
+
+export const editarNovedad = (id: number, data: { titulo: string; descripcion: string; secciones: string[] }) =>
+  api.patch(`/sistemas/novedades/${id}`, data).then((r) => r.data);
+
+export const eliminarNovedad = (id: number) => api.delete(`/sistemas/novedades/${id}`).then((r) => r.data);

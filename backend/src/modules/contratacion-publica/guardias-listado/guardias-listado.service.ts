@@ -37,6 +37,8 @@ export interface OpGuardiaFila {
   origen: OrigenGuardia;
   creadoEn: Date;
   puestos: string[];
+  /** PUBLICA / PRIVADA de los puestos donde está (para el filtro «Tipo»). */
+  tiposPuesto?: string[];
   tienePin: boolean;
   /** Tiene PIN para la app de Custodias (el mismo dato de «Configuración › Custodios con PIN»). */
   tienePinCustodia: boolean;
@@ -136,6 +138,12 @@ export class GuardiasListadoService implements OnModuleInit {
                WHERE ps."companyId" = g."companyId"
                  AND ((g."cedula" IS NOT NULL AND pg."cedula" = g."cedula")
                       OR (g."cedula" IS NULL AND lower(btrim(pg."nombreGuardia")) = lower(btrim(g."nombre"))))) AS "puestos",
+             (SELECT array_agg(DISTINCT coalesce(e."tipo", 'PUBLICA'))
+                FROM "CPPuestoGuardia" pg JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
+                JOIN "CPContrato" c ON c."id" = ps."contratoId" JOIN "CPEntidadPublica" e ON e."id" = c."entidadId"
+               WHERE ps."companyId" = g."companyId"
+                 AND ((g."cedula" IS NOT NULL AND pg."cedula" = g."cedula")
+                      OR (g."cedula" IS NULL AND lower(btrim(pg."nombreGuardia")) = lower(btrim(g."nombre"))))) AS "tiposPuesto",
              (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "GuardiaPin" p WHERE p."companyId" = g."companyId" AND p."cedula" = g."cedula")) AS "tienePin",
              (g."cedula" IS NOT NULL AND EXISTS (SELECT 1 FROM "CustodiaPin" cp WHERE cp."companyId" = g."companyId" AND cp."cedula" = upper(regexp_replace(g."cedula", '\\s+', '', 'g')))) AS "tienePinCustodia"
         FROM "OpGuardia" g

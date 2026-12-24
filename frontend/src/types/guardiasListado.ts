@@ -23,6 +23,7 @@ export interface GuardiaListado {
   creadoEn: string;
   /** Puestos donde tiene turno hoy (por cédula). */
   puestos: string[];
+  tiposPuesto?: string[];
   /** Ya tiene PIN para la app del guardia. */
   tienePin: boolean;
   /** Ya tiene PIN para la app de Custodias (el de «Configuración › Custodios con PIN»). */

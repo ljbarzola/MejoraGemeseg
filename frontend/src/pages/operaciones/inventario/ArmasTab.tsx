@@ -7,6 +7,8 @@ import type { Arma } from '../../../types/inventario';
 import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_ARMA_LABEL, ESTADO_MANTENIMIENTO_LABEL, ESTADO_PERMISO_LABEL } from '../../../types/inventario';
 import { filtroDeValores } from '../../../utils/columnFilters';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroPuesto } from '../../../hooks/useTipoEntidad';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
@@ -103,7 +105,9 @@ export default function ArmasTab({
   };
   useEffect(cargar, [recarga]);
 
-  const cf = useColumnFilters<Arma>(armas, [
+  const porTipo = useFiltroPuesto();
+  const delTipo = porTipo.tipo ? armas.filter((a) => porTipo.coincide(a.puestoId)) : armas;
+  const cf = useColumnFilters<Arma>(delTipo, [
     { key: 'serie', etiqueta: 'Serie', tipo: 'texto', getValue: (a) => `${a.serie} ${a.marca ?? ''} ${a.modelo ?? ''}` },
     { key: 'clase', etiqueta: 'Clase', tipo: 'valores', getValues: (a) => ({ valor: a.clase, etiqueta: CLASE_ARMA_LABEL[a.clase] }) },
     {
@@ -347,6 +351,7 @@ export default function ArmasTab({
             placeholder="Buscar por serie, marca, guardia, puesto o ciudad..."
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

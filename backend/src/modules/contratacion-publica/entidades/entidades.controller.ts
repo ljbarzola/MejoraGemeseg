@@ -45,6 +45,12 @@ export class CPEntidadesController {
     return this.service.tipos(req.user.companyId);
   }
 
+  @Get('tipos-puesto')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  tiposPorPuesto(@Req() req: any) {
+    return this.service.tiposPorPuesto(req.user.companyId);
+  }
+
   // Compara la lista de entidades con la carpeta de Drive y devuelve las
   // diferencias; no crea nada (solo enlaza por nombre exacto), pero escribe en
   // la base, por eso pide "write".

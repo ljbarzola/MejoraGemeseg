@@ -77,3 +77,24 @@ export function useFiltroEntidad() {
 
   return { tipo, setTipo, coincide };
 }
+
+/** Para las listas que solo traen el puesto (armas, movimientos…). Lo que no está en ningún puesto no es ni público ni privado. */
+export function useFiltroPuesto() {
+  const [tipo, setTipo] = useTipoEntidad();
+  const [mapa, setMapa] = useState<Map<number, TipoEntidad> | null>(null);
+  useEffect(() => {
+    if (!tipo) return;
+    let vivo = true;
+    api.get<{ id: number; tipo: string | null }[]>('/contratacion-publica/entidades/tipos-puesto')
+      .then((r) => { if (vivo) setMapa(new Map(r.data.map((p) => [p.id, valido(p.tipo) || 'PUBLICA']))); })
+      .catch((err) => console.error(err));
+    return () => { vivo = false; };
+  }, [tipo]);
+
+  const coincide = useCallback(
+    (puestoId: number | null | undefined) => !tipo || mapa === null || (!!puestoId && mapa.get(puestoId) === tipo),
+    [tipo, mapa],
+  );
+
+  return { tipo, setTipo, coincide };
+}
