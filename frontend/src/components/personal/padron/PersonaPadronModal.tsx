@@ -10,8 +10,9 @@ import {
   type CargoPersonal, type PeriodosPersona, type PersonaPadron,
 } from '../../../services/padron.service';
 import {
-  getGuardiaFicha, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
+  getGuardiaFicha, getPersonalFichaOcultos, getPersonalFieldDefinitions, setGuardiaFicha, type PersonalFieldDefinition,
 } from '../../../services/entidades.service';
+import { camposDeSeccion, etiquetaEnFicha } from '../fichaCampos';
 import {
   CAMPOS_FICHA_RETIRADOS, ENTRENAMIENTO_COLOR, ENTRENAMIENTO_ETIQUETA, diaLegible, duracionLegible, estadoEntrenamiento, hoyEcuador, sumarMesesDia,
 } from './fechas';
@@ -28,9 +29,6 @@ import './ficha-persona.css';
 /** Misma regla que la ficha personal: las claves internas (ID-…, TEMP-…, SC-…) no son una cédula. */
 const esClaveInterna = (clave: string) => /^(ID|TEMP|SC)-/i.test(clave.trim());
 
-/** Campos de la ficha que se muestran agrupados como «Contacto de emergencia». */
-const CLAVES_EMERGENCIA = ['contacto_emergencia_nombre', 'contacto_emergencia_telefono'];
-const ETIQUETA_EMERGENCIA: Record<string, string> = { contacto_emergencia_nombre: 'Nombre', contacto_emergencia_telefono: 'Teléfono' };
 
 /** Sección de la ficha con ancla (para la barra de secciones), ícono y título. */
 function FichaSeccion({ id, icon, title, subtitle, children, rejilla = true }: { id: string; icon: ReactNode; title: string; subtitle?: string; children: ReactNode; rejilla?: boolean }) {
@@ -131,6 +129,11 @@ export default function PersonaPadronModal({
     ...((persona ? persona.correo : inicial?.correo) ? { email: (persona ? persona.correo : inicial?.correo) as string } : {}),
   }));
   const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
+  // Datos propios de la ficha que la empresa ocultó en «Configurar campos» (Sexo, Estado civil, Lugar de residencia, Notas).
+  // Ocultar no borra: lo ya guardado se conserva y se vuelve a guardar igual.
+  const [ocultos, setOcultos] = useState<string[]>([]);
+  useEffect(() => { getPersonalFichaOcultos('GUARDIA').then(setOcultos).catch(() => setOcultos([])); }, []);
+  const seVe = (clave: string) => !ocultos.includes(clave);
   // Sube cada vez que se asigna o quita un puesto: recarga el «Historial de puestos».
   const [refrescoHistorial, setRefrescoHistorial] = useState(0);
   const [fichaLista, setFichaLista] = useState(false);
@@ -201,13 +204,14 @@ export default function PersonaPadronModal({
   const cargosSeguridad = useMemo(() => cargos.filter((c) => c.activo && c.area === 'SEGURIDAD'), [cargos]);
   const cargoActualFueraDeLista = !!cargo && !cargosSeguridad.some((c) => c.nombre.toLowerCase() === cargo.toLowerCase());
 
-  // La fecha de ingreso y el teléfono/correo se piden una sola vez, arriba; el resto sale de la configuración de la ficha.
-  const camposPersonales = fieldDefs.filter((f) => f.category === 'PERSONAL' && f.key !== 'email' && !CLAVES_EMERGENCIA.includes(f.key));
-  // El contacto de emergencia va junto, bajo su subtítulo, con etiquetas cortas («Nombre» y «Teléfono»).
-  const camposEmergencia = CLAVES_EMERGENCIA.map((k) => fieldDefs.find((f) => f.category === 'PERSONAL' && f.key === k)).filter((f): f is PersonalFieldDefinition => !!f);
-  const camposLaborales = fieldDefs.filter((f) => f.category === 'LABORAL' && f.key !== 'fecha_ingreso');
-  // Los que RRHH crea en «Entrenamientos» salen en la sección «Formación y entrenamientos».
-  const camposEntrenamiento = fieldDefs.filter((f) => f.category === 'ENTRENAMIENTO');
+  // Sección y orden de cada campo: los de «Configurar campos» (fichaCampos.ts es la misma descripción para las dos pantallas).
+  // El correo y la fecha de ingreso tienen lugar fijo (junto a la identidad y al cargo), por eso no salen en estas listas.
+  const camposPersonales = camposDeSeccion(fieldDefs, 'GUARDIA', 'PERSONAL');
+  // Contacto de emergencia: su propia subsección, con etiquetas cortas («Nombre», «Teléfono»).
+  const camposEmergencia = camposDeSeccion(fieldDefs, 'GUARDIA', 'EMERGENCIA');
+  const camposLaborales = camposDeSeccion(fieldDefs, 'GUARDIA', 'LABORAL');
+  // Los que RRHH crea en «Formación y entrenamientos» salen bajo «Otros entrenamientos».
+  const camposEntrenamiento = camposDeSeccion(fieldDefs, 'GUARDIA', 'ENTRENAMIENTO');
   const correoRequerido = fieldDefs.some((f) => f.key === 'email' && f.required);
   // Informativo (nunca bloquea): campos marcados «requerido» en la configuración de la ficha que aún no tienen valor.
   const requeridosSinCompletar = fieldDefs.filter((f) => f.required && !(f.key === 'fecha_ingreso' ? fechaIngreso : (campos[f.key] ?? '').trim())).length;
@@ -519,29 +523,29 @@ export default function PersonaPadronModal({
           />
           {avisoDeCampo('email', campos.email ?? '') && <span id="persona-ficha-email-error" role="alert" className="ficha-error-campo">{avisoDeCampo('email', campos.email ?? '')}</span>}
         </div>
-        <div className="form-group">
+        {seVe('sexo') && <div className="form-group">
           <label htmlFor="persona-sexo">Sexo</label>
           <Selector id="persona-sexo" value={sexo} onChange={(e) => setSexo(e.target.value as typeof sexo)}>
             <option value="">Sin dato</option>
             {SEXOS.map((s) => <option key={s} value={s}>{s}</option>)}
           </Selector>
-        </div>
-        <div className="form-group">
+        </div>}
+        {seVe('estado_civil') && <div className="form-group">
           <label htmlFor="persona-estado-civil">Estado civil</label>
           <Selector id="persona-estado-civil" value={estadoCivil} onChange={(e) => setEstadoCivil(e.target.value as typeof estadoCivil)}>
             <option value="">Sin dato</option>
             {ESTADOS_CIVILES.map((s) => <option key={s} value={s}>{s}</option>)}
           </Selector>
-        </div>
-        <div className="form-group">
+        </div>}
+        {seVe('lugar_residencia') && <div className="form-group">
           <label htmlFor="persona-residencia">Lugar de residencia</label>
           <input id="persona-residencia" type="text" value={lugarResidencia} maxLength={120} onChange={(e) => setLugarResidencia(e.target.value)} placeholder="Ciudad o sector" autoComplete="off" />
-        </div>
+        </div>}
         {camposPersonales.map((f) => renderCampo(f))}
         {camposEmergencia.length > 0 && (
           <>
             <p className="ficha-subtitulo">Contacto de emergencia</p>
-            {camposEmergencia.map((f) => renderCampo(f, ETIQUETA_EMERGENCIA[f.key]))}
+            {camposEmergencia.map((f) => renderCampo(f, etiquetaEnFicha(f)))}
           </>
         )}
       </FichaSeccion>
@@ -609,7 +613,7 @@ export default function PersonaPadronModal({
           </div>
         )}
         {camposLaborales.map((f) => renderCampo(f))}
-        {edicion && (
+        {edicion && seVe('notas') && (
           <div className="form-group ficha-ancho">
             <label htmlFor="persona-notas">Notas</label>
             <textarea id="persona-notas" rows={2} value={notas} maxLength={500} onChange={(e) => setNotas(e.target.value)} placeholder="Opcional" />

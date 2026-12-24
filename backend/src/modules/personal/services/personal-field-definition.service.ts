@@ -4,7 +4,13 @@ import {
   CreatePersonalFieldDefinitionDto,
   UpdatePersonalFieldDefinitionDto,
   DEFAULT_FIELDS_BY_SCOPE,
+  CLAVES_FIJAS_EN_FICHA,
 } from '../dto/personal-field-definition.dto';
+
+/** El correo y la fecha de ingreso (Guardias) tienen un lugar fijo en la ficha: solo se les cambia «Requerido». */
+function esFijoEnFicha(scope: string, key: string): boolean {
+  return (CLAVES_FIJAS_EN_FICHA[scope as keyof typeof CLAVES_FIJAS_EN_FICHA] ?? []).includes(key);
+}
 
 /** Opciones de un campo tipo Lista: sin vacíos ni repetidas, máximo 30. */
 function limpiarOpciones(opciones: string[] | undefined): string[] {
@@ -56,7 +62,11 @@ export class PersonalFieldDefinitionService {
       select: { key: true },
     });
     const existentesKeys = new Set(existentes.map((e) => e.key));
-    const faltantes = defaults.filter((d) => !existentesKeys.has(d.key));
+    let faltantes = defaults.filter((d) => !existentesKeys.has(d.key));
+    if (!faltantes.length) return;
+    // Lo que la empresa borró no se vuelve a sembrar.
+    const borrados = await this.camposBorrados(companyId, scope);
+    faltantes = faltantes.filter((d) => !borrados.has(d.key));
     if (!faltantes.length) return;
 
     const ultimo = await this.prisma.personalFieldDefinition.findFirst({
@@ -121,6 +131,15 @@ export class PersonalFieldDefinitionService {
     dto: UpdatePersonalFieldDefinitionDto,
   ) {
     const actual = await this.findOne(id, companyId);
+    if (esFijoEnFicha(actual.scope, actual.key)) {
+      const cambiaOtraCosa =
+        (dto.label !== undefined && dto.label.trim() !== actual.label) ||
+        (dto.type !== undefined && dto.type !== actual.type) ||
+        (dto.category !== undefined && dto.category !== actual.category);
+      if (cambiaOtraCosa) {
+        throw new BadRequestException(`«${actual.label}» tiene un lugar fijo en la ficha: solo se puede marcar o desmarcar como requerido.`);
+      }
+    }
     const tipoFinal = dto.type ?? actual.type;
     const opciones = dto.options !== undefined ? limpiarOpciones(dto.options) : undefined;
     if (tipoFinal === 'LIST') {
@@ -133,6 +152,7 @@ export class PersonalFieldDefinitionService {
         label: dto.label?.trim(),
         order: dto.order,
         required: dto.required,
+        category: dto.category,
         // Ver nota en UpdatePersonalFieldDefinitionDto: cambiar el tipo no
         // toca los valores ya guardados en camposPersonalizados.
         type: dto.type as never,
@@ -146,8 +166,35 @@ export class PersonalFieldDefinitionService {
   // los muestre) — mismo criterio de "nunca destruir datos" que el resto del
   // módulo (ver drive.service.ts, syncEntidadesFolder).
   async remove(id: number, companyId: number) {
-    await this.findOne(id, companyId);
+    const def = await this.findOne(id, companyId);
+    if (esFijoEnFicha(def.scope, def.key)) {
+      throw new BadRequestException(`«${def.label}» tiene un lugar fijo en la ficha y no se puede quitar.`);
+    }
+    const deFabrica = DEFAULT_FIELDS_BY_SCOPE[def.scope as keyof typeof DEFAULT_FIELDS_BY_SCOPE];
+    if (deFabrica?.some((d) => d.key === def.key)) {
+      await this.asegurarTablaBorrados();
+      await this.prisma.$executeRaw`
+        INSERT INTO "PersonalFieldBorrado" ("companyId", "scope", "key")
+        VALUES (${companyId}, ${def.scope}, ${def.key}) ON CONFLICT DO NOTHING`;
+    }
     return this.prisma.personalFieldDefinition.delete({ where: { id } });
+  }
+
+  private tablaBorrados?: Promise<unknown>;
+
+  /** Campos de fábrica que la empresa borró: sin esta lista, `ensureDefaults` los volvía a crear en la siguiente carga. */
+  private asegurarTablaBorrados() {
+    this.tablaBorrados ??= this.prisma.$executeRawUnsafe(
+      'CREATE TABLE IF NOT EXISTS "PersonalFieldBorrado" ("companyId" INTEGER NOT NULL, "scope" TEXT NOT NULL, "key" TEXT NOT NULL, PRIMARY KEY ("companyId", "scope", "key"))',
+    );
+    return this.tablaBorrados;
+  }
+
+  private async camposBorrados(companyId: number, scope: string) {
+    await this.asegurarTablaBorrados();
+    const filas = await this.prisma.$queryRaw<{ key: string }[]>`
+      SELECT "key" FROM "PersonalFieldBorrado" WHERE "companyId" = ${companyId} AND "scope" = ${scope}`;
+    return new Set(filas.map((f) => f.key));
   }
 
   private async findOne(id: number, companyId: number) {
