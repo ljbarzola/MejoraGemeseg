@@ -132,6 +132,10 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
   PRIVADA: { bg: '#e9d8fd', fg: '#6b46c1' },
 };
 
+// Gerencia, administrativo, etc. no entran en entrenamiento (Configuración de RRHH → Cargos).
+const cuentaEntr = (r: GuardiaRow) => r.persona?.cuentaEntrenamiento !== false;
+const NO_APLICA = { valor: 'NO_APLICA', etiqueta: 'No aplica' };
+
 /**
  * Listado de personal. En RRHH (`/rrhh/guardias`) lee el PADRÓN ÚNICO (`getPadron`, con cargo, salida y carpeta de Drive) más asignaciones y fichas, y
  * muestra SOLO personal de seguridad (los administrativos tienen su submódulo); abre en «En servicio». En el modo
@@ -541,7 +545,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     const publicas = base.filter((r) => r.ubic?.tipo === 'PUBLICA').length;
     const privadas = base.filter((r) => r.ubic?.tipo === 'PRIVADA').length;
     const sinAsignar = base.length - activos;
-    const reentrenar = base.filter((r) => { const e = estadoEntrenamiento(r.persona?.entrenamientoVence); return e === 'VENCIDO' || e === 'POR_VENCER'; }).length;
+    const reentrenar = base.filter(cuentaEntr).filter((r) => { const e = estadoEntrenamiento(r.persona?.entrenamientoVence); return e === 'VENCIDO' || e === 'POR_VENCER'; }).length;
     return { activos, publicas, privadas, sinAsignar, reentrenar };
   }, [rowsEnServicio, modoOperaciones]);
 
@@ -571,16 +575,17 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         getValues: (r: GuardiaRow) => (r.persona?.bachiller === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.bachiller === false ? { valor: 'NO', etiqueta: 'No' } : null),
       },
       {
-        key: 'nivelI', etiqueta: 'Nivel I', tipo: 'valores' as const, orden: ['SI', 'NO'], vacio: 'Sin dato',
-        getValues: (r: GuardiaRow) => (r.persona?.nivelI === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelI === false ? { valor: 'NO', etiqueta: 'No' } : null),
+        key: 'nivelI', etiqueta: 'Nivel I', tipo: 'valores' as const, orden: ['SI', 'NO', 'NO_APLICA'], vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => (!cuentaEntr(r) ? NO_APLICA : r.persona?.nivelI === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelI === false ? { valor: 'NO', etiqueta: 'No' } : null),
       },
       {
-        key: 'nivelII', etiqueta: 'Nivel II', tipo: 'valores' as const, orden: ['SI', 'NO'], vacio: 'Sin dato',
-        getValues: (r: GuardiaRow) => (r.persona?.nivelII === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelII === false ? { valor: 'NO', etiqueta: 'No' } : null),
+        key: 'nivelII', etiqueta: 'Nivel II', tipo: 'valores' as const, orden: ['SI', 'NO', 'NO_APLICA'], vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => (!cuentaEntr(r) ? NO_APLICA : r.persona?.nivelII === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelII === false ? { valor: 'NO', etiqueta: 'No' } : null),
       },
       {
-        key: 'entrenamiento', etiqueta: 'Reentrenamiento', tipo: 'valores' as const, orden: ['VIGENTE', 'POR_VENCER', 'VENCIDO', 'SIN_DATO'],
+        key: 'entrenamiento', etiqueta: 'Reentrenamiento', tipo: 'valores' as const, orden: ['VIGENTE', 'POR_VENCER', 'VENCIDO', 'SIN_DATO', 'NO_APLICA'],
         getValues: (r: GuardiaRow) => {
+          if (!cuentaEntr(r)) return NO_APLICA;
           const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
           return { valor: e, etiqueta: ENTRENAMIENTO_ETIQUETA[e] };
         },
@@ -643,10 +648,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       cedula: (r) => r.cedulaTexto,
       cargo: (r) => r.cargo,
       salida: (r) => r.fechaSalida,
-      entrenamiento: (r) => r.persona?.entrenamientoVence,
+      entrenamiento: (r) => (cuentaEntr(r) ? r.persona?.entrenamientoVence : null),
       bachiller: (r) => (r.persona?.bachiller === true ? 1 : r.persona?.bachiller === false ? 0 : null),
-      nivelI: (r) => (r.persona?.nivelI === true ? 1 : r.persona?.nivelI === false ? 0 : null),
-      nivelII: (r) => (r.persona?.nivelII === true ? 1 : r.persona?.nivelII === false ? 0 : null),
+      nivelI: (r) => (!cuentaEntr(r) ? null : r.persona?.nivelI === true ? 1 : r.persona?.nivelI === false ? 0 : null),
+      nivelII: (r) => (!cuentaEntr(r) ? null : r.persona?.nivelII === true ? 1 : r.persona?.nivelII === false ? 0 : null),
       ...Object.fromEntries(camposExtra.map((d) => [`campo:${d.key}`, (r: GuardiaRow) => valorCampoExtra(r.cedula, d.key) || null])),
       edad: (r) => edadDeFila(r),
       antiguedad: (r) => antiguedadDeFila(r),
@@ -723,13 +728,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           estadoCivil: r.persona?.estadoCivil || '',
           lugarResidencia: r.persona?.lugarResidencia || '',
           bachiller: r.persona?.bachiller === true ? 'Sí' : r.persona?.bachiller === false ? 'No' : '',
-          nivelI: r.persona?.nivelI === true ? 'Sí' : r.persona?.nivelI === false ? 'No' : '',
-          nivelIFecha: r.persona?.nivelIFecha ? diaLegible(r.persona.nivelIFecha) : '',
-          nivelII: r.persona?.nivelII === true ? 'Sí' : r.persona?.nivelII === false ? 'No' : '',
-          nivelIIFecha: r.persona?.nivelIIFecha ? diaLegible(r.persona.nivelIIFecha) : '',
-          ultimoEntrenamiento: r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : '',
-          entrenamientoVence: r.persona?.entrenamientoVence ? diaLegible(r.persona.entrenamientoVence) : '',
-          entrenamiento: ENTRENAMIENTO_ETIQUETA[estadoEntrenamiento(r.persona?.entrenamientoVence)],
+          nivelI: !cuentaEntr(r) ? 'No aplica' : r.persona?.nivelI === true ? 'Sí' : r.persona?.nivelI === false ? 'No' : '',
+          nivelIFecha: cuentaEntr(r) && r.persona?.nivelIFecha ? diaLegible(r.persona.nivelIFecha) : '',
+          nivelII: !cuentaEntr(r) ? 'No aplica' : r.persona?.nivelII === true ? 'Sí' : r.persona?.nivelII === false ? 'No' : '',
+          nivelIIFecha: cuentaEntr(r) && r.persona?.nivelIIFecha ? diaLegible(r.persona.nivelIIFecha) : '',
+          ultimoEntrenamiento: cuentaEntr(r) && r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : '',
+          entrenamientoVence: cuentaEntr(r) && r.persona?.entrenamientoVence ? diaLegible(r.persona.entrenamientoVence) : '',
+          entrenamiento: cuentaEntr(r) ? ENTRENAMIENTO_ETIQUETA[estadoEntrenamiento(r.persona?.entrenamientoVence)] : 'No aplica',
           carpeta: r.carpetaEstado === 'ENCONTRADA' ? 'Con carpeta' : r.carpetaEstado === 'SIN_CARPETA' ? 'Sin carpeta' : r.carpetaEstado ? 'Sin leer' : '',
           entidad: r.ubic?.nombre || '',
           contrato: r.ubic?.contrato || '',
@@ -830,7 +835,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           </span>
         </div>
         <dl className="lista-tarjeta-datos">
-          {!modoOperaciones && (
+          {!modoOperaciones && cuentaEntr(r) && (
             <div className="lista-tarjeta-par">
               <dt>Reentrenamiento</dt>
               <dd>
@@ -1133,6 +1138,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                           ) : <span style={{ color: '#a0aec0' }}>—</span>}
                         </td>
                       );
+                      if ((k === 'entrenamiento' || k === 'nivelI' || k === 'nivelII') && !cuentaEntr(r)) {
+                        return <td key={k} title="Su cargo no cuenta para entrenamiento"><span style={{ color: '#a0aec0' }}>No aplica</span></td>;
+                      }
                       if (k === 'entrenamiento') {
                         const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
                         const vence = r.persona?.entrenamientoVence;
@@ -1160,6 +1168,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                       }
                       if (k.startsWith('campo:')) {
                         const def = camposExtra.find((d) => `campo:${d.key}` === k);
+                        if (def?.category === 'ENTRENAMIENTO' && !cuentaEntr(r)) return <td key={k} title="Su cargo no cuenta para entrenamiento"><span style={{ color: '#a0aec0' }}>No aplica</span></td>;
                         const crudo = valorCampoExtra(r.cedula, k.slice(6));
                         const texto = !crudo ? '' : def?.type === 'BOOLEAN' ? (crudo === 'true' ? 'Sí' : crudo === 'false' ? 'No' : '') : def?.type === 'DATE' && /^\d{4}-\d{2}-\d{2}/.test(crudo) ? diaLegible(crudo.slice(0, 10)) : crudo;
                         return <td key={k}>{texto ? <span className="truncate" title={texto}>{texto}</span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>;

@@ -221,8 +221,10 @@ export class VigilanteService implements OnModuleInit {
   ) {
     try {
       const filas = await this.prisma.$queryRaw<{ nombre: string; vence: string }[]>`
-        SELECT "nombre", to_char("entrenamientoVence", 'YYYY-MM-DD') AS "vence" FROM "OpGuardia"
-         WHERE "companyId" = ${companyId} AND "activo" = true AND "entrenamientoVence" IS NOT NULL`;
+        SELECT g."nombre", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "vence" FROM "OpGuardia" g
+          LEFT JOIN "RrhhCargo" rc ON rc."companyId" = g."companyId" AND lower(rc."nombre") = lower(g."cargo")
+         WHERE g."companyId" = ${companyId} AND g."activo" = true AND g."entrenamientoVence" IS NOT NULL
+           AND COALESCE(rc."cuentaEntrenamiento", g."areaOrg" = 'SEGURIDAD')`;
       const grupos = entrenamientosQueTocan(
         filas.map((f) => ({ nombre: f.nombre, vence: fechaDesdeTexto(f.vence) })),
         config,

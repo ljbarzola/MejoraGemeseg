@@ -15,6 +15,7 @@ import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
 import {
   AREAS_ORG, AreaOrg, CARGOS_NUEVOS_HEADCOUNT, DocumentoLeido, ESTADOS_CIVILES, MESES_VIGENCIA_ENTRENAMIENTO, MOTIVOS_NUEVOS_HEADCOUNT, SEXOS,
   diaValido, esDocumentoReal, parecidoNombres, documentosClaveFaltantes, sumarMesesDia,
+  cuentaEntrenamientoPorDefecto,
 } from './padron.util';
 
 export interface ActorPadron {
@@ -34,6 +35,8 @@ export interface PersonaFila {
   clave: string;
   cargo: string | null;
   areaOrg: AreaOrg;
+  /** false = su cargo no entra en las cifras ni alertas de entrenamiento (gerencia, administrativo…). */
+  cuentaEntrenamiento: boolean;
   telefono: string | null;
   correo: string | null;
   /** Casilla «Es custodio» de la ficha: Custodias filtra por ella y los selectores de viaje ponen primero a los marcados. */
@@ -212,7 +215,7 @@ export class PadronService implements OnModuleInit {
   async listar(companyId: number, conUbicacion = true): Promise<{ personas: PersonaFila[]; lecturaCompletaHecha: boolean }> {
     try {
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
-        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
+        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio", COALESCE(rc."cuentaEntrenamiento", g."areaOrg" = 'SEGURIDAD') AS "cuentaEntrenamiento",
                g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII", g."bachiller",
                to_char(g."nivelIFecha", 'YYYY-MM-DD') AS "nivelIFecha", to_char(g."nivelIIFecha", 'YYYY-MM-DD') AS "nivelIIFecha",
                COALESCE(NULLIF(trim(fp."camposPersonalizados"->>'fecha_nacimiento'), ''), to_char(fp."fechaNacimiento" AT TIME ZONE 'UTC', 'YYYY-MM-DD')) AS "fechaNacimiento",
@@ -223,6 +226,7 @@ export class PadronService implements OnModuleInit {
                g."driveCarpetaId", g."driveVinculo", c."nombre" AS "carpetaNombre", c."leidaEn" AS "carpetaLeidaEn", c."documentos" AS "carpetaDocs"
           FROM "OpGuardia" g
           LEFT JOIN "RrhhMotivoSalida" m ON m."id" = g."motivoSalidaId" AND m."companyId" = g."companyId"
+          LEFT JOIN "RrhhCargo" rc ON rc."companyId" = g."companyId" AND lower(rc."nombre") = lower(g."cargo")
           LEFT JOIN "RrhhDriveCarpeta" c ON c."companyId" = g."companyId" AND c."folderId" = g."driveCarpetaId"
           LEFT JOIN "GuardiaFichaPersonal" fp ON fp."companyId" = g."companyId" AND fp."cedula" = COALESCE(g."claveRrhh", g."cedula")
          WHERE g."companyId" = ${companyId}
@@ -288,7 +292,7 @@ export class PadronService implements OnModuleInit {
     try {
       if (id === null && !clave) throw new BadRequestException('Indica el id o la clave de la persona.');
       const filas = await this.prisma.$queryRaw<FilaBd[]>`
-        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio",
+        SELECT g."id", g."cedula", g."claveRrhh", g."nombre", g."cargo", g."areaOrg", g."telefono", g."correo", g."esCustodio", COALESCE(rc."cuentaEntrenamiento", g."areaOrg" = 'SEGURIDAD') AS "cuentaEntrenamiento",
                g."sexo", g."estadoCivil", g."lugarResidencia", g."nivelI", g."nivelII", g."bachiller",
                to_char(g."nivelIFecha", 'YYYY-MM-DD') AS "nivelIFecha", to_char(g."nivelIIFecha", 'YYYY-MM-DD') AS "nivelIIFecha",
                to_char(g."ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
@@ -298,6 +302,7 @@ export class PadronService implements OnModuleInit {
                g."driveCarpetaId", g."driveVinculo", c."nombre" AS "carpetaNombre", c."leidaEn" AS "carpetaLeidaEn", c."documentos" AS "carpetaDocs"
           FROM "OpGuardia" g
           LEFT JOIN "RrhhMotivoSalida" m ON m."id" = g."motivoSalidaId" AND m."companyId" = g."companyId"
+          LEFT JOIN "RrhhCargo" rc ON rc."companyId" = g."companyId" AND lower(rc."nombre") = lower(g."cargo")
           LEFT JOIN "RrhhDriveCarpeta" c ON c."companyId" = g."companyId" AND c."folderId" = g."driveCarpetaId"
          WHERE g."companyId" = ${companyId}
            AND (g."id" = ${id}::int OR g."claveRrhh" = ${clave} OR g."cedula" = ${clave})
@@ -823,7 +828,8 @@ export class PadronService implements OnModuleInit {
       let ordenC = (await this.prisma.$queryRaw<{ n: number }[]>`SELECT COALESCE(max("orden") + 1, 0)::int AS n FROM "RrhhCargo" WHERE "companyId" = ${e.companyId}`)[0].n;
       for (const c of CARGOS_NUEVOS_HEADCOUNT) {
         await this.prisma.$executeRaw`
-          INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "orden") VALUES (${e.companyId}, ${c.nombre}, ${c.area}, ${ordenC++}) ON CONFLICT DO NOTHING`;
+          INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "orden", "cuentaEntrenamiento")
+          VALUES (${e.companyId}, ${c.nombre}, ${c.area}, ${ordenC++}, ${cuentaEntrenamientoPorDefecto(c.nombre, c.area)}) ON CONFLICT DO NOTHING`;
       }
     }
   }

@@ -21,6 +21,14 @@ export const PADRON_DDL: string[] = [
     "creadoEn" TIMESTAMPTZ(3) NOT NULL DEFAULT CURRENT_TIMESTAMP
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "RrhhCargo_company_nombre_idx" ON "RrhhCargo"("companyId", lower("nombre"))`,
+  // 2026-12-24: «Cuenta para entrenamiento» por cargo (las cifras de inducción, niveles y reentrenamiento son de guardias).
+  // El valor inicial se fija UNA vez: solo se rellenan los vacíos, así no se pisa lo que RRHH cambie después.
+  `ALTER TABLE "RrhhCargo" ADD COLUMN IF NOT EXISTS "cuentaEntrenamiento" BOOLEAN`,
+  `UPDATE "RrhhCargo" SET "cuentaEntrenamiento" = CASE
+     WHEN lower("nombre") IN ('guardia', 'supervisor', 'custodio', 'jefe de operaciones') THEN true
+     WHEN lower("nombre") IN ('administrativo', 'gerencia', 'coordinador') THEN false
+     ELSE "area" = 'SEGURIDAD' END
+   WHERE "cuentaEntrenamiento" IS NULL`,
   `CREATE TABLE IF NOT EXISTS "RrhhMotivoSalida" (
     "id" SERIAL PRIMARY KEY,
     "companyId" INTEGER NOT NULL,

@@ -77,7 +77,7 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           <p><strong>Edad</strong> = años cumplidos hoy, desde la fecha de nacimiento de la ficha. Quien no la tiene sale en «Sin dato».</p>
           <p><strong>Antigüedad</strong> = tiempo desde la fecha de ingreso del <strong>periodo vigente</strong>. Si la persona salió y volvió, la antigüedad empieza en su reingreso (los periodos anteriores se ven en su ficha). Quien ya salió cuenta hasta su fecha de salida.</p>
           <p><strong>Provincia de trabajo, entidad y puesto</strong> = los de su puesto en un contrato activo de Operaciones (o, sin puesto, su asignación de RRHH). Quien trabaja en varios puestos cuenta en cada uno, así que entidad y puesto pueden sumar más que las personas.</p>
-          <p><strong>Entrenamiento</strong> = vigente, por vencer (faltan 60 días o menos) o vencido, solo para quien está en servicio.</p>
+          <p><strong>Entrenamiento</strong> = vigente, por vencer (faltan 60 días o menos) o vencido, solo para quien está en servicio. Entrenamiento y niveles cuentan únicamente los cargos marcados «Cuenta para entrenamiento» en Configuración de RRHH → Cargos.</p>
           <p><strong>Rotación del mes</strong> = salidas que cuentan ÷ promedio de activos del mes × 100 (la misma de «Altas y salidas»).</p>
         </div>
       )}
@@ -106,10 +106,10 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           <Tarjeta titulo="Antigüedad" hint="Personas por años en la empresa.">
             <HistogramaAntiguedad personas={base} conteoRangos={filasDe('antiguedad')} onAbrir={abrirFiltradas} />
           </Tarjeta>
-          <Tarjeta titulo="Entrenamiento" hint="Solo personal en servicio.">
+          <Tarjeta titulo="Entrenamiento" hint="Personal en servicio cuyo cargo cuenta para entrenamiento.">
             <SemaforoEntrenamiento filas={filasDe('entrenamiento')} onAbrir={(e) => abrirTarjeta('entrenamiento', e)} />
           </Tarjeta>
-          <Tarjeta titulo="Niveles de capacitación" hint={`Registrados en la ficha. Porcentajes sobre las ${tarjeta('niveles')?.total ?? 0} personas del filtro, con y sin dato.`}>
+          <Tarjeta titulo="Niveles de capacitación" hint={`Registrados en la ficha. Porcentajes sobre las ${tarjeta('niveles')?.total ?? 0} personas del filtro cuyo cargo cuenta para entrenamiento, con y sin dato.`}>
             <BarraApilada vacio="Sin personas con este filtro."
               partes={filasDe('niveles').map((f) => ({
                 key: f.etiqueta, etiqueta: f.etiqueta, valor: f.cantidad, color: f.etiqueta === SIN_DATO ? '#a0aec0' : COLORES_NIVEL[f.etiqueta] ?? AZUL,

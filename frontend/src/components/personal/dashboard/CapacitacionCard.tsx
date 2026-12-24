@@ -28,7 +28,7 @@ export default function CapacitacionCard({ cap, planVencidas, enServicio }: { ca
       titulo="Capacitación"
       hint={sinNada
         ? 'Se llenará cuando se registren por persona.'
-        : `Sobre quienes tienen el dato registrado: ${cap.personas}${enServicio ? ` de ${enServicio} en servicio` : ''}.`}
+        : `Sobre quienes tienen el dato registrado: ${cap.personas}${enServicio ? ` de ${enServicio} en servicio cuyo cargo cuenta para entrenamiento` : ''}.`}
     >
       <Fila etiqueta="Inducción completa" v={cap.induccion} color="#2f855a" />
       <Fila etiqueta="Nivel I certificado" v={cap.nivelI} color="#2f855a" />

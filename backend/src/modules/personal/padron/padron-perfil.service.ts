@@ -55,6 +55,8 @@ export interface PerfilPersona {
   tipo: string;
   entrenamiento: string;
   entrenamientoVence: string | null;
+  /** false = su cargo no entra en las tarjetas de entrenamiento ni de niveles. */
+  cuentaEntrenamiento: boolean;
   activo: boolean;
   /** Cuántos periodos laborales tiene (más de 1 = reingresó). */
   periodos: number;
@@ -189,7 +191,8 @@ export class PadronPerfilService {
     const hasta = p.activo ? hoy : p.fechaSalida;
     const antiguedadMeses = mesesCompletos(p.fechaIngreso, hasta);
     const ent = p.activo ? estadoEntrenamiento(p.entrenamientoVence, hoy) : null;
-    const entrenamiento = ent === null ? 'No aplica (ya salió)'
+    const cuentaEntr = p.cuentaEntrenamiento;
+    const entrenamiento = !cuentaEntr ? 'No aplica' : ent === null ? 'No aplica (ya salió)'
       : ent === 'VIGENTE' ? 'Vigente' : ent === 'POR_VENCER' ? 'Por vencer' : ent === 'VENCIDO' ? 'Vencido' : SIN;
     const niveles = p.nivelI === null && p.nivelII === null ? SIN
       : p.nivelI && p.nivelII ? 'Nivel I y II' : p.nivelII ? 'Solo Nivel II' : p.nivelI ? 'Solo Nivel I' : 'Sin nivel';
@@ -217,7 +220,8 @@ export class PadronPerfilService {
       puesto: puestos.join('; '),
       tipo,
       entrenamiento,
-      entrenamientoVence: p.entrenamientoVence,
+      entrenamientoVence: cuentaEntr ? p.entrenamientoVence : null,
+      cuentaEntrenamiento: cuentaEntr,
       activo: p.activo,
       periodos,
       g: {
@@ -232,8 +236,9 @@ export class PadronPerfilService {
         entidad: entidades.length ? entidades : [SIN],
         puesto: puestos.length ? puestos : [SIN],
         tipo: [tipo],
-        entrenamiento: [entrenamiento],
-        niveles: [niveles],
+        // Sin grupo = no se cuenta en esas tarjetas (ni como «Sin dato»).
+        entrenamiento: cuentaEntr ? [entrenamiento] : [],
+        niveles: cuentaEntr ? [niveles] : [],
       },
     };
   }
@@ -262,7 +267,8 @@ export class PadronPerfilService {
         .map(({ etiqueta, cantidad }) => ({ etiqueta, cantidad }));
     };
     const t = (clave: string, titulo: string, hint: string, orden?: readonly string[]): TarjetaPerfil => {
-      return { clave, titulo, hint, filas: contar(clave, orden), total: base.length };
+      const total = clave === 'entrenamiento' || clave === 'niveles' ? base.filter((p) => p.cuentaEntrenamiento).length : base.length;
+      return { clave, titulo, hint, filas: contar(clave, orden), total };
     };
     return [
       t('sexo', 'Por sexo', 'Hombres y mujeres.', ['Masculino', 'Femenino']),
