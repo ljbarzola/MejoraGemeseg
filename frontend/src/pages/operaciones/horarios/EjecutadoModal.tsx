@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { Download, X } from 'lucide-react';
+import { X } from 'lucide-react';
+import ExportTableButton from '../../../components/common/ExportTableButton';
 import { getHorarioEjecutado, getHorarioEjecutadoExcelBlob } from '../../../services/contratacion-publica.service';
 import type { CPHorarioEjecutado } from '../../../types/contratacion-publica';
 
@@ -17,7 +18,6 @@ export default function EjecutadoModal({ horarioId, onClose }: Props) {
   const errorRef = useRef<HTMLDivElement>(null);
   const [datos, setDatos] = useState<CPHorarioEjecutado | null>(null);
   const [error, setError] = useState('');
-  const [bajando, setBajando] = useState(false);
 
   useEffect(() => {
     getHorarioEjecutado(horarioId)
@@ -29,23 +29,10 @@ export default function EjecutadoModal({ horarioId, onClose }: Props) {
     if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [error]);
 
-  const descargar = async () => {
-    setBajando(true);
-    setError('');
-    try {
-      const blob = await getHorarioEjecutadoExcelBlob(horarioId);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `ejecutado_${datos?.rango.inicio ?? ''}_${datos?.rango.fin ?? ''}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError('No se pudo generar el Excel del ejecutado.');
-    } finally {
-      setBajando(false);
-    }
-  };
+  const excel = async () => ({
+    blob: await getHorarioEjecutadoExcelBlob(horarioId),
+    nombre: `ejecutado_${datos?.rango.inicio ?? ''}_${datos?.rango.fin ?? ''}.xlsx`,
+  });
 
   const puesto = (id: number) => datos?.puestos.find((p) => p.id === id)?.nombre ?? '';
   const cambios = datos?.celdas.filter((c) => c.estado !== 'IGUAL') ?? [];
@@ -121,9 +108,13 @@ export default function EjecutadoModal({ horarioId, onClose }: Props) {
         </div>
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onClose}>Cerrar</button>
-          <button className="auth-btn" onClick={descargar} disabled={!datos || bajando}>
-            <Download size={16} /> {bajando ? 'Generando...' : 'Descargar Excel del ejecutado'}
-          </button>
+          <ExportTableButton
+            etiqueta="Descargar el ejecutado"
+            className="auth-btn"
+            titulo="Horario ejecutado"
+            disabled={!datos}
+            documento={{ nombre: 'Horario ejecutado', detalle: 'La cuadrícula de lo que realmente pasó en el periodo.', excel }}
+          />
         </div>
       </div>
     </div>

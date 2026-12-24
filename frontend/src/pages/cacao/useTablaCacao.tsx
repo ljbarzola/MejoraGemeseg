@@ -1,6 +1,7 @@
 import { Children, isValidElement, useEffect, useMemo, useState, type CSSProperties, type ReactNode } from 'react';
-import { Download, Search } from 'lucide-react';
+import { Search } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
+import ExportTableButton, { type ExportableColumn } from '../../components/common/ExportTableButton';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
 import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -65,6 +66,26 @@ export interface ColumnaCacao<T> {
 }
 
 const ANCHO_POR_DEFECTO = 110;
+
+/** Nombre del listado en la ventana de exportar y en el PDF; el resto sale de la `clave` de la tabla. */
+const TITULOS_EXPORTAR: Record<string, string> = {
+  'fijaciones-4': 'fijaciones de precio',
+  'liquidacion-lineas': 'líneas de la liquidación',
+  'dashboard-acopio-proveedores': 'proveedores por acopio',
+  'dashboard-dinero-proveedores': 'proveedores por dinero',
+  'embarque-lotes': 'lotes del embarque',
+};
+
+/** La celda como texto, para la vista previa, el PDF y el CSV (el Excel conserva números y fechas). */
+function textoCelda(v: CeldaExcel, tipo?: TipoColumnaExcel): string | number {
+  if (v === null || v === undefined) return '';
+  // En UTC, igual que la fecha que queda escrita en el Excel.
+  if (v instanceof Date) return v.toLocaleDateString('es-EC', { day: '2-digit', month: '2-digit', year: 'numeric', timeZone: 'UTC' });
+  if (typeof v !== 'number') return v;
+  if (tipo === 'moneda') return `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  if (tipo === 'porcentaje') return `${v}%`;
+  return v;
+}
 
 /** ¿Pantalla de celular? En el celular la tabla se ve como tarjetas (2026-12-21). */
 function useEsCelular() {
@@ -241,9 +262,6 @@ export function useTablaCacao<T>({
   );
 
   // ─── Exportar a Excel: lo que se ve (columnas elegidas, filtro y orden actuales) ───
-  const [exportando, setExportando] = useState(false);
-  const [falloExportar, setFalloExportar] = useState(false);
-
   const valorExcel = (c: ColumnaCacao<T>, f: T): CeldaExcel => {
     if (c.excel?.valor) return c.excel.valor(f);
     const v = c.orden?.(f);
@@ -251,27 +269,20 @@ export function useTablaCacao<T>({
     return v;
   };
 
-  async function exportar() {
-    setExportando(true);
-    setFalloExportar(false);
-    try {
-      const cols = [principal, ...visibles];
-      const datos = ordenadas.map((f) => cols.map((c) => valorExcel(c, f)));
-      await exportarExcel({
-        nombre: clave,
-        columnas: cols.map((c, i) => {
-          const primero = datos.map((d) => d[i]).find((v) => v !== null && v !== undefined && v !== '');
-          const inferido: TipoColumnaExcel = typeof primero === 'number' ? 'numero' : primero instanceof Date ? 'fecha' : 'texto';
-          return { titulo: c.excel?.titulo ?? c.label, tipo: c.excel?.tipo ?? inferido };
-        }),
-        filas: datos,
-      });
-    } catch {
-      setFalloExportar(true);
-    } finally {
-      setExportando(false);
-    }
-  }
+  const porClave = new Map(todas.map((c) => [c.key, c]));
+  const exportarEnExcel = async (elegidas: ExportableColumn[]) => {
+    const cols = elegidas.map((e) => porClave.get(e.key)!);
+    const datos = ordenadas.map((f) => cols.map((c) => valorExcel(c, f)));
+    await exportarExcel({
+      nombre: clave,
+      columnas: cols.map((c, i) => {
+        const primero = datos.map((d) => d[i]).find((v) => v !== null && v !== undefined && v !== '');
+        const inferido: TipoColumnaExcel = typeof primero === 'number' ? 'numero' : primero instanceof Date ? 'fecha' : 'texto';
+        return { titulo: c.excel?.titulo ?? c.label, tipo: c.excel?.tipo ?? inferido };
+      }),
+      filas: datos,
+    });
+  };
 
   const encabezado = (c: ColumnaCacao<T>) => {
     const estilo = { width: anchoDe(c) };
@@ -331,20 +342,21 @@ export function useTablaCacao<T>({
     </>
   );
 
-  // Siempre visible (no aparece ni desaparece): se desactiva cuando no hay filas que exportar.
+  // Siempre visible (no aparece ni desaparece): se desactiva cuando no hay filas que exportar. Abre la ventana común:
+  // vienen marcadas las columnas que se ven, en su orden; las ocultas se pueden agregar (las de dinero, solo con permiso).
   const botonExportar = (
-    <button
-      type="button"
-      className="btn-secondary btn-exportar"
-      aria-label="Exportar"
-      onClick={exportar}
-      disabled={exportando || ordenadas.length === 0}
-      title={falloExportar ? 'No se pudo exportar. Inténtalo de nuevo.' : 'Descarga en una hoja de cálculo lo que ves en la tabla'}
-      style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap', ...(falloExportar ? { color: '#c53030' } : {}) }}
-    >
-      <Download size={14} aria-hidden />
-      <span className="btn-exportar-txt">{exportando ? 'Exportando…' : falloExportar ? 'No se pudo exportar' : 'Exportar'}</span>
-    </button>
+    <ExportTableButton<T>
+      etiqueta="Exportar"
+      titulo={TITULOS_EXPORTAR[clave] ?? clave.replace(/-/g, ' ')}
+      columns={todas.map((c) => ({ key: c.key, label: c.excel?.titulo ?? c.label }))}
+      defaultKeys={[principal, ...visibles].map((c) => c.key)}
+      rows={ordenadas}
+      getValue={(f, key) => {
+        const c = porClave.get(key);
+        return c ? textoCelda(valorExcel(c, f), c.excel?.tipo) : '';
+      }}
+      excel={exportarEnExcel}
+    />
   );
 
   const hayFiltrosActivos = consulta !== '' || cf.hayFiltros;

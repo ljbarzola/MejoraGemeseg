@@ -2,7 +2,7 @@ import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { ChevronRight, Download, FolderPlus, ListTree, Pencil, Plus, Power, Tags, Undo2, Upload } from 'lucide-react';
+import { ChevronRight, FolderPlus, ListTree, Pencil, Plus, Power, Tags, Undo2, Upload } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ContabilidadComoFunciona from '../../components/contabilidad/ContabilidadComoFunciona';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
@@ -23,7 +23,7 @@ import { useEmpresasContab } from '../../services/contabilidad-empresas.service'
 import {
   TIPO_CUENTA_COLOR, cambiarActivaCuenta, deshacerPlan, descargarPlanExcel, getPlanCuentas, type Cuenta, type PlanCuentas,
 } from '../../services/contabilidad-plan.service';
-import { descargarBlob } from '../../utils/archivos';
+import ExportTableButton, { tablaExportar } from '../../components/common/ExportTableButton';
 import { mensajeDe } from '../../utils/facturacion';
 import './gastos.css';
 import './plan-cuentas.css';
@@ -141,16 +141,12 @@ export default function PlanCuentasPage() {
   const expandirTodo = () => setAbiertos(new Set(cuentas.filter((c) => c.esGrupo).map((c) => c.id)));
   const plegarTodo = () => setAbiertos(new Set());
 
-  async function descargar() {
-    if (empresaId === null) return;
-    setError('');
-    try {
-      const { blob, nombre } = await descargarPlanExcel(empresaId);
-      descargarBlob(blob, nombre);
-    } catch (e) {
-      setError(mensajeDe(e, 'No se pudo preparar la descarga. Inténtalo de nuevo.'));
-    }
-  }
+  // La hoja que arma el servidor sirve para volver a importar el plan: va como opción dentro de la ventana de descarga.
+  const hojaDelPlan = {
+    nombre: 'Hoja para volver a importar',
+    detalle: 'El plan completo con el formato que acepta «Importar». Sirve también de modelo.',
+    excel: async () => descargarPlanExcel(empresaId!),
+  };
 
   async function activar(c: Cuenta, activa: boolean) {
     if (empresaId === null) return;
@@ -212,9 +208,17 @@ export default function PlanCuentasPage() {
                 {emisores.map((e) => <option key={e.id} value={e.id}>{e.nombre}{e.activo ? '' : ' (desactivada)'}</option>)}
               </SelectPropio>
             </label>
-            <button className="btn-secondary" onClick={descargar} disabled={empresaId === null} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <Download size={15} /> Descargar plan
-            </button>
+            <ExportTableButton
+              etiqueta="Descargar plan"
+              titulo="Plan de cuentas"
+              disabled={empresaId === null}
+              disabledTitle="Elige una empresa"
+              otrasTablas={[tablaExportar('Las cuentas que ves', cf.filas, [
+                ['Código', (x) => x.codigo], ['Nombre', (x) => x.nombre], ['Tipo', (x) => x.tipoEtiqueta], ['Clase', (x) => (x.esGrupo ? 'Grupo' : 'De movimiento')],
+                ['Nivel', (x) => x.nivel], ['Cuenta de arriba', (x) => x.padreCodigo], ['Estado', (x) => (x.activa ? 'Activa' : 'Desactivada')],
+              ])]}
+              documento={hojaDelPlan}
+            />
             {puedeEscribir && (
               <>
                 <button className="btn-secondary" onClick={() => setImportando(true)} disabled={!plan} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
@@ -246,7 +250,7 @@ export default function PlanCuentasPage() {
                   : 'Quien administra Contabilidad puede cargarlo desde una hoja de cálculo.'}
               </p>
               <div className="plan-vacio-botones">
-                <button className="btn-secondary" onClick={descargar} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Download size={15} /> Descargar hoja modelo</button>
+                <ExportTableButton etiqueta="Descargar hoja modelo" titulo="Plan de cuentas" documento={hojaDelPlan} />
                 {puedeEscribir && <button className="auth-btn" onClick={() => setImportando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}><Upload size={15} /> Importar plan</button>}
                 {puedeEscribir && <button className="btn-secondary" onClick={() => setFormulario({})}>Crear la primera cuenta</button>}
               </div>

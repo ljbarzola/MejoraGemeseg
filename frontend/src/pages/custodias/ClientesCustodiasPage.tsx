@@ -75,7 +75,7 @@ function avisoDe(err: unknown, general: string): string {
 const contactoTexto = (c: ClienteCustodias) =>
   c.contactos.map((x) => x.name).join(', ');
 
-const valorExportar = (c: ClienteCustodias, key: string): string => {
+const valorExportar = (c: ClienteCustodias, key: string): string | number => {
   switch (key) {
     case 'nombre': return c.nombre;
     case 'ruc': return c.ruc ?? '';
@@ -84,7 +84,7 @@ const valorExportar = (c: ClienteCustodias, key: string): string => {
     case 'correo': return c.correos.join(', ');
     case 'direccion': return c.direccion ?? '';
     case 'origen': return ETIQUETA_ORIGEN[c.origen];
-    case 'viajes': return String(c.viajes);
+    case 'viajes': return c.viajes;
     case 'ultimo': return c.ultimoViaje ? formatoDia(c.ultimoViaje) : '';
     default: return '';
   }

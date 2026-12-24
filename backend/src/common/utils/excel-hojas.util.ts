@@ -399,7 +399,7 @@ function direccion(ref: string): [number, number] | null {
  * Lee el libro. Lanza si el archivo no es un .xlsx válido (o tiene contraseña):
  * quien llama debe tener otra vía (la conversión a PDF) para ese caso.
  */
-export async function leerLibroExcel(buffer: Buffer): Promise<LibroVista> {
+export async function leerLibroExcel(buffer: Buffer, maxFilas = MAX_FILAS_VISTA): Promise<LibroVista> {
   const libro = new ExcelJS.Workbook();
   await libro.xlsx.load(buffer as unknown as ExcelJS.Buffer);
 
@@ -422,7 +422,7 @@ export async function leerLibroExcel(buffer: Buffer): Promise<LibroVista> {
 
     const filasTotales = ws.rowCount;
     const columnasTotales = ws.columnCount;
-    const filas = Math.min(filasTotales, MAX_FILAS_VISTA);
+    const filas = Math.min(filasTotales, maxFilas);
     const columnas = Math.min(columnasTotales, MAX_COLUMNAS_VISTA);
     if (filas < filasTotales || columnas < columnasTotales) truncado = true;
 
