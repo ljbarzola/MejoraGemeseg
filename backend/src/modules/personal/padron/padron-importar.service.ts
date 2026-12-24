@@ -8,9 +8,10 @@ import { PadronCoreService } from './padron-core.service';
 import { MESES_VIGENCIA_ENTRENAMIENTO, hoyEcuadorDia, sumarMesesDia } from './padron.util';
 import {
   CAMPOS_FIJOS_IMPORT, CAMPOS_NOMBRE_JUNTO, CLAVE_PERSONALIZADO, CORREO_VALIDO, CampoImport, ColumnaLeida,
-  celdaATexto, detectarFilaEncabezado, emparejarColumnas, enmascararMuestra, leerCedula, leerCsv, leerEstadoCivil, leerFecha,
-  leerRespuestaMapa, leerSexo, leerSiNo, leerTelefono, normalizar, repartirNombre,
+  celdaATexto, emparejarColumnas, enmascararMuestra, leerCedula, leerCsv, leerEstadoCivil, leerFecha,
+  leerRespuestaFilas, leerRespuestaMapa, leerSexo, leerSiNo, leerTelefono, normalizar, repartirNombre,
 } from './padron-importar.util';
+import { DecisionFila, FilaHoja, FilaPersona, FilaSaltada, ajustarMapa, armarHoja } from './padron-importar-bloques.util';
 
 const MAX_BYTES = 5 * 1024 * 1024;
 const MAX_FILAS = 2000;
@@ -37,7 +38,9 @@ export interface FilaRevisada extends FilaEntrada {
   estado: EstadoFilaImport;
   errores: { campo: string; mensaje: string }[];
   avisos: { campo?: string; mensaje: string }[];
-  existe?: { id: number; nombre: string; cargo: string | null; activo: boolean };
+  existe?: { id: number; nombre: string; cargo: string | null; activo: boolean; area: AreaLista };
+  /** En qué lista queda con el cargo del archivo (o el de por defecto). */
+  lista?: AreaLista;
   duplicadaDe?: number;
 }
 
@@ -45,17 +48,28 @@ export interface HojaLeida {
   indice: number;
   nombre: string;
   encabezados: string[];
-  /** Filas de datos tal como vienen (texto), con su número de fila en la hoja. */
-  filas: { fila: number; celdas: string[] }[];
+  /** Filas de personas (texto), con su número de fila en la hoja y el grupo (entidad) bajo el que venían. */
+  filas: FilaPersona[];
+  /** Filas que no se toman como personas (títulos, totales, notas), para que RRHH pueda rescatarlas. */
+  saltadas: FilaSaltada[];
+  grupos: string[];
   mapa: (string | null)[];
   usar: boolean;
 }
 
+type AreaLista = 'SEGURIDAD' | 'ADMINISTRATIVO';
+
 interface ContextoRevision {
   hoy: string;
-  cargosSeguridad: Map<string, string>;
-  cargosAdministrativos: Set<string>;
+  /** Catálogo cargo → área, con el nombre normalizado como clave. */
+  cargos: Map<string, { nombre: string; area: AreaLista }>;
+  cargoDefecto: string | null;
   personalizados: Map<string, CampoImport>;
+}
+
+/** Área de un cargo según el catálogo; sin cargo o fuera del catálogo, SEGURIDAD. */
+function areaDe(cargos: ContextoRevision['cargos'], cargo: string | null | undefined): AreaLista {
+  return (cargo ? cargos.get(normalizar(cargo))?.area : undefined) ?? 'SEGURIDAD';
 }
 
 /** Importar guardias desde un Excel o CSV: lee, empareja columnas (IA o por nombres), arma el borrador y crea las fichas en masa. No toca Drive. */
@@ -104,32 +118,34 @@ export class PadronImportarService {
     try {
       const matrices = ext === 'csv' || ext === 'txt' ? this.hojasDeCsv(archivo.buffer) : await this.hojasDeExcel(archivo.buffer);
       const campos = await this.camposDisponibles(actor.companyId);
+      const conIA = this.vertex.estaConfigurado();
       const hojas: HojaLeida[] = [];
       let total = 0;
-      matrices.forEach((m, indice) => {
-        const filasUtiles = m.filas.map((celdas, i) => ({ fila: i + 1, celdas })).filter((f) => f.celdas.some((c) => c.trim() !== ''))
-          // Celdas combinadas (p. ej. «Observaciones: ninguna» a lo ancho) repiten el mismo texto en varias columnas: no es una persona.
-          .filter((f) => { const llenas = f.celdas.filter((c) => c.trim() !== ''); return !(llenas.length >= 3 && llenas.every((c) => c === llenas[0])); });
-        if (filasUtiles.length === 0) return;
-        const posEnc = detectarFilaEncabezado(filasUtiles.map((f) => f.celdas), campos.personalizados);
-        const encRaw = filasUtiles[posEnc].celdas;
-        const ancho = Math.min(MAX_COLUMNAS, Math.max(encRaw.length, ...filasUtiles.slice(posEnc + 1, posEnc + 40).map((f) => f.celdas.length)));
-        const encabezados = Array.from({ length: ancho }, (_, c) => (encRaw[c] ?? '').trim() || `Columna ${c + 1}`);
-        const filas = filasUtiles.slice(posEnc + 1).map((f) => ({ fila: f.fila, celdas: Array.from({ length: ancho }, (_, c) => f.celdas[c] ?? '') }));
-        if (filas.length === 0) return;
-        total += filas.length;
-        const columnas: ColumnaLeida[] = encabezados.map((e, c) => ({ indice: c, encabezado: e, muestras: filas.slice(0, 15).map((f) => f.celdas[c]).filter((x) => x.trim() !== '') }));
-        const mapa = emparejarColumnas(columnas, campos.personalizados);
-        hojas.push({ indice, nombre: m.nombre, encabezados, filas, mapa, usar: false });
-      });
-      if (hojas.length === 0) throw new BadRequestException('No se encontraron filas con datos en el archivo.');
-      if (total > MAX_FILAS) throw new BadRequestException(`El archivo tiene más de ${MAX_FILAS} filas, que es el máximo. Divídelo en partes.`);
+      for (const [indice, m] of matrices.entries()) {
+        let armada = armarHoja(m.filas, campos.personalizados);
+        // Las filas que pueden ser persona o título de grupo se le preguntan a la IA; sin respuesta quedan como las dejaron las reglas.
+        if (conIA && armada.dudosas.length && indice < 6) {
+          const decisiones = await this.filasConIA(actor, m.nombre, armada.dudosas);
+          if (decisiones.size) armada = armarHoja(m.filas, campos.personalizados, decisiones);
+        }
+        if (armada.filas.length === 0) continue;
+        total += armada.filas.length;
+        const columnas: ColumnaLeida[] = armada.encabezados.map((e, c) => ({
+          indice: c,
+          encabezado: /^Columna \d+$/.test(e) ? '' : e,
+          muestras: armada.filas.slice(0, 15).map((f) => f.celdas[c]).filter((x) => x.trim() !== ''),
+        }));
+        const mapa = ajustarMapa(emparejarColumnas(columnas, campos.personalizados), armada.encabezados, armada.filas);
+        hojas.push({ indice, nombre: m.nombre, encabezados: armada.encabezados, filas: armada.filas, saltadas: armada.saltadas, grupos: armada.grupos, mapa, usar: false });
+      }
+      if (hojas.length === 0) throw new BadRequestException('No se encontraron filas con personas en el archivo.');
+      if (total > MAX_FILAS) throw new BadRequestException(`El archivo tiene más de ${MAX_FILAS} personas, que es el máximo. Divídelo en partes.`);
 
       // La IA identifica las columnas; si no está disponible o falla, queda el emparejamiento por nombres y por la forma del dato.
       const validos = new Set<string>([...CAMPOS_FIJOS_IMPORT, ...CAMPOS_NOMBRE_JUNTO, ...campos.personalizados].map((c) => c.clave));
       let usadaIA = false;
       let ia: 'no-disponible' | 'usada' | 'fallo' = 'no-disponible';
-      if (this.vertex.estaConfigurado()) {
+      if (conIA) {
         ia = 'fallo';
         for (const h of hojas.slice(0, 6)) {
           const mapaIA = await this.mapaConIA(actor, h, campos, validos);
@@ -156,7 +172,40 @@ export class PadronImportarService {
     }
   }
 
-  private async hojasDeExcel(buffer: Buffer): Promise<{ nombre: string; filas: string[][] }[]> {
+  /** Filas dudosas (una sola cosa escrita): ¿nombre de persona, título de grupo u otra cosa? Solo viaja ese texto, con las cifras ocultas. */
+  private async filasConIA(
+    actor: { companyId: number; userId: number },
+    hoja: string,
+    dudosas: { fila: number; texto: string }[],
+  ): Promise<Map<number, DecisionFila>> {
+    const sistema = [
+      'Ayudas a Recursos Humanos de una empresa de seguridad en Ecuador a leer una lista de guardias en Excel.',
+      'Te paso filas que tienen una sola cosa escrita. Di para cada una si es el nombre de una persona ("persona"), el título de un grupo de guardias',
+      'como una entidad, cliente o lugar de trabajo ("grupo"), o una nota, firma o total ("nota").',
+      'Responde SOLO con JSON: {"filas": {"12": "grupo", "15": "persona"}} con el número de fila como clave.',
+    ].join('\n');
+    const mensaje = JSON.stringify({ hoja, filas: dudosas.slice(0, 40).map((d) => ({ fila: d.fila, texto: enmascararMuestra(d.texto).slice(0, 60) })) });
+    try {
+      const r = await this.vertex.sendChat(sistema, [], mensaje, {
+        nivel: 'ligero',
+        maxOutputTokens: 900,
+        registro: {
+          agenteClave: 'rrhh-importar-guardias',
+          agenteNombre: 'Importador de guardias desde Excel',
+          area: 'RRHH',
+          accion: 'Revisando filas dudosas de un Excel',
+          companyId: actor.companyId,
+          userId: actor.userId,
+        },
+      });
+      return leerRespuestaFilas(r.reply, new Set(dudosas.map((d) => d.fila)));
+    } catch (err) {
+      this.logger.warn(`Importar guardias: la IA no pudo revisar las filas dudosas (${(err as Error).message}); quedan las reglas.`);
+      return new Map();
+    }
+  }
+
+  private async hojasDeExcel(buffer: Buffer): Promise<{ nombre: string; filas: FilaHoja[] }[]> {
     // exceljs se carga al usarlo: pesa y solo lo necesita esta pantalla.
     const ExcelJS = (await import('exceljs')).default;
     const libro = new ExcelJS.Workbook();
@@ -165,27 +214,37 @@ export class PadronImportarService {
     } catch {
       throw new BadRequestException('No se pudo abrir el archivo. Comprueba que sea un .xlsx válido y sin contraseña.');
     }
-    const salida: { nombre: string; filas: string[][] }[] = [];
+    const salida: { nombre: string; filas: FilaHoja[] }[] = [];
     libro.eachSheet((ws) => {
       if (ws.state && ws.state !== 'visible') return;
-      const filas: string[][] = [];
-      const maxFila = Math.min(ws.rowCount, MAX_FILAS + 40);
+      const filas: FilaHoja[] = [];
+      const maxFila = Math.min(ws.rowCount, MAX_FILAS * 2);
       const maxCol = Math.min(ws.columnCount, MAX_COLUMNAS);
       for (let r = 1; r <= maxFila; r++) {
         const fila = ws.getRow(r);
         const celdas: string[] = [];
-        for (let c = 1; c <= maxCol; c++) celdas.push(celdaATexto(fila.getCell(c).value));
-        filas.push(celdas);
+        let combinada = false;
+        for (let c = 1; c <= maxCol; c++) {
+          const celda = fila.getCell(c);
+          // Una celda combinada a lo ancho repetiría el texto en cada columna: solo cuenta la primera.
+          // (Combinada hacia abajo, como una entidad para varios guardias, sí se repite en cada fila.)
+          if (celda.isMerged && Number(celda.master.col) !== Number(celda.col)) { combinada = true; celdas.push(''); continue; }
+          celdas.push(celdaATexto(celda.value));
+        }
+        if (celdas.some((c) => c !== '')) filas.push({ fila: r, celdas, combinada });
       }
       salida.push({ nombre: ws.name, filas });
     });
     return salida;
   }
 
-  private hojasDeCsv(buffer: Buffer): { nombre: string; filas: string[][] }[] {
+  private hojasDeCsv(buffer: Buffer): { nombre: string; filas: FilaHoja[] }[] {
     let texto = buffer.toString('utf8');
-    if (texto.includes('�')) texto = buffer.toString('latin1');
-    return [{ nombre: 'Archivo CSV', filas: leerCsv(texto).map((f) => f.slice(0, MAX_COLUMNAS)) }];
+    if (texto.includes('\uFFFD')) texto = buffer.toString('latin1');
+    const filas = leerCsv(texto)
+      .map((f, i) => ({ fila: i + 1, celdas: f.slice(0, MAX_COLUMNAS) }))
+      .filter((f) => f.celdas.some((c) => c !== ''));
+    return [{ nombre: 'Archivo CSV', filas }];
   }
 
   private combinarMapas(ia: (string | null)[], heuristico: (string | null)[]): (string | null)[] {
@@ -243,7 +302,7 @@ export class PadronImportarService {
   /** Arma el borrador a partir de las hojas elegidas y su emparejamiento de columnas. */
   async borrador(
     actor: { companyId: number; userId: number },
-    hojas: { nombre: string; mapa: (string | null)[]; filas: { fila: number; celdas: string[] }[] }[],
+    hojas: { nombre: string; mapa: (string | null)[]; filas: FilaPersona[] }[],
   ): Promise<{ filas: FilaRevisada[] }> {
     if (!Array.isArray(hojas) || hojas.length === 0) throw new BadRequestException('Elige al menos una hoja para importar.');
     const entrada: FilaEntrada[] = [];
@@ -266,6 +325,9 @@ export class PadronImportarService {
         if (sueltos.apellidos) v.apellidos = sueltos.apellidos.join(' ');
         if (sueltos.nombres) v.nombres = sueltos.nombres.join(' ');
         if (Object.keys(v).length === 0) continue;
+        // Una columna de entidad del propio archivo manda sobre el título del bloque.
+        const grupo = v.grupo || String(f.grupo ?? '').trim();
+        if (grupo) v.grupo = grupo;
         entrada.push({ n: n++, fila: f.fila, hoja: h.nombre, valores: v, incluir: true, accion: 'ACTUALIZAR_VACIOS' });
       }
     }
@@ -280,8 +342,8 @@ export class PadronImportarService {
     const campos = await this.camposDisponibles(companyId);
     return {
       hoy: hoyEcuadorDia(),
-      cargosSeguridad: new Map(cargos.filter((c) => c.area === 'SEGURIDAD').map((c) => [normalizar(c.nombre), c.nombre])),
-      cargosAdministrativos: new Set(cargos.filter((c) => c.area !== 'SEGURIDAD').map((c) => normalizar(c.nombre))),
+      cargos: new Map(cargos.map((c) => [normalizar(c.nombre), { nombre: c.nombre, area: c.area === 'ADMINISTRATIVO' ? 'ADMINISTRATIVO' : 'SEGURIDAD' }])),
+      cargoDefecto: cargos.find((c) => c.area === 'SEGURIDAD' && normalizar(c.nombre) === 'guardia')?.nombre ?? null,
       personalizados: new Map(campos.personalizados.map((c) => [c.clave, c])),
     };
   }
@@ -323,14 +385,13 @@ export class PadronImportarService {
     v.cargo = '';
     if (cargo) {
       const n = normalizar(cargo);
-      let hallado = ctx.cargosSeguridad.get(n);
+      let hallado = ctx.cargos.get(n)?.nombre;
       if (!hallado) {
-        // «Guardia de seguridad», «Guardias»… se leen como el cargo del catálogo que empieza igual.
-        const candidato = [...ctx.cargosSeguridad.entries()].find(([k]) => n === k || n.startsWith(`${k} `) || n === `${k}s` || n.startsWith(`${k}s `));
-        hallado = candidato?.[1];
+        // «Guardia de seguridad», «Guardias»… se leen como el cargo de seguridad del catálogo que empieza igual.
+        const candidato = [...ctx.cargos.entries()].find(([k, c]) => c.area === 'SEGURIDAD' && (n.startsWith(`${k} `) || n === `${k}s` || n.startsWith(`${k}s `)));
+        hallado = candidato?.[1].nombre;
       }
       if (hallado) v.cargo = hallado;
-      else if (ctx.cargosAdministrativos.has(n)) { v.cargo = cargo; err('cargo', `«${cargo}» es un cargo administrativo: aquí solo se importa personal de seguridad.`); }
       else { v.cargo = cargo; err('cargo', `El cargo «${cargo}» no está en el catálogo. Corrígelo o créalo en Configuración → Cargos y áreas.`); }
     }
 
@@ -386,6 +447,7 @@ export class PadronImportarService {
     v.estadoCivil = civil === null ? '' : civil === 'ambiguo' ? txt('estadoCivil') : civil;
     if (civil === 'ambiguo') err('estadoCivil', `Estado civil no reconocido: «${txt('estadoCivil')}».`);
     v.lugarResidencia = txt('lugarResidencia').slice(0, 120);
+    v.grupo = txt('grupo').slice(0, 120);
 
     // Campos personalizados de la ficha
     for (const [clave, def] of ctx.personalizados) {
@@ -423,8 +485,8 @@ export class PadronImportarService {
       // Cédulas ya en el sistema (por cédula o por la clave con la que RRHH conoce a la persona).
       const cedulas = [...new Set(revisadas.filter((r) => r.valores.cedula && !r.errores.some((e) => e.campo === 'cedula')).map((r) => r.valores.cedula))];
       const existentes = cedulas.length
-        ? await this.prisma.$queryRaw<{ id: number; nombre: string; cargo: string | null; activo: boolean; cedula: string | null; claveRrhh: string | null }[]>`
-            SELECT "id", "nombre", "cargo", "activo", "cedula", "claveRrhh" FROM "OpGuardia"
+        ? await this.prisma.$queryRaw<{ id: number; nombre: string; cargo: string | null; activo: boolean; cedula: string | null; claveRrhh: string | null; areaOrg: string | null }[]>`
+            SELECT "id", "nombre", "cargo", "activo", "cedula", "claveRrhh", "areaOrg" FROM "OpGuardia"
              WHERE "companyId" = ${actor.companyId} AND ("cedula" = ANY(${cedulas}::text[]) OR "claveRrhh" = ANY(${cedulas}::text[]))`
         : [];
       const porCedula = new Map<string, (typeof existentes)[number]>();
@@ -436,6 +498,7 @@ export class PadronImportarService {
       const primera = new Map<string, number>();
       for (const r of revisadas) {
         const sinCedulaValida = r.errores.some((e) => e.campo === 'cedula') || !r.valores.cedula;
+        r.lista = areaDe(ctx.cargos, r.valores.cargo || ctx.cargoDefecto);
         if (!r.incluir) { r.estado = 'EXCLUIDA'; continue; }
         // Una persona que YA está en el sistema no necesita nombre en el archivo (p. ej. una lista de solo cédula + Nivel I): no se bloquea por eso.
         if (!sinCedulaValida && porCedula.has(r.valores.cedula) && r.errores.length && r.errores.every((e) => (e.campo === 'apellidos' || e.campo === 'nombres') && /^Faltan /.test(e.mensaje))) r.errores = [];
@@ -449,7 +512,7 @@ export class PadronImportarService {
         const ya = porCedula.get(r.valores.cedula);
         if (ya) {
           r.estado = 'EXISTE';
-          r.existe = { id: ya.id, nombre: ya.nombre, cargo: ya.cargo, activo: ya.activo };
+          r.existe = { id: ya.id, nombre: ya.nombre, cargo: ya.cargo, activo: ya.activo, area: ya.areaOrg === 'ADMINISTRATIVO' ? 'ADMINISTRATIVO' : 'SEGURIDAD' };
           if (!ya.activo) r.avisos.push({ mensaje: 'Esta persona figura como fuera (ya salió).' });
         } else {
           const nombre = formatNombrePersona(r.valores.apellidos, r.valores.nombres);
@@ -466,10 +529,9 @@ export class PadronImportarService {
 
   // ───────────────────────────── Paso 4: crear las fichas ─────────────────────────────
 
-  async crear(actor: { companyId: number; userId: number }, filas: FilaEntrada[]) {
+  async crear(actor: { companyId: number; userId: number }, filas: FilaEntrada[], guardarGrupo = true) {
     const revisadas = await this.revisar(actor, filas);
-    const cargos = await this.core.listarCargos(actor.companyId, true);
-    const cargoDefecto = cargos.find((c) => c.area === 'SEGURIDAD' && normalizar(c.nombre) === 'guardia')?.nombre ?? null;
+    const ctx = await this.contexto(actor.companyId);
 
     type Detalle = { n: number; fila: number; hoja: string; nombre: string; mensaje: string };
     const resumen = {
@@ -495,7 +557,7 @@ export class PadronImportarService {
     const aplicar = async (lote: FilaRevisada[]): Promise<Res[]> => {
       const resultados: Res[] = [];
       await this.prisma.$transaction(async (tx) => {
-        for (const r of lote) resultados.push(await this.guardarFila(tx as unknown as PrismaService, actor, r, cargoDefecto));
+        for (const r of lote) resultados.push(await this.guardarFila(tx as unknown as PrismaService, actor, r, ctx, guardarGrupo));
       }, { timeout: 60_000 });
       return resultados;
     };
@@ -533,7 +595,8 @@ export class PadronImportarService {
     tx: PrismaService,
     actor: { companyId: number; userId: number },
     r: FilaRevisada,
-    cargoDefecto: string | null,
+    ctx: ContextoRevision,
+    guardarGrupo: boolean,
   ): Promise<'creada' | 'actualizada' | 'sinCambios'> {
     const v = r.valores;
     const nombre = formatNombrePersona(v.apellidos, v.nombres);
@@ -548,15 +611,17 @@ export class PadronImportarService {
     const telFicha: Record<string, string> = v.telefono ? { telefono: v.telefono } : {};
     const mailFicha: Record<string, string> = v.correo ? { email: v.correo } : {};
     const ingresoFicha: Record<string, string> = v.fechaIngreso ? { fecha_ingreso: v.fechaIngreso } : {};
+    // El grupo del archivo (entidad) queda como nota de la ficha: es un dato informativo, no una asignación a un puesto.
+    const nota = guardarGrupo && v.grupo ? `Grupo en el archivo: ${v.grupo}` : null;
 
     if (r.estado === 'NUEVO') {
-      const cargo = v.cargo || cargoDefecto;
+      const cargo = v.cargo || ctx.cargoDefecto;
       const vence = v.ultimoEntrenamiento ? sumarMesesDia(v.ultimoEntrenamiento, MESES_VIGENCIA_ENTRENAMIENTO) : null;
       const fila = await tx.$queryRaw<{ id: number }[]>`
         INSERT INTO "OpGuardia" ("companyId", "cedula", "claveRrhh", "nombre", "telefono", "correo", "fechaIngreso", "origen", "creadoPor", "cargo", "areaOrg",
-                                 "sexo", "estadoCivil", "lugarResidencia", "ultimoEntrenamiento", "entrenamientoVence", "nivelI", "nivelII", "bachiller", "nivelIFecha", "nivelIIFecha")
-        VALUES (${actor.companyId}, ${v.cedula}, ${v.cedula}, ${nombre}, ${v.telefono || null}, ${v.correo || null}, ${dia('fechaIngreso')}::date, 'IMPORTADO', ${actor.userId}, ${cargo}, 'SEGURIDAD',
-                ${v.sexo || null}, ${v.estadoCivil || null}, ${v.lugarResidencia || null}, ${dia('ultimoEntrenamiento')}::date, ${vence}::date, ${lo('nivelI')}, ${lo('nivelII')}, ${lo('bachiller')}, ${dia('nivelIFecha')}::date, ${dia('nivelIIFecha')}::date)
+                                 "sexo", "estadoCivil", "lugarResidencia", "ultimoEntrenamiento", "entrenamientoVence", "nivelI", "nivelII", "bachiller", "nivelIFecha", "nivelIIFecha", "notas")
+        VALUES (${actor.companyId}, ${v.cedula}, ${v.cedula}, ${nombre}, ${v.telefono || null}, ${v.correo || null}, ${dia('fechaIngreso')}::date, 'IMPORTADO', ${actor.userId}, ${cargo}, ${areaDe(ctx.cargos, cargo)},
+                ${v.sexo || null}, ${v.estadoCivil || null}, ${v.lugarResidencia || null}, ${dia('ultimoEntrenamiento')}::date, ${vence}::date, ${lo('nivelI')}, ${lo('nivelII')}, ${lo('bachiller')}, ${dia('nivelIFecha')}::date, ${dia('nivelIIFecha')}::date, ${nota})
         RETURNING "id"`;
       await tx.$executeRaw`
         INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "cargo") VALUES (${actor.companyId}, ${fila[0].id}, ${dia('fechaIngreso')}::date, ${cargo})`;
@@ -578,7 +643,7 @@ export class PadronImportarService {
     // Ya existe: se completa lo vacío o se pisa con lo del archivo (nunca se borra un dato por una celda vacía).
     const todo = r.accion === 'ACTUALIZAR_TODO';
     const actual = (await tx.$queryRaw<Record<string, unknown>[]>`
-      SELECT "id", "nombre", "cedula", "claveRrhh", "telefono", "correo", "cargo", "sexo", "estadoCivil", "lugarResidencia", "nivelI", "nivelII", "bachiller",
+      SELECT "id", "nombre", "cedula", "claveRrhh", "telefono", "correo", "cargo", "areaOrg", "sexo", "estadoCivil", "lugarResidencia", "nivelI", "nivelII", "bachiller", "notas",
              to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", to_char("ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento",
              to_char("entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence", to_char("nivelIFecha", 'YYYY-MM-DD') AS "nivelIFecha", to_char("nivelIIFecha", 'YYYY-MM-DD') AS "nivelIIFecha"
         FROM "OpGuardia" WHERE "id" = ${r.existe!.id} AND "companyId" = ${actor.companyId} FOR UPDATE`)[0];
@@ -598,6 +663,12 @@ export class PadronImportarService {
     const telefono = decide(actual.telefono as string | null, v.telefono || null);
     const correo = decide(actual.correo as string | null, v.correo || null);
     const cargo = decide(actual.cargo as string | null, v.cargo || null);
+    // El área sale siempre del catálogo de cargos (como en la ficha): si no, alguien de Gerencia quedaría en Guardias.
+    let areaOrg = (actual.areaOrg as string | null) ?? 'SEGURIDAD';
+    if (cargo !== (actual.cargo as string | null) || (v.cargo && cargo === v.cargo)) {
+      const area = areaDe(ctx.cargos, cargo);
+      if (area !== areaOrg) { areaOrg = area; cambios++; }
+    }
     const sexo = decide(actual.sexo as string | null, v.sexo || null);
     const estadoCivil = decide(actual.estadoCivil as string | null, v.estadoCivil || null);
     const lugar = decide(actual.lugarResidencia as string | null, v.lugarResidencia || null);
@@ -610,6 +681,10 @@ export class PadronImportarService {
     const antesEntrena = actual.ultimoEntrenamiento as string | null;
     const ultimoEntrenamiento = decide(antesEntrena, dia('ultimoEntrenamiento'));
     const vence = ultimoEntrenamiento && ultimoEntrenamiento !== antesEntrena ? sumarMesesDia(ultimoEntrenamiento, MESES_VIGENCIA_ENTRENAMIENTO) : (actual.entrenamientoVence as string | null);
+
+    // Las notas son texto libre de RRHH: el grupo solo se anota si estaban vacías (nunca se pisan).
+    const notasActuales = actual.notas as string | null;
+    const notas = !notasActuales?.trim() && nota ? (cambios++, nota) : notasActuales;
 
     // Ficha: se mezclan los campos personalizados, el teléfono y el correo.
     const ficha = await tx.guardiaFichaPersonal.findUnique({ where: { companyId_cedula: { companyId: actor.companyId, cedula: clave } }, select: { camposPersonalizados: true } });
@@ -627,9 +702,9 @@ export class PadronImportarService {
 
     if (cambios === 0 && cambiosFicha === 0) return 'sinCambios';
     await tx.$executeRaw`
-      UPDATE "OpGuardia" SET "nombre" = ${finalNombre}, "telefono" = ${telefono}, "correo" = ${correo}, "cargo" = ${cargo}, "sexo" = ${sexo}, "estadoCivil" = ${estadoCivil},
+      UPDATE "OpGuardia" SET "nombre" = ${finalNombre}, "telefono" = ${telefono}, "correo" = ${correo}, "cargo" = ${cargo}, "areaOrg" = ${areaOrg}, "sexo" = ${sexo}, "estadoCivil" = ${estadoCivil},
              "lugarResidencia" = ${lugar}, "bachiller" = ${bachiller}, "nivelI" = ${nivelI}, "nivelII" = ${nivelII}, "nivelIFecha" = ${nivelIFecha}::date, "nivelIIFecha" = ${nivelIIFecha}::date,
-             "fechaIngreso" = ${fechaIngreso}::date, "ultimoEntrenamiento" = ${ultimoEntrenamiento}::date, "entrenamientoVence" = ${vence}::date, "actualizadoEn" = now()
+             "fechaIngreso" = ${fechaIngreso}::date, "ultimoEntrenamiento" = ${ultimoEntrenamiento}::date, "entrenamientoVence" = ${vence}::date, "notas" = ${notas}, "actualizadoEn" = now()
        WHERE "id" = ${r.existe!.id} AND "companyId" = ${actor.companyId}`;
     if (fechaIngreso !== (actual.fechaIngreso as string | null)) {
       await tx.$executeRaw`

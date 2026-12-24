@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Eye, FileSpreadsheet, Wallet } from 'lucide-react';
+import { Eye, Wallet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
@@ -11,7 +11,7 @@ import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { getCuentasPorPagar, getCuentasPorPagarExcel, type CuentasPorPagar, type Gasto } from '../../services/contabilidad-gastos.service';
 import { ESTADO_PAGO_COLOR, ESTADO_PAGO_LABEL, situacionVencimiento } from '../../utils/gastos';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
-import { descargarBlob } from '../../utils/archivos';
+import ExportTableButton, { tablaExportar } from '../common/ExportTableButton';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 
 const num = { textAlign: 'right', fontFamily: 'monospace' } as const;
@@ -34,7 +34,6 @@ export default function CuentasPorPagarTab({
   const [datos, setDatos] = useState<CuentasPorPagar | null>(null);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
-  const [bajando, setBajando] = useState(false);
 
   useEffect(() => {
     getCuentasPorPagar().then((d) => { setDatos(d); setError(''); }).catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las cuentas por pagar. Inténtalo de nuevo.')));
@@ -60,10 +59,6 @@ export default function CuentasPorPagarTab({
     return q ? cf.filas.filter((g) => sinTildes(`${g.proveedorNombre} ${g.numero}`).includes(q)) : cf.filas;
   }, [cf.filas, busqueda]);
 
-  async function excel() {
-    setBajando(true);
-    try { descargarBlob(await getCuentasPorPagarExcel(), `cuentas_por_pagar_${datos?.hoy ?? ''}.xlsx`); } catch { setError('No se pudo generar el Excel. Inténtalo de nuevo.'); } finally { setBajando(false); }
-  }
 
   if (!datos) return <div style={{ marginTop: 16 }}><ErrorBanner mensaje={error} />{!error && <div className="loading-state">Cargando...</div>}</div>;
   const t = datos.totales;
@@ -86,9 +81,27 @@ export default function CuentasPorPagarTab({
 
       <div className="dash-barra" style={{ justifyContent: 'space-between' }}>
         <h4 style={{ margin: 0 }}>Por proveedor</h4>
-        <button type="button" className="btn-secondary" onClick={excel} disabled={bajando} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <FileSpreadsheet size={15} /> {bajando ? 'Generando…' : 'Descargar Excel'}
-        </button>
+        <ExportTableButton
+          etiqueta="Descargar"
+          titulo="Cuentas por pagar"
+          otrasTablas={[
+            tablaExportar('Por proveedor', datos.proveedores, [
+              ['Proveedor', (p) => p.proveedorNombre], ['RUC o cédula', (p) => p.proveedorIdentificacion], ['Documentos', (p) => p.documentos],
+              ['Vencido', (p) => p.vencido], ['Por vencer', (p) => p.porVencer], ['Saldo', (p) => p.saldo],
+              ['Próximo vencimiento', (p) => (p.venceProximo ? textoDia(p.venceProximo) : '')],
+            ]),
+            tablaExportar('Documentos pendientes', filas, [
+              ['Proveedor', (g) => g.proveedorNombre], ['Empresa', (g) => empresaCorta(g.emisorNombre)], ['Número', (g) => g.numero],
+              ['Emisión', (g) => textoDia(g.fechaEmision)], ['Vence', (g) => (g.fechaVencimiento ? textoDia(g.fechaVencimiento) : '')],
+              ['Total', (g) => g.total], ['Saldo', (g) => g.saldo], ['Estado', (g) => ESTADO_PAGO_LABEL[g.estadoPago]],
+            ]),
+          ]}
+          documento={{
+            nombre: 'Informe completo',
+            detalle: 'El informe de cuentas por pagar ya armado, con sus totales y la antigüedad.',
+            excel: async () => ({ blob: await getCuentasPorPagarExcel(), nombre: `cuentas_por_pagar_${datos.hoy}.xlsx` }),
+          }}
+        />
       </div>
       <div className="tasks-table-wrapper" style={{ flexShrink: 0 }}>
         <table className="tasks-table">

@@ -1,0 +1,145 @@
+/* «Configurar campos de la ficha» (2026-12-24): espejo de la ficha, mismos bordes, fondos y pestañas (ver ficha-persona.css). */
+.cfc .modal-header { align-items: flex-start; }
+.cfc-sub { margin: 2px 0 0 25px; font-size: 0.8rem; color: #64748b; font-weight: 600; }
+.cfc-cuerpo-modal { display: flex; flex-direction: column; gap: 12px; }
+.cfc-intro { margin: 0; font-size: 0.84rem; color: #475569; line-height: 1.45; }
+.cfc-leyenda { display: flex; flex-wrap: wrap; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.76rem; color: #64748b; }
+.cfc-leyenda svg { color: #94a3b8; }
+
+.cfc-barra { position: sticky; top: -24px; z-index: 6; display: flex; align-items: center; gap: 10px; background: #fff; border-bottom: 1px solid #e2e8f0; margin: 0 -4px; padding: 0 4px; }
+.cfc-barra .ficha-nav.cfc-nav { position: static; border-bottom: 0; flex: 1 1 auto; min-width: 0; margin: 0; }
+.cfc-btn-previa { flex: 0 0 auto; display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.8rem; white-space: nowrap; }
+.cfc-btn-previa[aria-pressed="true"] { background: rgba(18, 55, 95, 0.09); color: var(--azul-claro); border-color: transparent; }
+
+.cfc-cuerpo { display: grid; grid-template-columns: minmax(0, 1fr); gap: 16px; align-items: start; }
+.cfc-cuerpo--previa { grid-template-columns: minmax(0, 1fr) 330px; }
+.cfc-grupos { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+
+/* Sección: misma tarjeta que en la ficha. */
+.cfc-grupo { border: 1px solid #dfe6ee; border-radius: 14px; background: #f8fafc; padding: 14px 16px 14px; }
+.cfc-grupo--sub { margin-top: -6px; background: #fff; border-style: solid; }
+.cfc-grupo-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.cfc-grupo-cab h4 { margin: 0; font-size: 0.95rem; color: var(--azul-oscuro); }
+.cfc-grupo--sub .cfc-grupo-cab h4 { font-size: 0.86rem; }
+.cfc-grupo-cuenta { font-size: 0.74rem; color: #94a3b8; font-weight: 600; }
+.cfc-grupo-ayuda { margin: 2px 0 0; font-size: 0.78rem; color: #718096; }
+
+.cfc-lista { list-style: none; margin: 10px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.cfc-lista:empty { display: none; }
+.cfc-lista--propios { min-height: 8px; border-radius: 10px; transition: background 0.15s, outline-color 0.15s; outline: 2px dashed transparent; outline-offset: 3px; }
+.cfc-lista--arrastre { outline-color: #cbd5e1; }
+.cfc-lista--soltar { outline-color: var(--azul-claro); background: rgba(18, 55, 95, 0.04); }
+
+.cfc-fila { position: relative; display: flex; align-items: center; gap: 10px; min-height: 46px; padding: 7px 10px 7px 10px; background: #fff; border: 1px solid #e2e8f0; border-radius: 10px; }
+.cfc-fila--sistema { background: #f1f5f9; border-color: #e2e8f0; }
+.cfc-fila--oculta .cfc-nombre { color: #94a3b8; text-decoration: line-through; text-decoration-color: #cbd5e1; }
+.cfc-fila--campo { cursor: grab; transition: box-shadow 0.15s, border-color 0.15s; }
+.cfc-fila--campo:hover { border-color: #b8c4d3; box-shadow: 0 1px 3px rgba(16, 15, 49, 0.08); }
+.cfc-fila--arrastrando { opacity: 0.45; }
+.cfc-fila--soltar-antes::before, .cfc-fila--soltar-despues::after { content: ''; position: absolute; left: 6px; right: 6px; height: 3px; border-radius: 3px; background: var(--azul-claro); }
+.cfc-fila--soltar-antes::before { top: -5px; }
+.cfc-fila--soltar-despues::after { bottom: -5px; }
+.cfc-fila--edicion { display: block; padding: 12px 14px; border-color: var(--azul-claro); box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.08); cursor: default; }
+
+.cfc-candado { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; border-radius: 7px; background: #e2e8f0; color: #64748b; }
+.cfc-asa { flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center; width: 24px; height: 24px; color: #94a3b8; border-radius: 6px; }
+.cfc-fila--campo:hover .cfc-asa { color: var(--azul-claro); background: #eef2f7; }
+.cfc-fila-texto { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 1px; }
+.cfc-nombre { font-weight: 600; font-size: 0.88rem; color: var(--azul-oscuro); overflow-wrap: anywhere; }
+.cfc-fila--sistema .cfc-nombre { color: #334155; }
+.cfc-ast { color: #c53030; margin-left: 3px; }
+.cfc-nota { font-size: 0.74rem; color: #718096; line-height: 1.3; }
+.cfc-tipo { flex: 0 0 auto; font-size: 0.7rem; font-weight: 700; letter-spacing: 0.03em; text-transform: uppercase; color: #475569; background: #eef2f7; border-radius: 999px; padding: 3px 9px; white-space: nowrap; }
+.cfc-fila--sistema .cfc-tipo { background: #e2e8f0; color: #64748b; }
+.cfc-tipo-movil { display: none; }
+.cfc-acciones { flex: 0 0 auto; display: flex; align-items: center; gap: 2px; }
+
+.cfc-btn-icono { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; border: 0; border-radius: 8px; background: none; color: #475569; cursor: pointer; }
+.cfc-btn-icono:hover:not(:disabled) { background: #eef2f7; color: var(--azul-claro); }
+.cfc-btn-icono--peligro { color: #c53030; }
+.cfc-btn-icono--peligro:hover:not(:disabled) { background: #fff5f5; color: #9b2c2c; }
+.cfc-btn-icono:disabled { opacity: 0.3; cursor: default; }
+.cfc-btn-icono:focus-visible, .cfc-btn-ojo:focus-visible, .cfc-agregar:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 1px; }
+/* Las flechas solo se ven al pasar el mouse o con el teclado; en el celular, siempre (allí no se arrastra). */
+.cfc-flecha, .cfc-flecha:disabled { opacity: 0; }
+.cfc-fila--campo:hover .cfc-flecha, .cfc-fila--campo:focus-within .cfc-flecha { opacity: 1; }
+.cfc-fila--campo:hover .cfc-flecha:disabled, .cfc-fila--campo:focus-within .cfc-flecha:disabled { opacity: 0.3; }
+
+.cfc-btn-ojo { display: inline-flex; align-items: center; gap: 5px; border: 1px solid #cbd5e1; background: #fff; color: #276749; border-radius: 999px; padding: 4px 10px; font: inherit; font-size: 0.74rem; font-weight: 700; cursor: pointer; white-space: nowrap; }
+.cfc-btn-ojo:hover { border-color: var(--azul-claro); }
+.cfc-btn-ojo--oculto { color: #64748b; background: #f1f5f9; }
+.cfc-chip-check { display: inline-flex; align-items: center; gap: 5px; font-size: 0.74rem; font-weight: 600; color: #475569; cursor: pointer; white-space: nowrap; margin-right: 4px; }
+.cfc-chip-check input { width: 15px; height: 15px; margin: 0; }
+
+.cfc-vacio { padding: 10px 12px; border: 1px dashed #cbd5e1; border-radius: 10px; font-size: 0.8rem; color: #94a3b8; background: #fff; text-align: center; }
+.cfc-agregar { margin-top: 10px; width: 100%; display: inline-flex; align-items: center; justify-content: center; gap: 6px; padding: 9px 12px; border: 1px dashed #a0aec0; border-radius: 10px; background: transparent; color: var(--azul-claro); font: inherit; font-size: 0.84rem; font-weight: 700; cursor: pointer; }
+.cfc-agregar:hover { background: #fff; border-color: var(--azul-claro); border-style: solid; }
+
+/* Formulario en línea (agregar o editar). */
+.cfc-form { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 1fr) minmax(0, 1.2fr); gap: 10px 12px; align-items: end; }
+.cfc-form .form-group { margin: 0; min-width: 0; }
+.cfc-form .form-group label { font-size: 0.76rem; }
+.cfc-form-ancho { grid-column: 1 / -1; }
+.cfc-check { grid-column: 1 / -1; display: flex; align-items: flex-start; gap: 8px; font-size: 0.82rem; color: #2d3748; cursor: pointer; }
+.cfc-check input { width: 16px; height: 16px; margin: 2px 0 0; flex: 0 0 auto; }
+.cfc-check em { font-style: normal; color: #718096; font-size: 0.76rem; }
+.cfc-form-botones { grid-column: 1 / -1; display: flex; justify-content: flex-end; gap: 8px; }
+.cfc-form-botones .auth-btn { display: inline-flex; align-items: center; gap: 6px; }
+
+.cfc-info { display: flex; gap: 12px; align-items: flex-start; padding: 16px 18px; border: 1px solid #dfe6ee; border-radius: 14px; background: #f8fafc; color: #475569; font-size: 0.86rem; line-height: 1.45; }
+.cfc-info svg { flex: 0 0 auto; color: var(--azul-claro); margin-top: 2px; }
+.cfc-info p { margin: 0; }
+
+/* Vista previa: la pestaña como se ve en la ficha, en pequeño. */
+.cfc-previa { position: sticky; top: 36px; border: 1px solid #dfe6ee; border-radius: 14px; background: #fff; padding: 12px 14px 14px; display: flex; flex-direction: column; gap: 10px; max-height: calc(100vh - 260px); overflow: auto; }
+.cfc-previa-cab { margin: 0; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.05em; text-transform: uppercase; color: #94a3b8; }
+.cfc-previa-sec { border: 1px solid #e2e8f0; border-radius: 10px; background: #f8fafc; padding: 10px 10px 4px; }
+.cfc-previa-sub { margin-top: -4px; padding: 0 10px; }
+.cfc-previa-t { display: flex; align-items: center; gap: 6px; margin: 0 0 8px; font-size: 0.8rem; font-weight: 700; color: var(--azul-oscuro); }
+.cfc-previa-t span { width: 12px; height: 12px; border-radius: 4px; background: var(--azul-oscuro); }
+.cfc-previa-subt { grid-column: 1 / -1; margin: 2px 0 6px; padding-bottom: 3px; border-bottom: 1px solid #e2e8f0; font-size: 0.72rem; font-weight: 700; color: var(--azul-oscuro); }
+.cfc-previa-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 0 8px; }
+.cfc-previa-campo { display: flex; flex-direction: column; gap: 3px; margin-bottom: 7px; min-width: 0; }
+.cfc-previa-campo--ancho { grid-column: 1 / -1; }
+.cfc-previa-campo span { font-size: 0.68rem; font-weight: 600; color: #334155; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cfc-previa-campo b { color: #c53030; margin-left: 2px; }
+.cfc-previa-campo i { display: block; height: 18px; border: 1px solid #cbd5e1; border-radius: 6px; background: #fff; }
+.cfc-previa-vacio { grid-column: 1 / -1; font-size: 0.72rem; color: #94a3b8; padding-bottom: 6px; }
+
+@media (max-width: 860px) {
+  .cfc-cuerpo--previa { grid-template-columns: minmax(0, 1fr); }
+  .cfc-previa { position: static; max-height: none; }
+}
+@media (max-width: 640px) {
+  .cfc-leyenda { display: none; }
+  .cfc-barra { gap: 6px; top: -16px; }
+  /* En el celular la vista previa es un botón de solo icono al lado de las pestañas. */
+  .cfc-btn-previa { padding: 6px 9px; }
+  .cfc-btn-previa span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cfc-btn-ojo { padding: 5px 8px; }
+  .cfc-btn-ojo span { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+  .cfc-grupo { padding: 12px 10px; }
+  .cfc-fila { gap: 6px; padding: 7px 6px 7px 10px; }
+  .cfc-fila--campo .cfc-tipo { display: none; }
+  .cfc-tipo-movil { display: block; font-size: 0.72rem; color: #64748b; font-weight: 600; }
+  .cfc-btn-icono { width: 28px; height: 30px; }
+  .cfc-asa { display: none; }
+  .cfc-fila--campo { cursor: default; }
+  .cfc-fila--sistema .cfc-tipo { display: none; }
+  .cfc-fila--sistema .cfc-fila-texto { flex: 1 1 0; }
+  .cfc-chip-check { margin-right: 0; }
+  .cfc-acciones { gap: 0; }
+  .cfc-flecha { opacity: 1; }
+  .cfc-flecha:disabled { opacity: 0.3; }
+  .cfc-form { grid-template-columns: 1fr; }
+  .cfc-form-botones { flex-direction: column-reverse; }
+  .cfc-form-botones button { width: 100%; justify-content: center; }
+}
+
+/* Con la vista previa abierta la lista es más angosta: el nombre va en su propia línea y el tipo y la sección debajo. */
+.cfc-cuerpo--previa .cfc-form { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.cfc-cuerpo--previa .cfc-form-nombre { grid-column: 1 / -1; }
+/* Al agregar no se elige sección (es la de la tarjeta): dos columnas, nombre y tipo. */
+.cfc-form--nuevo { grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); }
+@media (max-width: 640px) { .cfc-form--nuevo { grid-template-columns: 1fr; } }
+@media (max-width: 640px) { .cfc-cuerpo--previa .cfc-form { grid-template-columns: 1fr; } }

@@ -80,7 +80,7 @@ export function useResizableColumns(storageKey: string, columnKeys?: string[]) {
     const anchos = leerGuardado();
     headers.forEach((th, index) => {
       const w = anchos[idDeColumna(index)];
-      if (w && w >= ANCHO_MINIMO) (th as HTMLElement).style.width = `${w}px`;
+      if (w && w >= ANCHO_MINIMO) (th as HTMLElement).style.width = (th as HTMLElement).style.minWidth = `${w}px`;
     });
 
     const limpiadores: (() => void)[] = [];
@@ -106,7 +106,8 @@ export function useResizableColumns(storageKey: string, columnKeys?: string[]) {
       const onMove = (ev: MouseEvent) => {
         arrastro = true;
         const nuevo = Math.max(ANCHO_MINIMO, anchoInicial + (ev.clientX - xInicial));
-        el.style.width = `${nuevo}px`;
+        // minWidth: en las tablas con anchos automáticos (Cacao) el ancho solo no basta para agrandar la columna.
+        el.style.width = el.style.minWidth = `${nuevo}px`;
       };
 
       const onUp = () => {
@@ -159,7 +160,7 @@ export function useResizableColumns(storageKey: string, columnKeys?: string[]) {
       const onDobleClic = (ev: MouseEvent) => {
         ev.preventDefault();
         ev.stopPropagation();
-        el.style.width = '';
+        el.style.width = el.style.minWidth = '';
         const actuales = leerGuardado();
         delete actuales[idDeColumna(index)];
         guardar(actuales);

@@ -3,12 +3,13 @@ import SelectPropio from '../../components/contabilidad/SelectPropio';
 import './gastos.css';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BarChart3, Download, FileCode2, FileMinus, FileSpreadsheet, Hourglass, Percent, ScrollText, UserRound } from 'lucide-react';
+import { BarChart3, Download, FileCode2, FileMinus, Hourglass, Percent, ScrollText, UserRound } from 'lucide-react';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import FiltroFecha from '../../components/common/FiltroFecha';
 import FilterField from '../../components/common/FilterField';
 import { SelectFiltro } from '../../components/contabilidad/dashboardComun';
+import ExportTableButton, { tablaExportar, type TablaExportar } from '../../components/common/ExportTableButton';
 import AtsPanel from '../../components/contabilidad/AtsPanel';
 import AyudaTermino from '../../components/contabilidad/AyudaTermino';
 import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/DashboardBits';
@@ -57,17 +58,9 @@ function Tabla({ children, vacio }: { children: ReactNode; vacio?: string }) {
   );
 }
 
-function BotonExcel({ onClick, ocupado }: { onClick: () => void; ocupado: boolean }) {
-  return (
-    <button type="button" className="btn-secondary" onClick={onClick} disabled={ocupado} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-      <FileSpreadsheet size={15} /> {ocupado ? 'Generando…' : 'Descargar Excel'}
-    </button>
-  );
-}
-
 /**
  * Reportes de Facturación (Contabilidad, Fase 3), dentro del Dashboard como su pestaña «Reportes»: ventas, cartera, estado de cuenta, notas de crédito, retenciones recibidas
- * y el anexo mensual de apoyo para el SRI. Son resúmenes de solo lectura (cada uno con su Excel), por eso llevan columnas fijas
+ * y el anexo mensual de apoyo para el SRI. Son resúmenes de solo lectura (cada uno con su descarga), por eso llevan columnas fijas
  * y no los filtros por columna de las listas editables.
  */
 export default function ReportesPage() {
@@ -81,7 +74,7 @@ export default function ReportesPage() {
   return (
     <div className="dash-pila">
       <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>
-        Lo vendido, lo que se debe, los movimientos de cada cliente y lo que pide el SRI. Cada reporte se baja a Excel.
+        Lo vendido, lo que se debe, los movimientos de cada cliente y lo que pide el SRI. Cada reporte se baja en Excel o PDF.
         {emisores.length > 1 && <> Empresas incluidas: <strong>{todas ? 'todas' : nombres || 'ninguna'}</strong> (se cambian arriba a la derecha; el ATS se presenta por RUC y se elige una).</>}
       </p>
       <PageTabs tabs={PESTANAS} value={pestana} onChange={irA} label="Reportes" />
@@ -113,33 +106,54 @@ function useCarga<T>(pedir: () => Promise<T>, dependencias: unknown[]) {
   return { datos, error, setError };
 }
 
-function useExcel(setError: (m: string) => void) {
-  const [ocupado, setOcupado] = useState(false);
-  const bajar = async (tipo: Parameters<typeof getReporteExcel>[0], params: Record<string, string | undefined>, nombre: string) => {
-    setOcupado(true);
-    try {
-      descargarBlob(await getReporteExcel(tipo, params), `${nombreSeguro(nombre)}.xlsx`);
-    } catch {
-      setError('No se pudo generar el Excel. Inténtalo de nuevo.');
-    } finally { setOcupado(false); }
-  };
-  return { ocupado, bajar };
+/**
+ * «Descargar» de cada reporte: la ventana común. Se puede bajar cualquiera de las tablas que se ven (eligiendo
+ * columnas) o el informe completo que arma el servidor, en Excel o PDF. Los montos van como número.
+ */
+function Descargar({ titulo, tablas, tipo, params, nombre }: {
+  titulo: string;
+  tablas: TablaExportar[];
+  tipo: Parameters<typeof getReporteExcel>[0];
+  params: Record<string, string | undefined>;
+  nombre: string;
+}) {
+  return (
+    <ExportTableButton
+      etiqueta="Descargar"
+      titulo={titulo}
+      otrasTablas={tablas}
+      documento={{
+        nombre: 'Informe completo',
+        detalle: 'El informe ya armado, con sus totales y todas sus hojas.',
+        excel: async () => ({ blob: await getReporteExcel(tipo, params), nombre: `${nombreSeguro(nombre)}.xlsx` }),
+      }}
+    />
+  );
 }
 
 // ───────────── Ventas ─────────────
 function VentasTab() {
   const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
-  const { datos, error, setError } = useCarga<ReporteVentas | null>(
+  const { datos, error } = useCarga<ReporteVentas | null>(
     () => (valido ? getReporteVentas({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve(null)),
     [periodo.desde, periodo.hasta, valido],
   );
-  const excel = useExcel(setError);
   return (
     <div className="dash-pila">
       <div className="dash-barra">
         <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
-        <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('ventas', { desde: periodo.desde, hasta: periodo.hasta }, `ventas_${periodo.desde}_${periodo.hasta}`)} />
+        <Descargar titulo="Ventas" tipo="ventas" params={{ desde: periodo.desde, hasta: periodo.hasta }} nombre={`ventas_${periodo.desde}_${periodo.hasta}`}
+          tablas={[
+            tablaExportar('Por mes', datos?.meses ?? [], [
+              ['Mes', (m) => etiquetaMes(m.mes)], ['Facturas', (m) => m.facturas], ['Base imponible', (m) => m.base], ['IVA', (m) => m.iva],
+              ['Facturado', (m) => m.total], ['Notas de crédito', (m) => m.notasCredito], ['Venta neta', (m) => m.neto],
+            ]),
+            tablaExportar('Por cliente', datos?.clientes ?? [], [
+              ['Cliente', (x) => x.clienteNombre], ['Identificación', (x) => x.identificacion], ['Facturas', (x) => x.facturas],
+              ['Facturado', (x) => x.total], ['Notas de crédito', (x) => x.notasCredito], ['Venta neta', (x) => x.neto],
+            ]),
+          ]} />
       </div>
       <ErrorBanner mensaje={error} />
       {datos && (
@@ -190,13 +204,17 @@ const SEMAFORO = {
 } as const;
 
 function CarteraTab() {
-  const { datos, error, setError } = useCarga<ReporteCartera>(() => getReporteCartera(), []);
-  const excel = useExcel(setError);
+  const { datos, error } = useCarga<ReporteCartera>(() => getReporteCartera(), []);
   return (
     <div className="dash-pila">
       <div className="dash-barra">
         <p className="dash-barra-nota" style={{ margin: 0, flex: '1 1 340px' }}>La cartera es lo que tus clientes todavía no te han pagado: lo que se debe <strong>hoy</strong>. «Días vencida» cuenta desde la fecha de pago de cada factura; «Al día» aún no vence. El semáforo de cada cliente: <strong style={{ color: '#c53030' }}>vencido</strong> si tiene una factura vencida, <strong style={{ color: '#b7791f' }}>por vencer</strong> si alguna vence en 7 días, <strong style={{ color: '#2f855a' }}>al día</strong> en lo demás.</p>
-        <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('cartera', {}, 'cartera')} />
+        <Descargar titulo="Cartera" tipo="cartera" params={{}} nombre="cartera"
+          tablas={[tablaExportar('Por cliente', datos?.clientes ?? [], [
+            ['Cliente', (x) => x.clienteNombre], ['Situación', (x) => (x.semaforo ? SEMAFORO[x.semaforo].texto : '')], ['Facturas', (x) => x.facturas],
+            ['Al día', (x) => x.alDia], ['1-30 días', (x) => x.d1a30], ['31-60 días', (x) => x.d31a60], ['61-90 días', (x) => x.d61a90],
+            ['Más de 90', (x) => x.masDe90], ['Total', (x) => x.total],
+          ])]} />
       </div>
       <ErrorBanner mensaje={error} />
       {datos && (
@@ -237,7 +255,7 @@ function CarteraTab() {
 
 // ───────────── Estado de cuenta ─────────────
 function EstadoCuentaTab() {
-  const { datos: clientes, error: errorLista, setError: setErrorLista } = useCarga(() => getClientesConFacturas(), []);
+  const { datos: clientes, error: errorLista } = useCarga(() => getClientesConFacturas(), []);
   const [clave, setClave] = useState('');
   const [estado, setEstado] = useState<EstadoCuenta | null>(null);
   const [error, setError] = useState('');
@@ -245,7 +263,6 @@ function EstadoCuentaTab() {
   // La lista de clientes cambia con las empresas marcadas: se vuelve a elegir.
   useEffect(() => { setClave(''); }, [claveEmpresas]);
   const elegido = clientes && clave ? clientes[Number(clave)] : null;
-  const excel = useExcel((m) => { setError(m); setErrorLista(m); });
 
   useEffect(() => {
     setEstado(null);
@@ -263,7 +280,13 @@ function EstadoCuentaTab() {
       <div className="dash-barra">
         <SelectFiltro etiqueta="Cliente" valor={clave} onChange={setClave} todos="Elige un cliente…"
           opciones={(clientes ?? []).map((c, i) => ({ valor: String(i), etiqueta: `${c.clienteNombre} (${c.facturas})` }))} ayuda="Clientes con facturas emitidas; entre paréntesis, cuántas" />
-        {elegido && <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('estado-cuenta', { cliente: elegido.clienteNombre, identificacion: elegido.identificacion }, `estado_cuenta_${elegido.clienteNombre}`)} />}
+        {elegido && (
+          <Descargar titulo="Estado de cuenta" tipo="estado-cuenta" params={{ cliente: elegido.clienteNombre, identificacion: elegido.identificacion }} nombre={`estado_cuenta_${elegido.clienteNombre}`}
+            tablas={[tablaExportar('Movimientos', estado?.movimientos ?? [], [
+              ['Fecha', (m) => textoDia(m.fecha)], ['Movimiento', (m) => m.tipo], ['Documento', (m) => m.documento], ['Detalle', (m) => m.detalle],
+              ['Cargo', (m) => m.cargo], ['Abono', (m) => m.abono], ['Debe', (m) => m.saldo],
+            ])]} />
+        )}
       </div>
       <ErrorBanner mensaje={error || errorLista} />
       {!clave && <p style={{ color: '#718096', fontSize: 13 }}>Elige un cliente para ver sus facturas, cobros, retenciones y notas de crédito en orden, con lo que debe en cada momento. <AyudaTermino titulo="Estado de cuenta">Es la hoja de un cliente con todo lo que pasó entre ustedes, de la más antigua a la más reciente: lo que se le facturó, lo que pagó y lo que todavía debe. Sirve para enviársela y aclarar saldos.</AyudaTermino></p>}
@@ -303,7 +326,6 @@ function NotasTab() {
     () => (valido ? getNotasCredito({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve([])),
     [periodo.desde, periodo.hasta, valido],
   );
-  const excel = useExcel(setError);
   const { variasMarcadas } = useEmpresasContab();
   const [ocupado, setOcupado] = useState(false);
   async function pdf(n: NotaCreditoFila) {
@@ -315,7 +337,11 @@ function NotasTab() {
     <div className="dash-pila">
       <div className="dash-barra">
         <FiltroFecha propio label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
-        <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('notas-credito', { desde: periodo.desde, hasta: periodo.hasta }, `notas_credito_${periodo.desde}_${periodo.hasta}`)} />
+        <Descargar titulo="Notas de crédito" tipo="notas-credito" params={{ desde: periodo.desde, hasta: periodo.hasta }} nombre={`notas_credito_${periodo.desde}_${periodo.hasta}`}
+          tablas={[tablaExportar('Notas de crédito', datos ?? [], [
+            ['Fecha', (n) => textoDia(n.fecha)], ['Número', (n) => n.numero], ['Empresa', (n) => empresaCorta(n.emisorNombre)], ['Cliente', (n) => n.clienteNombre],
+            ['Factura', (n) => n.facturaNumero], ['Motivo', (n) => n.motivo], ['Total', (n) => -n.total],
+          ])]} />
         <p className="dash-barra-nota" style={{ margin: 0 }}>Se emiten desde el detalle de una factura (botón «Nota de crédito»).</p>
       </div>
       <ErrorBanner mensaje={error} />
@@ -347,11 +373,10 @@ function NotasTab() {
 function RetencionesTab() {
   const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
-  const { datos, error, setError } = useCarga<RetencionFila[]>(
+  const { datos, error } = useCarga<RetencionFila[]>(
     () => (valido ? getRetenciones({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve([])),
     [periodo.desde, periodo.hasta, valido],
   );
-  const excel = useExcel(setError);
   const { variasMarcadas } = useEmpresasContab();
   const iva = (datos ?? []).reduce((s, r) => s + r.ivaValor, 0);
   const renta = (datos ?? []).reduce((s, r) => s + r.rentaValor, 0);
@@ -359,7 +384,11 @@ function RetencionesTab() {
     <div className="dash-pila">
       <div className="dash-barra">
         <FiltroFecha propio label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
-        <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('retenciones', { desde: periodo.desde, hasta: periodo.hasta }, `retenciones_${periodo.desde}_${periodo.hasta}`)} />
+        <Descargar titulo="Retenciones recibidas" tipo="retenciones" params={{ desde: periodo.desde, hasta: periodo.hasta }} nombre={`retenciones_${periodo.desde}_${periodo.hasta}`}
+          tablas={[tablaExportar('Retenciones', datos ?? [], [
+            ['Fecha', (r) => textoDia(r.fecha)], ['Comprobante', (r) => r.numeroComprobante], ['Empresa', (r) => empresaCorta(r.emisorNombre)],
+            ['Cliente', (r) => r.clienteNombre], ['Factura', (r) => r.facturaNumero], ['IVA', (r) => r.ivaValor], ['Renta', (r) => r.rentaValor], ['Total', (r) => r.total],
+          ])]} />
       </div>
       <ErrorBanner mensaje={error} />
       {datos && (
@@ -395,8 +424,7 @@ function RetencionesTab() {
 function AnexoTab() {
   const meses = useMemo(ultimosMeses, []);
   const [mes, setMes] = useState(mesActual());
-  const { datos, error, setError } = useCarga<AnexoMensual>(() => getAnexoMensual(mes), [mes]);
-  const excel = useExcel(setError);
+  const { datos, error } = useCarga<AnexoMensual>(() => getAnexoMensual(mes), [mes]);
   const x = datos?.resumen;
   const fila = (etiqueta: string, valor: number, fuerte = false) => (
     <tr style={fuerte ? { fontWeight: 700 } : undefined}><td>{etiqueta}</td><td style={num}>{dinero(valor)}</td></tr>
@@ -409,7 +437,13 @@ function AnexoTab() {
             {meses.map((m) => <option key={m} value={m}>{etiquetaMes(m)}</option>)}
           </SelectPropio>
         </FilterField>
-        <BotonExcel ocupado={excel.ocupado} onClick={() => excel.bajar('anexo', { mes }, `anexo_ventas_${mes}`)} />
+        <Descargar titulo="Anexo de ventas" tipo="anexo" params={{ mes }} nombre={`anexo_ventas_${mes}`}
+          tablas={[tablaExportar('Resumen del mes', x ? ([
+            ['Ventas con tarifa 0% (base)', x.ventasBase0], ['Ventas con tarifa gravada (base)', x.ventasBaseGravada], ['IVA de las ventas', x.ventasIva],
+            ['Total facturado', x.ventasTotal], ['Notas de crédito: base con tarifa 0%', x.notasCreditoBase0], ['Notas de crédito: base gravada', x.notasCreditoBaseGravada],
+            ['Notas de crédito: IVA', x.notasCreditoIva], ['Notas de crédito: total', x.notasCreditoTotal], ['IVA que los clientes nos retuvieron', x.retencionesIva],
+            ['Renta que los clientes nos retuvieron', x.retencionesRenta],
+          ] as [string, number][]) : [], [['Concepto', (f) => f[0]], ['USD', (f) => f[1]]])]} />
       </div>
       <div className="dash-aviso" role="status">
         <span><strong>Apoyo para la declaración, no el anexo oficial.</strong> Las facturas siguen siendo internas y el SRI se emite por fuera de esta app: este resumen sirve para cuadrar las cifras del mes. El Excel trae el detalle comprobante por comprobante con los códigos del SRI.</span>

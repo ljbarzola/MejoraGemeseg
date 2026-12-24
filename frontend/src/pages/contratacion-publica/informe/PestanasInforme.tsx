@@ -40,7 +40,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
       filtro: { tipo: 'numero' as const, getValue: (f: FilaM) => f.celdas[m]?.monto ?? null },
       celda: (f: FilaM) => { const x = f.celdas[m]; return x ? <span title={`${nombreMes(m)}: ${dinero(x.monto)}${x.parcial ? ' (orden por días)' : ''}`} className={x.parcial ? 'cp3-parcial' : undefined}>{compactoUsd(x.monto)}</span> : <span style={{ color: '#cbd5e0' }}>·</span>; },
     })),
-    { key: 'total', etiqueta: 'Total', filtro: { tipo: 'numero', getValue: (f) => f.total }, celda: (f) => <strong>{dinero(f.total)}</strong>, derecha: true },
+    { key: 'total', etiqueta: 'Total', filtro: { tipo: 'numero', getValue: (f) => f.total }, celda: (f) => <strong>{dinero(f.total)}</strong>, derecha: true, nowrap: true, ancho: 124 },
   ], [inf.matriz.meses, inf.enCurso, inf.mes]);
 
   // Línea «Valor de la contratación mes a mes» con el rango que elija la persona (pedido de Leidy, 2026-12-16).

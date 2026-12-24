@@ -276,11 +276,18 @@ export interface CPImportGuardia {
   fila: number;
   nombre: string;
   cedula: string | null;
-  estado: 'OK' | 'NO_ASIGNADO' | 'SIN_TURNOS' | 'REPETIDO';
+  estado: 'OK' | 'NO_ASIGNADO' | 'SIN_TURNOS' | 'REPETIDO' | 'EXCLUIDA';
   guardiaNombre?: string;
   celdas: number;
 }
+export interface CPImportAjustes {
+  excluir: number[];
+  guardias: Record<string, string>;
+  puestos: Record<string, number>;
+}
 export interface CPImportPuesto {
+  bloque: number;
+  omitidas: { fila: number; texto: string; motivo: string }[];
   titulo: string;
   puestoId: number | null;
   puestoNombre: string | null;
@@ -292,6 +299,7 @@ export interface CPImportHorarioResultado {
   rango: { inicio: string; fin: string };
   puestos: CPImportPuesto[];
   codigosDesconocidos: { codigo: string; veces: number }[];
+  puestosContrato: { id: number; nombre: string; guardias: { cedula: string; nombre: string }[] }[];
   totalCeldas: number;
   avisos: string[];
   puedeAplicar: boolean;
@@ -550,6 +558,8 @@ export interface CPDocumentoBandeja {
   responsablesNombres?: string[];
   /** En las listas de pedidos: la persona puede aprobar o rechazar este documento. */
   puedeRevisar?: boolean;
+  /** En las listas de pedidos: la persona puede eliminarlo (lo pidió o es personal de CP). */
+  puedeEliminar?: boolean;
   /** El pedido (la solicitud del mes) sigue en borrador: falta enviarlo y todavía no le llegó a nadie. */
   borrador?: boolean;
   // Solo en "Por aprobar":

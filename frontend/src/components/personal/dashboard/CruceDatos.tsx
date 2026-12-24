@@ -36,7 +36,12 @@ export default function CruceDatos({
 }: { personas: PerfilPersona[]; estado: EstadoPerfil; onAbrir: (l: ListaAbierta) => void; className?: string }) {
   const [filas, setFilas] = useState('antiguedad');
   const [cols, setCols] = useState('sexo');
-  const base = useMemo(() => personas.filter((p) => estadoCoincide(p, estado)), [personas, estado]);
+  // Al cruzar por entrenamiento solo entran los cargos que cuentan para entrenamiento.
+  const soloEntrenan = filas === 'entrenamiento' || cols === 'entrenamiento';
+  const base = useMemo(
+    () => personas.filter((p) => estadoCoincide(p, estado) && (!soloEntrenan || p.cuentaEntrenamiento)),
+    [personas, estado, soloEntrenan],
+  );
   const etiquetaDe = (clave: string) => EJES_CRUCE.find((e) => e.clave === clave)?.etiqueta ?? clave;
 
   const datos = useMemo(() => {

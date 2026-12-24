@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
-import { BellRing, Search, Send } from 'lucide-react';
+import { BellRing, RepeatOff, Search, Send, Trash2 } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
-import { aprobarDocumento, enviarSolicitud, getRevisionesIA, recordarDocumento, rechazarDocumento } from '../../services/contratacion-publica.service';
+import { aprobarDocumento, dejarDeRepetirPedido, eliminarPedido, enviarSolicitud, getRevisionesIA, recordarDocumento, rechazarDocumento } from '../../services/contratacion-publica.service';
 import { REVISION_IA_COLOR, REVISION_IA_ETIQUETA } from '../contratacion-publica/RevisionIA';
 import type { CPEstadoRevisionIA } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -58,7 +58,7 @@ const prioridadPedido = (f: CPDocumentoBandeja) => {
  * Acciones de una fila de pedidos (regla de la app: el siguiente paso visible y lo demás en «⋯»).
  * Revisar lo entregado > enviar un borrador > recordar a quien lo debe > ver lo entregado.
  */
-function AccionesPedido({ f, onVer, onEnviar, onRecordar }: { f: CPDocumentoBandeja; onVer: () => void; onEnviar: () => void; onRecordar: () => void }) {
+function AccionesPedido({ f, onVer, onEnviar, onRecordar, onEliminar, onNoRepetir }: { f: CPDocumentoBandeja; onVer: () => void; onEnviar: () => void; onRecordar: () => void; onEliminar: () => void; onNoRepetir: () => void }) {
   const tieneDetalle = !!f.url || f.origen === 'NOTA';
   const porRevisar = tieneDetalle && f.estado === 'ENTREGADO' && f.puedeRevisar;
   const recordable = f.puedeRevisar && !f.borrador && (f.estado === 'PENDIENTE' || f.estado === 'RECHAZADO');
@@ -68,12 +68,17 @@ function AccionesPedido({ f, onVer, onEnviar, onRecordar }: { f: CPDocumentoBand
   if (recordable) todas.push({ clave: 'recordar', label: 'Recordar', icon: <BellRing size={14} />, onClick: onRecordar });
   if (tieneDetalle && !porRevisar) todas.push({ clave: 'ver', label: 'Ver detalle', icon: <Search size={14} />, onClick: onVer });
   const [principal, ...resto] = todas;
-  if (!principal) return null;
+  // «Eliminar» y «Dejar de repetir» siempre van en «⋯»: nunca son el botón visible.
+  if (f.puedeEliminar && f.repiteCadaMeses) resto.push({ clave: 'norepetir', label: 'Dejar de repetir', icon: <RepeatOff size={14} />, onClick: onNoRepetir, hint: 'No se vuelve a pedir solo' });
+  if (f.puedeEliminar) resto.push({ clave: 'eliminar', label: 'Eliminar', icon: <Trash2 size={14} />, onClick: onEliminar, danger: true, separadorAntes: resto.length > 0 });
+  if (!principal && resto.length === 0) return null;
   return (
     <div className="doc-acciones">
-      <button type="button" className={principal.clave === 'revisar' || principal.clave === 'enviar' ? 'auth-btn btn-compacto doc-accion' : 'btn-secondary btn-compacto doc-accion'} onClick={principal.onClick} title={principal.hint}>
-        {principal.icon} {principal.label}
-      </button>
+      {principal ? (
+        <button type="button" className={principal.clave === 'revisar' || principal.clave === 'enviar' ? 'auth-btn btn-compacto doc-accion' : 'btn-secondary btn-compacto doc-accion'} onClick={principal.onClick} title={principal.hint}>
+          {principal.icon} {principal.label}
+        </button>
+      ) : <span className="doc-accion-hueco" aria-hidden="true" />}
       {resto.length > 0 ? <RowActionsMenu actions={resto} /> : <span className="doc-accion-hueco" aria-hidden="true" />}
     </div>
   );
@@ -116,6 +121,8 @@ export default function PedidosTabla({
   const [viendoId, setViendoId] = useState<number | null>(null);
   const [recordando, setRecordando] = useState<CPDocumentoBandeja | null>(null);
   const [enviando, setEnviando] = useState<CPDocumentoBandeja | null>(null);
+  const [eliminando, setEliminando] = useState<CPDocumentoBandeja | null>(null);
+  const [detener, setDetener] = useState(true);
   const [aviso, setAviso] = useState('');
   const [error, setError] = useState('');
   const [foco, setFoco] = useState<Foco>(null);
@@ -247,7 +254,7 @@ export default function PedidosTabla({
               </p>
             )}
             <div className="tasks-table-wrapper">
-              <table className="tasks-table resizable-table doc-tabla" ref={tablaRef}>
+              <table className="tasks-table resizable-table doc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                 <thead>
                   <tr>
                     <th {...thProps('nombre')} style={{ width: '256px' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
@@ -295,7 +302,19 @@ export default function PedidosTabla({
                           )}
                         </td>}
                         <td className="col-acciones doc-col-acciones">
-                          <AccionesPedido f={f} onVer={() => setViendoId(f.id)} onEnviar={() => setEnviando(f)} onRecordar={() => setRecordando(f)} />
+                          <AccionesPedido f={f} onVer={() => setViendoId(f.id)} onEnviar={() => setEnviando(f)} onRecordar={() => setRecordando(f)}
+                            onEliminar={() => { setDetener(true); setEliminando(f); }}
+                            onNoRepetir={async () => {
+                              setError('');
+                              try {
+                                await dejarDeRepetirPedido(f.id);
+                                setAviso(`«${f.nombre}» ya no se repite.`);
+                                onRecargar();
+                              } catch (err) {
+                                console.error(err);
+                                setError(mensajeError(err, 'No se pudo quitar la repetición. Inténtalo de nuevo.'));
+                              }
+                            }} />
                         </td>
                       </tr>
                     );
@@ -336,6 +355,41 @@ export default function PedidosTabla({
             } catch (err) {
               console.error(err);
               setError(mensajeError(err, 'No se pudo enviar el pedido. Inténtalo de nuevo.'));
+            }
+          }}
+        />
+      )}
+
+      {eliminando && (
+        <ConfirmDialog
+          title="Eliminar el pedido"
+          danger
+          confirmLabel="Eliminar"
+          message={
+            <>
+              <p style={{ margin: 0 }}>Se elimina el pedido «{eliminando.nombre}» de {paraDe(eliminando)}
+                {eliminando.estado === 'ENTREGADO' ? ', junto con lo que ya entregaron' : eliminando.estado === 'APROBADO' ? ' y su historial. El documento guardado en «Documentos» se conserva' : ''}
+                . Esto no se puede deshacer.</p>
+              {eliminando.repiteCadaMeses ? (
+                <label style={{ display: 'flex', gap: 8, alignItems: 'center', marginTop: 10 }}>
+                  <input type="checkbox" className="cpm-check" checked={detener} onChange={(e) => setDetener(e.target.checked)} />
+                  También dejar de repetirlo
+                </label>
+              ) : null}
+            </>
+          }
+          onCancel={() => setEliminando(null)}
+          onConfirm={async () => {
+            const doc = eliminando;
+            setEliminando(null);
+            setError('');
+            try {
+              await eliminarPedido(doc.id, !!doc.repiteCadaMeses && detener);
+              setAviso(`Pedido «${doc.nombre}» eliminado.`);
+              onRecargar();
+            } catch (err) {
+              console.error(err);
+              setError(mensajeError(err, 'No se pudo eliminar el pedido. Inténtalo de nuevo.'));
             }
           }}
         />

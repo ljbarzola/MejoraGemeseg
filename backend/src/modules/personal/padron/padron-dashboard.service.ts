@@ -34,6 +34,7 @@ interface PersonaDash {
   nivelI: boolean | null;
   nivelII: boolean | null;
   entrenamientoVence: string | null;
+  cuentaEntrenamiento: boolean;
 }
 
 interface Puesto {
@@ -84,8 +85,10 @@ export class PadronDashboardService {
                to_char(g."fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", g."activo",
                to_char(g."fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", g."motivoSalidaId", g."provincia",
                g."driveCarpetaId", c."documentos", g."induccionCompleta", g."nivelI", g."nivelII",
-               to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence"
+               to_char(g."entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence",
+               COALESCE(rc."cuentaEntrenamiento", g."areaOrg" = 'SEGURIDAD') AS "cuentaEntrenamiento"
           FROM "OpGuardia" g
+          LEFT JOIN "RrhhCargo" rc ON rc."companyId" = g."companyId" AND lower(rc."nombre") = lower(g."cargo")
           LEFT JOIN "RrhhDriveCarpeta" c ON c."companyId" = g."companyId" AND c."folderId" = g."driveCarpetaId"
          WHERE g."companyId" = ${companyId}`;
 
@@ -245,8 +248,10 @@ export class PadronDashboardService {
       // Capacitación por persona de los guardias ACTIVOS: solo entran quienes tienen al menos un dato (nulo = sin dato, no se inventa).
       const hoy = hoyIso();
       const en30 = new Date(Date.now() + DIAS_ENTRENAMIENTO_POR_VENCER * 86_400_000).toISOString().slice(0, 10);
-      const filasCap = personas
-        .filter((p) => p.activo && (p.induccionCompleta !== null || p.nivelI !== null || p.nivelII !== null || p.entrenamientoVence !== null))
+      // Solo quienes tienen un cargo que cuenta para entrenamiento (Configuración de RRHH → Cargos).
+      const paraEntrenar = personas.filter((p) => p.activo && p.cuentaEntrenamiento);
+      const filasCap = paraEntrenar
+        .filter((p) => (p.induccionCompleta !== null || p.nivelI !== null || p.nivelII !== null || p.entrenamientoVence !== null))
         .map((p) => ({
           personaId: p.id,
           induccion: p.induccionCompleta,
@@ -259,6 +264,7 @@ export class PadronDashboardService {
         disponible: filasCap.length > 0,
         columnas: ['induccion', 'nivelI', 'nivelII', 'entrenamientosVencidos', 'entrenamientosPorVencer'],
         filas: filasCap,
+        enServicio: paraEntrenar.length,
       };
 
       const porPuesto = await this.puestosService

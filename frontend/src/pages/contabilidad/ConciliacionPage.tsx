@@ -341,7 +341,7 @@ export default function ConciliacionPage() {
               <ExportTableButton
                 titulo={`Conciliación ${detalle?.extracto.nombre ?? ''}`.trim()}
                 columns={COLUMNAS_EXPORTAR} defaultKeys={COLUMNAS_EXPORTAR.map((c) => c.key)} rows={filas}
-                getValue={(m, k) => (k === 'fecha' ? textoDia(m.fecha) : k === 'descripcion' ? m.descripcion : k === 'referencia' ? m.referencia : k === 'monto' ? m.monto.toFixed(2) : k === 'estado' ? ESTADO_LABEL[m.estado] : textoPareja(m))}
+                getValue={(m, k) => (k === 'fecha' ? textoDia(m.fecha) : k === 'descripcion' ? m.descripcion : k === 'referencia' ? m.referencia : k === 'monto' ? m.monto : k === 'estado' ? ESTADO_LABEL[m.estado] : textoPareja(m))}
                 disabled={movs.length === 0} disabledTitle="Este estado de cuenta no tiene movimientos"
               />
               {puedeEscribir && (
@@ -366,7 +366,7 @@ export default function ConciliacionPage() {
               <div className="empty-state"><div>Este estado de cuenta no tiene movimientos.</div></div>
             ) : (
               <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
-                <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
+                <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
                       {puedeEscribir && (

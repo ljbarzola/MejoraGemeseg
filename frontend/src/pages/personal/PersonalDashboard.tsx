@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Download, HelpCircle } from 'lucide-react';
+import { HelpCircle } from 'lucide-react';
 import PageTabs from '../../components/common/PageTabs';
 import DocumentosTab from '../../components/personal/dashboard/DocumentosTab';
 import RepartoTab from '../../components/personal/dashboard/RepartoTab';
@@ -9,17 +9,18 @@ import FiltrosReportes, { type FiltrosPerfil } from '../../components/personal/d
 import ListaPersonasModal from '../../components/personal/dashboard/ListaPersonasModal';
 import MovimientosTab from '../../components/personal/dashboard/MovimientosTab';
 import PerfilTab from '../../components/personal/dashboard/PerfilTab';
-import { exportarDashboardRrhh } from '../../components/personal/dashboard/exportarDashboardRrhh';
-import { exportarPerfilRrhh } from '../../components/personal/dashboard/exportarPerfilRrhh';
+import ExportTableButton from '../../components/common/ExportTableButton';
+import { excelDashboardRrhh } from '../../components/personal/dashboard/exportarDashboardRrhh';
+import { columnasExportarLista, excelPerfilRrhh } from '../../components/personal/dashboard/exportarPerfilRrhh';
 import type { ListaAbierta } from '../../components/personal/dashboard/perfil';
 import SelectorMes from '../../components/custodias/listas/SelectorMes';
+import { estadoCoincide } from '../../components/personal/dashboard/perfil';
 import { mesActual, mesLegible, mesValido } from '../../components/personal/dashboard/util';
 import RrhhHelpModal from '../../components/personal/RrhhHelpModal';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import { Cargando } from '../../components/ventas/dashboard/DashboardBits';
 import CifraGerencia from '../../components/evolucion/CifraGerencia';
 import { usePerm } from '../../contexts/PermissionsContext';
-import { useToast } from '../../contexts/ToastContext';
 import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import { getDashboardRrhh, getPerfilRrhh, type DashboardRrhh, type EstadoPerfil, type PerfilRrhh } from '../../services/padron.service';
 
@@ -41,7 +42,6 @@ const PESTANAS: { key: Pestana; label: string; title: string }[] = [
 ];
 
 export default function PersonalDashboard() {
-  const { showToast } = useToast();
   const { canView } = usePerm();
   const [params, setParams] = useSearchParams();
   const pedida = params.get('tab');
@@ -98,7 +98,6 @@ export default function PersonalDashboard() {
   const [data, setData] = useState<DashboardRrhh | null>(null);
   const [error, setError] = useState(false);
   const [showHelp, setShowHelp] = useState(false);
-  const [exportando, setExportando] = useState(false);
 
   const cargar = useCallback(async () => {
     setError(false);
@@ -114,24 +113,11 @@ export default function PersonalDashboard() {
     void cargar();
   }, [cargar, mes]);
 
-  const exportar = async () => {
-    if (exportando) return;
-    if (esReporte ? !perfil : !data) return;
-    setExportando(true);
-    try {
-      if (esReporte && perfil) {
-        await exportarPerfilRrhh(perfil);
-        showToast(`Se descargó Reportes-RRHH-${perfil.hoy}.xlsx`, 'success');
-      } else if (data) {
-        await exportarDashboardRrhh(data);
-        showToast(`Se descargó Dashboard-RRHH-${data.mes}.xlsx`, 'success');
-      }
-    } catch {
-      showToast('No se pudo generar el Excel. Inténtalo de nuevo.', 'error');
-    } finally {
-      setExportando(false);
-    }
-  };
+  // «Exportar»: la ventana común. En los reportes del perfil se puede bajar la lista de personas eligiendo columnas,
+  // o el informe completo de varias hojas.
+  const columnasPersona = columnasExportarLista('perfil');
+  const valorPersona = new Map(columnasPersona.map((c) => [c.key, c.valor]));
+  const personas = esReporte && perfil ? perfil.personas.filter((p) => estadoCoincide(p, perfil.filtros.estado)) : null;
 
   return (
     <div className="page-container">
@@ -143,15 +129,24 @@ export default function PersonalDashboard() {
             <button type="button" className="btn-secondary btn-como-funciona" onClick={() => setShowHelp(true)} title="Cómo funciona Recursos Humanos" aria-label="Ayuda: cómo funciona Recursos Humanos">
               <HelpCircle size={16} /> <span className="btn-como-funciona-txt">Ayuda</span>
             </button>
-            <button
-                type="button" className="btn-secondary" onClick={() => void exportar()} disabled={(esReporte ? !perfil : !data) || exportando}
-                title={esReporte
-                  ? (perfil ? 'Descarga estos reportes (cifras, lista de personas y altas y salidas) en un archivo de Excel' : 'Disponible cuando carguen los datos')
-                  : (data ? `Descarga el dashboard de ${mesLegible(data.mes)} en un archivo de Excel` : 'Disponible cuando carguen los datos')}
-                style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              >
-                <Download size={16} /> {exportando ? 'Generando…' : 'Exportar a Excel'}
-              </button>
+            <ExportTableButton
+                etiqueta="Exportar"
+                titulo="Recursos Humanos"
+                disabled={esReporte ? !perfil : !data}
+                disabledTitle="Disponible cuando carguen los datos"
+                otrasTablas={personas ? [{
+                  nombre: 'Lista de personas',
+                  columns: columnasPersona.map(({ key, label }) => ({ key, label })),
+                  defaultKeys: ['nombre', 'cedula', 'cargo', 'sexo', 'edad', 'antiguedad', 'entidad', 'provincia', 'estado'],
+                  rows: personas,
+                  getValue: (f, key) => valorPersona.get(key)?.(f),
+                }] : []}
+                documento={esReporte && perfil
+                  ? { nombre: 'Informe completo', detalle: 'Cifras, lista de personas y altas y salidas, en varias hojas.', excel: () => excelPerfilRrhh(perfil) }
+                  : data
+                    ? { nombre: 'Dashboard del mes', detalle: `El dashboard de ${mesLegible(data.mes)}: resumen, ingresos, salidas, reparto y documentación.`, excel: () => excelDashboardRrhh(data) }
+                    : undefined}
+              />
           </>
         }
       />

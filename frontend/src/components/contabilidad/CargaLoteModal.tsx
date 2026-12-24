@@ -467,8 +467,8 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
           </div>
           <ChipsFiltros cf={cf} />
 
-          <div id="lote-tabla" className="tasks-table-wrapper tabla-tarjetas lote-tabla" ref={refTarjetas}>
-            <table className="tasks-table tabla-compacta">
+          <div id="lote-tabla" className="tasks-table-wrapper tabla-tarjetas lote-tabla" data-viva-en-modal="" ref={refTarjetas}>
+            <table className="tasks-table tabla-compacta" data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 38 }}>

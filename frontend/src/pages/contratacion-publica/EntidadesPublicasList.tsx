@@ -33,6 +33,8 @@ import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../hooks/useTipoEntidad';
 import { filtroDeValores, type ColumnaFiltro } from '../../utils/columnFilters';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
@@ -283,7 +285,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       return { key, etiqueta: c.nombre, tipo: 'texto', getValue: (e) => { const v = dato(e); return v === undefined || v === null ? null : String(v); } };
     }),
   ];
-  const cf = useColumnFilters<CPEntidadPublica>(entidades, columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']), ...filtrosDeEnlace(params) } });
+  const porTipo = useFiltroEntidad();
+  const cf = useColumnFilters<CPEntidadPublica>(entidades.filter((e) => porTipo.coincide({ tipo: e.tipo ?? 'PUBLICA' })), columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']), ...filtrosDeEnlace(params) } });
 
   // Enlace desde el Dashboard con las entidades exactas que cuenta una cifra (?ids=…&que=…), p. ej. las de una provincia del mapa.
   const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(params));
@@ -573,6 +576,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
             placeholder="Buscar por nombre o RUC..."
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.9rem' }}
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

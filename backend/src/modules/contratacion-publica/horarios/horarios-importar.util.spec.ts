@@ -97,3 +97,24 @@ describe('coincidencias', () => {
     expect(elegirPuesto('Ministerio', ps)).toBeNull();
   });
 });
+
+describe('detectarBloques con los casos del Excel de Operaciones', () => {
+  const semana = ['L', 'M', 'M', 'J', 'V', 'S', 'D'];
+
+  it('acepta «Nombres /Apellidos», lee la cédula aunque su columna venga sin título y no toma como persona el título siguiente', () => {
+    const b = detectarBloques([
+      ['', 'PUESTO EJEMPLO', '', ...semana],
+      ['', 'Nombres /Apellidos', '', ...dias(7)],
+      ['', 'PERSONA UNO EJEMPLO', '931007918', 'D', 'D'],
+      ['', 'NOMBRES Y APELLIDOS', '0931015838', 'D', 'D'],
+      ['', 'TOTAL: 1'],
+      ['', 'OTRO PUESTO EJEMPLO', '', ...semana],
+      ['', 'NOMBRES Y APELLIDOS', '', ...dias(7)],
+      ['', 'PERSONA DOS EJEMPLO', '', 'N'],
+    ]);
+    expect(b.map((x) => x.titulo)).toEqual(['PUESTO EJEMPLO', 'OTRO PUESTO EJEMPLO']);
+    expect(b[0].personas.map((p) => [p.nombre, p.cedula])).toEqual([['PERSONA UNO EJEMPLO', '0931007918']]);
+    expect(b[0].omitidas.map((o) => o.texto)).toEqual(['NOMBRES Y APELLIDOS', 'TOTAL: 1']);
+    expect(b[1].personas).toHaveLength(1);
+  });
+});

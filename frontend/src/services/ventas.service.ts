@@ -1743,6 +1743,17 @@ export const exportarTablaVentas = (
     .post(ruta, { formato, titulo, columns, rows }, { responseType: 'blob' })
     .then((r) => r.data);
 
+// El PDF de un Excel ya armado (informes de varias hojas, roles, horarios): el servidor lo dibuja hoja por hoja.
+export const libroAPdf = async (libro: Blob, titulo: string): Promise<Blob> => {
+  const archivo = await new Promise<string>((listo, fallo) => {
+    const lector = new FileReader();
+    lector.onload = () => listo(String(lector.result).split(',')[1] ?? '');
+    lector.onerror = () => fallo(lector.error);
+    lector.readAsDataURL(libro);
+  });
+  return api.post('/exportar-tabla/libro-pdf', { archivo, titulo: titulo.slice(0, 80) }, { responseType: 'blob' }).then((r) => r.data);
+};
+
 // ==================== CLICS DE WHATSAPP (landings) ====================
 // Un clic en el botón de WhatsApp de una landing NO es un posible cliente: queda guardado con su código
 // (GMS-WA-XXXXXX) hasta que el vendedor ve llegar el mensaje y pulsa «Escribió» (o escribe el «Código del mensaje» al

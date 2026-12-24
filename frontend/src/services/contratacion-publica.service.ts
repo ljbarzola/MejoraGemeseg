@@ -30,7 +30,7 @@ import type { TurnoPuesto,
   CPRevisionIA,
   CPDocumentoBandeja,
   CPTipoPedido,
-  CPImportHorarioResultado,
+  CPImportHorarioResultado, CPImportAjustes,
   CPHorarioEjecutado,
 } from '../types/contratacion-publica';
 
@@ -498,10 +498,11 @@ export const getHorarioPdfBlob = (id: number): Promise<Blob> =>
 export const importarHorarioExcel = (
   id: number,
   archivo: File,
-  opciones: { hoja?: string; aplicar?: boolean } = {},
+  opciones: { hoja?: string; aplicar?: boolean; ajustes?: CPImportAjustes } = {},
 ): Promise<CPImportHorarioResultado> => {
   const form = new FormData();
   form.append('archivo', archivo);
+  if (opciones.ajustes) form.append('ajustes', JSON.stringify(opciones.ajustes));
   return api
     .post(`${BASE}/horarios/${id}/importar-excel`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },
@@ -692,6 +693,11 @@ export const updateDocumentoSolicitud = (
   id: number,
   data: Partial<EntregaPayload>,
 ): Promise<CPSolicitudMensual> => api.patch(`${ENTREGAS}/documentos/${id}`, data).then((r) => r.data);
+
+/** Eliminar un pedido desde «Documentos»; con `detenerRepeticion` no vuelve a crearse el mes siguiente. */
+export const eliminarPedido = (id: number, detenerRepeticion = false) =>
+  api.delete(`${ENTREGAS}/pedidos/${id}`, { params: detenerRepeticion ? { detenerRepeticion: true } : undefined }).then((r) => r.data);
+export const dejarDeRepetirPedido = (id: number) => api.post(`${ENTREGAS}/pedidos/${id}/no-repetir`).then((r) => r.data);
 
 export const deleteDocumentoSolicitud = (id: number): Promise<CPSolicitudMensual> =>
   api.delete(`${ENTREGAS}/documentos/${id}`).then((r) => r.data);

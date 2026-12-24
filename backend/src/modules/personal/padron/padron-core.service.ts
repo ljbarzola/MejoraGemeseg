@@ -1,6 +1,6 @@
 import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
-import { AREAS_ORG, AreaOrg, CARGOS_BASE, MOTIVOS_BASE, hoyEcuadorDia } from './padron.util';
+import { AREAS_ORG, AreaOrg, CARGOS_BASE, MOTIVOS_BASE, cuentaEntrenamientoPorDefecto, hoyEcuadorDia } from './padron.util';
 
 export interface MotivoSalida {
   id: number;
@@ -140,7 +140,8 @@ export class PadronCoreService {
     let orden = 0;
     for (const c of CARGOS_BASE) {
       await this.prisma.$executeRaw`
-        INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "orden") VALUES (${companyId}, ${c.nombre}, ${c.area}, ${orden++})
+        INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "orden", "cuentaEntrenamiento")
+        VALUES (${companyId}, ${c.nombre}, ${c.area}, ${orden++}, ${cuentaEntrenamientoPorDefecto(c.nombre, c.area)})
         ON CONFLICT DO NOTHING`;
     }
   }
@@ -150,6 +151,7 @@ export class PadronCoreService {
       await this.sembrarCargos(companyId);
       return await this.prisma.$queryRaw<CargoPersonal[]>`
         SELECT c."id", c."nombre", c."area", c."activo", c."orden",
+               COALESCE(c."cuentaEntrenamiento", c."area" = 'SEGURIDAD') AS "cuentaEntrenamiento",
                (SELECT count(*)::int FROM "OpGuardia" g WHERE g."companyId" = c."companyId" AND lower(g."cargo") = lower(c."nombre")) AS "enUso"
           FROM "RrhhCargo" c
          WHERE c."companyId" = ${companyId} AND (${!soloActivos} OR c."activo" = true)
@@ -170,10 +172,11 @@ export class PadronCoreService {
       const nombre = txt(b.nombre, 80);
       if (nombre.length < 3) throw new BadRequestException('Escribe el nombre del cargo.');
       const area = this.areaValida(b.area);
+      const cuenta = typeof b.cuentaEntrenamiento === 'boolean' ? b.cuentaEntrenamiento : cuentaEntrenamientoPorDefecto(nombre, area);
       await this.sembrarCargos(companyId);
       const fila = await this.prisma.$queryRaw<{ id: number }[]>`
-        INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "orden")
-        VALUES (${companyId}, ${nombre}, ${area}, COALESCE((SELECT max("orden") + 1 FROM "RrhhCargo" WHERE "companyId" = ${companyId}), 0))
+        INSERT INTO "RrhhCargo" ("companyId", "nombre", "area", "cuentaEntrenamiento", "orden")
+        VALUES (${companyId}, ${nombre}, ${area}, ${cuenta}, COALESCE((SELECT max("orden") + 1 FROM "RrhhCargo" WHERE "companyId" = ${companyId}), 0))
         RETURNING "id"`;
       return { id: fila[0].id };
     } catch (err) {
@@ -191,9 +194,11 @@ export class PadronCoreService {
       if (nombre.length < 3) throw new BadRequestException('Escribe el nombre del cargo.');
       const area = 'area' in b ? this.areaValida(b.area) : (actual.area as AreaOrg);
       const activo = typeof b.activo === 'boolean' ? b.activo : null;
+      const cuenta = typeof b.cuentaEntrenamiento === 'boolean' ? b.cuentaEntrenamiento : null;
       await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
-          UPDATE "RrhhCargo" SET "nombre" = ${nombre}, "area" = ${area}, "activo" = COALESCE(${activo}, "activo")
+          UPDATE "RrhhCargo" SET "nombre" = ${nombre}, "area" = ${area}, "activo" = COALESCE(${activo}, "activo"),
+                 "cuentaEntrenamiento" = COALESCE(${cuenta}, "cuentaEntrenamiento")
           WHERE "id" = ${id} AND "companyId" = ${companyId}`;
         await tx.$executeRaw`
           UPDATE "OpGuardia" SET "cargo" = ${nombre}, "areaOrg" = ${area}, "actualizadoEn" = now()

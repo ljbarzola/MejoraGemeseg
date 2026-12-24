@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
-import { Download, Search, X } from 'lucide-react';
+import { Search, X } from 'lucide-react';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import ColumnFilter, { FilaSinResultados } from '../../common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
@@ -10,7 +10,8 @@ import { useToast } from '../../../contexts/ToastContext';
 import NombreFichaEnlace from '../padron/NombreFichaEnlace';
 import PersonaFichaModal from '../padron/PersonaFichaModal';
 import { RANGOS_ANTIGUEDAD, RANGOS_EDAD, mesesLegibles, rangoAntiguedad, rangoEdad } from '../padron/fechas';
-import { exportarListaExcel } from './exportarPerfilRrhh';
+import ExportTableButton from '../../common/ExportTableButton';
+import { columnasExportarLista } from './exportarPerfilRrhh';
 import type { FilaLista, ListaAbierta } from './perfil';
 import { dia, plural } from './util';
 
@@ -24,7 +25,7 @@ const ORDEN_ETIQUETAS: Record<string, [string, string]> = {
 
 /**
  * Lista de personas que se abre al pulsar una cifra de los reportes de RRHH (Fase 2, 2026-12-15). Mismo formato que las demás
- * tablas: filtros y orden dentro de la cabecera de cada columna, buscador, limpiar filtros y exportar a Excel. El nombre abre la
+ * tablas: filtros y orden dentro de la cabecera de cada columna, buscador, limpiar filtros y exportar. El nombre abre la
  * ficha de la persona (solo quien puede escribir en RRHH).
  */
 export default function ListaPersonasModal({ lista, onClose, onCambio }: { lista: ListaAbierta; onClose: () => void; onCambio?: () => void }) {
@@ -33,7 +34,6 @@ export default function ListaPersonasModal({ lista, onClose, onCambio }: { lista
   const puedeEditar = canWrite('RRHH');
   const [ficha, setFicha] = useState<number | null>(null);
   const [buscar, setBuscar] = useState('');
-  const [exportando, setExportando] = useState(false);
   const esMov = lista.modo !== 'perfil';
   const esSalida = lista.modo === 'salida';
 
@@ -101,18 +101,10 @@ export default function ListaPersonasModal({ lista, onClose, onCambio }: { lista
   const vacio = <span style={{ color: '#a0aec0' }}>—</span>;
   const texto = (v: string) => (v ? <span className="truncate" title={v}>{v}</span> : vacio);
 
-  const exportar = async () => {
-    if (exportando) return;
-    setExportando(true);
-    try {
-      await exportarListaExcel(`RRHH-${lista.titulo.replace(/[^\p{L}\p{N}]+/gu, '-').replace(/^-|-$/g, '').slice(0, 60) || 'lista'}.xlsx`, lista.titulo, ordenadas, lista.modo);
-      showToast('Se descargó la lista en Excel.', 'success');
-    } catch {
-      showToast('No se pudo generar el Excel. Inténtalo de nuevo.', 'error');
-    } finally {
-      setExportando(false);
-    }
-  };
+  // Exportar: vienen marcadas las columnas que se ven en la lista (mismo orden); el resto de la ficha se puede agregar.
+  const exportables = columnasExportarLista(lista.modo);
+  const valorExportar = new Map(exportables.map((c) => [c.key, c.valor]));
+  const marcadas = columnas.map((c) => c.key);
 
   const hayFiltros = cf.hayFiltros || !!buscar;
   return (
@@ -135,10 +127,14 @@ export default function ListaPersonasModal({ lista, onClose, onCambio }: { lista
             </span>
             <span style={{ display: 'inline-flex', gap: 8, marginLeft: 'auto' }}>
               <ClearFiltersButton onClear={() => { cf.limpiar(); setBuscar(''); }} disabled={!hayFiltros} />
-              <button type="button" className="btn-secondary" onClick={() => void exportar()} disabled={exportando || ordenadas.length === 0}
-                title="Descarga esta lista en un archivo de Excel" style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Download size={15} /> {exportando ? 'Generando…' : 'Exportar a Excel'}
-              </button>
+              <ExportTableButton
+                etiqueta="Exportar"
+                titulo={lista.titulo.slice(0, 80)}
+                columns={exportables.map(({ key, label }) => ({ key, label }))}
+                defaultKeys={marcadas}
+                rows={ordenadas}
+                getValue={(f, key) => valorExportar.get(key)?.(f)}
+              />
             </span>
           </div>
           {lista.filas.length === 0 ? (

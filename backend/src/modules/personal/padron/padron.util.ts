@@ -33,6 +33,21 @@ export const CARGOS_BASE: { nombre: string; area: AreaOrg }[] = [
   ...CARGOS_NUEVOS_HEADCOUNT,
 ];
 
+const CARGOS_QUE_ENTRENAN = ['guardia', 'supervisor', 'custodio', 'jefe de operaciones'];
+const CARGOS_QUE_NO_ENTRENAN = ['administrativo', 'gerencia', 'coordinador'];
+
+/**
+ * Valor inicial de «Cuenta para entrenamiento» de un cargo (después manda lo que RRHH marque en Configuración).
+ * Un cargo nuevo o desconocido cuenta si es de personal de seguridad. La misma regla está en SQL en `padron.schema.ts`.
+ * Quien no tiene cargo (o tiene uno fuera del catálogo) se decide por el área de la persona.
+ */
+export function cuentaEntrenamientoPorDefecto(nombre: string | null | undefined, area: AreaOrg): boolean {
+  const n = (nombre ?? '').trim().toLowerCase();
+  if (CARGOS_QUE_ENTRENAN.includes(n)) return true;
+  if (CARGOS_QUE_NO_ENTRENAN.includes(n)) return false;
+  return area === 'SEGURIDAD';
+}
+
 /** Motivos de salida de fábrica. El fin de proyecto o de contrato con el cliente NO cuenta como rotación. */
 export const MOTIVOS_BASE: { nombre: string; cuentaRotacion: boolean }[] = [
   { nombre: 'Renuncia', cuentaRotacion: true },

@@ -153,7 +153,30 @@ function activar(w: HTMLElement) {
   activarRuedaPrimeroPagina(w);
 }
 
+/**
+ * Texto cortado con «…» en cualquier tabla: al pasar el ratón se ve completo (2026-12-24). Solo pone el title si el
+ * texto de verdad no cabe y la celda no trae uno propio; si luego la columna se ensancha, lo quita.
+ */
+function titulosDeTextoCortado() {
+  document.addEventListener('mouseover', (e) => {
+    if (!(e.target instanceof Element)) return;
+    const el = e.target.closest<HTMLElement>('.tasks-table .truncate, .tasks-table td, .tasks-table th');
+    if (!el) return;
+    const propio = el.hasAttribute('data-titulo-auto');
+    if (!propio && (el.closest('[title]') || el.querySelector('[title], button, input, select, textarea'))) return;
+    const texto = el.textContent?.trim();
+    if (texto && el.scrollWidth > el.clientWidth + 1) {
+      el.title = texto;
+      el.setAttribute('data-titulo-auto', '');
+    } else if (propio) {
+      el.removeAttribute('title');
+      el.removeAttribute('data-titulo-auto');
+    }
+  });
+}
+
 export function installTablasVivas() {
+  titulosDeTextoCortado();
   const barrer = () => {
     document.querySelectorAll<HTMLElement>(`${WRAPPER}:not([data-viva])`).forEach(activar);
     // Una tabla que se desmontó deja de recalcularse.

@@ -97,19 +97,20 @@ export default function ResumenGeneral({
 
   // Lo que se ve en el dashboard, en filas de texto para bajarlo a Excel o PDF (M-052): primero las cifras del periodo y luego mes a mes.
   const f2 = (n: number) => n.toFixed(2);
-  const filasExport: { grupo: string; concepto: string; valor: string; detalle: string }[] = [
-    { grupo: `Periodo ${formatoDia(desde)} – ${formatoDia(hasta)}`, concepto: 'Facturado', valor: f2(fact.facturadoMes), detalle: `${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} emitidas` },
-    { grupo: 'Periodo', concepto: 'Cobrado', valor: f2(fact.cobradoMes), detalle: 'Lo que los clientes pagaron en el periodo' },
-    { grupo: 'Hoy', concepto: 'Por cobrar', valor: f2(fact.porCobrar), detalle: 'Lo que se debe hoy' },
-    { grupo: 'Hoy', concepto: 'Vencido', valor: f2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
-    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Pagado al personal', valor: f2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` }] : []),
-    ...(conVentas ? [{ grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: String(fact.nPorFacturar), detalle: '' }] : []),
-    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: f2(saldo), detalle: '' }] : []),
-    ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: f2(gastos.periodo), detalle: `${gastos.cantidad} ${plural(gastos.cantidad, 'gasto')} registrados, con IVA, sin anulados` }] : []),
-    ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: f2(e.monto), detalle: `${e.cantidad} ${plural(e.cantidad, 'factura')}` })),
-    ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: f2(s.monto), detalle: `${s.cantidad} ${plural(s.cantidad, 'factura')}` })),
-    ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: f2(c.saldo), detalle: `${c.nFacturas} ${plural(c.nFacturas, 'factura')}` })),
-    ...fact.serie.map((s, i) => ({ grupo: 'Por mes', concepto: mesCorto(s.mes), valor: f2(s.facturado), detalle: conCustodias ? `Cobrado ${f2(s.cobrado)} · Costo del personal ${f2(cust.por_mes[i]?.total_usd ?? 0)} · Pagado al personal ${f2(cust.por_mes[i]?.pagado_usd ?? 0)}` : `Cobrado ${f2(s.cobrado)}` })),
+  const r2 = (n: number) => Math.round(n * 100) / 100;
+  const filasExport: { grupo: string; concepto: string; valor: number; detalle: string }[] = [
+    { grupo: `Periodo ${formatoDia(desde)} – ${formatoDia(hasta)}`, concepto: 'Facturado', valor: r2(fact.facturadoMes), detalle: `${fact.nFacturasMes} ${plural(fact.nFacturasMes, 'factura')} emitidas` },
+    { grupo: 'Periodo', concepto: 'Cobrado', valor: r2(fact.cobradoMes), detalle: 'Lo que los clientes pagaron en el periodo' },
+    { grupo: 'Hoy', concepto: 'Por cobrar', valor: r2(fact.porCobrar), detalle: 'Lo que se debe hoy' },
+    { grupo: 'Hoy', concepto: 'Vencido', valor: r2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
+    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Pagado al personal', valor: r2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` }] : []),
+    ...(conVentas ? [{ grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: fact.nPorFacturar, detalle: '' }] : []),
+    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Cobrado menos pagado al personal', valor: r2(saldo), detalle: '' }] : []),
+    ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: r2(gastos.periodo), detalle: `${gastos.cantidad} ${plural(gastos.cantidad, 'gasto')} registrados, con IVA, sin anulados` }] : []),
+    ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: r2(e.monto), detalle: `${e.cantidad} ${plural(e.cantidad, 'factura')}` })),
+    ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: r2(s.monto), detalle: `${s.cantidad} ${plural(s.cantidad, 'factura')}` })),
+    ...fact.topSaldos.map((c) => ({ grupo: 'Clientes que más deben', concepto: c.clienteNombre, valor: r2(c.saldo), detalle: `${c.nFacturas} ${plural(c.nFacturas, 'factura')}` })),
+    ...fact.serie.map((s, i) => ({ grupo: 'Por mes', concepto: mesCorto(s.mes), valor: r2(s.facturado), detalle: conCustodias ? `Cobrado ${f2(s.cobrado)} · Costo del personal ${f2(cust.por_mes[i]?.total_usd ?? 0)} · Pagado al personal ${f2(cust.por_mes[i]?.pagado_usd ?? 0)}` : `Cobrado ${f2(s.cobrado)}` })),
   ];
 
   // Cuántas tarjetas hay arriba (4 fijas + las que dependen de los módulos de la empresa + Gastos): decide el ancho de la fila.

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync, FileSpreadsheet, ArrowDownToLine } from 'lucide-react';
+import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync, FileSpreadsheet } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import GuardiaFechaIngresoModal from '../../components/personal/GuardiaFechaIngresoModal';
@@ -34,7 +34,7 @@ import {
   type PersonalFieldDefinition,
   type MoverGuardiaRequiereConfirmacion,
 } from '../../services/entidades.service';
-import GuardiasExportModal from '../../components/personal/GuardiasExportModal';
+import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import PersonaFichaModal from '../../components/personal/padron/PersonaFichaModal';
@@ -132,6 +132,10 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
   PRIVADA: { bg: '#e9d8fd', fg: '#6b46c1' },
 };
 
+// Gerencia, administrativo, etc. no entran en entrenamiento (Configuración de RRHH → Cargos).
+const cuentaEntr = (r: GuardiaRow) => r.persona?.cuentaEntrenamiento !== false;
+const NO_APLICA = { valor: 'NO_APLICA', etiqueta: 'No aplica' };
+
 /**
  * Listado de personal. En RRHH (`/rrhh/guardias`) lee el PADRÓN ÚNICO (`getPadron`, con cargo, salida y carpeta de Drive) más asignaciones y fichas, y
  * muestra SOLO personal de seguridad (los administrativos tienen su submódulo); abre en «En servicio». En el modo
@@ -139,6 +143,9 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
  * puede no tener esa sección): muestra el padrón con su fecha de ingreso y su estado (solo lectura, lo marca RRHH) y
  * lo único que se puede escribir es la cédula de quien aparece «Sin cédula» y la fecha de ingreso.
  */
+// Columnas que vienen marcadas en la ventana de exportar; las demás se agregan allí.
+const COLUMNAS_EXPORTAR_MARCADAS = ['name', 'cedula', 'entidad', 'tipo', 'estado'];
+
 export default function GuardiasList({ modoOperaciones = false }: { modoOperaciones?: boolean } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -191,7 +198,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
   const [asignaciones, setAsignaciones] = useState<AsignacionGuardia[]>([]);
   const [entidades, setEntidades] = useState<Entidad[]>([]);
-  const [showExportModal, setShowExportModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -539,7 +545,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     const publicas = base.filter((r) => r.ubic?.tipo === 'PUBLICA').length;
     const privadas = base.filter((r) => r.ubic?.tipo === 'PRIVADA').length;
     const sinAsignar = base.length - activos;
-    const reentrenar = base.filter((r) => { const e = estadoEntrenamiento(r.persona?.entrenamientoVence); return e === 'VENCIDO' || e === 'POR_VENCER'; }).length;
+    const reentrenar = base.filter(cuentaEntr).filter((r) => { const e = estadoEntrenamiento(r.persona?.entrenamientoVence); return e === 'VENCIDO' || e === 'POR_VENCER'; }).length;
     return { activos, publicas, privadas, sinAsignar, reentrenar };
   }, [rowsEnServicio, modoOperaciones]);
 
@@ -569,16 +575,17 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         getValues: (r: GuardiaRow) => (r.persona?.bachiller === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.bachiller === false ? { valor: 'NO', etiqueta: 'No' } : null),
       },
       {
-        key: 'nivelI', etiqueta: 'Nivel I', tipo: 'valores' as const, orden: ['SI', 'NO'], vacio: 'Sin dato',
-        getValues: (r: GuardiaRow) => (r.persona?.nivelI === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelI === false ? { valor: 'NO', etiqueta: 'No' } : null),
+        key: 'nivelI', etiqueta: 'Nivel I', tipo: 'valores' as const, orden: ['SI', 'NO', 'NO_APLICA'], vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => (!cuentaEntr(r) ? NO_APLICA : r.persona?.nivelI === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelI === false ? { valor: 'NO', etiqueta: 'No' } : null),
       },
       {
-        key: 'nivelII', etiqueta: 'Nivel II', tipo: 'valores' as const, orden: ['SI', 'NO'], vacio: 'Sin dato',
-        getValues: (r: GuardiaRow) => (r.persona?.nivelII === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelII === false ? { valor: 'NO', etiqueta: 'No' } : null),
+        key: 'nivelII', etiqueta: 'Nivel II', tipo: 'valores' as const, orden: ['SI', 'NO', 'NO_APLICA'], vacio: 'Sin dato',
+        getValues: (r: GuardiaRow) => (!cuentaEntr(r) ? NO_APLICA : r.persona?.nivelII === true ? { valor: 'SI', etiqueta: 'Sí' } : r.persona?.nivelII === false ? { valor: 'NO', etiqueta: 'No' } : null),
       },
       {
-        key: 'entrenamiento', etiqueta: 'Reentrenamiento', tipo: 'valores' as const, orden: ['VIGENTE', 'POR_VENCER', 'VENCIDO', 'SIN_DATO'],
+        key: 'entrenamiento', etiqueta: 'Reentrenamiento', tipo: 'valores' as const, orden: ['VIGENTE', 'POR_VENCER', 'VENCIDO', 'SIN_DATO', 'NO_APLICA'],
         getValues: (r: GuardiaRow) => {
+          if (!cuentaEntr(r)) return NO_APLICA;
           const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
           return { valor: e, etiqueta: ENTRENAMIENTO_ETIQUETA[e] };
         },
@@ -641,10 +648,10 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       cedula: (r) => r.cedulaTexto,
       cargo: (r) => r.cargo,
       salida: (r) => r.fechaSalida,
-      entrenamiento: (r) => r.persona?.entrenamientoVence,
+      entrenamiento: (r) => (cuentaEntr(r) ? r.persona?.entrenamientoVence : null),
       bachiller: (r) => (r.persona?.bachiller === true ? 1 : r.persona?.bachiller === false ? 0 : null),
-      nivelI: (r) => (r.persona?.nivelI === true ? 1 : r.persona?.nivelI === false ? 0 : null),
-      nivelII: (r) => (r.persona?.nivelII === true ? 1 : r.persona?.nivelII === false ? 0 : null),
+      nivelI: (r) => (!cuentaEntr(r) ? null : r.persona?.nivelI === true ? 1 : r.persona?.nivelI === false ? 0 : null),
+      nivelII: (r) => (!cuentaEntr(r) ? null : r.persona?.nivelII === true ? 1 : r.persona?.nivelII === false ? 0 : null),
       ...Object.fromEntries(camposExtra.map((d) => [`campo:${d.key}`, (r: GuardiaRow) => valorCampoExtra(r.cedula, d.key) || null])),
       edad: (r) => edadDeFila(r),
       antiguedad: (r) => antiguedadDeFila(r),
@@ -701,7 +708,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'salarioAcordado', label: 'Salario acordado' },
     ];
     // «Horario» y «Puesto formal» ya no son datos de la ficha (el contrato los saca del turno y del cargo): tampoco salen en el Excel.
-    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && d.key !== 'fecha_ingreso').map((d) => ({ key: `custom_${d.key}`, label: d.label }));
+    // Los campos de la ficha que ya salen arriba como columna fija no se repiten (en la empresa existen con estas claves).
+    const yaEnBase = ['fecha_ingreso', 'telefono', 'email', 'direccion', 'fecha_nacimiento', 'contacto_emergencia_nombre', 'contacto_emergencia_telefono', 'salario_acordado'];
+    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && !yaEnBase.includes(d.key)).map((d) => ({ key: `custom_${d.key}`, label: d.label }));
     return [...base, ...custom];
   }, [fieldDefs, modoOperaciones]);
 
@@ -721,13 +730,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           estadoCivil: r.persona?.estadoCivil || '',
           lugarResidencia: r.persona?.lugarResidencia || '',
           bachiller: r.persona?.bachiller === true ? 'Sí' : r.persona?.bachiller === false ? 'No' : '',
-          nivelI: r.persona?.nivelI === true ? 'Sí' : r.persona?.nivelI === false ? 'No' : '',
-          nivelIFecha: r.persona?.nivelIFecha ? diaLegible(r.persona.nivelIFecha) : '',
-          nivelII: r.persona?.nivelII === true ? 'Sí' : r.persona?.nivelII === false ? 'No' : '',
-          nivelIIFecha: r.persona?.nivelIIFecha ? diaLegible(r.persona.nivelIIFecha) : '',
-          ultimoEntrenamiento: r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : '',
-          entrenamientoVence: r.persona?.entrenamientoVence ? diaLegible(r.persona.entrenamientoVence) : '',
-          entrenamiento: ENTRENAMIENTO_ETIQUETA[estadoEntrenamiento(r.persona?.entrenamientoVence)],
+          nivelI: !cuentaEntr(r) ? 'No aplica' : r.persona?.nivelI === true ? 'Sí' : r.persona?.nivelI === false ? 'No' : '',
+          nivelIFecha: cuentaEntr(r) && r.persona?.nivelIFecha ? diaLegible(r.persona.nivelIFecha) : '',
+          nivelII: !cuentaEntr(r) ? 'No aplica' : r.persona?.nivelII === true ? 'Sí' : r.persona?.nivelII === false ? 'No' : '',
+          nivelIIFecha: cuentaEntr(r) && r.persona?.nivelIIFecha ? diaLegible(r.persona.nivelIIFecha) : '',
+          ultimoEntrenamiento: cuentaEntr(r) && r.persona?.ultimoEntrenamiento ? diaLegible(r.persona.ultimoEntrenamiento) : '',
+          entrenamientoVence: cuentaEntr(r) && r.persona?.entrenamientoVence ? diaLegible(r.persona.entrenamientoVence) : '',
+          entrenamiento: cuentaEntr(r) ? ENTRENAMIENTO_ETIQUETA[estadoEntrenamiento(r.persona?.entrenamientoVence)] : 'No aplica',
           carpeta: r.carpetaEstado === 'ENCONTRADA' ? 'Con carpeta' : r.carpetaEstado === 'SIN_CARPETA' ? 'Sin carpeta' : r.carpetaEstado ? 'Sin leer' : '',
           entidad: r.ubic?.nombre || '',
           contrato: r.ubic?.contrato || '',
@@ -828,7 +837,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           </span>
         </div>
         <dl className="lista-tarjeta-datos">
-          {!modoOperaciones && (
+          {!modoOperaciones && cuentaEntr(r) && (
             <div className="lista-tarjeta-par">
               <dt>Reentrenamiento</dt>
               <dd>
@@ -1030,9 +1039,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
             />
             <FiltrarOrdenarMovil cf={cf} ordenDe={(k) => ordenDe(k, ORDEN_CALCULADAS[k])} resultados={filasOrdenadas.length} />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
-            <button className="btn-secondary btn-exportar" onClick={() => setShowExportModal(true)} disabled={filtered.length === 0} aria-label="Exportar" title="Exportar la lista" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <ArrowDownToLine size={16} aria-hidden /> <span className="btn-exportar-txt">Exportar</span>
-            </button>
+            <ExportTableButton
+              etiqueta="Exportar"
+              titulo="Listado de guardias"
+              columns={exportColumns}
+              defaultKeys={COLUMNAS_EXPORTAR_MARCADAS}
+              rows={exportRows}
+              getValue={(fila, key) => fila[key]}
+            />
           </div>
         </div>
 
@@ -1126,6 +1140,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                           ) : <span style={{ color: '#a0aec0' }}>—</span>}
                         </td>
                       );
+                      if ((k === 'entrenamiento' || k === 'nivelI' || k === 'nivelII') && !cuentaEntr(r)) {
+                        return <td key={k} title="Su cargo no cuenta para entrenamiento"><span style={{ color: '#a0aec0' }}>No aplica</span></td>;
+                      }
                       if (k === 'entrenamiento') {
                         const e = estadoEntrenamiento(r.persona?.entrenamientoVence);
                         const vence = r.persona?.entrenamientoVence;
@@ -1153,6 +1170,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
                       }
                       if (k.startsWith('campo:')) {
                         const def = camposExtra.find((d) => `campo:${d.key}` === k);
+                        if (def?.category === 'ENTRENAMIENTO' && !cuentaEntr(r)) return <td key={k} title="Su cargo no cuenta para entrenamiento"><span style={{ color: '#a0aec0' }}>No aplica</span></td>;
                         const crudo = valorCampoExtra(r.cedula, k.slice(6));
                         const texto = !crudo ? '' : def?.type === 'BOOLEAN' ? (crudo === 'true' ? 'Sí' : crudo === 'false' ? 'No' : '') : def?.type === 'DATE' && /^\d{4}-\d{2}-\d{2}/.test(crudo) ? diaLegible(crudo.slice(0, 10)) : crudo;
                         return <td key={k}>{texto ? <span className="truncate" title={texto}>{texto}</span> : <span style={{ color: '#a0aec0' }}>—</span>}</td>;
@@ -1286,13 +1304,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       {importando && <ImportarGuardiasModal onClose={() => setImportando(false)} onTerminado={load} />}
       {showFieldsConfig && (
         <PersonalFieldsConfigModal scope="GUARDIA" onClose={() => setShowFieldsConfig(false)} onChanged={load} />
-      )}
-      {showExportModal && (
-        <GuardiasExportModal
-          columns={exportColumns}
-          rows={exportRows}
-          onClose={() => setShowExportModal(false)}
-        />
       )}
 
       {/* MODAL: CONFIGURAR CARPETA DE DRIVE (Público/Privado/Entidad/Guardia) */}

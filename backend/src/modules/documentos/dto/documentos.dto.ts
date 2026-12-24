@@ -118,6 +118,23 @@ export class TipoDocumentoDto {
   activo?: boolean;
 }
 
+/** Lo que se movió al eliminar un tipo, para «Deshacer». */
+export class MovidoTipoDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsInt({ each: true })
+  documentos?: number[];
+  @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsInt({ each: true })
+  pedidos?: number[];
+  @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsInt({ each: true })
+  reglas?: number[];
+  @IsOptional() @IsArray() @ArrayMaxSize(5000) @IsInt({ each: true })
+  sinTitulo?: number[];
+}
+
+export class RestaurarDocumentoDto {
+  @IsOptional() @IsArray() @ArrayMaxSize(100) @IsInt({ each: true })
+  reglas?: number[];
+}
+
 export class UmbralPuestosDto {
   @IsInt({ message: 'El límite debe ser un número entero.' }) @Min(1) @Max(500)
   umbral: number;

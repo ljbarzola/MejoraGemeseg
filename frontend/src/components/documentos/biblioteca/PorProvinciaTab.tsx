@@ -3,6 +3,8 @@ import { Plus, SlidersHorizontal } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import ErrorBanner from '../../common/ErrorBanner';
+import FiltroTipoEntidad from '../../common/FiltroTipoEntidad';
+import { useTipoEntidad } from '../../../hooks/useTipoEntidad';
 import FormModal from '../../common/FormModal';
 import AvisoExito from '../../../pages/operaciones/inventario/AvisoExito';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
@@ -87,7 +89,12 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
     getResponsablesDocumento().then(setResponsables).catch((err) => console.error(err));
   }, [puedeEscribir]);
 
-  const cf = useColumnFilters<FilaProvincia>(filas, [
+  // El filtro deja las provincias con puestos de ese tipo y cuenta solo esos; el nivel y el límite siguen mirando todos.
+  const [tipo, setTipo] = useTipoEntidad();
+  const delTipo = !tipo ? filas : filas
+    .map((f) => ({ ...f, puestos: tipo === 'PRIVADA' ? f.puestosPrivados ?? 0 : f.puestos - (f.puestosPrivados ?? 0) }))
+    .filter((f) => f.puestos > 0);
+  const cf = useColumnFilters<FilaProvincia>(delTipo, [
     { key: 'provincia', etiqueta: 'Provincia', tipo: 'texto', getValue: (f) => f.provincia },
     { key: 'puestos', etiqueta: 'Puestos', tipo: 'numero', getValue: (f) => f.puestos },
     { key: 'agencia', etiqueta: 'Permiso de agencia', tipo: 'valores', vacio: 'No cargado', getValues: (f) => (f.agencia ? { valor: f.agencia.estado, etiqueta: ESTADO_LABEL[f.agencia.estado] } : null) },
@@ -162,6 +169,7 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
       <div className="filter-bar">
         <div className="filter-bar-fields">
           {vistaControl}
+          <FiltroTipoEntidad value={tipo} onChange={setTipo} />
           <input
             value={search}
             onChange={(e) => setSearch(e.target.value)}
@@ -181,6 +189,7 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
           <ClearFiltersButton onClear={limpiarProv} disabled={!hayFiltrosProv} />
         </div>
       </div>
+      {tipo && <p className="doc-nota-tipo">Provincias con puestos {tipo === 'PUBLICA' ? 'públicos' : 'privados'}. El nivel se calcula con todos los puestos de la provincia.</p>}
       <ChipsFiltros cf={cf} />
 
       <div className="admin-section">

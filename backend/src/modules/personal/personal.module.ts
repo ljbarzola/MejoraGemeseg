@@ -28,6 +28,7 @@ import { AlertaVencimientoService } from './services/alerta-vencimiento.service'
 import { GuardiaContactoService } from './services/guardia-contacto.service';
 import { GuardiaFichaPersonalService } from './services/guardia-ficha-personal.service';
 import { PersonalFieldDefinitionService } from './services/personal-field-definition.service';
+import { PersonalFichaSeccionesService } from './services/personal-ficha-secciones.service';
 import { AdministrativeStaffFichaService } from './services/administrative-staff-ficha.service';
 import { CedulaMergeService } from './services/cedula-merge.service';
 import { GuardiasExportService } from './services/guardias-export.service';
@@ -114,6 +115,7 @@ import { CPPuestosService } from '../contratacion-publica/puestos/puestos.servic
     GuardiaContactoService,
     GuardiaFichaPersonalService,
     PersonalFieldDefinitionService,
+    PersonalFichaSeccionesService,
     AdministrativeStaffFichaService,
     CedulaMergeService,
     GuardiasExportService,

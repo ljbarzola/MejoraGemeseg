@@ -20,6 +20,8 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../componen
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import MovidoAConfiguracion from '../../../components/common/MovidoAConfiguracion';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
@@ -95,7 +97,8 @@ export default function HorarioMensualList() {
   useEffect(() => { setError(''); }, [fechaInicio, fechaFin, contratoElegido, showForm]);
 
   // Filtros en la cabecera de cada columna. «Periodo» es un tramo: sale el horario que cubre algún día del rango.
-  const cf = useColumnFilters<CPHorarioMensual>(horarios, [
+  const porTipo = useFiltroEntidad();
+  const cf = useColumnFilters<CPHorarioMensual>(horarios.filter((h) => porTipo.coincide({ tipo: h.contrato?.entidad?.tipo ?? 'PUBLICA' })), [
     { key: 'contrato', etiqueta: 'Contrato', tipo: 'valores', getValues: (h) => ({ valor: String(h.contratoId), etiqueta: h.contrato?.numero ?? `#${h.contratoId}` }) },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (h) => ({ valor: String(h.contrato?.entidad?.id ?? 0), etiqueta: h.contrato?.entidad?.nombre ?? '—' }) },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (h) => { const t = h.contrato?.entidad?.tipo ?? 'PUBLICA'; return { valor: t, etiqueta: TIPO_ENTIDAD_LABEL[t] }; } },
@@ -209,7 +212,7 @@ export default function HorarioMensualList() {
       {horarios.length > 0 && (
         <>
           <div className="filter-bar">
-            <div className="filter-bar-fields" />
+            <div className="filter-bar-fields"><FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} /></div>
             <div className="filter-bar-actions">
               <ColumnPickerMenu
                 columns={columnasElegibles}
@@ -233,7 +236,7 @@ export default function HorarioMensualList() {
           <div className="empty-state">{contratoId ? 'No hay horarios creados para este contrato.' : 'Todavía no hay horarios. Pulsa «Nuevo Horario» y elige el contrato.'}</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef}>
+            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={prefs.fijas}>
               <thead>
                 <tr>
                   <th style={TH_ENVUELTO}>Periodo<ColumnFilter cf={cf} col="periodo" orden={cf.ordenDe('periodo')} /></th>

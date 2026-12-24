@@ -1,8 +1,9 @@
 import { useEffect, useRef, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
-import { AlertTriangle, ArrowLeft, FileSpreadsheet, Trash2 } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, Trash2 } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
+import ExportTableButton from '../../../components/common/ExportTableButton';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import {
   editarPuntoCronograma,
@@ -98,20 +99,6 @@ export default function CronogramaEditor() {
     void aplicar(() => editarPuntoCronograma(cronogramaId, p.id, { supervisorUserId: null, supervisorNombre: nombre }));
   };
 
-  const bajarExcel = async () => {
-    if (!c) return;
-    try {
-      const blob = await getCronogramaExcelBlob(c.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `Cronograma_supervision_${c.contratoNumero}_${c.fechaInicio}_${c.fechaFin}.xlsx`;
-      a.click();
-      URL.revokeObjectURL(url);
-    } catch {
-      setError('No se pudo generar el Excel del cronograma.');
-    }
-  };
 
   const borrar = async () => {
     setConfirmandoBorrar(false);
@@ -138,7 +125,15 @@ export default function CronogramaEditor() {
           description={`Contrato ${c.contratoNumero} · ${c.entidadNombre}. Qué días se planea visitar cada punto y qué se cumplió.`}
           actions={
             <>
-              <button className="btn-secondary" onClick={bajarExcel}><FileSpreadsheet size={16} /> Excel para firmar</button>
+              <ExportTableButton
+                etiqueta="Descargar para firmar"
+                titulo="Cronograma de supervisión"
+                documento={{
+                  nombre: 'Cronograma',
+                  detalle: 'El cronograma con sus puestos y supervisores, listo para firmar.',
+                  excel: async () => ({ blob: await getCronogramaExcelBlob(c.id), nombre: `Cronograma_supervision_${c.contratoNumero}_${c.fechaInicio}_${c.fechaFin}.xlsx` }),
+                }}
+              />
               {puedeEditar && (
                 <button className="btn-secondary" style={{ color: '#c53030' }} onClick={() => setConfirmandoBorrar(true)}><Trash2 size={16} /> Eliminar</button>
               )}

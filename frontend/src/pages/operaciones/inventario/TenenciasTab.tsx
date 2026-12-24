@@ -3,6 +3,8 @@ import { getArmas, getTenencias } from '../../../services/inventario.service';
 import type { Arma, Tenencia, TipoArticulo } from '../../../types/inventario';
 import { TIPO_ARTICULO_LABEL } from '../../../types/inventario';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroPuesto } from '../../../hooks/useTipoEntidad';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
@@ -17,6 +19,7 @@ interface Fila {
   clave: string;
   nombre: string;
   cedula: string | null;
+  puestoId?: number | null;
   tenedorTipo: 'GUARDIA' | 'PUESTO';
   /** Nombre del artículo, o «Arma · serie». */
   articulo: string;
@@ -98,6 +101,7 @@ export default function TenenciasTab({
           articulo: nombreArticulo(t.articulo, t.variante),
           detalle: null,
           tipo: t.tipoArticulo,
+          puestoId: t.puestoId ?? null,
           cantidad: t.cantidad,
           unidad: t.unidad,
           desde: t.ultimaFecha,
@@ -114,6 +118,7 @@ export default function TenenciasTab({
             articulo: a.serie,
             detalle: [a.marca, a.modelo].filter(Boolean).join(' ') || null,
             tipo: 'ARMA' as const,
+            puestoId: a.puestoId,
             cantidad: 1,
             unidad: 'arma',
             desde: a.asignadaAt ? a.asignadaAt.slice(0, 10) : null,
@@ -128,7 +133,9 @@ export default function TenenciasTab({
       .finally(() => setLoading(false));
   }, [recarga]);
 
-  const cf = useColumnFilters<Fila>(filas, [
+  const porTipo = useFiltroPuesto();
+  const delTipo = porTipo.tipo ? filas.filter((t) => porTipo.coincide(t.puestoId)) : filas;
+  const cf = useColumnFilters<Fila>(delTipo, [
     { key: 'quien', etiqueta: 'Lo tiene', tipo: 'texto', getValue: (t) => t.nombre },
     { key: 'tipoTenedor', etiqueta: 'Guardia o puesto', tipo: 'valores', getValues: (t) => ({ valor: t.tenedorTipo, etiqueta: t.tenedorTipo === 'GUARDIA' ? 'Guardia' : 'Puesto' }) },
     { key: 'articulo', etiqueta: 'Qué tiene', tipo: 'texto', getValue: (t) => `${t.articulo} ${t.detalle ?? ''}` },
@@ -209,6 +216,7 @@ export default function TenenciasTab({
             placeholder="Buscar por guardia, puesto, artículo o serie..."
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

@@ -198,3 +198,19 @@
   .doc-tabla td .truncate { white-space: normal; }
   .doc-tabla tr:has(td[colspan]) { display: block; }
 }
+.doc-borradores-que small.doc-borradores-falta { color: #c05621; font-weight: 600; white-space: normal; }
+.doc-aviso-borrador { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; padding: 8px 14px; margin-bottom: 12px; border-radius: 10px; background: #fffdf5; border: 1px solid #f6e05e; color: #744210; font-size: 0.875rem; }
+.doc-pestanas { display: flex; align-items: center; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin-bottom: 14px; }
+.doc-pestanas > :first-child { margin-bottom: 0; }
+.doc-nota-tipo { margin: -6px 0 12px; font-size: 0.82rem; color: #4a5568; }
+/* Las acciones quedan a la vista aunque la tabla sea más ancha que la pantalla (ahí están «Eliminar» y lo demás). */
+@media (min-width: 769px) {
+  .doc-tabla.resizable-table th.doc-col-acciones, .doc-tabla.resizable-table td.doc-col-acciones { position: sticky; right: 0; z-index: 2; background: #fff; box-shadow: -8px 0 8px -8px rgba(15, 23, 42, 0.18); }
+  .doc-tabla.resizable-table th.doc-col-acciones { background: #f8fafc; }
+}
+@media (max-width: 768px) {
+  .doc-borradores li { flex-wrap: wrap; justify-content: flex-end; }
+  .doc-borradores li > svg { display: none; }
+  .doc-borradores-que { flex: 1 1 100%; }
+  .doc-borradores-que b, .doc-borradores-que small { white-space: normal; }
+}

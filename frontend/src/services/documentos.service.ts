@@ -51,6 +51,17 @@ export const getTiposDocumento = (): Promise<TipoDocumento[]> => api.get(`${BASE
 export const crearTipoDocumento = (d: DatosTipo): Promise<TipoDocumento> => api.post(`${BASE}/tipos`, d).then((r) => r.data);
 export const actualizarTipoDocumento = (id: number, d: DatosTipo): Promise<TipoDocumento> => api.put(`${BASE}/tipos/${id}`, d).then((r) => r.data);
 
+export interface UsoTipo { documentos: number; pedidos: number; reglas: number }
+export interface MovidoTipo { documentos: number[]; pedidos: number[]; reglas: number[]; sinTitulo: number[] }
+export const getUsoTipoDocumento = (id: number): Promise<UsoTipo> => api.get(`${BASE}/tipos/${id}/uso`).then((r) => r.data);
+export const eliminarTipoDocumento = (id: number, reemplazarPor: number | null): Promise<MovidoTipo> =>
+  api.delete(`${BASE}/tipos/${id}`, { params: reemplazarPor ? { reemplazarPor } : undefined }).then((r) => r.data);
+export const restaurarTipoDocumento = (id: number, movido: MovidoTipo) =>
+  api.post(`${BASE}/tipos/${id}/restaurar`, { documentos: movido.documentos, pedidos: movido.pedidos, reglas: movido.reglas, sinTitulo: movido.sinTitulo }).then((r) => r.data);
+/** «Eliminar» un documento: se archiva (conserva archivos y versiones). `reglas` = «Repetir» que se apagaron. */
+export const eliminarDocumentoEmpresa = (id: number): Promise<{ reglas: number[] }> => api.post(`${BASE}/${id}/archivar`).then((r) => r.data);
+export const restaurarDocumentoEmpresa = (id: number, reglas: number[]) => api.post(`${BASE}/${id}/restaurar`, { reglas }).then((r) => r.data);
+
 export const getVigentes = (tipoId: number): Promise<DocumentoVigente[]> => api.get(`${BASE}/vigentes`, { params: { tipoId } }).then((r) => r.data);
 export const getResponsablesDocumento = (): Promise<ResponsableDocumento[]> => api.get(`${BASE}/responsables`).then((r) => r.data);
 export const getEntidadesDocumento = (): Promise<EntidadOpcion[]> => api.get(`${BASE}/entidades`).then((r) => r.data);

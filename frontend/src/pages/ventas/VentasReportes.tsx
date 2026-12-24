@@ -1,16 +1,28 @@
 import { useState, useEffect } from 'react';
-import { Download, Printer } from 'lucide-react';
+import { Printer } from 'lucide-react';
 import { getVisits, getVendedoresVisitas, ClientVisit } from '../../services/ventas.service';
 import { getUser } from '../../services/auth.service';
 import DateInput from '../../components/common/DateInput';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import FilterField from '../../components/common/FilterField';
 import { useToast } from '../../contexts/ToastContext';
+import ExportTableButton from '../../components/common/ExportTableButton';
 import { diaCorto } from '../../utils/contratoComercial';
 import { ESTADO_VISITA_LABEL, RESULTADO_VISITA_LABEL } from '../../utils/visitasVentas';
 
 // Pestaña «Resultados» de VisitasPage (antes era la pantalla «Reportes»): resumen
-// de visitas, monto cotizado y detalle exportable a CSV.
+// de visitas, monto cotizado y detalle exportable (Excel, PDF o CSV).
+const COLUMNAS_EXPORTAR = [
+  { key: 'cliente', label: 'Cliente' },
+  { key: 'vendedor', label: 'Vendedor' },
+  { key: 'fecha', label: 'Fecha' },
+  { key: 'estado', label: 'Estado' },
+  { key: 'checkin', label: 'Check-in' },
+  { key: 'oferta', label: 'Oferta comercial' },
+  { key: 'monto', label: 'Monto cotizado' },
+  { key: 'resultado', label: 'Resultado' },
+];
+
 export default function ResultadosVisitas() {
   const { showToast } = useToast();
   const [visits, setVisits] = useState<ClientVisit[]>([]);
@@ -49,36 +61,34 @@ export default function ResultadosVisitas() {
           : v.checkInTime ? 'Check-in anterior (sin comprobar)' : 'Pendiente';
   const totalQuoted = completedVisits.reduce((acc, v) => acc + (v.quotedAmount || 0), 0);
 
-  const exportCSV = () => {
-    const headers = ['Cliente', 'Vendedor', 'Fecha', 'Estado', 'Check_in', 'Oferta_Comercial', 'Monto_Cotizado', 'Resultado'];
-    const rows = visits.map((v) => [
-      `"${v.clientName.replace(/"/g, '""')}"`,
-      `"${(v.user?.fullName || '').replace(/"/g, '""')}"`,
+  const valorExportar = (v: ClientVisit, key: string): string | number => {
+    switch (key) {
+      case 'cliente': return v.clientName;
+      case 'vendedor': return v.user?.fullName || '';
       // El día de la visita se guarda a medianoche UTC: se lee tal cual, sin pasarlo por la zona horaria (salía un día antes).
-      `"${diaCorto(v.visitDate)}"`,
-      `"${ESTADO_VISITA_LABEL[v.status] ?? v.status}"`,
-      `"${estadoCheckIn(v).replace(/^[^\p{L}]+/u, '')}"`,
-      `"${(v.commercialOffer || '').replace(/"/g, '""')}"`,
-      v.quotedAmount || 0,
-      `"${v.outcome ? RESULTADO_VISITA_LABEL[v.outcome] ?? v.outcome : ''}"`,
-    ]);
-
-    const csvContent = 'data:text/csv;charset=utf-8,' + [headers.join(','), ...rows.map((r) => r.join(','))].join('\n');
-    const encodedUri = encodeURI(csvContent);
-    const link = document.createElement('a');
-    link.setAttribute('href', encodedUri);
-    link.setAttribute('download', `Reporte_Visitas_Ventas_${new Date().toISOString().split('T')[0]}.csv`);
-    document.body.appendChild(link);
-    link.click();
-    document.body.removeChild(link);
+      case 'fecha': return diaCorto(v.visitDate) || '';
+      case 'estado': return ESTADO_VISITA_LABEL[v.status] ?? v.status;
+      case 'checkin': return estadoCheckIn(v).replace(/^[^\p{L}]+/u, '');
+      case 'oferta': return v.commercialOffer || '';
+      case 'monto': return v.quotedAmount || 0;
+      case 'resultado': return v.outcome ? RESULTADO_VISITA_LABEL[v.outcome] ?? v.outcome : '';
+      default: return '';
+    }
   };
 
   return (
     <div>
       <div className="header-actions no-print" style={{ marginTop: 16, justifyContent: 'flex-end' }}>
-        <button className="btn-secondary" onClick={exportCSV}>
-          <Download size={16} /> Exportar CSV
-        </button>
+        <ExportTableButton
+          etiqueta="Exportar"
+          titulo="Visitas de ventas"
+          columns={COLUMNAS_EXPORTAR}
+          defaultKeys={COLUMNAS_EXPORTAR.map((c) => c.key)}
+          rows={visits}
+          getValue={valorExportar}
+          disabled={loading}
+          disabledTitle="Cargando las visitas"
+        />
         <button className="auth-btn" onClick={() => window.print()}>
           <Printer size={16} /> Imprimir
         </button>

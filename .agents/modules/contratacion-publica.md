@@ -136,6 +136,7 @@ Un agente mira cada documento entregado y deja una nota: **«Parece correcto»**
 - Horario en **Borrador**, «Importar Excel» -> modal con **vista previa**; nada se guarda hasta «Importar». `POST horarios/:id/importar-excel` (`?hoja=`, `?aplicar=true`; el archivo se relee al aplicar). Codigo: `horarios-importar.util.ts`, `horarios-importar.service.ts`, `ImportarExcelModal.tsx`.
 - **Formato**: bloque por puesto = fila de titulo, cabecera «NOMBRES Y APELLIDOS» (con «CEDULA» opcional) y numeros de dia, filas de gente con su codigo, fila vacia cierra. Las fechas siguen el **rango del horario**, no el mes calendario. No entiende «PUNTO DE SERVICIO / ITEM / NOMBRES».
 - **Reglas**: puesto = nombre igual o contenido (con dos candidatos no adivina); guardia por cedula, si no por nombre (cualquier orden, minimo 2 palabras); **solo guardias ya asignados al puesto** (los demas «no asignado»); se reemplazan los turnos **solo de quienes vienen en el Excel**; un **codigo desconocido bloquea todo** hasta crearlo.
+- **Elegir y corregir (2026-12-24):** la vista previa permite desmarcar personas, elegir el puesto del contrato y el guardia cuando no coinciden (campo `ajustes` del mismo POST) y lista las filas que no se tomaron como personas. Lee la cédula aunque su columna venga sin título y acepta «Nombres / Apellidos».
 
 ### Códigos de turno de `HORARIO Gemeseg 2026.xlsx`
 - `NKG`, `DTM`, `DCC` (noche Kia Galpon, dia Top Motor, dia Ceibos Center): la persona **cubre otro puesto de la hoja**. `TM` = nombre antiguo de `DTM`. `DC` = dia de custodia. `F` = falto (no cubre). `VACACIONES`: ausencia. `D/8`, `D/9`, `D/10`, `D10` = dia con jornada de 8, 9, 10 horas (hipotesis; `D10` = `D/10`).
@@ -343,3 +344,8 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 - Dashboard → Puestos y provincias: el bloque se llama «Por horas contratadas en la orden» y explica por qué difiere de «Por jornada del puesto» de Operaciones. Entregas: «Visitas de supervisión» es una cifra aparte (antes salía dentro de Faltas). Inventario: «Total» más ancho.
 - Documentos (`/contratacion-publica/documentos`): «Columnas» también en «Para mí» y «Por aprobar» (claves `documentos-por-entregar-v1`, `documentos-pedidos-v1`).
 - Entidades: «¿Archivar o eliminar?» explica las dos salidas; Archivar sigue siendo la recomendada. Campos de entidad (Configuración): Tipo con selector propio y casillas con el estilo de la app.
+
+## Filtro Público/Privado y tablas del informe (2026-12-24)
+- Un solo selector: `components/common/FiltroTipoEntidad` + `hooks/useTipoEntidad` (preferencia `columnas:tipo-entidad`, compartida con Operaciones). Para listas sin el tipo, `useFiltroEntidad` (`GET entidades/tipos`). Toda pantalla nueva que mezcle entidades lo lleva.
+- `TablaFiltrable` activa las columnas fijas aunque la tarjeta apague las tablas vivas (`data-viva-en-modal`).
+- Texto cortado en cualquier tabla: `utils/tablasVivas.ts` pone el title al pasar el ratón.
