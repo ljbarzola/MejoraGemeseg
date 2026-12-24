@@ -708,7 +708,9 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       { key: 'salarioAcordado', label: 'Salario acordado' },
     ];
     // «Horario» y «Puesto formal» ya no son datos de la ficha (el contrato los saca del turno y del cargo): tampoco salen en el Excel.
-    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && d.key !== 'fecha_ingreso').map((d) => ({ key: `custom_${d.key}`, label: d.label }));
+    // Los campos de la ficha que ya salen arriba como columna fija no se repiten (en la empresa existen con estas claves).
+    const yaEnBase = ['fecha_ingreso', 'telefono', 'email', 'direccion', 'fecha_nacimiento', 'contacto_emergencia_nombre', 'contacto_emergencia_telefono', 'salario_acordado'];
+    const custom = fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && !yaEnBase.includes(d.key)).map((d) => ({ key: `custom_${d.key}`, label: d.label }));
     return [...base, ...custom];
   }, [fieldDefs, modoOperaciones]);
 
