@@ -190,6 +190,8 @@ export function filasDePlan(matriz: Celda[][]): { filas: FilaPlan[]; ilegibles: 
     const codigo = rawCodigo === null || rawCodigo === undefined ? '' : String(rawCodigo).trim();
     const nombre = texto(f, iNombre);
     if (!codigo && !nombre) continue;
+    // La fila de títulos repetida a mitad de la hoja (listas pegadas por bloques) no es una cuenta.
+    if (CAMPOS_NORM.codigo.includes(clave(codigo)) && CAMPOS_NORM.nombre.includes(clave(nombre))) continue;
     let esGrupo: boolean | null = null;
     let activa: boolean | null = null;
     const g = iGrupo >= 0 ? aBooleano(f[iGrupo]) : null;

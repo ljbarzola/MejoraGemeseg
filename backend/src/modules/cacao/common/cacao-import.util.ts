@@ -1,5 +1,6 @@
 import { BadRequestException } from '@nestjs/common';
 import ExcelJS from 'exceljs';
+import { esFilaDeCierre } from '../../../common/utils/listas-excel.util';
 
 /**
  * Lectura segura de tablas (Excel .xlsx o CSV) y plantillas descargables para las importaciones de
@@ -251,6 +252,12 @@ export async function leerTabla(
   // 3) Una fila por cada fila con datos.
   const filas: FilaLeida[] = [];
   for (const m of matriz.slice(indiceEncabezado + 1)) {
+    // Listas pegadas por bloques: los títulos repetidos y las filas de total, nota o firma no son datos.
+    const textos = m.celdas.map((c) => c.valor).filter((v) => v !== null && String(v).trim() !== '');
+    const titulos = textos.filter((v) => typeof v === 'string' && porTitulo.has(normalizar(v))).length;
+    if (titulos >= 2 && titulos === textos.length) continue;
+    // Un cierre trae a lo sumo la etiqueta y una cifra o dos; una fila de datos llena más columnas.
+    if (textos.length <= 3 && esFilaDeCierre(textos[0])) continue;
     // Toda columna de la plantilla existe en la fila, aunque el archivo no la traiga (queda vacía).
     const celdas: Record<string, Celda> = Object.fromEntries(columnas.map((c) => [c.clave, null]));
     const conFormula: string[] = [];

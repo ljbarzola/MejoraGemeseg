@@ -8,18 +8,32 @@ import {
   mapearColumnasAFechas,
   mismoNombre,
   type BloqueExcel,
+  type FilaOmitida,
 } from './horarios-importar.util';
 
 export interface ImportGuardia {
   fila: number;
   nombre: string;
   cedula: string | null;
-  estado: 'OK' | 'NO_ASIGNADO' | 'SIN_TURNOS' | 'REPETIDO';
+  estado: 'OK' | 'NO_ASIGNADO' | 'SIN_TURNOS' | 'REPETIDO' | 'EXCLUIDA';
   guardiaNombre?: string; // el nombre que tiene el sistema
   celdas: number;
 }
 
+/** Lo que la persona eligió o corrigió en la vista previa. */
+export interface AjustesImportacion {
+  /** Filas del Excel que no se quieren importar. */
+  excluir?: number[];
+  /** Fila del Excel → cédula del guardia asignado al puesto (cuando el nombre no coincide). */
+  guardias?: Record<string, string>;
+  /** Fila de la cabecera del bloque → puesto del contrato (0 = no importar ese puesto). */
+  puestos?: Record<string, number>;
+}
+
 export interface ImportPuesto {
+  /** Fila de la cabecera del bloque: identifica el puesto del Excel. */
+  bloque: number;
+  omitidas: FilaOmitida[];
   titulo: string;
   puestoId: number | null;
   puestoNombre: string | null;
@@ -32,6 +46,8 @@ export interface ImportResultado {
   rango: { inicio: string; fin: string };
   puestos: ImportPuesto[];
   codigosDesconocidos: { codigo: string; veces: number }[];
+  /** Puestos del contrato y sus guardias, para corregir lo que no coincidió. */
+  puestosContrato: { id: number; nombre: string; guardias: { cedula: string; nombre: string }[] }[];
   totalCeldas: number;
   avisos: string[];
   puedeAplicar: boolean;
@@ -79,6 +95,7 @@ export class CPHorariosImportarService {
     archivo: Buffer,
     hojaPedida: string | undefined,
     aplicar: boolean,
+    ajustes: AjustesImportacion = {},
   ): Promise<ImportResultado> {
     const horario = await this.prisma.cPHorarioMensual.findFirst({ where: { id: horarioId, companyId } });
     if (!horario) throw new BadRequestException('Horario no encontrado');
@@ -114,8 +131,11 @@ export class CPHorariosImportarService {
     const puestosYaVistos = new Set<number>();
 
     for (const b of elegida.bloques) {
-      const puesto = elegirPuesto(b.titulo, puestos);
+      const elegido = ajustes.puestos?.[String(b.fila)];
+      const puesto = elegido === undefined ? elegirPuesto(b.titulo, puestos) : (puestos.find((p) => p.id === elegido) ?? null);
       const info: ImportPuesto = {
+        bloque: b.fila,
+        omitidas: b.omitidas,
         titulo: b.titulo || `(sin título, fila ${b.fila})`,
         puestoId: puesto?.id ?? null,
         puestoNombre: puesto?.nombre ?? null,
@@ -129,7 +149,7 @@ export class CPHorariosImportarService {
         continue;
       }
       puestosYaVistos.add(puesto.id);
-      this.leerBloque(b, puesto, fechasRango, codigoPorTexto, desconocidos, celdas, info, avisos);
+      this.leerBloque(b, puesto, fechasRango, codigoPorTexto, desconocidos, celdas, info, avisos, ajustes);
     }
 
     if (!resultadoPuestos.some((p) => p.puestoId !== null)) {
@@ -150,6 +170,7 @@ export class CPHorariosImportarService {
       rango: { inicio: fechasRango[0], fin: fechasRango[fechasRango.length - 1] },
       puestos: resultadoPuestos,
       codigosDesconocidos,
+      puestosContrato: puestos.map((p) => ({ id: p.id, nombre: p.nombre, guardias: p.guardias.map((g) => ({ cedula: g.cedula, nombre: g.nombreGuardia })) })),
       totalCeldas: celdas.length,
       avisos,
       puedeAplicar,
@@ -229,7 +250,9 @@ export class CPHorariosImportarService {
     celdas: CeldaNueva[],
     info: ImportPuesto,
     avisos: string[],
+    ajustes: AjustesImportacion,
   ) {
+    const excluidas = new Set(ajustes.excluir ?? []);
     const fechaDeColumna = mapearColumnasAFechas(b.columnasDia, fechasRango);
     const fueraDeRango = b.columnasDia.length - fechaDeColumna.size;
     if (fueraDeRango > 0) {
@@ -238,8 +261,9 @@ export class CPHorariosImportarService {
     const usadas = new Map<string, number>(); // cédula del sistema → fila del Excel
 
     for (const p of b.personas) {
+      const aMano = puesto.guardias.find((g) => g.cedula === ajustes.guardias?.[String(p.fila)]);
       const porCedula = p.cedula ? puesto.guardias.find((g) => g.cedula === p.cedula) : undefined;
-      const guardia = porCedula ?? puesto.guardias.find((g) => mismoNombre(g.nombreGuardia, p.nombre));
+      const guardia = aMano ?? porCedula ?? puesto.guardias.find((g) => mismoNombre(g.nombreGuardia, p.nombre));
       const fila: ImportGuardia = {
         fila: p.fila,
         nombre: p.nombre,
@@ -250,6 +274,10 @@ export class CPHorariosImportarService {
       };
       info.guardias.push(fila);
 
+      if (excluidas.has(p.fila)) {
+        fila.estado = 'EXCLUIDA';
+        continue;
+      }
       if (!guardia) {
         fila.estado = 'NO_ASIGNADO';
         continue;

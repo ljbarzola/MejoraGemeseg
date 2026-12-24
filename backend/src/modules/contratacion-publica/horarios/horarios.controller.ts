@@ -13,6 +13,7 @@ import {
   UploadedFile,
   UseGuards,
   UseInterceptors,
+  BadRequestException,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
@@ -23,7 +24,7 @@ import { Section } from '../../../common/decorators/section.decorator';
 import { CPHorariosService } from './horarios.service';
 import { CPHorariosPdfService } from './horarios-pdf.service';
 import { CPHorariosExcelService } from './horarios-excel.service';
-import { CPHorariosImportarService } from './horarios-importar.service';
+import { CPHorariosImportarService, type AjustesImportacion } from './horarios-importar.service';
 import { CPHorariosEjecutadoService } from './horarios-ejecutado.service';
 import { CreateHorarioDto } from './dto/create-horario.dto';
 import { UpsertCeldaDto } from './dto/upsert-celda.dto';
@@ -31,6 +32,17 @@ import { ReemplazarCeldasPuestoDto } from './dto/reemplazar-celdas-puesto.dto';
 import { IntercambiarTurnoDto } from './dto/intercambiar-turno.dto';
 import { CambiarEstadoHorarioDto } from './dto/cambiar-estado-horario.dto';
 import { GenerarPatronDto } from './dto/generar-patron.dto';
+
+/** Los ajustes de la vista previa llegan como texto junto al archivo. */
+function leerAjustes(texto: string | undefined): AjustesImportacion {
+  if (!texto) return {};
+  try {
+    const a = JSON.parse(texto) as AjustesImportacion;
+    return a && typeof a === 'object' ? { ...a, excluir: Array.isArray(a.excluir) ? a.excluir.map(Number) : [] } : {};
+  } catch {
+    throw new BadRequestException('No se pudieron leer los cambios de la vista previa. Vuelve a subir el archivo.');
+  }
+}
 
 @Controller('contratacion-publica/horarios')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -172,9 +184,10 @@ export class CPHorariosController {
     @UploadedFile() archivo: Express.Multer.File,
     @Query('hoja') hoja: string | undefined,
     @Query('aplicar') aplicar: string | undefined,
+    @Body('ajustes') ajustes: string | undefined,
     @Req() req: any,
   ) {
-    return this.importarService.importar(id, req.user.companyId, archivo?.buffer, hoja || undefined, aplicar === 'true');
+    return this.importarService.importar(id, req.user.companyId, archivo?.buffer, hoja || undefined, aplicar === 'true', leerAjustes(ajustes));
   }
 
   /** Lo que realmente pasó: programado + faltas/reemplazos + cruce con Custodias. */
