@@ -54,6 +54,10 @@ export class ResumenLlegadasQueryDto {
   @IsOptional()
   @Matches(FECHA, { message: 'La fecha debe tener el formato AAAA-MM-DD.' })
   hasta?: string;
+
+  @IsOptional()
+  @Matches(/^(PUBLICA|PRIVADA)$/, { message: 'El tipo debe ser PUBLICA o PRIVADA.' })
+  tipo?: string;
 }
 
 export class ConfigLlegadasDto {

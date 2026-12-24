@@ -340,3 +340,7 @@ Pedido por Leidy: el inventario de Operaciones también se ve en CP, sincronizad
 - **Celular**: tarjetas de «Hoy» con ancho propio (`.ph-tabla.resizable-table` 100 %), título de página que se parte.
 - **Otros**: «Armas y equipo» con filtro de cabecera; Entidad más ancha en Horarios; «Total» más ancho en Inventario CP; «No llegó» pregunta «¿Descartar?»; selectores propios en Subir bitácora, Hoja en blanco, Importar contrato y Campos de entidad; «Columnas» en «Para mí» y «Por aprobar» de Documentos; «Visitas de supervisión» como cifra aparte en Entregas; «¿Archivar o eliminar?» en entidades.
 - No cambiado: nombres de códigos «D/10» y «D.MEDICO» (el código está guardado como texto en cada celda; renombrar rompería horarios). «Guardias por día» de un puesto sin turnos muestra el mínimo guardado (viene de la suma de turnos que tuvo).
+
+## Hoy y filtros (2026-12-24)
+- Cabecera de «Hoy»: título + Libres/Cubrir/fecha; chips + Tipo; buscador + Columnas + escoba. Sin chincheta en «Hoy» (la tabla no se desplaza de lado).
+- Público/Privado: ver `contratacion-publica.md` (selector compartido).

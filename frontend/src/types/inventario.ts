@@ -114,6 +114,7 @@ export interface MovimientoInventario {
   tipo: TipoMovimiento;
   cantidad: number;
   fecha: string;
+  puestoId?: number | null;
   puestoNombre: string | null;
   guardiaNombre: string | null;
   guardiaCedula: string | null;
@@ -160,6 +161,7 @@ export interface Tenencia {
   tenedorTipo: 'GUARDIA' | 'PUESTO';
   nombre: string;
   cedula: string | null;
+  puestoId?: number | null;
   puestoNombre: string | null;
   cantidad: number;
   ultimaFecha: string | null;

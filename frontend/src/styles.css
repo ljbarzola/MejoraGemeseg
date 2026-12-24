@@ -792,6 +792,11 @@ body {
   max-width: 280px;
 }
 
+/* Con anchos fijos de columna manda la columna: al ensancharla, el texto ocupa el ancho nuevo. */
+.tasks-table.resizable-table td .truncate {
+  max-width: 100%;
+}
+
 /* ---- Tablas con columnas redimensionables (hooks/useResizableColumns) ----
    Estándar de la app: toda tabla de listado debería permitir arrastrar el
    borde de sus encabezados. Los nombres de personas, entidades y puestos

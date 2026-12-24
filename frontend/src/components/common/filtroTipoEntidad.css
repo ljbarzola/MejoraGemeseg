@@ -1,0 +1,4 @@
+.filtro-tipo { display: inline-flex; align-items: center; gap: 8px; flex: 0 0 auto; }
+.filtro-tipo-et { font-size: 0.8rem; font-weight: 700; color: #4a5568; }
+.filtro-tipo-caja { width: 184px; }
+.filtro-tipo--activo .filtro-tipo-caja > * { box-shadow: 0 0 0 2px #bee3f8; border-radius: 10px; }

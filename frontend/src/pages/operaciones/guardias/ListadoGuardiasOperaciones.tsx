@@ -3,6 +3,8 @@ import { useLocation } from 'react-router-dom';
 import { Pencil, RotateCcw, UserMinus, Workflow } from 'lucide-react';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useTipoEntidad } from '../../../hooks/useTipoEntidad';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
@@ -97,7 +99,9 @@ export default function ListadoGuardiasOperaciones() {
     estado: filtroDeValores(['ACTIVO']),
     ...(enCustodias ? { custodio: filtroDeValores(['SI']) } : {}),
   });
-  const cf = useColumnFilters<GuardiaListado>(guardias ?? [], [
+  const [tipo, setTipo] = useTipoEntidad();
+  const delTipo = tipo && !enCustodias ? (guardias ?? []).filter((g) => g.tiposPuesto?.includes(tipo)) : guardias ?? [];
+  const cf = useColumnFilters<GuardiaListado>(delTipo, [
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (g) => g.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (g) => g.cedula ?? '' },
     { key: 'cargo', etiqueta: 'Cargo', tipo: 'valores', vacio: 'Sin cargo', getValues: (g) => g.cargo },
@@ -225,6 +229,7 @@ export default function ListadoGuardiasOperaciones() {
               onChange={(e) => setSearch(e.target.value)}
               style={{ flex: '1 1 200px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
             />
+            {!enCustodias && <FiltroTipoEntidad value={tipo} onChange={setTipo} />}
           </div>
           <div className="filter-bar-actions">
             <ColumnPickerMenu

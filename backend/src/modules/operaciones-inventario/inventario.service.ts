@@ -258,6 +258,7 @@ export class InventarioService {
       tipo: m.tipo,
       cantidad: m.cantidad,
       fecha: aISO(m.fecha),
+      puestoId: m.puestoId,
       puestoNombre: m.puestoNombre,
       guardiaNombre: m.guardiaNombre,
       guardiaCedula: m.guardiaCedula,
@@ -485,7 +486,7 @@ export class InventarioService {
     const lotesPor = new Map<string, Map<string, number>>();
     const grupos = new Map<
       string,
-      { articuloId: number; articulo: string; variante: string; tipoArticulo: string; unidad: string; tenedor: string; tenedorTipo: 'GUARDIA' | 'PUESTO'; nombre: string; cedula: string | null; puestoNombre: string | null; cantidad: number; ultimaFecha: string | null }
+      { articuloId: number; articulo: string; variante: string; tipoArticulo: string; unidad: string; tenedor: string; tenedorTipo: 'GUARDIA' | 'PUESTO'; nombre: string; cedula: string | null; puestoId: number | null; puestoNombre: string | null; cantidad: number; ultimaFecha: string | null }
     >();
     for (const m of filas) {
       const clave = claveTenedor({ puestoId: m.puestoId, guardiaCedula: m.guardiaCedula, puestoNombre: m.puestoNombre });
@@ -502,6 +503,7 @@ export class InventarioService {
         tenedorTipo: clave.startsWith('G:') ? ('GUARDIA' as const) : ('PUESTO' as const),
         nombre: m.guardiaNombre ?? m.puestoNombre ?? '',
         cedula: m.guardiaCedula,
+        puestoId: m.puestoId,
         puestoNombre: m.puestoNombre,
         cantidad: 0,
         ultimaFecha: null,

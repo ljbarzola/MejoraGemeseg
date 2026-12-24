@@ -9,6 +9,8 @@ import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import { filtroDeValores } from '../../../utils/columnFilters';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { EnviarAPuestoModal, PuestoDetalleModal, RetirarTodoModal } from './PuestoModales';
@@ -112,7 +114,8 @@ export default function PuestosTab({
   };
   useEffect(cargar, [recarga]);
 
-  const cf = useColumnFilters<PuestoInventario>(puestos, [
+  const porTipo = useFiltroEntidad();
+  const cf = useColumnFilters<PuestoInventario>(puestos.filter((p) => porTipo.coincide({ nombre: p.entidad })), [
     { key: 'puesto', etiqueta: 'Contrato y puesto', tipo: 'texto', getValue: (p) => `${p.nombre} ${p.contratoNumero ?? ''} ${p.entidad}` },
     {
       key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'POR_INICIAR', 'SINFECHAS', 'SIN'],
@@ -253,6 +256,7 @@ export default function PuestosTab({
             placeholder="Buscar por n.º de contrato, entidad o puesto..."
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           {desplegables.length > 0 && (

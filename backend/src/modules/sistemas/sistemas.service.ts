@@ -1,4 +1,4 @@
-import { BadRequestException, Injectable, Logger, OnModuleInit } from '@nestjs/common';
+import { BadRequestException, Injectable, Logger, NotFoundException, OnModuleInit } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { TicketSoporteEstado, TicketSoporteTipo } from '@prisma/client';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -273,6 +273,23 @@ export class SistemasService implements OnModuleInit {
 
   async listarNovedades() {
     return this.prisma.novedadApp.findMany({ orderBy: { createdAt: 'desc' }, take: 200 });
+  }
+
+  async editarNovedad(id: number, data: { titulo: string; descripcion: string; secciones: string[] }) {
+    const validas = [...new Set(data.secciones)].filter((s) => ALL_SECTIONS.some((a) => a.key === s));
+    if (validas.length === 0) throw new BadRequestException('Elige al menos un módulo afectado.');
+    const r = await this.prisma.novedadApp.updateMany({
+      where: { id },
+      data: { titulo: data.titulo.trim(), descripcion: data.descripcion.trim(), secciones: validas },
+    });
+    if (!r.count) throw new NotFoundException('Esa novedad ya no existe.');
+    return { ok: true };
+  }
+
+  async eliminarNovedad(id: number) {
+    const r = await this.prisma.novedadApp.deleteMany({ where: { id } });
+    if (!r.count) throw new NotFoundException('Esa novedad ya no existe.');
+    return { ok: true };
   }
 
   // Igual que los avisos de tickets: SOLO campana, nunca correo, y un fallo

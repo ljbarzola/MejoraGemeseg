@@ -3,6 +3,8 @@ import { getMovimientos } from '../../../services/inventario.service';
 import type { MovimientoInventario } from '../../../types/inventario';
 import { TIPO_MOVIMIENTO_LABEL } from '../../../types/inventario';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroPuesto } from '../../../hooks/useTipoEntidad';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
@@ -40,7 +42,9 @@ export default function MovimientosTab({ recarga }: { recarga: number }) {
       .finally(() => setLoading(false));
   }, [recarga]);
 
-  const cf = useColumnFilters<MovimientoInventario>(filas, [
+  const porTipo = useFiltroPuesto();
+  const delTipo = porTipo.tipo ? filas.filter((m) => porTipo.coincide(m.puestoId)) : filas;
+  const cf = useColumnFilters<MovimientoInventario>(delTipo, [
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', getValue: (m) => m.fecha },
     { key: 'tipo', etiqueta: 'Movimiento', tipo: 'valores', orden: Object.keys(TIPO_MOVIMIENTO_LABEL), getValues: (m) => ({ valor: m.tipo, etiqueta: TIPO_MOVIMIENTO_LABEL[m.tipo] }) },
     { key: 'articulo', etiqueta: 'Artículo', tipo: 'texto', getValue: (m) => `${m.articulo} ${m.variante}` },
@@ -89,6 +93,7 @@ export default function MovimientosTab({ recarga }: { recarga: number }) {
             placeholder="Buscar por artículo, guardia, puesto, motivo o documento..."
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

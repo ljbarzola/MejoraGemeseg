@@ -174,7 +174,7 @@ export default function PorEntregarTabla({
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table doc-tabla" ref={tablaRef}>
+            <table className="tasks-table resizable-table doc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th {...thProps('nombre')} style={{ width: '280px' }}>Documento <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>

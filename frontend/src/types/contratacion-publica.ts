@@ -550,6 +550,8 @@ export interface CPDocumentoBandeja {
   responsablesNombres?: string[];
   /** En las listas de pedidos: la persona puede aprobar o rechazar este documento. */
   puedeRevisar?: boolean;
+  /** En las listas de pedidos: la persona puede eliminarlo (lo pidió o es personal de CP). */
+  puedeEliminar?: boolean;
   /** El pedido (la solicitud del mes) sigue en borrador: falta enviarlo y todavía no le llegó a nadie. */
   borrador?: boolean;
   // Solo en "Por aprobar":

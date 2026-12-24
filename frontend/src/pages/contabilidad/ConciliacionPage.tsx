@@ -366,7 +366,7 @@ export default function ConciliacionPage() {
               <div className="empty-state"><div>Este estado de cuenta no tiene movimientos.</div></div>
             ) : (
               <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
-                <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
+                <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>
                       {puedeEscribir && (

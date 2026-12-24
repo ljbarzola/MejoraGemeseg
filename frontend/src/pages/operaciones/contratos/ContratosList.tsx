@@ -16,6 +16,8 @@ import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { filtrosDeEnlace, idsDeEnlace } from '../../../utils/enlacesDashboardCP';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -91,7 +93,9 @@ export default function ContratosList() {
   // Enlace desde el Dashboard con las órdenes exactas que cuenta una cifra (?ids=1,2,3&que=texto): se ve como un chip más.
   // Se aplica ANTES de los filtros de columna, para que los conteos de cada filtro cuadren con lo que se ve (2026-12-17).
   const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(searchParams));
-  const contratosBase = delDashboard ? contratos.filter((c) => delDashboard.ids.has(c.id)) : contratos;
+  const porTipo = useFiltroEntidad();
+  const contratosBase = (delDashboard ? contratos.filter((c) => delDashboard.ids.has(c.id)) : contratos)
+    .filter((c) => porTipo.coincide({ tipo: c.entidad?.tipo ?? 'PUBLICA' }));
   const cf = useColumnFilters<CPContrato>(contratosBase, [
     { key: 'numero', etiqueta: 'Número', tipo: 'texto', getValue: (c) => c.numero },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', vacio: 'Sin entidad', getValues: (c) => (c.entidad ? { valor: String(c.entidadId), etiqueta: c.entidad.nombre } : null) },
@@ -194,6 +198,7 @@ export default function ContratosList() {
             placeholder="Buscar por número, objeto o entidad..."
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.9rem' }}
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

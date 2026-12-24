@@ -162,7 +162,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
             : 'No hay facturas por cobrar. Todo está al día.'}</div></div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   {puedeEscribir && (
@@ -410,7 +410,7 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
           <div className="empty-state"><div>Todavía no se ha enviado ningún recordatorio.</div></div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef}>
+            <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 150 }}>Fecha <ColumnFilter cf={cf} col="fecha" orden={cf.ordenDe('fecha')} /></th>

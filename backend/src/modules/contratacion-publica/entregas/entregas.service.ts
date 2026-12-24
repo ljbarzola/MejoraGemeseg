@@ -762,8 +762,57 @@ export class EntregasService {
 
   async eliminarSolicitud(id: number, actor: Actor) {
     await this.cargarSolicitud(id, actor.companyId);
+    const documentos = await this.documentosLigados(id);
     await this.prisma.cPSolicitudMensual.delete({ where: { id } });
+    await this.archivarDocumentosSinNada(actor.companyId, documentos);
     return { ok: true };
+  }
+
+  /** Documentos de la biblioteca ligados a los pedidos de una solicitud (o a un solo pedido). */
+  private async documentosLigados(solicitudId: number, entregaId?: number): Promise<number[]> {
+    const filas = entregaId
+      ? await this.prisma.$queryRaw<{ id: number }[]>`SELECT "documentoId" AS "id" FROM "CPEntregaDocumento" WHERE "id" = ${entregaId} AND "documentoId" IS NOT NULL`
+      : await this.prisma.$queryRaw<{ id: number }[]>`SELECT DISTINCT "documentoId" AS "id" FROM "CPEntregaDocumento" WHERE "solicitudId" = ${solicitudId} AND "documentoId" IS NOT NULL`;
+    return (filas ?? []).map((f) => f.id);
+  }
+
+  /** Al borrar un pedido, el documento «esperando entrega» que se creó para él (sin ningún archivo y sin otro pedido) sale de la lista. */
+  private async archivarDocumentosSinNada(companyId: number, documentoIds: number[]) {
+    if (documentoIds.length === 0) return;
+    await this.prisma.$executeRaw`
+      UPDATE "DocDocumento" d SET "archivado" = true, "updatedAt" = now()
+      WHERE d."companyId" = ${companyId} AND d."id" = ANY(${documentoIds}::int[])
+        AND NOT EXISTS (SELECT 1 FROM "DocVersion" v WHERE v."documentoId" = d."id")
+        AND NOT EXISTS (SELECT 1 FROM "CPEntregaDocumento" e WHERE e."documentoId" = d."id")`;
+  }
+
+  /**
+   * «Eliminar» un pedido desde Documentos (2026-12-24): quien lo pidió o, en los de Contratación Pública, su personal. Si la
+   * solicitud queda vacía se quita también. `detenerRepeticion` apaga su «Repetir» para que no vuelva el mes siguiente.
+   */
+  async eliminarPedido(id: number, actor: Actor, detenerRepeticion: boolean) {
+    const e = await this.cargarEntrega(id, actor.companyId);
+    this.assertPuedeGestionar(e, actor);
+    if (detenerRepeticion) await this.apagarRepeticion(id, actor.companyId);
+    const documentos = await this.documentosLigados(e.solicitudId, id);
+    await this.prisma.cPEntregaDocumento.delete({ where: { id } });
+    const quedan = await this.prisma.cPEntregaDocumento.count({ where: { solicitudId: e.solicitudId } });
+    if (quedan === 0) await this.prisma.cPSolicitudMensual.deleteMany({ where: { id: e.solicitudId, companyId: actor.companyId } });
+    await this.archivarDocumentosSinNada(actor.companyId, documentos);
+    return { ok: true };
+  }
+
+  async dejarDeRepetir(id: number, actor: Actor) {
+    const e = await this.cargarEntrega(id, actor.companyId);
+    this.assertPuedeGestionar(e, actor);
+    await this.apagarRepeticion(id, actor.companyId);
+    return { ok: true };
+  }
+
+  private async apagarRepeticion(entregaId: number, companyId: number) {
+    await this.prisma.$executeRaw`
+      UPDATE "CPPedidoRegla" r SET "activa" = false, "updatedAt" = now()
+      FROM "CPEntregaDocumento" e WHERE e."id" = ${entregaId} AND r."id" = e."reglaId" AND r."companyId" = ${companyId}`;
   }
 
   async enviarSolicitud(id: number, actor: Actor) {
@@ -964,7 +1013,9 @@ export class EntregasService {
   async eliminarEntrega(id: number, actor: Actor) {
     const e = await this.cargarEntrega(id, actor.companyId);
     this.assertEsDeCP(e);
+    const documentos = await this.documentosLigados(e.solicitudId, id);
     await this.prisma.cPEntregaDocumento.delete({ where: { id } });
+    await this.archivarDocumentosSinNada(actor.companyId, documentos);
     return this.obtenerSolicitud(e.solicitudId, actor);
   }
 
@@ -1622,16 +1673,17 @@ export class EntregasService {
   }
 
   /**
-   * Vista de Contratación Pública de TODOS los pedidos en curso (enviados y sin aprobar): pendientes, entregados,
-   * rechazados y atrasados, de cualquier entidad, proceso o general, con quién debe entregar cada uno.
+   * Vista de Contratación Pública de TODOS los pedidos en curso (sin aprobar): pendientes, entregados, rechazados,
+   * atrasados y borradores sin enviar, de cualquier entidad, proceso o general, con quién debe entregar cada uno.
    */
   async listarPedidos(actor: Actor) {
     return this.filasDePedidos(actor, {
       estado: { in: ['PENDIENTE', 'ENTREGADO', 'RECHAZADO'] },
       OR: [
         { solicitud: { companyId: actor.companyId, estado: 'ENVIADA', areaPide: null } },
-        // Los borradores solo los ve quien los creó: les falta «Enviar» para que le llegue el aviso a quien debe entregar.
-        { solicitud: { companyId: actor.companyId, estado: 'BORRADOR', areaPide: null, createdBy: actor.userId } },
+        // Borradores sin enviar: los ve todo el personal de CP (igual que en la ficha de la entidad, 2026-12-24). Antes solo
+        // quien los creó, y a los demás «no les aparecía» lo que se había pedido.
+        { solicitud: { companyId: actor.companyId, estado: 'BORRADOR', areaPide: null } },
       ],
     });
   }
@@ -1710,6 +1762,7 @@ export class EntregasService {
         pedidoPorNombre: quienPidio(f),
         // Un borrador no se revisa: primero hay que enviarlo.
         borrador: f.solicitud.estado === 'BORRADOR',
+        puedeEliminar: puedeGestionarPedido({ pedidoPorId: f.pedidoPorId ?? f.solicitud.createdBy, solicitud: f.solicitud }, actor),
         puedeRevisar:
           f.solicitud.estado === 'ENVIADA' &&
           puedeGestionarPedido({ pedidoPorId: f.pedidoPorId ?? f.solicitud.createdBy, solicitud: f.solicitud }, actor),

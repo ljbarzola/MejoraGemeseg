@@ -174,6 +174,7 @@ export interface ResumenDocumentoProvincia {
 export interface FilaProvincia {
   provincia: string;
   puestos: number;
+  puestosPrivados?: number;
   nivel: NivelProvincia;
   mensaje: string;
   agencia: ResumenDocumentoProvincia | null;

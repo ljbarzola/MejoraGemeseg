@@ -67,6 +67,20 @@ export class CPEntidadesService {
     );
   }
 
+  /** Número, nombre y tipo de todas (también las archivadas, que siguen apareciendo en lo ya hecho). */
+  async tipos(companyId: number) {
+    return this.prisma.cPEntidadPublica.findMany({ where: { companyId }, select: { id: true, nombre: true, tipo: true } });
+  }
+
+  /** Cada puesto con el tipo de su entidad, para el filtro «Tipo» de las listas que solo traen el puesto. */
+  async tiposPorPuesto(companyId: number) {
+    const puestos = await this.prisma.cPPuestoServicio.findMany({
+      where: { companyId },
+      select: { id: true, contrato: { select: { entidad: { select: { tipo: true } } } } },
+    });
+    return puestos.map((p) => ({ id: p.id, tipo: p.contrato.entidad.tipo }));
+  }
+
   /** Las archivadas solo salen si se piden (checkbox "Mostrar archivadas"). */
   async findAll(companyId: number, incluirArchivadas = false) {
     const [entidades, vigentes] = await Promise.all([

@@ -37,7 +37,7 @@ export class LlegadasController {
   @Get('resumen')
   @Section(SECCION, 'view')
   resumen(@Req() req: AuthedRequest, @Query() q: ResumenLlegadasQueryDto) {
-    return this.service.resumen(req.user.companyId, q.desde, q.hasta);
+    return this.service.resumen(req.user.companyId, q.desde, q.hasta, q.tipo);
   }
 
   @Get('config')

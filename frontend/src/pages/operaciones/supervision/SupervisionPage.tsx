@@ -4,6 +4,8 @@ import { ClipboardList, Gauge, Plus, Route, Truck, Users, X, AlertTriangle, MapP
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import PageTabs from '../../../components/common/PageTabs';
@@ -472,7 +474,8 @@ function CronogramasVista({ crons, sin, puedeEditar, onAbrir }: { crons: Cronogr
   const hoy = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
   const estado = (c: CronogramaResumen) => (c.fechaFin < hoy ? 'TERMINADO' : c.fechaInicio > hoy ? 'PROXIMO' : 'VIGENTE');
   const ESTADO = { VIGENTE: { t: 'Vigente', f: '#c6f6d5', c: '#276749' }, PROXIMO: { t: 'Próximo', f: '#bee3f8', c: '#2b6cb0' }, TERMINADO: { t: 'Terminado', f: '#edf2f7', c: '#4a5568' } } as const;
-  const cf = useColumnFilters<CronogramaResumen>(crons, [
+  const porTipo = useFiltroEntidad();
+  const cf = useColumnFilters<CronogramaResumen>(crons.filter((c) => porTipo.coincide({ nombre: c.entidadNombre })), [
     { key: 'contrato', etiqueta: 'Contrato', tipo: 'texto', getValue: (c) => c.contratoNumero },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (c) => ({ valor: c.entidadNombre, etiqueta: c.entidadNombre }) },
     { key: 'inicio', etiqueta: 'Desde', tipo: 'fecha', getValue: (c) => c.fechaInicio },
@@ -498,6 +501,7 @@ function CronogramasVista({ crons, sin, puedeEditar, onAbrir }: { crons: Cronogr
         <div className="filter-bar" style={{ margin: 0 }}>
           <div className="filter-bar-fields">
             <input value={busqueda} onChange={(e) => setBusqueda(e.target.value)} placeholder="Buscar contrato o entidad..." style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.9rem' }} />
+            <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
           </div>
           <div className="filter-bar-actions"><ClearFiltersButton onClear={limpiar} disabled={!busqueda && !cf.hayFiltros} /></div>
         </div>

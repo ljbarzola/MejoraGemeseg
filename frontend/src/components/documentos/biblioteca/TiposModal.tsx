@@ -1,5 +1,10 @@
 import { useState } from 'react';
-import { Pencil, Plus, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, X } from 'lucide-react';
+import AvisoExito from '../../../pages/operaciones/inventario/AvisoExito';
+import ErrorBanner from '../../common/ErrorBanner';
+import { restaurarTipoDocumento, type MovidoTipo } from '../../../services/documentos.service';
+import EliminarTipoModal from './EliminarTipoModal';
+import { mensajeError } from './documentosUi';
 import type { TipoDocumento } from '../../../types/documentos';
 import { ALCANCE_LABEL } from '../../../types/documentos';
 import TipoDocumentoModal from './TipoDocumentoModal';
@@ -18,6 +23,22 @@ export default function TiposModal({
   onCambio: (aviso: string) => void;
 }) {
   const [editando, setEditando] = useState<TipoDocumento | 'nuevo' | null>(null);
+  const [eliminando, setEliminando] = useState<TipoDocumento | null>(null);
+  const [eliminado, setEliminado] = useState<{ id: number; texto: string; movido: MovidoTipo } | null>(null);
+  const [error, setError] = useState('');
+  const deshacer = async () => {
+    const e = eliminado;
+    if (!e) return;
+    setEliminado(null);
+    setError('');
+    try {
+      await restaurarTipoDocumento(e.id, e.movido);
+      onCambio('El tipo volvió a la lista.');
+    } catch (err) {
+      console.error(err);
+      setError(mensajeError(err, 'No se pudo deshacer. Vuelve a crear el tipo con el mismo nombre.'));
+    }
+  };
   return (
     <>
       <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onClose}>
@@ -27,6 +48,8 @@ export default function TiposModal({
             <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
           </div>
           <div className="modal-body">
+            {eliminado && <AvisoExito texto={eliminado.texto} onCerrar={() => setEliminado(null)} onDeshacer={() => void deshacer()} />}
+            <ErrorBanner mensaje={error} />
             <p className="doc-ayuda">Cada tipo define si vence, cuánto antes se renueva y cuándo se avisa. Los documentos y los pedidos lo reutilizan.</p>
             <div className="tasks-table-wrapper">
               <table className="tasks-table" style={{ minWidth: 640 }}>
@@ -43,8 +66,11 @@ export default function TiposModal({
                       <td>{t.vence ? t.diasAviso.filter((d) => d > 0).join(', ') + ' y el día' : '—'}</td>
                       <td>{t.enUso}</td>
                       {puedeEscribir && (
-                        <td>
-                          <button type="button" className="btn-secondary icon-btn" onClick={() => setEditando(t)} aria-label={`Editar ${t.nombre}`} title="Editar"><Pencil size={15} /></button>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <span style={{ display: 'inline-flex', gap: 6 }}>
+                            <button type="button" className="btn-secondary icon-btn" onClick={() => setEditando(t)} aria-label={`Editar ${t.nombre}`} title="Editar"><Pencil size={15} /></button>
+                            <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setEliminando(t)} aria-label={`Eliminar ${t.nombre}`} title="Eliminar"><Trash2 size={15} /></button>
+                          </span>
                         </td>
                       )}
                     </tr>
@@ -59,6 +85,14 @@ export default function TiposModal({
           </div>
         </div>
       </div>
+      {eliminando && (
+        <EliminarTipoModal
+          tipo={eliminando}
+          tipos={tipos}
+          onClose={() => setEliminando(null)}
+          onEliminado={(texto, movido) => { setEliminado({ id: eliminando.id, texto, movido }); setEliminando(null); onCambio(''); }}
+        />
+      )}
       {editando && (
         <TipoDocumentoModal
           tipo={editando === 'nuevo' ? null : editando}

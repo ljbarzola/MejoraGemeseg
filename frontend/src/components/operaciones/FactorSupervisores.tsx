@@ -1,3 +1,4 @@
+import { useTipoEntidad } from '../../hooks/useTipoEntidad';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import SelectorPropio from '../common/SelectorPropio';
 import { Link } from 'react-router-dom';
@@ -203,7 +204,10 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
   const puedeEscribir = canWrite('OPERACIONES');
   const [datos, setDatos] = useState<Datos | null>(null);
   const [error, setError] = useState(false);
-  const [vista, setVista] = useState<VistaFactor>('TODOS');
+  // La vista sigue al «Tipo» elegido en CP y Operaciones (y lo cambia).
+  const [tipoElegido, setTipoElegido] = useTipoEntidad();
+  const vista: VistaFactor = tipoElegido || 'TODOS';
+  const setVista = (v: VistaFactor) => setTipoElegido(v === 'TODOS' ? '' : v);
   const [provincia, setProvincia] = useState('');
   const [editando, setEditando] = useState(false);
   const [lista, setLista] = useState<Lista | null>(null);

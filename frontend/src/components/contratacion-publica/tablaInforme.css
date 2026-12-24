@@ -2,7 +2,7 @@
 .tabla-informe .tasks-table th,
 .tabla-informe .tasks-table td { padding: 10px 7px; font-size: 13px; }
 .tabla-informe .tasks-table th { font-size: 11px; letter-spacing: 0.02em; white-space: normal; }
-.tabla-informe .tasks-table td .truncate { display: inline-block; max-width: 190px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
+.tabla-informe .tasks-table td .truncate { display: inline-block; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; vertical-align: bottom; }
 /* Con pantallas de 1280-1400 px la matriz de 12 meses se compacta un poco más (2026-12-16). */
 @media (max-width: 1400px) {
   .tabla-informe .tasks-table th,
@@ -42,3 +42,7 @@
 
 /* Ronda 5 de Operaciones (2026-12-22): los títulos de columnas numéricas con dos palabras se parten en dos líneas en vez de cortarse. */
 .tabla-informe .tasks-table.resizable-table th.th-envolver { white-space: normal; overflow: visible; text-overflow: clip; line-height: 1.25; }
+
+/* Columnas fijas (2026-12-24): las filas que cuelgan de otra conservan su fondo también en las celdas fijas. */
+.tabla-informe .tasks-table[data-fijas] tbody tr.tabla-informe-subfila > td { background: #f8fafc; }
+.tabla-informe .tasks-table[data-fijas] tbody tr.tabla-informe-subfila--clic:hover > td { background: #edf2f7; }

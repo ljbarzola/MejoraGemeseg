@@ -120,7 +120,7 @@ export default function ComprobantesRecibidosTab({ puedeEscribir, recarga, onCam
           <div className="empty-state"><div>Todavía no hay retenciones ni notas de crédito cargadas. Se cargan con «Cargar del SRI».</div></div>
         ) : (
           <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
-            <table className="tasks-table tabla-compacta">
+            <table className="tasks-table tabla-compacta" data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th style={{ width: 105 }}>Fecha</th>

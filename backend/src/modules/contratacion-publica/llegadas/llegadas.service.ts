@@ -28,6 +28,7 @@ export interface TurnoHorario {
   fecha: string;
   puestoId: number;
   puestoNombre: string;
+  entidadTipo?: string | null;
   contratoId: number;
   contratoNumero: string;
   entidadNombre: string;
@@ -199,7 +200,7 @@ export class LlegadasService {
               id: true,
               nombre: true,
               turnos: true,
-              contrato: { select: { id: true, numero: true, entidad: { select: { nombre: true } } } },
+              contrato: { select: { id: true, numero: true, entidad: { select: { nombre: true, tipo: true } } } },
             },
           },
         },
@@ -224,6 +225,7 @@ export class LlegadasService {
         contratoId: c.puesto.contrato.id,
         contratoNumero: c.puesto.contrato.numero,
         entidadNombre: c.puesto.contrato.entidad.nombre,
+        entidadTipo: c.puesto.contrato.entidad.tipo,
         cedula: c.cedula,
         nombre: c.nombreGuardia,
         codigo: c.codigoTurno,
@@ -485,19 +487,21 @@ export class LlegadasService {
   }
 
   /** Resumen por guardia en un rango (hasta hoy; máx. 62 días). */
-  async resumen(companyId: number, desdeQ?: string, hastaQ?: string) {
+  async resumen(companyId: number, desdeQ?: string, hastaQ?: string, tipo?: string) {
     const hoy = hoyEcuador();
     const hasta = hastaQ && hastaQ < hoy ? hastaQ : hoy;
     const desde = desdeQ ?? diasDelRango(aISO(new Date(aFecha(hasta).getTime() - 6 * 86_400_000)), hasta)[0];
     if (desde > hasta) throw new BadRequestException('La fecha «desde» no puede ser posterior a «hasta».');
     if (diasDelRango(desde, hasta).length > MAX_DIAS_RESUMEN) throw new BadRequestException(`Elige un rango de hasta ${MAX_DIAS_RESUMEN} días.`);
     const ahora = new Date();
-    const [turnos, llegadas, faltas, tolerancia] = await Promise.all([
+    const [todos, llegadas, faltas, tolerancia] = await Promise.all([
       this.turnosDelHorario(companyId, desde, hasta),
       this.llegadasDe(companyId, desde, hasta),
       this.faltasDe(companyId, desde, hasta),
       this.tolerancia(companyId),
     ]);
+
+    const turnos = tipo ? todos.filter((t) => (t.entidadTipo ?? 'PUBLICA') === tipo) : todos;
 
     interface Acum {
       cedula: string; nombre: string; puestos: Set<string>; turnos: number; aTiempo: number; tarde: number; noLlego: number;
