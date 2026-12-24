@@ -358,7 +358,8 @@ export const setGuardiaFicha = (
 
 export type PersonalFieldType = 'TEXT' | 'NUMBER' | 'DATE' | 'BOOLEAN' | 'LIST';
 export type PersonalFieldScope = 'GUARDIA' | 'PERSONAL_ADMIN';
-export type PersonalFieldCategory = 'PERSONAL' | 'LABORAL' | 'ENTRENAMIENTO';
+/** EMERGENCIA = subsección «Contacto de emergencia» de Datos personales (2026-12-24). */
+export type PersonalFieldCategory = 'PERSONAL' | 'EMERGENCIA' | 'LABORAL' | 'ENTRENAMIENTO';
 
 export interface PersonalFieldDefinition {
   id: number;
@@ -381,10 +382,25 @@ export const getPersonalFieldDefinitions = (scope: PersonalFieldScope = 'GUARDIA
 export const createPersonalFieldDefinition = (data: { label: string; type: PersonalFieldType; scope?: PersonalFieldScope; category?: PersonalFieldCategory; required?: boolean; options?: string[] }): Promise<PersonalFieldDefinition> =>
   api.post('/personal/personal-field-definitions', data).then((r) => r.data);
 
-export const updatePersonalFieldDefinition = (id: number, data: { label?: string; order?: number; required?: boolean; type?: PersonalFieldType; options?: string[] }): Promise<PersonalFieldDefinition> =>
+export const updatePersonalFieldDefinition = (id: number, data: { label?: string; order?: number; required?: boolean; type?: PersonalFieldType; options?: string[]; category?: PersonalFieldCategory }): Promise<PersonalFieldDefinition> =>
   api.patch(`/personal/personal-field-definitions/${id}`, data).then((r) => r.data);
 
 export const deletePersonalFieldDefinition = (id: number) => api.delete(`/personal/personal-field-definitions/${id}`);
+
+/** Nuevo orden de TODOS los campos del grupo (la posición en la lista es el orden) y la sección de cada uno. Devuelve la lista ya guardada. */
+export const reordenarPersonalFieldDefinitions = (scope: PersonalFieldScope, campos: { id: number; category: PersonalFieldCategory }[]): Promise<PersonalFieldDefinition[]> =>
+  api.post('/personal/personal-field-definitions/reordenar', { scope, campos }).then((r) => r.data);
+
+/** Cuántas fichas tienen algo escrito en el campo (para avisar antes de quitarlo). */
+export const getUsoPersonalFieldDefinition = (id: number): Promise<{ conDato: number }> =>
+  api.get(`/personal/personal-field-definitions/${id}/uso`).then((r) => r.data);
+
+/** Datos propios de la ficha (Sexo, Estado civil, Lugar de residencia, Notas) que la empresa ocultó. */
+export const getPersonalFichaOcultos = (scope: PersonalFieldScope = 'GUARDIA'): Promise<string[]> =>
+  api.get('/personal/personal-ficha-ocultos', { params: { scope } }).then((r) => r.data);
+
+export const setPersonalFichaOculto = (scope: PersonalFieldScope, clave: string, oculto: boolean): Promise<string[]> =>
+  api.put('/personal/personal-ficha-ocultos', { scope, clave, oculto }).then((r) => r.data);
 
 // SYNC DE LA CARPETA DE ENTIDADES (Raíz → Público/Privado → Entidad →
 // Guardia). Configurada desde Listado de Guardias.

@@ -4,6 +4,7 @@ import {
   Get,
   Post,
   Patch,
+  Put,
   Delete,
   Body,
   Param,
@@ -62,7 +63,10 @@ import { CreateAsignacionGuardiaDto } from './dto/asignacion-guardia.dto';
 import {
   CreatePersonalFieldDefinitionDto,
   UpdatePersonalFieldDefinitionDto,
+  ReordenarCamposDto,
+  OcultarCampoSistemaDto,
 } from './dto/personal-field-definition.dto';
+import { PersonalFichaSeccionesService } from './services/personal-ficha-secciones.service';
 
 @Controller('personal')
 @UseGuards(AuthGuard('jwt'), SectionPermissionGuard)
@@ -77,6 +81,7 @@ export class EntidadController {
     private readonly guardiaContactoService: GuardiaContactoService,
     private readonly guardiaFichaPersonalService: GuardiaFichaPersonalService,
     private readonly personalFieldDefinitionService: PersonalFieldDefinitionService,
+    private readonly personalFichaSecciones: PersonalFichaSeccionesService,
     private readonly administrativeStaffFichaService: AdministrativeStaffFichaService,
     private readonly guardiasExportService: GuardiasExportService,
     private readonly complaintService: ComplaintService,
@@ -363,6 +368,33 @@ export class EntidadController {
     @Req() req: any,
   ) {
     return this.personalFieldDefinitionService.create(req.user.companyId, body);
+  }
+
+  // Orden y sección de los campos después de arrastrar o mover en «Configurar campos».
+  @Post('personal-field-definitions/reordenar')
+  @Section('RRHH', 'write')
+  reordenarPersonalFieldDefinitions(@Body() body: ReordenarCamposDto, @Req() req: any) {
+    return this.personalFichaSecciones.reordenar(req.user.companyId, body);
+  }
+
+  // Cuántas fichas tienen dato en el campo: se avisa antes de quitarlo.
+  @Get('personal-field-definitions/:id/uso')
+  @Section('RRHH', 'view')
+  usoPersonalFieldDefinition(@Param('id') id: string, @Req() req: any) {
+    return this.personalFichaSecciones.uso(+id, req.user.companyId);
+  }
+
+  // Datos propios de la ficha (Sexo, Estado civil…) que la empresa ocultó. Lo lee la ficha desde cualquier módulo.
+  @Get('personal-ficha-ocultos')
+  @SectionAny(['RRHH', 'OPERACIONES', 'CUSTODIAS', 'CONTRATACION_PUBLICA'], 'view')
+  getPersonalFichaOcultos(@Req() req: any, @Query('scope') scope?: string) {
+    return this.personalFichaSecciones.ocultos(req.user.companyId, scope === 'PERSONAL_ADMIN' ? 'PERSONAL_ADMIN' : 'GUARDIA');
+  }
+
+  @Put('personal-ficha-ocultos')
+  @Section('RRHH', 'write')
+  setPersonalFichaOculto(@Body() body: OcultarCampoSistemaDto, @Req() req: any) {
+    return this.personalFichaSecciones.ocultar(req.user.companyId, body);
   }
 
   @Patch('personal-field-definitions/:id')

@@ -4,7 +4,13 @@ import {
   CreatePersonalFieldDefinitionDto,
   UpdatePersonalFieldDefinitionDto,
   DEFAULT_FIELDS_BY_SCOPE,
+  CLAVES_FIJAS_EN_FICHA,
 } from '../dto/personal-field-definition.dto';
+
+/** El correo y la fecha de ingreso (Guardias) tienen un lugar fijo en la ficha: solo se les cambia «Requerido». */
+function esFijoEnFicha(scope: string, key: string): boolean {
+  return (CLAVES_FIJAS_EN_FICHA[scope as keyof typeof CLAVES_FIJAS_EN_FICHA] ?? []).includes(key);
+}
 
 /** Opciones de un campo tipo Lista: sin vacíos ni repetidas, máximo 30. */
 function limpiarOpciones(opciones: string[] | undefined): string[] {
@@ -125,6 +131,15 @@ export class PersonalFieldDefinitionService {
     dto: UpdatePersonalFieldDefinitionDto,
   ) {
     const actual = await this.findOne(id, companyId);
+    if (esFijoEnFicha(actual.scope, actual.key)) {
+      const cambiaOtraCosa =
+        (dto.label !== undefined && dto.label.trim() !== actual.label) ||
+        (dto.type !== undefined && dto.type !== actual.type) ||
+        (dto.category !== undefined && dto.category !== actual.category);
+      if (cambiaOtraCosa) {
+        throw new BadRequestException(`«${actual.label}» tiene un lugar fijo en la ficha: solo se puede marcar o desmarcar como requerido.`);
+      }
+    }
     const tipoFinal = dto.type ?? actual.type;
     const opciones = dto.options !== undefined ? limpiarOpciones(dto.options) : undefined;
     if (tipoFinal === 'LIST') {
@@ -137,6 +152,7 @@ export class PersonalFieldDefinitionService {
         label: dto.label?.trim(),
         order: dto.order,
         required: dto.required,
+        category: dto.category,
         // Ver nota en UpdatePersonalFieldDefinitionDto: cambiar el tipo no
         // toca los valores ya guardados en camposPersonalizados.
         type: dto.type as never,
@@ -151,6 +167,9 @@ export class PersonalFieldDefinitionService {
   // módulo (ver drive.service.ts, syncEntidadesFolder).
   async remove(id: number, companyId: number) {
     const def = await this.findOne(id, companyId);
+    if (esFijoEnFicha(def.scope, def.key)) {
+      throw new BadRequestException(`«${def.label}» tiene un lugar fijo en la ficha y no se puede quitar.`);
+    }
     const deFabrica = DEFAULT_FIELDS_BY_SCOPE[def.scope as keyof typeof DEFAULT_FIELDS_BY_SCOPE];
     if (deFabrica?.some((d) => d.key === def.key)) {
       await this.asegurarTablaBorrados();

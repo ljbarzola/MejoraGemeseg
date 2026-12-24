@@ -12,6 +12,8 @@ import DateInput from '../common/DateInput';
 import DocumentReviewHistory from './DocumentReviewHistory';
 import AdministrativeStaffConfigModal from './AdministrativeStaffConfigModal';
 import CamposIdentidad from './CamposIdentidad';
+import Selector from '../common/Selector';
+import { camposDeSeccion, etiquetaEnFicha } from './fichaCampos';
 
 /** Ver GuardiaFichaModal — misma tarjeta de sección reutilizada aquí. */
 function SeccionCard({ icon, title, subtitle, action, children }: { icon: ReactNode; title: string; subtitle?: string; action?: ReactNode; children: ReactNode }) {
@@ -124,6 +126,11 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
     }
   };
 
+  // Sección y orden de cada campo: los de «Configurar campos» (misma descripción, fichaCampos.ts).
+  const camposGenerales = camposDeSeccion(fieldDefs, 'PERSONAL_ADMIN', 'PERSONAL').filter((f) => f.key !== 'email');
+  const camposEmergencia = camposDeSeccion(fieldDefs, 'PERSONAL_ADMIN', 'EMERGENCIA');
+  const camposLaborales = camposDeSeccion(fieldDefs, 'PERSONAL_ADMIN', 'LABORAL');
+
   const renderCampo = (f: PersonalFieldDefinition) => (
     <div className="form-group" key={f.id} style={f.type === 'BOOLEAN' ? { gridColumn: '1 / -1' } : undefined}>
       {f.type === 'BOOLEAN' ? (
@@ -138,9 +145,15 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
         </label>
       ) : (
         <>
-          <label>{f.label}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</label>
+          <label>{etiquetaEnFicha(f)}{f.required && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}</label>
           {f.type === 'DATE' ? (
             <DateInput value={campos[f.key] || ''} onChange={(v) => setCampos({ ...campos, [f.key]: v })} />
+          ) : f.type === 'LIST' ? (
+            <Selector value={campos[f.key] || ''} aria-label={f.label} onChange={(e) => setCampos({ ...campos, [f.key]: e.target.value })}>
+              <option value="">Sin dato</option>
+              {campos[f.key] && !(f.options ?? []).includes(campos[f.key]) && <option value={campos[f.key]}>{campos[f.key]}</option>}
+              {(f.options ?? []).map((o) => <option key={o} value={o}>{o}</option>)}
+            </Selector>
           ) : (
             <input
               type={f.type === 'NUMBER' ? 'number' : 'text'}
@@ -212,18 +225,22 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
                       }));
                     }}
                   />
-                  {fieldDefs
-                    .filter((f) => f.category === 'PERSONAL' && f.key !== 'email')
-                    .map(renderCampo)}
+                  {camposGenerales.map(renderCampo)}
+                  {camposEmergencia.length > 0 && (
+                    <>
+                      <p className="ficha-subtitulo">Contacto de emergencia</p>
+                      {camposEmergencia.map(renderCampo)}
+                    </>
+                  )}
                 </SeccionCard>
 
                 <SeccionCard icon={<Briefcase size={14} />} title="Datos laborales">
-                  {fieldDefs.filter((f) => f.category === 'LABORAL').length === 0 ? (
+                  {camposLaborales.length === 0 ? (
                     <p style={{ margin: 0, fontSize: '0.78rem', color: '#94a3b8' }}>
                       No hay campos configurados todavía. Usa "Configurar campos" para agregar uno.
                     </p>
                   ) : (
-                    fieldDefs.filter((f) => f.category === 'LABORAL').map(renderCampo)
+                    camposLaborales.map(renderCampo)
                   )}
                 </SeccionCard>
               </div>
