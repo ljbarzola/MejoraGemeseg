@@ -1,7 +1,6 @@
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import SelectPropio from './SelectPropio';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
-import { FileSpreadsheet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import FiltroFecha from '../common/FiltroFecha';
 import FilterField from '../common/FilterField';
@@ -11,7 +10,7 @@ import {
 } from '../../services/contabilidad-gastos.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { mensajeDe, plural } from '../../utils/facturacion';
-import { descargarBlob } from '../../utils/archivos';
+import ExportTableButton, { tablaExportar } from '../common/ExportTableButton';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const etiquetaMes = (m: string) => { const [a, n] = m.split('-').map(Number); return `${MESES[n - 1]} ${a}`; };
@@ -51,7 +50,6 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
   const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const [datos, setDatos] = useState<ReporteGastos | null>(null);
   const [error, setError] = useState('');
-  const [bajando, setBajando] = useState(false);
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
 
   useEffect(() => {
@@ -63,11 +61,6 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
       .catch((e) => setError(mensajeDe(e, 'No se pudo cargar el reporte. Inténtalo de nuevo.')));
   }, [periodo.desde, periodo.hasta, valido, recarga, claveEmpresas]);
 
-  async function excel() {
-    setBajando(true);
-    try { descargarBlob(await getReporteGastosExcel({ desde: periodo.desde, hasta: periodo.hasta }), `gastos_${periodo.desde}_${periodo.hasta}.xlsx`); }
-    catch { setError('No se pudo generar el Excel. Inténtalo de nuevo.'); } finally { setBajando(false); }
-  }
 
   const r = resultado;
   return (
@@ -102,9 +95,28 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
 
       <div className="dash-barra" style={{ justifyContent: 'space-between', marginTop: 8 }}>
         <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
-        <button type="button" className="btn-secondary" onClick={excel} disabled={bajando || !valido} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          <FileSpreadsheet size={15} /> {bajando ? 'Generando…' : 'Descargar Excel'}
-        </button>
+        <ExportTableButton
+          etiqueta="Descargar"
+          titulo="Reporte de gastos"
+          disabled={!valido}
+          disabledTitle="Elige un periodo válido"
+          otrasTablas={[
+            tablaExportar('Por mes', datos?.meses ?? [], [['Mes', (m) => etiquetaMes(m.mes)], ['Gastos', (m) => m.gastos], ['Subtotal (sin IVA)', (m) => m.subtotal], ['IVA', (m) => m.iva], ['Total', (m) => m.total], ['Por pagar', (m) => m.saldo]]),
+            tablaExportar('Por rubro', datos?.categorias ?? [], [['Rubro', (x) => x.etiqueta], ['Gastos', (x) => x.gastos], ['Subtotal (sin IVA)', (x) => x.subtotal], ['IVA', (x) => x.iva], ['Total', (x) => x.total], ['Por pagar', (x) => x.saldo]]),
+            tablaExportar('Por proveedor', datos?.proveedores ?? [], [['Proveedor', (x) => x.proveedorNombre], ['RUC o cédula', (x) => x.proveedorIdentificacion], ['Gastos', (a) => a.gastos], ['Subtotal (sin IVA)', (a) => a.subtotal], ['IVA', (a) => a.iva], ['Total', (a) => a.total], ['Por pagar', (a) => a.saldo]]),
+            tablaExportar('Viáticos y pasajes por viaje', datos?.viaticosPasajes?.viajes ?? [], [
+              ['Viaje o guía', (v) => v.viaje || 'Sin viaje indicado'], ['Comprobantes', (v) => v.gastos], ['Viáticos', (v) => v.viaticos], ['Pasajes', (v) => v.pasajes], ['Total', (v) => v.total],
+            ]),
+            tablaExportar('Pasajes por medio', datos?.viaticosPasajes?.mediosTransporte ?? [], [
+              ['Medio', (m) => m.etiqueta], ['Pasajes', (m) => m.gastos], ['Total sin IVA', (m) => m.total], ['Promedio por pasaje', (m) => m.promedio],
+            ]),
+          ]}
+          documento={{
+            nombre: 'Informe completo',
+            detalle: 'El reporte de gastos del periodo ya armado, con todas sus hojas.',
+            excel: async () => ({ blob: await getReporteGastosExcel({ desde: periodo.desde, hasta: periodo.hasta }), nombre: `gastos_${periodo.desde}_${periodo.hasta}.xlsx` }),
+          }}
+        />
       </div>
       {datos && (
         <>

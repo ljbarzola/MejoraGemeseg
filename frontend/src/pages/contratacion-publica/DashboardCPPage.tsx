@@ -1,12 +1,12 @@
 import { useTipoEntidad } from '../../hooks/useTipoEntidad';
 import SelectorPropio from '../../components/common/SelectorPropio';
 import { useCallback, useEffect, useState } from 'react';
-import { AlertTriangle, ArrowDownToLine } from 'lucide-react';
+import { AlertTriangle } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import FilterField from '../../components/common/FilterField';
-import RowActionsMenu from '../../components/common/RowActionsMenu';
+import ExportTableButton from '../../components/common/ExportTableButton';
 import { Cargando } from '../../components/ventas/dashboard/DashboardBits';
 import PageTabs from '../../components/common/PageTabs';
 import DashboardPivot, { type ConfigPivot } from '../../components/ventas/dashboard/DashboardPivot';
@@ -21,7 +21,6 @@ import { rutaContratosCP, rutaEntidadesCP } from '../../utils/enlacesDashboardCP
 import './informe/informePortada.css';
 import { descargarInformeEconomista, getDashboardCP, getTablaDinamicaCP, type DashboardCP, type FiltrosEconomista } from '../../services/contratacion-publica.service';
 import { useToast } from '../../contexts/ToastContext';
-import { descargarBlob } from '../../utils/archivos';
 import { getUser } from '../../services/auth.service';
 
 // Dashboard de Contratación Pública (v3.1, 2026-12-16): el informe mensual siempre al día. «Resumen» es la portada con lo básico; cada
@@ -131,7 +130,6 @@ export default function DashboardCPPage() {
 
   const informeEco = useInformeEco({ mes, tipo, region: regionEfectiva, horas: horasEfectiva, armamento: armaEfectiva }, CON_INFORME.includes(pestana));
   const inf = informeEco.informe;
-  const [bajando, setBajando] = useState(false);
 
   // Cifras del tablero de siempre (entidades registradas, datos por completar, entregas, bitácoras), con el mismo mes.
   const [data, setData] = useState<DashboardCP | null>(null);
@@ -178,17 +176,10 @@ export default function DashboardCPPage() {
     ruta: (r) => navigate(r),
   };
 
-  // «Descargar informe»: el informe del mes elegido con los filtros de arriba.
-  const descargar = async (formato: 'excel' | 'pdf') => {
-    setBajando(true);
-    try {
-      const f: FiltrosEconomista = { mes, tipo, region: regionEfectiva || undefined, horas: horasEfectiva || undefined, armamento: armaEfectiva || undefined };
-      descargarBlob(await descargarInformeEconomista(formato, f), `informe-contratacion-publica-${mes}.${formato === 'excel' ? 'xlsx' : 'pdf'}`);
-    } catch {
-      showToast('No se pudo generar el informe. Inténtalo de nuevo en un momento.', 'error');
-    } finally {
-      setBajando(false);
-    }
+  // «Descargar informe»: el informe del mes elegido con los filtros de arriba, en la ventana común de descarga.
+  const archivoInforme = async (formato: 'excel' | 'pdf') => {
+    const f: FiltrosEconomista = { mes, tipo, region: regionEfectiva || undefined, horas: horasEfectiva || undefined, armamento: armaEfectiva || undefined };
+    return { blob: await descargarInformeEconomista(formato, f), nombre: `informe-contratacion-publica-${mes}.${formato === 'excel' ? 'xlsx' : 'pdf'}` };
   };
 
   const enCurso = mes === mesActual();
@@ -199,13 +190,15 @@ export default function DashboardCPPage() {
         pantalla="dashboard"
         title="Dashboard"
         actions={
-          <RowActionsMenu
-            label="Descargar el informe del mes"
-            boton={{ texto: <><ArrowDownToLine size={15} style={{ verticalAlign: -2, marginRight: 6 }} />{bajando ? 'Generando...' : `Descargar informe de ${nombreMes(mes)}`}</>, className: 'btn-secondary', title: 'El informe del mes con los filtros de arriba' }}
-            actions={[
-              { label: 'PDF', hint: 'Para imprimir o enviar: 4 páginas con gráficos', onClick: () => void descargar('pdf'), disabled: bajando },
-              { label: 'Hoja de cálculo', hint: 'Una hoja por tema, con el listado completo', onClick: () => void descargar('excel'), disabled: bajando },
-            ]}
+          <ExportTableButton
+            etiqueta={`Descargar informe de ${nombreMes(mes)}`}
+            titulo="Informe de Contratación Pública"
+            documento={{
+              nombre: 'Informe del mes',
+              detalle: 'El informe del mes con los filtros de arriba. En PDF: 4 páginas con gráficos; en Excel: una hoja por tema, con el listado completo.',
+              excel: () => archivoInforme('excel'),
+              pdf: () => archivoInforme('pdf'),
+            }}
           />
         }
       />

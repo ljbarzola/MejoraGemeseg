@@ -2,6 +2,7 @@ import {
   ArrayMaxSize,
   ArrayNotEmpty,
   IsArray,
+  IsBase64,
   IsIn,
   IsString,
   MaxLength,
@@ -29,4 +30,14 @@ export class ExportarTablaDto {
   @IsArray()
   @ArrayMaxSize(20000)
   rows: Record<string, unknown>[];
+}
+
+/** Un Excel ya armado (en base64) para sacarle el PDF. */
+export class LibroPdfDto {
+  @IsString()
+  @MaxLength(80)
+  titulo: string;
+
+  @IsBase64()
+  archivo: string;
 }

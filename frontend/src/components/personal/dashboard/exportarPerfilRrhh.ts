@@ -5,9 +5,9 @@ import { dia, fechaHora, mesLegible } from './util';
 
 /**
  * Excel de los reportes de RRHH (Fase 2, 2026-12-15). Se arma en el navegador con exceljs, que se carga solo al exportar.
- *  - `exportarPerfilRrhh`: hojas Resumen (filtros, cifras y cada tarjeta), Personas (la lista completa del filtro) y Altas y salidas
+ *  - `excelPerfilRrhh`: hojas Resumen (filtros, cifras y cada tarjeta), Personas (la lista completa del filtro) y Altas y salidas
  *    (mes a mes y cada movimiento del año).
- *  - `exportarListaExcel`: la lista que se abre al pulsar una cifra.
+ *  - `columnasExportarLista`: columnas de la lista que se abre al pulsar una cifra (se descarga con la ventana común de exportar).
  */
 
 const COLOR_CABECERA = 'FF12375F';
@@ -40,18 +40,11 @@ async function nuevoLibro() {
     hoja.views = [{ state: 'frozen', ySplit: 1 }];
     if (filas.length > 0) hoja.autoFilter = { from: { row: 1, column: 1 }, to: { row: 1, column: encabezados.length } };
   };
-  const descargar = async (nombre: string) => {
+  const armar = async (nombre: string) => {
     const buffer = await libro.xlsx.writeBuffer();
-    const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-    const enlace = document.createElement('a');
-    enlace.href = url;
-    enlace.download = nombre;
-    document.body.appendChild(enlace);
-    enlace.click();
-    enlace.remove();
-    URL.revokeObjectURL(url);
+    return { blob: new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nombre };
   };
-  return { libro, cabecera, titulo, anchos, tabla, descargar };
+  return { libro, cabecera, titulo, anchos, tabla, armar };
 }
 
 const antig = (m: number | null) => (m === null ? '' : mesesLegibles(m));
@@ -64,21 +57,32 @@ const filaPersona = (p: FilaLista | PerfilRrhh['personas'][number]): Celda[] => 
   p.entrenamientoVence ? dia(p.entrenamientoVence) : '', p.periodos, estadoTexto(p.activo),
 ];
 
-/** La lista que se abre al pulsar una cifra (con la fecha y el motivo si es un movimiento). */
-export async function exportarListaExcel(nombreArchivo: string, titulo: string, filas: FilaLista[], modo: 'perfil' | 'alta' | 'salida'): Promise<void> {
-  const { libro, tabla, descargar } = await nuevoLibro();
-  const hoja = libro.addWorksheet('Personas');
-  const extra = modo === 'perfil' ? [] : modo === 'alta' ? ['Fecha del alta', '¿Reingreso?'] : ['Fecha de la salida', 'Motivo', '¿Cuenta para la rotación?'];
-  const extraFila = (f: FilaLista): Celda[] => (modo === 'perfil' ? [] : modo === 'alta'
-    ? [f.fechaEvento ? dia(f.fechaEvento) : '', f.reingresoEvento ? 'Sí' : 'No']
-    : [f.fechaEvento ? dia(f.fechaEvento) : '', f.motivoEvento ?? '', f.cuentaEvento === null || f.cuentaEvento === undefined ? '' : f.cuentaEvento ? 'Sí' : 'No']);
-  tabla(hoja, [...extra, ...ENCABEZADOS_PERSONA], filas.map((f) => [...extraFila(f), ...filaPersona(f)]));
-  libro.title = titulo;
-  await descargar(nombreArchivo);
+/**
+ * Columnas que se pueden exportar de la lista que se abre al pulsar una cifra (con la fecha y el motivo si es un
+ * movimiento). Las claves coinciden con las de la tabla de la lista, para marcarlas por defecto.
+ */
+export function columnasExportarLista(modo: 'perfil' | 'alta' | 'salida'): { key: string; label: string; valor: (f: FilaLista) => Celda }[] {
+  const claves = ['nombre', 'cedula', 'cargo', 'area', 'sexo', 'edad', 'estadoCivil', 'antiguedad', 'ingreso', 'salida', 'motivoSalida', 'provincia', 'residencia', 'entidad', 'puesto', 'tipo', 'entrenamiento', 'entrenamientoVence', 'periodos', 'estado'];
+  const persona = claves.map((key, i) => ({ key, label: ENCABEZADOS_PERSONA[i], valor: (f: FilaLista) => filaPersona(f)[i] }));
+  const fechaEvento = (f: FilaLista) => (f.fechaEvento ? dia(f.fechaEvento) : '');
+  if (modo === 'alta') {
+    return [...persona,
+      { key: 'fecha', label: 'Fecha del alta', valor: fechaEvento },
+      { key: 'reingreso', label: '¿Reingreso?', valor: (f) => (f.reingresoEvento ? 'Sí' : 'No') },
+    ];
+  }
+  if (modo === 'salida') {
+    return [...persona,
+      { key: 'fecha', label: 'Fecha de la salida', valor: fechaEvento },
+      { key: 'motivo', label: 'Motivo', valor: (f) => f.motivoEvento ?? '' },
+      { key: 'cuenta', label: '¿Cuenta para la rotación?', valor: (f) => (f.cuentaEvento === null || f.cuentaEvento === undefined ? '' : f.cuentaEvento ? 'Sí' : 'No') },
+    ];
+  }
+  return persona;
 }
 
-export async function exportarPerfilRrhh(d: PerfilRrhh): Promise<void> {
-  const { libro, cabecera, titulo, anchos, tabla, descargar } = await nuevoLibro();
+export async function excelPerfilRrhh(d: PerfilRrhh): Promise<{ blob: Blob; nombre: string }> {
+  const { libro, cabecera, titulo, anchos, tabla, armar } = await nuevoLibro();
   const estado = d.filtros.estado;
   const base = d.personas.filter((p) => estadoCoincide(p, estado));
   const r = d.resumen;
@@ -136,5 +140,5 @@ export async function exportarPerfilRrhh(d: PerfilRrhh): Promise<void> {
   detalle.forEach((f) => hojaMov.addRow(f));
   anchos(hojaMov, [...mesAMes, ...detalle]);
 
-  await descargar(`Reportes-RRHH-${d.hoy}.xlsx`);
+  return armar(`Reportes-RRHH-${d.hoy}.xlsx`);
 }

@@ -118,6 +118,16 @@ async function bootstrap() {
     return lectorImportacion(req, res, next);
   });
 
+  // Exportar una tabla (Excel o PDF) manda sus filas como JSON y con pocas cientos ya pasa de 100 KB: sin esto el
+  // servidor respondía 413 («no se pudo generar el archivo»). El tope de filas y columnas lo pone ExportarTablaDto.
+  const lectorExportacion = json({ limit: '15mb' });
+  app.use(
+    ['/api/exportar-tabla', '/api/ventas/exportar-tabla', '/api/personal/guardias/export-pdf'],
+    function lectorExportarTabla(req: Parameters<typeof lectorExportacion>[0], res: Parameters<typeof lectorExportacion>[1], next: Parameters<typeof lectorExportacion>[2]) {
+      return lectorExportacion(req, res, next);
+    },
+  );
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

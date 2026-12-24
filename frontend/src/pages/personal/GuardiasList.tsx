@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useLocation, useNavigate } from 'react-router-dom';
-import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync, FileSpreadsheet, ArrowDownToLine } from 'lucide-react';
+import { RefreshCw, Settings, Settings2, X, LogOut, IdCard, ArrowRightLeft, CalendarDays, UserPlus, RotateCcw, FolderSync, FileSpreadsheet } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import GuardiaFechaIngresoModal from '../../components/personal/GuardiaFechaIngresoModal';
@@ -34,7 +34,7 @@ import {
   type PersonalFieldDefinition,
   type MoverGuardiaRequiereConfirmacion,
 } from '../../services/entidades.service';
-import GuardiasExportModal from '../../components/personal/GuardiasExportModal';
+import ExportTableButton from '../../components/common/ExportTableButton';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import PersonaFichaModal from '../../components/personal/padron/PersonaFichaModal';
@@ -139,6 +139,9 @@ const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
  * puede no tener esa sección): muestra el padrón con su fecha de ingreso y su estado (solo lectura, lo marca RRHH) y
  * lo único que se puede escribir es la cédula de quien aparece «Sin cédula» y la fecha de ingreso.
  */
+// Columnas que vienen marcadas en la ventana de exportar; las demás se agregan allí.
+const COLUMNAS_EXPORTAR_MARCADAS = ['name', 'cedula', 'entidad', 'tipo', 'estado'];
+
 export default function GuardiasList({ modoOperaciones = false }: { modoOperaciones?: boolean } = {}) {
   const location = useLocation();
   const navigate = useNavigate();
@@ -191,7 +194,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
   const [asignaciones, setAsignaciones] = useState<AsignacionGuardia[]>([]);
   const [entidades, setEntidades] = useState<Entidad[]>([]);
-  const [showExportModal, setShowExportModal] = useState(false);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -1030,9 +1032,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
             />
             <FiltrarOrdenarMovil cf={cf} ordenDe={(k) => ordenDe(k, ORDEN_CALCULADAS[k])} resultados={filasOrdenadas.length} />
             <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
-            <button className="btn-secondary btn-exportar" onClick={() => setShowExportModal(true)} disabled={filtered.length === 0} aria-label="Exportar" title="Exportar la lista" style={{ whiteSpace: 'nowrap', display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <ArrowDownToLine size={16} aria-hidden /> <span className="btn-exportar-txt">Exportar</span>
-            </button>
+            <ExportTableButton
+              etiqueta="Exportar"
+              titulo="Listado de guardias"
+              columns={exportColumns}
+              defaultKeys={COLUMNAS_EXPORTAR_MARCADAS}
+              rows={exportRows}
+              getValue={(fila, key) => fila[key]}
+            />
           </div>
         </div>
 
@@ -1286,13 +1293,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
       {importando && <ImportarGuardiasModal onClose={() => setImportando(false)} onTerminado={load} />}
       {showFieldsConfig && (
         <PersonalFieldsConfigModal scope="GUARDIA" onClose={() => setShowFieldsConfig(false)} onChanged={load} />
-      )}
-      {showExportModal && (
-        <GuardiasExportModal
-          columns={exportColumns}
-          rows={exportRows}
-          onClose={() => setShowExportModal(false)}
-        />
       )}
 
       {/* MODAL: CONFIGURAR CARPETA DE DRIVE (Público/Privado/Entidad/Guardia) */}

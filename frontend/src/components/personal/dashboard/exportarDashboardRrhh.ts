@@ -10,7 +10,7 @@ const COLOR_CABECERA = 'FF12375F';
 
 type Celda = string | number | null;
 
-export async function exportarDashboardRrhh(d: DashboardRrhh): Promise<void> {
+export async function excelDashboardRrhh(d: DashboardRrhh): Promise<{ blob: Blob; nombre: string }> {
   const modulo = await import('exceljs');
   const ExcelJS = (modulo as unknown as { default?: typeof modulo }).default ?? modulo;
   const libro = new ExcelJS.Workbook();
@@ -141,12 +141,5 @@ export async function exportarDashboardRrhh(d: DashboardRrhh): Promise<void> {
   anchos(hojaDoc, filasDoc.filter((f) => f.length > 1 || String(f[0]).length < 60), [40, 36]);
 
   const buffer = await libro.xlsx.writeBuffer();
-  const url = URL.createObjectURL(new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }));
-  const enlace = document.createElement('a');
-  enlace.href = url;
-  enlace.download = `Dashboard-RRHH-${d.mes}.xlsx`;
-  document.body.appendChild(enlace);
-  enlace.click();
-  enlace.remove();
-  URL.revokeObjectURL(url);
+  return { blob: new Blob([buffer], { type: 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' }), nombre: `Dashboard-RRHH-${d.mes}.xlsx` };
 }

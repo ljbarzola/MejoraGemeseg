@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo, useRef, Fragment } from 'react';
 import { useLocation, useNavigate, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, Send, CheckCircle2, XCircle, RotateCcw, Repeat, Wand2, Upload, ClipboardCheck, Trash2, UserPlus } from 'lucide-react';
+import { ArrowLeft, Send, CheckCircle2, XCircle, RotateCcw, Repeat, Wand2, Upload, ClipboardCheck, Trash2, UserPlus } from 'lucide-react';
 import {
   getHorario,
   getPuestosByContrato,
@@ -29,7 +29,7 @@ import { horasDeTurno } from '../puestos/turnosPuesto';
 import CeldaTurnoSelect, { chipStyle } from '../../../components/operaciones/CeldaTurnoSelect';
 import GeneradorPatronModal from './GeneradorPatronModal';
 import ImportarExcelModal from './ImportarExcelModal';
-import ExportarHorarioModal from './ExportarHorarioModal';
+import ExportTableButton from '../../../components/common/ExportTableButton';
 import { mensajeEliminarHorario } from '../../../utils/horarioEliminar';
 import EjecutadoModal from './EjecutadoModal';
 import { cedulaMostrable } from '../../../utils/postulacionValidacion';
@@ -142,7 +142,6 @@ export default function HorarioMensualEditor() {
 
   const [patronPuestoId, setPatronPuestoId] = useState<number | null>(null);
   const [importando, setImportando] = useState(false);
-  const [exportandoHorario, setExportandoHorario] = useState(false);
   const [confirmandoEliminar, setConfirmandoEliminar] = useState<React.ReactNode | null>(null);
   const [verEjecutado, setVerEjecutado] = useState(false);
 
@@ -368,21 +367,11 @@ export default function HorarioMensualEditor() {
     }
   };
 
-  // «Exportar» (2026-11-16): un solo botón; el formato se elige en ExportarHorarioModal. Los dos se descargan
-  // (abrir el PDF en otra pestaña después de esperar al servidor lo bloquea el navegador).
-  const handleExportar = async (formato: 'excel' | 'pdf') => {
-    if (!horario) return;
-    try {
-      const blob = formato === 'pdf' ? await getHorarioPdfBlob(horario.id) : await getHorarioExcelBlob(horario.id);
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `horario_${horario.fechaInicio.slice(0, 10)}_${horario.fechaFin.slice(0, 10)}.${formato === 'pdf' ? 'pdf' : 'xlsx'}`;
-      a.click();
-      setTimeout(() => URL.revokeObjectURL(url), 1000);
-    } catch {
-      setError(formato === 'pdf' ? 'No se pudo generar el PDF del horario.' : 'No se pudo generar el Excel del horario.');
-    }
+  // «Exportar»: la ventana común de descarga. La cuadrícula la diseña el servidor en los dos formatos.
+  const archivoHorario = async (formato: 'excel' | 'pdf') => {
+    const h = horario!;
+    const blob = formato === 'pdf' ? await getHorarioPdfBlob(h.id) : await getHorarioExcelBlob(h.id);
+    return { blob, nombre: `horario_${h.fechaInicio.slice(0, 10)}_${h.fechaFin.slice(0, 10)}.${formato === 'pdf' ? 'pdf' : 'xlsx'}` };
   };
 
   if (loading) return <div className="page-container"><div className="loading-state">Cargando horario...</div></div>;
@@ -405,9 +394,11 @@ export default function HorarioMensualEditor() {
             <span className="status-badge" style={{ background: ESTADO_COLOR[horario.estado]?.bg, color: ESTADO_COLOR[horario.estado]?.fg }}>
               {ESTADO_HORARIO_LABEL[horario.estado] ?? horario.estado}
             </span>
-            <button className="btn-secondary" onClick={() => setExportandoHorario(true)}>
-              <Download size={16} /> Exportar
-            </button>
+            <ExportTableButton
+              etiqueta="Exportar"
+              titulo="Horario"
+              documento={{ nombre: 'Horario', detalle: 'El horario del periodo, puesto por puesto.', excel: () => archivoHorario('excel'), pdf: () => archivoHorario('pdf') }}
+            />
             <button className="btn-secondary" onClick={() => setVerEjecutado(true)}>
               <ClipboardCheck size={16} /> Ejecutado
             </button>
@@ -775,9 +766,6 @@ export default function HorarioMensualEditor() {
 
       {verEjecutado && <EjecutadoModal horarioId={horario.id} onClose={() => setVerEjecutado(false)} />}
 
-      {exportandoHorario && (
-        <ExportarHorarioModal onExportar={handleExportar} onClose={() => setExportandoHorario(false)} />
-      )}
       {importando && (
         <ImportarExcelModal
           horarioId={horario.id}

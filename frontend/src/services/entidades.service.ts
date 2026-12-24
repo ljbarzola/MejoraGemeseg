@@ -348,14 +348,6 @@ export const getGuardiaFicha = (cedula: string): Promise<GuardiaFichaPersonal> =
 export const getAllGuardiaFichas = (): Promise<GuardiaFichaPersonal[]> =>
   api.get('/personal/guardia-ficha').then((r) => r.data);
 
-export const exportGuardiasPdf = (
-  columns: { key: string; label: string }[],
-  rows: Record<string, unknown>[],
-): Promise<Blob> =>
-  api
-    .post('/personal/guardias/export-pdf', { columns, rows }, { responseType: 'blob' })
-    .then((r) => r.data);
-
 export const setGuardiaFicha = (
   cedula: string,
   data: UpdateGuardiaFichaPersonalInput,

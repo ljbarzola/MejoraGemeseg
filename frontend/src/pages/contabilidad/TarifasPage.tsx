@@ -299,8 +299,8 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
                   const e = extra.get(t.id);
                   switch (k) {
                     case 'tipo': return TIPO_LABEL[t.tipo] ?? t.tipo;
-                    case 'valor': return t.valorPorPersona.toFixed(2);
-                    case 'viaje': return (t.valorPorPersona * personas).toFixed(2);
+                    case 'valor': return t.valorPorPersona;
+                    case 'viaje': return Math.round(t.valorPorPersona * personas * 100) / 100;
                     case 'desde': return textoDia(t.vigenteDesde);
                     case 'hasta': return e?.hasta ? textoDia(e.hasta) : 'Sigue vigente';
                     default: return ESTADO_ESTILO[e?.estado ?? 'vigente'].texto;

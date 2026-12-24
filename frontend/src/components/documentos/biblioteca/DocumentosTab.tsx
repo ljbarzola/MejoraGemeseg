@@ -371,7 +371,7 @@ export default function DocumentosTab({
     }
   };
 
-  const textoExportar = (f: FilaVista, k: string): string => {
+  const textoExportar = (f: FilaVista, k: string): string | number => {
     switch (k) {
       case 'documento': return f.nombre;
       case 'aplicaA': return f.aplicaA;
@@ -380,7 +380,7 @@ export default function DocumentosTab({
       case 'emitidoEl': return f.emitidoEl ?? '';
       case 'venceEl': return f.venceEl ?? '';
       case 'renovarDesde': return f.renovarDesde ?? '';
-      case 'dias': return f.dias === null ? '' : String(f.dias);
+      case 'dias': return f.dias ?? '';
       case 'estado': return ESTADO_LABEL[f.estado];
       case 'responsable': return f.responsableNombre ?? '';
       case 'archivo': return f.contenido;

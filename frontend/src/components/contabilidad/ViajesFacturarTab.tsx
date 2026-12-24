@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { BadgeDollarSign, Eye, FilePlus2, FileSpreadsheet, FileText } from 'lucide-react';
+import { BadgeDollarSign, Eye, FilePlus2, FileText } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
@@ -12,12 +12,11 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
-import { useToast } from '../../contexts/ToastContext';
 import { ETIQUETA_NOVEDAD_COBRO, tituloNovedad } from '../../services/custodiaCobro.service';
 import { descargarDetalleCobro, getViajesPorCobrar, TEXTO_AVISO, type FilaCobro } from '../../services/contabilidad-cobro-viajes.service';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
-import { descargarBlob, nombreSeguro } from '../../utils/archivos';
+import { nombreSeguro } from '../../utils/archivos';
 import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 import HojaCobroDetalleModal from './HojaCobroDetalleModal';
@@ -75,16 +74,6 @@ const AYUDA: AyudaContenido = {
 };
 
 /** Mensaje de un error de descarga (el cuerpo llega como archivo, hay que leerlo). */
-async function mensajeDeBlob(e: any): Promise<string> {
-  try {
-    const d = e?.response?.data;
-    if (d instanceof Blob) {
-      const j = JSON.parse(await d.text());
-      if (typeof j?.message === 'string') return j.message;
-    }
-  } catch { /* se usa el general */ }
-  return mensajeDe(e, 'No se pudo generar el archivo. Inténtalo de nuevo.');
-}
 
 /**
  * «Viajes por cobrar» (Contabilidad → Facturas): EL ÚNICO lugar donde se cobran las custodias. Cada viaje que llegó, con sus
@@ -100,7 +89,6 @@ export default function ViajesFacturarTab({
   onAbrir: (facturaId: number) => void;
   onCambio: () => void;
 }) {
-  const { showToast } = useToast();
   const [params] = useSearchParams();
   const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
   const [filas, setFilas] = useState<FilaCobro[]>([]);
@@ -112,7 +100,6 @@ export default function ViajesFacturarTab({
   const [modal, setModal] = useState<'precio' | 'facturar' | null>(null);
   const [soloUno, setSoloUno] = useState<FilaCobro | null>(null);
   const [detalle, setDetalle] = useState<FilaCobro | null>(null);
-  const [bajando, setBajando] = useState<'excel' | 'pdf' | null>(null);
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
@@ -169,20 +156,12 @@ export default function ViajesFacturarTab({
   const marcarTodos = () => setElegidos(todosMarcados ? new Set() : new Set(marcables.map((f) => f.id)));
   const variosClientes = new Set(elegidosLista.map((f) => f.clienteClave)).size > 1;
 
-  async function bajar(formato: 'excel' | 'pdf') {
-    setBajando(formato);
-    setError('');
-    try {
-      const blob = await descargarDetalleCobro(formato, elegidosLista.map((f) => f.id));
-      const clientes = [...new Set(elegidosLista.map((f) => f.clienteFacturable?.nombre ?? f.cliente))];
-      descargarBlob(blob, `detalle_servicios_${nombreSeguro(clientes.length === 1 ? clientes[0] : 'clientes')}.${formato === 'excel' ? 'xlsx' : 'pdf'}`);
-      showToast(formato === 'excel' ? 'Excel generado' : 'PDF generado', 'success');
-    } catch (e) {
-      setError(await mensajeDeBlob(e));
-    } finally {
-      setBajando(null);
-    }
-  }
+  // El detalle para el cliente lo diseña el servidor (Excel y PDF, sin notas internas): la ventana solo pide el formato.
+  const archivoCliente = async (formato: 'excel' | 'pdf') => {
+    const blob = await descargarDetalleCobro(formato, elegidosLista.map((f) => f.id));
+    const clientes = [...new Set(elegidosLista.map((f) => f.clienteFacturable?.nombre ?? f.cliente))];
+    return { blob, nombre: `detalle_servicios_${nombreSeguro(clientes.length === 1 ? clientes[0] : 'clientes')}.${formato === 'excel' ? 'xlsx' : 'pdf'}` };
+  };
 
   const abrirPrecio = (f?: FilaCobro) => { setSoloUno(f ?? null); setModal('precio'); };
   const abrirFacturar = (f?: FilaCobro) => {
@@ -308,12 +287,18 @@ export default function ViajesFacturarTab({
               <FilePlus2 size={16} /> Facturar ({pendientesElegidos.length})
             </button>
           )}
-          <button type="button" className="btn-secondary icon-btn" disabled={elegidosLista.length === 0 || bajando !== null} onClick={() => bajar('excel')} title="Excel con el detalle de servicios para el cliente (sin notas internas)" aria-label="Excel para el cliente">
-            <FileSpreadsheet size={16} />
-          </button>
-          <button type="button" className="btn-secondary icon-btn" disabled={elegidosLista.length === 0 || bajando !== null} onClick={() => bajar('pdf')} title="PDF con el detalle de servicios para el cliente (sin notas internas)" aria-label="PDF para el cliente">
-            <FileText size={16} />
-          </button>
+          <ExportTableButton
+            etiqueta="Detalle para el cliente"
+            titulo="Detalle de servicios"
+            disabled={elegidosLista.length === 0}
+            disabledTitle="Marca los viajes que quieres en el detalle"
+            documento={{
+              nombre: 'Detalle para el cliente',
+              detalle: `El detalle de ${elegidosLista.length} ${plural(elegidosLista.length, 'viaje')} marcado(s), sin notas internas.`,
+              excel: () => archivoCliente('excel'),
+              pdf: () => archivoCliente('pdf'),
+            }}
+          />
         </div>
       </div>
 

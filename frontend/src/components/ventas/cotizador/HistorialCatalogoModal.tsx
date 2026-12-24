@@ -129,15 +129,17 @@ export default function HistorialCatalogoModal({ onClose }: { onClose: () => voi
     { key: 'antes', label: 'Antes' },
     { key: 'despues', label: 'Después' },
   ];
-  const valorExport = (c: CotCambio, key: string): string => {
+  // Los precios van como número para poder sumarlos en el Excel.
+  const celdaValor = (c: CotCambio, v: string | null) => (c.accion === 'EDITO' && c.campoTipo === 'dinero' && v ? Number(v) : valorTexto(c, v));
+  const valorExport = (c: CotCambio, key: string): string | number => {
     switch (key) {
       case 'fecha': return fechaHora(c.creadoEn);
       case 'persona': return c.userNombre || '—';
       case 'codigo': return c.codigo;
       case 'producto': return c.nombre;
       case 'cambio': return cambioTexto(c);
-      case 'antes': return valorTexto(c, c.valorAntes);
-      default: return valorTexto(c, c.valorDespues);
+      case 'antes': return celdaValor(c, c.valorAntes);
+      default: return celdaValor(c, c.valorDespues);
     }
   };
 
