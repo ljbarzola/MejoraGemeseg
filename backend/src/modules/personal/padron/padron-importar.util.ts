@@ -25,6 +25,7 @@ export const CAMPOS_FIJOS_IMPORT: CampoImport[] = [
   { clave: 'cedula', etiqueta: 'Cédula', tipo: 'cedula' },
   { clave: 'apellidos', etiqueta: 'Apellidos', tipo: 'texto' },
   { clave: 'nombres', etiqueta: 'Nombres', tipo: 'texto' },
+  { clave: 'grupo', etiqueta: 'Grupo en el archivo (entidad)', tipo: 'texto' },
   { clave: 'telefono', etiqueta: 'Teléfono', tipo: 'telefono' },
   { clave: 'correo', etiqueta: 'Correo', tipo: 'correo' },
   { clave: 'cargo', etiqueta: 'Cargo', tipo: 'cargo' },
@@ -293,9 +294,10 @@ export interface ColumnaLeida {
 const SINONIMOS: { campo: string; exactos: string[]; contiene?: string[] }[] = [
   { campo: 'cedula', exactos: ['cedula', 'ci', 'c i', 'cc', 'dni', 'id', 'cedula de identidad', 'identificacion', 'numero de cedula', 'no cedula', 'nro cedula', 'n cedula', 'documento', 'documento de identidad', 'cedula ciudadania', 'cedula de ciudadania'], contiene: ['cedula', 'identificacion'] },
   { campo: 'apellidosNombres', exactos: ['apellidos y nombres', 'apellidos nombres', 'apellido y nombre', 'apellidos y nombres completos'], contiene: ['apellidos y nombres', 'apellidos nombres'] },
-  { campo: 'nombresApellidos', exactos: ['nombres y apellidos', 'nombres apellidos', 'nombre y apellido', 'nombre completo', 'nombres completos'], contiene: ['nombres y apellidos', 'nombres apellidos', 'nombre completo'] },
+  { campo: 'nombresApellidos', exactos: ['nombres y apellidos', 'nombres apellidos', 'nombre y apellido', 'nombre completo', 'nombres completos', 'guardia', 'guardias', 'nombre del guardia', 'nombre guardia', 'nombre del personal', 'personal', 'colaborador', 'agente', 'empleado', 'trabajador'], contiene: ['nombres y apellidos', 'nombres apellidos', 'nombre completo'] },
   { campo: 'apellidos', exactos: ['apellidos', 'apellido', 'primer apellido', 'apellido paterno', 'apellido materno', 'segundo apellido'] },
   { campo: 'nombres', exactos: ['nombres', 'nombre', 'primer nombre', 'segundo nombre'] },
+  { campo: 'grupo', exactos: ['entidad', 'cliente', 'institucion', 'proyecto', 'lugar de trabajo', 'puesto de trabajo', 'puesto de servicio', 'punto de servicio', 'sitio', 'unidad', 'agencia', 'sector', 'ubicacion', 'grupo en el archivo'], contiene: ['lugar de trabajo', 'puesto de trabajo'] },
   { campo: 'telefono', exactos: ['telefono', 'tel', 'celular', 'movil', 'whatsapp', 'numero de celular', 'telefono celular', 'cel', 'contacto'], contiene: ['telefono', 'celular'] },
   { campo: 'correo', exactos: ['correo', 'email', 'e mail', 'mail', 'correo electronico', 'e-mail'], contiene: ['correo', 'email', 'e mail'] },
   { campo: 'cargo', exactos: ['cargo', 'puesto', 'funcion', 'rol', 'cargo actual'], contiene: ['cargo'] },
@@ -403,24 +405,11 @@ export function emparejarColumnas(columnas: ColumnaLeida[], personalizados: Camp
   return resultado;
 }
 
-/** Fila de encabezados: la primera que más celdas reconocidas tenga entre las 15 primeras (un título arriba no estorba). */
-export function detectarFilaEncabezado(filas: string[][], personalizados: CampoImport[] = []): number {
-  let mejor = -1;
-  let mejorPuntaje = 0;
-  const limite = Math.min(filas.length, 15);
-  for (let i = 0; i < limite; i++) {
-    const celdas = filas[i].filter((c) => c.trim() !== '');
-    if (celdas.length < 2) continue;
-    let pts = 0;
-    for (const c of celdas) {
-      const t = normalizar(c);
-      if (campoEspecial(c) || SINONIMOS.some((s) => s.exactos.includes(t) || s.contiene?.some((x) => t.includes(x))) || personalizados.some((p) => normalizar(p.etiqueta) === t)) pts += 1;
-    }
-    if (pts > mejorPuntaje) { mejorPuntaje = pts; mejor = i; }
-  }
-  if (mejor >= 0) return mejor;
-  const primera = filas.findIndex((f) => f.filter((c) => c.trim() !== '').length >= 2);
-  return primera >= 0 ? primera : 0;
+/** ¿La celda es un título de columna conocido? (nombre de un campo fijo o de la ficha). */
+export function esTituloDeColumna(celda: string, personalizados: CampoImport[] = []): boolean {
+  const t = normalizar(celda);
+  if (!t || celda.trim().length > 45) return false;
+  return !!campoEspecial(celda) || SINONIMOS.some((s) => s.exactos.includes(t) || s.contiene?.some((x) => t.includes(x))) || personalizados.some((p) => normalizar(p.etiqueta) === t);
 }
 
 // ───────────────────────────── Respuesta de la IA ─────────────────────────────
@@ -449,4 +438,23 @@ export function leerRespuestaMapa(texto: string, columnas: number, validos: Set<
 }
 
 /** Oculta las cifras largas (cédulas, teléfonos) antes de mandar ejemplos a la IA: sirve la forma, no el dato real. */
-export const enmascararMuestra = (t: string): string => t.replace(/\d{6,}/g, (m) => '9'.repeat(m.length));
+export const enmascararMuestra = (t: string): string =>
+  t.replace(/\d(?:[\s.\-]?\d){5,}/g, (m) => m.replace(/\d/g, '9'));
+
+/** Lee la respuesta de la IA sobre las filas dudosas: {"filas": {"12": "grupo"}}. Filas o valores que no se pidieron se descartan. */
+export function leerRespuestaFilas(texto: string, pedidas: Set<number>): Map<number, 'persona' | 'grupo' | 'nota'> {
+  const res = new Map<number, 'persona' | 'grupo' | 'nota'>();
+  const limpio = texto.replace(/```(?:json)?/gi, '').trim();
+  const ini = limpio.indexOf('{');
+  const fin = limpio.lastIndexOf('}');
+  if (ini < 0 || fin <= ini) return res;
+  try {
+    const filas = (JSON.parse(limpio.slice(ini, fin + 1)) as { filas?: Record<string, unknown> })?.filas ?? {};
+    for (const [k, v] of Object.entries(filas)) {
+      if (pedidas.has(Number(k)) && (v === 'persona' || v === 'grupo' || v === 'nota')) res.set(Number(k), v);
+    }
+  } catch {
+    return res;
+  }
+  return res;
+}

@@ -20,12 +20,22 @@ export interface PersonaExcel {
   palabras: string[];
 }
 
+/** Fila dentro de un bloque que no es una persona (total, nota, firma). */
+export interface FilaOmitida {
+  fila: number;
+  texto: string;
+  motivo: string;
+}
+
 export interface BloqueExcel {
   titulo: string;
   fila: number; // fila de la cabecera (1-based)
   columnasDia: { col: number; dia: number }[];
   personas: PersonaExcel[];
+  omitidas: FilaOmitida[];
 }
+
+import { esFilaDeCierre, esTituloDeNombres, pareceCedula } from '../../../common/utils/listas-excel.util';
 
 /** Mayúsculas, sin tildes ni signos: para comparar nombres escritos distinto. */
 export function normalizarTexto(t: string): string {
@@ -87,51 +97,103 @@ export function quitarPalabras(
   return { turnos: turnos.filter((t) => !quitar.has(t.col)), palabras };
 }
 
-/** Busca los bloques «NOMBRES Y APELLIDOS» de una hoja ya convertida a texto. */
+/** Columnas de los días (1 a 31) de una fila de cabecera, a partir de una columna. */
+function diasDesde(fila: string[], desde: number): { col: number; dia: number }[] {
+  const dias: { col: number; dia: number }[] = [];
+  for (let c = desde; c < fila.length; c++) {
+    const t = (fila[c] ?? '').trim();
+    if (/^\d{1,2}$/.test(t) && +t >= 1 && +t <= 31) dias.push({ col: c, dia: +t });
+  }
+  return dias;
+}
+
+/** Columna de los nombres en una fila de cabecera (título conocido y días a la derecha), o -1. */
+function columnaDeNombres(fila: string[]): number {
+  return fila.findIndex((x, c) => {
+    if (esTituloDeNombres(x)) return diasDesde(fila, c + 1).length > 0;
+    // Títulos más cortos solo valen si detrás viene una semana de días.
+    return /^(NOMBRES?|GUARDIAS?)$/.test(normalizarTexto(x ?? '')) && diasDesde(fila, c + 1).length >= 7;
+  });
+}
+
+/** «D L M M J V S…»: los días de la semana sobre las columnas, es decir, el título del bloque siguiente. */
+function esFilaDeDiasDeSemana(codigos: string[]): boolean {
+  if (codigos.length < 7) return false;
+  return 'LMMJVSD'.repeat(12).includes(codigos.slice(0, 14).join(''));
+}
+
+const ES_TITULO_CEDULA = /^(CEDULA|CI|C I|IDENTIFICACION|NUMERO DE CEDULA|CEDULA DE IDENTIDAD)$/;
+
+/** Busca los bloques de cada puesto (cabecera de nombres + días) de una hoja ya convertida a texto. */
 export function detectarBloques(m: string[][]): BloqueExcel[] {
   const bloques: BloqueExcel[] = [];
+  const cabeceras = m.map((fila) => columnaDeNombres(fila ?? []));
   for (let r = 0; r < m.length; r++) {
     const fila = m[r] ?? [];
-    const c = fila.findIndex((x) => normalizarTexto(x) === 'NOMBRES Y APELLIDOS');
+    const c = cabeceras[r] ?? -1;
     if (c < 0) continue;
 
-    const hayCedula = normalizarTexto(fila[c + 1] ?? '') === 'CEDULA';
-    const colCedula = hayCedula ? c + 1 : null;
-    const desde = hayCedula ? c + 2 : c + 1;
+    const columnasDia = diasDesde(fila, c + 1);
+    const primerDia = columnasDia[0].col;
 
-    const columnasDia: { col: number; dia: number }[] = [];
-    for (let cc = desde; cc < fila.length; cc++) {
-      const t = (fila[cc] ?? '').trim();
-      if (/^\d{1,2}$/.test(t) && +t >= 1 && +t <= 31) columnasDia.push({ col: cc, dia: +t });
-    }
-    if (!columnasDia.length) continue;
-
-    const titulo = ((m[r - 1] ?? [])[c] ?? '').trim().replace(/[.\s]+$/, '');
+    const titulo = tituloDelBloque(m, r, c);
 
     const personas: PersonaExcel[] = [];
+    const omitidas: FilaOmitida[] = [];
+    const filas: number[] = [];
     for (let rr = r + 1; rr < m.length; rr++) {
       const f = m[rr] ?? [];
       const nombre = (f[c] ?? '').trim();
       if (!nombre) break;
-      // Otro título o cabecera pegado: el bloque terminó.
-      if (normalizarTexto(f[c + 1] ?? '') === 'CEDULA') break;
-      if (normalizarTexto(nombre) === 'NOMBRES Y APELLIDOS') break;
+      // Otra cabecera, o el título pegado del bloque siguiente: este bloque terminó.
+      if ((cabeceras[rr] ?? -1) >= 0 || ES_TITULO_CEDULA.test(normalizarTexto(f[c + 1] ?? ''))) break;
+      const codigos = columnasDia.map(({ col }) => (f[col] ?? '').trim().toUpperCase());
+      if ((cabeceras[rr + 1] ?? -1) >= 0 || esFilaDeDiasDeSemana(codigos.filter(Boolean))) break;
+      // El título de la columna pegado donde va el nombre: no se sabe de quién son esos turnos.
+      if (esTituloDeNombres(nombre)) {
+        omitidas.push({ fila: rr + 1, texto: nombre, motivo: 'La fila no tiene nombre, solo el título de la columna' });
+        continue;
+      }
+      if (esFilaDeCierre(nombre)) {
+        omitidas.push({ fila: rr + 1, texto: nombre, motivo: 'Total, nota o firma' });
+        continue;
+      }
+      filas.push(rr);
+    }
+
+    // La columna de cédula: por su título y, si viene sin título, porque entre el nombre y los días hay cédulas.
+    let colCedula: number | null = null;
+    for (let cc = c + 1; cc < primerDia; cc++) if (ES_TITULO_CEDULA.test(normalizarTexto(fila[cc] ?? ''))) { colCedula = cc; break; }
+    for (let cc = c + 1; colCedula === null && cc < primerDia; cc++) {
+      if (filas.some((rr) => pareceCedula((m[rr] ?? [])[cc] ?? ''))) colCedula = cc;
+    }
+
+    for (const rr of filas) {
+      const f = m[rr] ?? [];
       const { turnos, palabras } = quitarPalabras(
-        columnasDia
-          .map(({ col }) => ({ col, codigo: (f[col] ?? '').trim().toUpperCase() }))
-          .filter((t) => t.codigo),
+        columnasDia.map(({ col }) => ({ col, codigo: (f[col] ?? '').trim().toUpperCase() })).filter((t) => t.codigo),
       );
       personas.push({
         fila: rr + 1,
-        nombre,
+        nombre: (f[c] ?? '').trim(),
         cedula: colCedula === null ? null : normalizarCedula(f[colCedula]),
         turnos,
         palabras,
       });
     }
-    bloques.push({ titulo, fila: r + 1, columnasDia, personas });
+    bloques.push({ titulo, fila: r + 1, columnasDia, personas, omitidas });
   }
   return bloques;
+}
+
+/** El título está en la fila de arriba; si esa viene vacía (solo días de la semana), en la anterior. */
+function tituloDelBloque(m: string[][], r: number, c: number): string {
+  for (let k = r - 1; k >= Math.max(0, r - 2); k--) {
+    const t = ((m[k] ?? [])[c] ?? '').trim();
+    if (t) return t.replace(/[.\s]+$/, '');
+    if (!(m[k] ?? []).some((x) => (x ?? '').trim())) break;
+  }
+  return '';
 }
 
 /**

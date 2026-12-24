@@ -30,7 +30,7 @@ import type { TurnoPuesto,
   CPRevisionIA,
   CPDocumentoBandeja,
   CPTipoPedido,
-  CPImportHorarioResultado,
+  CPImportHorarioResultado, CPImportAjustes,
   CPHorarioEjecutado,
 } from '../types/contratacion-publica';
 
@@ -498,10 +498,11 @@ export const getHorarioPdfBlob = (id: number): Promise<Blob> =>
 export const importarHorarioExcel = (
   id: number,
   archivo: File,
-  opciones: { hoja?: string; aplicar?: boolean } = {},
+  opciones: { hoja?: string; aplicar?: boolean; ajustes?: CPImportAjustes } = {},
 ): Promise<CPImportHorarioResultado> => {
   const form = new FormData();
   form.append('archivo', archivo);
+  if (opciones.ajustes) form.append('ajustes', JSON.stringify(opciones.ajustes));
   return api
     .post(`${BASE}/horarios/${id}/importar-excel`, form, {
       headers: { 'Content-Type': 'multipart/form-data' },

@@ -37,7 +37,8 @@
 .imp-nota--aviso { color: #92400e; background: #fffbeb; border: 1px solid #fde68a; border-radius: 10px; padding: 8px 12px; }
 
 .imp-tabla-envoltura { border: 1px solid #e2e8f0; border-radius: 12px; overflow: auto; background: #fff; max-height: 44vh; }
-.imp-tabla-envoltura--borrador { max-height: none; flex: 1 1 auto; min-height: 220px; }
+.imp-tabla-envoltura--borrador { max-height: none; flex: 1 1 auto; min-height: 280px; }
+.imp-cuerpo > :not(.imp-tabla-envoltura--borrador) { flex-shrink: 0; }
 .imp-tabla-envoltura table { width: 100%; border-collapse: separate; border-spacing: 0; font-size: 0.82rem; }
 .imp-tabla-envoltura th { position: sticky; top: 0; z-index: 2; background: #f1f5f9; color: #475569; text-align: left; font-weight: 700; font-size: 0.76rem; padding: 8px 10px; border-bottom: 1px solid #d9e1ec; white-space: nowrap; }
 .imp-tabla-envoltura td { padding: 6px 10px; border-bottom: 1px solid #eef2f7; vertical-align: middle; }
@@ -57,13 +58,14 @@
 .imp-chip i { width: 8px; height: 8px; border-radius: 50%; display: inline-block; }
 .imp-chip.activo { border-color: var(--azul-claro); background: rgba(18, 55, 95, 0.07); color: var(--azul-claro); font-weight: 600; }
 .imp-chip:disabled { opacity: 0.45; cursor: default; }
-.imp-masiva { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #475569; }
+.imp-masiva { margin: 0; display: inline-flex; align-items: center; gap: 8px; font-size: 0.8rem; color: #475569; }
 .imp-masiva select { width: auto; padding: 5px 10px; }
 
 .imp-borrador td { white-space: nowrap; }
 .imp-borrador .imp-c-inc { width: 36px; text-align: center; }
 .imp-borrador .imp-c-fila { width: 44px; color: #94a3b8; }
 .imp-borrador .imp-c-estado { width: 128px; }
+.imp-borrador .imp-c-lista { min-width: 132px; white-space: nowrap; }
 .imp-borrador .imp-fila--con-nota td { border-bottom: none; padding-bottom: 2px; }
 .imp-borrador .imp-nota-fila td { padding-top: 0; padding-bottom: 7px; white-space: normal; }
 /* La nota se queda a la vista aunque la tabla scrollee de lado y se parte en líneas (no se corta a la derecha). */
@@ -87,13 +89,39 @@
 }
 .modal.imp-modal .imp-columnas select { padding: 6px 10px; font-size: 0.84rem; }
 .modal.imp-modal .imp-masiva select { width: auto; padding: 4px 10px; }
-.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda { border-color: transparent; background-color: transparent; }
-.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:hover:not(:disabled) { border-color: #cbd5e0; background-color: #fff; }
-.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:focus { outline: none; border-color: var(--azul-claro); background-color: #fff; }
+/* Las celdas se ven como campos: se nota que se pueden corregir. */
+.modal.imp-modal .imp-tabla-envoltura input.imp-celda:not(:disabled) { cursor: text; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:hover:not(:disabled) { border-color: var(--azul-claro); }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:disabled { border-color: transparent; background-color: transparent; }
+.modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda:focus { outline: none; border-color: var(--azul-claro); background-color: #fff; box-shadow: 0 0 0 3px rgba(18, 55, 95, 0.15); }
 .modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda--error { border-color: #fc8181; background-color: #fff5f5; }
 .modal.imp-modal .imp-tabla-envoltura :is(input, select).imp-celda--aviso { border-color: #f6c667; background-color: #fffbeb; }
 .imp-tabla-envoltura td { max-width: 220px; }
-.imp-borrador td:nth-child(4) { min-width: 118px; }
+
+/* Guía, barra y grupos del borrador */
+.imp-guia { margin: 0; padding: 9px 12px; border-radius: 10px; background: #eff6ff; color: var(--azul-claro); font-size: 0.84rem; line-height: 1.4; }
+.imp-barra { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.imp-buscar { display: inline-flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid #d3dce8; border-radius: 9px; background: #fff; color: #94a3b8; min-width: 260px; }
+.modal.imp-modal .imp-buscar input { border: none; outline: none; box-shadow: none; padding: 6px 0; font-size: 0.82rem; width: 100%; background: transparent; margin: 0; height: auto; }
+.imp-buscar:focus-within { border-color: var(--azul-claro); }
+.imp-opcion { display: inline-flex; align-items: center; gap: 7px; font-size: 0.8rem; color: #475569; cursor: pointer; margin: 0; }
+.imp-barra-fin { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
+.imp-borrador input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--azul-claro); cursor: pointer; margin: 0; }
+.imp-borrador input[type="checkbox"]:disabled { cursor: default; }
+.imp-borrador .imp-c-fila small { display: block; font-size: 0.66rem; max-width: 80px; overflow: hidden; text-overflow: ellipsis; }
+.imp-tabla-envoltura .imp-grupo td { background: #eef3f9; border-bottom: 1px solid #d9e1ec; padding-top: 7px; padding-bottom: 7px; max-width: none; }
+.imp-grupo-nombre { position: sticky; left: 56px; display: inline-block; font-weight: 700; color: var(--azul-oscuro); }
+.imp-grupo-nombre small { font-weight: 400; color: #64748b; margin-left: 8px; }
+
+/* Lo que se reconoció en la hoja (paso Columnas) */
+.imp-lectura { flex: 0 0 auto; border: 1px solid #e2e8f0; border-radius: 12px; padding: 10px 14px; font-size: 0.82rem; color: #475569; display: flex; flex-direction: column; gap: 8px; background: #f8fafc; }
+.imp-lectura p { margin: 0; }
+.imp-lectura summary { cursor: pointer; font-weight: 600; color: var(--azul-claro); }
+.imp-lectura ul { list-style: none; margin: 8px 0 0; padding: 0; max-height: 22vh; overflow: auto; }
+.imp-lectura li { display: grid; grid-template-columns: 64px 1fr 190px 130px; gap: 10px; align-items: center; padding: 4px 0; border-top: 1px solid #e8edf3; }
+.imp-lectura-fila, .imp-lectura-motivo { color: #64748b; font-size: 0.76rem; }
+.imp-lectura-texto { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.modal.imp-modal .imp-lectura button { padding: 3px 10px; font-size: 0.76rem; }
 
 /* 4. Resultado */
 .imp-resultado { display: flex; flex-direction: column; gap: 14px; }

@@ -8,9 +8,14 @@ import { useEffect } from 'react';
  */
 export function useEscCierraVentanas() {
   useEffect(() => {
+    // Se mira ANTES de que el menú o el filtro se cierren solos (fase de captura): si había uno abierto, ese Esc era suyo.
+    let habiaAlgoAbierto = false;
+    const antes = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') habiaAlgoAbierto = !!document.querySelector('[aria-haspopup][aria-expanded="true"], .cf-panel');
+    };
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== 'Escape' || e.defaultPrevented) return;
-      if (document.querySelector('[role="menu"], [role="listbox"]')) return;
+      if (habiaAlgoAbierto || document.querySelector('[role="menu"], [role="listbox"]')) return;
       // La de arriba es la de mayor capa (z-index); a igual capa, la última dibujada. Así un aviso de confirmar (capa 1100)
       // gana aunque en la página esté escrito antes que la ventana que lo abrió.
       let arriba: HTMLElement | undefined;
@@ -26,7 +31,11 @@ export function useEscCierraVentanas() {
       arriba.dispatchEvent(new MouseEvent('mousedown', { bubbles: true }));
       arriba.click();
     };
+    window.addEventListener('keydown', antes, true);
     window.addEventListener('keydown', alTeclear);
-    return () => window.removeEventListener('keydown', alTeclear);
+    return () => {
+      window.removeEventListener('keydown', antes, true);
+      window.removeEventListener('keydown', alTeclear);
+    };
   }, []);
 }

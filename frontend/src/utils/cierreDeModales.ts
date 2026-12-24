@@ -82,6 +82,11 @@ function pedirCierre(fondo: HTMLElement) {
   window.dispatchEvent(new CustomEvent<DetalleDescartar>(EVENTO_DESCARTAR, { detail: detalle }));
 }
 
+/** Esc dentro de un panel flotante (p. ej. el filtro de una columna, que se pinta fuera de la ventana) solo cierra ese panel. */
+function esDePanelFlotante(t: EventTarget | null) {
+  return t instanceof Element && !t.closest(FONDO) && !!t.closest('[role="dialog"]');
+}
+
 export function installCierreDeModales() {
   let bajoElMouse: EventTarget | null = null;
 
@@ -151,6 +156,7 @@ export function installCierreDeModales() {
       if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || dialogoAbierto) return;
       // Esc dentro de una lista desplegada (selector, buscador) solo la cierra.
       if (e.target instanceof Element && e.target.closest('[aria-expanded="true"]')) return;
+      if (esDePanelFlotante(e.target)) return;
       const fondo = ventanaDeArriba();
       if (!fondo || fondo.dataset.sinEsc !== undefined || !hayCambios(fondo)) return;
       e.stopPropagation();
@@ -163,6 +169,8 @@ export function installCierreDeModales() {
   // Esc: cierra la ventana de encima si nadie más lo hizo.
   document.addEventListener('keydown', (e) => {
     if (e.key !== 'Escape' || e.defaultPrevented || e.isComposing || dialogoAbierto) return;
+    if (esDePanelFlotante(e.target)) return;
+    if (e.target instanceof Element && e.target.closest('[aria-expanded="true"]')) return;
     const fondo = ventanaDeArriba();
     if (!fondo || fondo.dataset.sinEsc !== undefined) return;
     window.setTimeout(() => {

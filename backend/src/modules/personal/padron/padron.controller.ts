@@ -74,9 +74,9 @@ export class PadronController {
 
   /** Paso 4: crea y actualiza las fichas en masa (por lotes) y devuelve el resumen. */
   @Post('importar/crear') @HttpCode(200) @Section('RRHH', 'write')
-  crearImportacion(@Req() req: AuthedRequest, @Body() b: { filas?: FilaEntrada[] }) {
+  crearImportacion(@Req() req: AuthedRequest, @Body() b: { filas?: FilaEntrada[]; guardarGrupo?: boolean }) {
     if (!Array.isArray(b?.filas)) throw new BadRequestException('No hay filas para crear.');
-    return this.importar.crear(this.actor(req), b.filas);
+    return this.importar.crear(this.actor(req), b.filas, b.guardarGrupo !== false);
   }
 
   // ── Listado ──

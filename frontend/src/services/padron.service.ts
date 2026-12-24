@@ -543,11 +543,20 @@ export interface CampoImportacion {
   opciones?: string[];
   personalizado?: boolean;
 }
+export interface FilaHojaImportacion { fila: number; celdas: string[]; grupo?: string }
+/** Fila que no se tomó como persona (título de grupo o de columnas, total, nota). */
+export interface FilaSaltadaImportacion extends FilaHojaImportacion {
+  tipo: 'GRUPO' | 'ENCABEZADO' | 'NOTA' | 'SIN_PERSONA';
+  texto: string;
+  motivo: string;
+}
 export interface HojaImportacion {
   indice: number;
   nombre: string;
   encabezados: string[];
-  filas: { fila: number; celdas: string[] }[];
+  filas: FilaHojaImportacion[];
+  saltadas: FilaSaltadaImportacion[];
+  grupos: string[];
   /** Campo de cada columna (null = no se usa). */
   mapa: (string | null)[];
   usar: boolean;
@@ -574,7 +583,8 @@ export interface FilaImportacionRevisada extends FilaImportacion {
   estado: EstadoFilaImportacion;
   errores: { campo: string; mensaje: string }[];
   avisos: { campo?: string; mensaje: string }[];
-  existe?: { id: number; nombre: string; cargo: string | null; activo: boolean };
+  existe?: { id: number; nombre: string; cargo: string | null; activo: boolean; area: 'SEGURIDAD' | 'ADMINISTRATIVO' };
+  lista?: 'SEGURIDAD' | 'ADMINISTRATIVO';
   duplicadaDe?: number;
 }
 export interface DetalleFilaImportacion { n: number; fila: number; hoja: string; nombre: string; mensaje: string }
@@ -593,9 +603,9 @@ export const analizarImportacionGuardias = (archivo: File): Promise<AnalisisImpo
   fd.append('archivo', archivo);
   return api.post('/personal/padron/importar/analizar', fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
 };
-export const borradorImportacionGuardias = (hojas: { nombre: string; mapa: (string | null)[]; filas: { fila: number; celdas: string[] }[] }[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
+export const borradorImportacionGuardias = (hojas: { nombre: string; mapa: (string | null)[]; filas: FilaHojaImportacion[] }[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
   api.post('/personal/padron/importar/borrador', { hojas }).then((r) => r.data);
 export const revisarImportacionGuardias = (filas: FilaImportacion[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
   api.post('/personal/padron/importar/revisar', { filas }).then((r) => r.data);
-export const crearImportacionGuardias = (filas: FilaImportacion[]): Promise<ResumenImportacion> =>
-  api.post('/personal/padron/importar/crear', { filas }, { timeout: 280000 }).then((r) => r.data);
+export const crearImportacionGuardias = (filas: FilaImportacion[], guardarGrupo: boolean): Promise<ResumenImportacion> =>
+  api.post('/personal/padron/importar/crear', { filas, guardarGrupo }, { timeout: 280000 }).then((r) => r.data);

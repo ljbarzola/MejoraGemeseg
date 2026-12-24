@@ -1,12 +1,13 @@
-import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, ArrowLeft, ArrowRight, Check, FileSpreadsheet, Loader2, Sparkles, Upload, X } from 'lucide-react';
 import {
   analizarImportacionGuardias, borradorImportacionGuardias, crearImportacionGuardias, getCargos, revisarImportacionGuardias,
   type AccionExiste, type AnalisisImportacion, type CampoImportacion, type CargoPersonal, type EstadoFilaImportacion,
-  type FilaImportacion, type FilaImportacionRevisada, type HojaImportacion, type ResumenImportacion,
+  type FilaSaltadaImportacion, type FilaImportacion, type FilaImportacionRevisada, type HojaImportacion, type ResumenImportacion,
 } from '../../../services/padron.service';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
-import { diaLegible } from './fechas';
+import BorradorImportacion from './BorradorImportacion';
+import FilasSaltadas from './FilasSaltadas';
 import './importar-guardias.css';
 
 /**
@@ -17,27 +18,9 @@ import './importar-guardias.css';
 
 const PASOS = ['Archivo', 'Columnas', 'Borrador', 'Resultado'] as const;
 
-const ESTADO: Record<EstadoFilaImportacion, { texto: string; bg: string; fg: string }> = {
-  NUEVO: { texto: 'Nuevo', bg: '#c6f6d5', fg: '#276749' },
-  EXISTE: { texto: 'Ya existe', bg: '#bfdbfe', fg: '#1d4ed8' },
-  DUPLICADO_ARCHIVO: { texto: 'Duplicado en el archivo', bg: '#fefcbf', fg: '#975a16' },
-  ERROR: { texto: 'Con errores', bg: '#fed7d7', fg: '#c53030' },
-  EXCLUIDA: { texto: 'Excluida', bg: '#edf2f7', fg: '#718096' },
-};
-
-const ACCIONES: { valor: AccionExiste; texto: string }[] = [
-  { valor: 'ACTUALIZAR_VACIOS', texto: 'Actualizar datos vacíos' },
-  { valor: 'SALTAR', texto: 'Saltar' },
-  { valor: 'ACTUALIZAR_TODO', texto: 'Actualizar todo' },
-];
-
 /** Columnas del borrador que se ven siempre (el resto aparece solo si el archivo las trae). */
 const COLUMNAS_BASE = ['cedula', 'apellidos', 'nombres'];
-const ORDEN_COLUMNAS = ['cedula', 'apellidos', 'nombres', 'cargo', 'bachiller', 'nivelI', 'nivelIFecha', 'nivelII', 'nivelIIFecha', 'ultimoEntrenamiento', 'fechaIngreso', 'telefono', 'correo', 'sexo', 'estadoCivil', 'lugarResidencia'];
-const ANCHO_COLUMNA: Record<string, number> = { cedula: 112, apellidos: 190, nombres: 130, cargo: 152, bachiller: 84, nivelI: 92, nivelII: 92, nivelIFecha: 112, nivelIIFecha: 112, ultimoEntrenamiento: 124, fechaIngreso: 112, sexo: 112, estadoCivil: 128, telefono: 112, correo: 170, lugarResidencia: 130 };
-
-const esIso = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
-const mostrar = (v: string, tipo: string) => (tipo === 'fecha' && esIso(v) ? diaLegible(v) : v);
+const ORDEN_COLUMNAS = ['cedula', 'apellidos', 'nombres', 'grupo', 'cargo', 'bachiller', 'nivelI', 'nivelIFecha', 'nivelII', 'nivelIIFecha', 'ultimoEntrenamiento', 'fechaIngreso', 'telefono', 'correo', 'sexo', 'estadoCivil', 'lugarResidencia'];
 
 export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClose: () => void; onTerminado: () => void }) {
   const [paso, setPaso] = useState(0);
@@ -47,13 +30,14 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
   const [hojaActiva, setHojaActiva] = useState(0);
   const [filas, setFilas] = useState<FilaImportacionRevisada[]>([]);
   const [cargos, setCargos] = useState<CargoPersonal[]>([]);
-  const [filtro, setFiltro] = useState<EstadoFilaImportacion | 'TODAS'>('TODAS');
+  const [guardarGrupo, setGuardarGrupo] = useState(true);
   const [resumen, setResumen] = useState<ResumenImportacion | null>(null);
   const [ocupado, setOcupado] = useState('');
   const [error, setError] = useState('');
   const [arrastrando, setArrastrando] = useState(false);
   const entrada = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
+  const turnoRevision = useRef(0);
 
   useEffect(() => { if (error) errorRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [error]);
   useEffect(() => {
@@ -99,6 +83,22 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
     setHojas((hs) => hs.map((h, i) => (i === hoja ? { ...h, mapa: h.mapa.map((m, c) => (c === col ? (campo || null) : m)) } : h)));
   const alternarHoja = (i: number) => setHojas((hs) => hs.map((h, k) => (k === i ? { ...h, usar: !h.usar } : h)));
 
+  /** «Es una persona»: la fila vuelve a la lista. Si era el título de un grupo, las que venían debajo pasan al grupo anterior. */
+  const rescatar = (hoja: number, s: FilaSaltadaImportacion) =>
+    setHojas((hs) => hs.map((h, i) => {
+      if (i !== hoja) return h;
+      const eraTitulo = s.tipo === 'GRUPO';
+      const titulo = s.texto;
+      const siguiente = h.saltadas.find((x) => x.tipo === 'GRUPO' && x.fila > s.fila)?.fila ?? Infinity;
+      const filas = h.filas.map((f) => (eraTitulo && f.fila > s.fila && f.fila < siguiente && f.grupo && titulo.endsWith(f.grupo) ? { ...f, grupo: s.grupo } : f));
+      return {
+        ...h,
+        usar: true,
+        filas: [...filas, { fila: s.fila, celdas: s.celdas, grupo: s.grupo }].sort((a, b) => a.fila - b.fila),
+        saltadas: h.saltadas.filter((x) => x.fila !== s.fila),
+      };
+    }));
+
   const hojasUsadas = hojas.filter((h) => h.usar);
   const faltaIdentidad = (h: HojaImportacion) => {
     const m = new Set(h.mapa.filter(Boolean));
@@ -114,7 +114,6 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
     try {
       const r = await borradorImportacionGuardias(hojasUsadas.map((h) => ({ nombre: h.nombre, mapa: h.mapa, filas: h.filas })));
       setFilas(r.filas);
-      setFiltro('TODAS');
       setPaso(2);
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudo armar el borrador. Revisa las columnas e inténtalo de nuevo.'));
@@ -128,9 +127,12 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
 
   async function revisar(siguientes: FilaImportacionRevisada[]) {
     setFilas(siguientes);
+    setError('');
+    const turno = ++turnoRevision.current;
     try {
       const r = await revisarImportacionGuardias(siguientes.map(aEntrada));
-      setFilas(r.filas);
+      // Si mientras tanto se cambió otra cosa, manda la revisión más nueva.
+      if (turno === turnoRevision.current) setFilas(r.filas);
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudo volver a revisar el borrador. Inténtalo de nuevo.'));
     }
@@ -138,7 +140,6 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
   const editarCelda = (n: number, clave: string, valor: string) =>
     setFilas((fs) => fs.map((f) => (f.n === n ? { ...f, valores: { ...f.valores, [clave]: valor } } : f)));
   const confirmarCelda = () => { void revisar(filas); };
-  const alternarIncluir = (n: number) => revisar(filas.map((f) => (f.n === n ? { ...f, incluir: !f.incluir } : f)));
   const cambiarAccion = (n: number, accion: AccionExiste) => revisar(filas.map((f) => (f.n === n ? { ...f, accion } : f)));
   const accionParaTodas = (accion: AccionExiste) => revisar(filas.map((f) => (f.estado === 'EXISTE' ? { ...f, accion } : f)));
 
@@ -149,11 +150,13 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
   }, [filas]);
   const aActualizar = filas.filter((f) => f.estado === 'EXISTE' && f.accion !== 'SALTAR').length;
   const aCrear = conteo.NUEVO;
-  const visibles = filtro === 'TODAS' ? filas : filas.filter((f) => f.estado === filtro);
+  const aCargar = aCrear + aActualizar;
+  const noSeCargan = filas.length - aCargar;
 
   /** Columnas de datos del borrador: las tres de identidad + las que el archivo trae, en un orden fijo; después los campos personalizados. */
   const columnasDatos = useMemo(() => {
     const usadas = new Set<string>(COLUMNAS_BASE);
+    if (hojasUsadas.some((h) => h.filas.some((f) => f.grupo))) usadas.add('grupo');
     for (const h of hojasUsadas) for (const m of h.mapa) {
       if (!m) continue;
       if (m === 'apellidosNombres' || m === 'nombresApellidos') { usadas.add('apellidos'); usadas.add('nombres'); } else usadas.add(m);
@@ -166,9 +169,9 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
 
   async function crear() {
     setError('');
-    setOcupado('Creando las fichas…');
+    setOcupado('Cargando las personas…');
     try {
-      const r = await crearImportacionGuardias(filas.map(aEntrada));
+      const r = await crearImportacionGuardias(filas.map(aEntrada), guardarGrupo);
       setResumen(r);
       setPaso(3);
       onTerminado();
@@ -182,48 +185,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
   const reiniciar = () => { setPaso(0); setArchivo(null); setAnalisis(null); setHojas([]); setFilas([]); setResumen(null); setError(''); };
 
   // ───────────── Pintar ─────────────
-  const cargosSeguridad = cargos.filter((c) => c.activo && c.area === 'SEGURIDAD');
-
-  const celda = (f: FilaImportacionRevisada, clave: string) => {
-    const def = campos.get(clave);
-    const tipo = def?.tipo ?? 'texto';
-    const valor = f.valores[clave] ?? '';
-    const err = f.errores.find((e) => e.campo === clave);
-    const aviso = f.avisos.find((a) => a.campo === clave);
-    const bloqueada = !f.incluir;
-    const comun = {
-      className: `imp-celda${err ? ' imp-celda--error' : aviso ? ' imp-celda--aviso' : ''}`,
-      title: err?.mensaje ?? aviso?.mensaje,
-      disabled: bloqueada,
-      'aria-label': def?.etiqueta ?? clave,
-      'aria-invalid': !!err,
-    } as const;
-    if (tipo === 'sino' || tipo === 'sexo' || tipo === 'estadoCivil' || tipo === 'lista' || tipo === 'cargo') {
-      const opciones = tipo === 'sino' ? ['Sí', 'No'] : tipo === 'sexo' ? ['Masculino', 'Femenino'] : tipo === 'estadoCivil' ? ['Soltero/a', 'Casado/a', 'Unión de hecho', 'Divorciado/a', 'Viudo/a']
-        : tipo === 'cargo' ? cargosSeguridad.map((c) => c.nombre) : (def?.opciones ?? []);
-      const extra = valor && !opciones.includes(valor) ? [valor] : [];
-      return (
-        <select {...comun} value={valor} onChange={(e) => revisar(filas.map((x) => (x.n === f.n ? { ...x, valores: { ...x.valores, [clave]: e.target.value } } : x)))}>
-          <option value="">{tipo === 'cargo' ? 'Guardia (por defecto)' : '—'}</option>
-          {[...opciones, ...extra].map((o) => <option key={o} value={o}>{o}</option>)}
-        </select>
-      );
-    }
-    return (
-      <input
-        {...comun}
-        type="text"
-        value={mostrar(valor, tipo)}
-        placeholder={tipo === 'fecha' ? 'dd/mm/aaaa' : undefined}
-        autoComplete="off"
-        onChange={(e) => editarCelda(f.n, clave, e.target.value)}
-        onBlur={confirmarCelda}
-        onKeyDown={(e) => { if (e.key === 'Enter') (e.target as HTMLInputElement).blur(); }}
-      />
-    );
-  };
-
-  const etiquetaColumna = (k: string) => campos.get(k)?.etiqueta.replace(' (Sí/No)', '').replace('Reentrenamiento: última fecha', 'Reentrenamiento') ?? k;
+  const cargosActivos = cargos.filter((c) => c.activo).map((c) => c.nombre);
 
   // Con columnas o borrador a medias no se cierra por un clic fuera ni con Escape: se perdería lo corregido.
   return (
@@ -316,8 +278,8 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                               <td>
                                 <select value={h.mapa[c] ?? ''} onChange={(e) => cambiarCampo(hojaActiva, c, e.target.value)} aria-label={`Campo para la columna ${enc}`} className={repetido(h.mapa[c]) ? 'imp-celda--aviso' : ''}>
                                   <option value="">No usar esta columna</option>
-                                  <optgroup label="Nombre y cédula">
-                                    {['cedula', 'apellidos', 'nombres'].map((k) => <option key={k} value={k}>{campos.get(k)?.etiqueta}</option>)}
+                                  <optgroup label="Nombre, cédula y grupo">
+                                    {['cedula', 'apellidos', 'nombres', 'grupo'].map((k) => <option key={k} value={k}>{campos.get(k)?.etiqueta}</option>)}
                                     {analisis.campos.nombreJunto.map((k) => <option key={k.clave} value={k.clave}>{k.etiqueta}</option>)}
                                   </optgroup>
                                   <optgroup label="Contacto y trabajo">
@@ -342,84 +304,28 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                   </div>
                 );
               })()}
+              {hojas[hojaActiva] && <FilasSaltadas hoja={hojas[hojaActiva]} onRescatar={(s) => rescatar(hojaActiva, s)} />}
               {problemaHojas && <p className="imp-nota imp-nota--aviso"><AlertTriangle size={14} aria-hidden /> {problemaHojas}</p>}
             </>
           )}
 
           {/* ─────────────── 3. Borrador ─────────────── */}
           {paso === 2 && (
-            <>
-              <div className="imp-resumen" role="group" aria-label="Resumen del borrador">
-                {(['TODAS', 'NUEVO', 'EXISTE', 'DUPLICADO_ARCHIVO', 'ERROR', 'EXCLUIDA'] as const).map((k) => {
-                  const n = k === 'TODAS' ? filas.length : conteo[k];
-                  const e = k === 'TODAS' ? null : ESTADO[k];
-                  return (
-                    <button key={k} type="button" className={`imp-chip${filtro === k ? ' activo' : ''}`} onClick={() => setFiltro(k)} aria-pressed={filtro === k} disabled={k !== 'TODAS' && n === 0 && filtro !== k}>
-                      {e && <i style={{ background: e.fg }} aria-hidden />}
-                      <b>{n}</b> {k === 'TODAS' ? 'Todas' : e!.texto}
-                    </button>
-                  );
-                })}
-                {conteo.EXISTE > 0 && (
-                  <label className="imp-masiva">
-                    Las que ya existen:
-                    <select defaultValue="" onChange={(e) => { if (e.target.value) { void accionParaTodas(e.target.value as AccionExiste); e.target.value = ''; } }} aria-label="Acción para todas las que ya existen">
-                      <option value="">Elegir para todas…</option>
-                      {ACCIONES.map((a) => <option key={a.valor} value={a.valor}>{a.texto}</option>)}
-                    </select>
-                  </label>
-                )}
-              </div>
-              <div className="imp-tabla-envoltura imp-tabla-envoltura--borrador" data-tablas-vivas="off">
-                <table className="imp-borrador">
-                  <thead>
-                    <tr>
-                      <th className="imp-c-inc"><span className="visually-hidden">Incluir</span></th>
-                      <th className="imp-c-fila">Fila</th>
-                      <th className="imp-c-estado">Estado</th>
-                      {columnasDatos.map((k) => <th key={k} style={{ minWidth: ANCHO_COLUMNA[k] ?? 100 }}>{etiquetaColumna(k)}</th>)}
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {visibles.length === 0 && <tr><td colSpan={3 + columnasDatos.length} className="imp-vacio">No hay filas en este estado.</td></tr>}
-                    {visibles.map((f) => {
-                      const est = ESTADO[f.estado];
-                      const conNota = f.errores.length > 0 || f.avisos.length > 0 || !!f.duplicadaDe || (f.estado === 'EXISTE' && !!f.existe);
-                      return (
-                        <Fragment key={f.n}>
-                          <tr data-fila={f.fila} className={`imp-fila${f.incluir ? '' : ' imp-excluida'}${conNota ? ' imp-fila--con-nota' : ''}`}>
-                            <td className="imp-c-inc"><input type="checkbox" checked={f.incluir} onChange={() => alternarIncluir(f.n)} aria-label={`Incluir la fila ${f.fila}`} /></td>
-                            <td className="imp-c-fila" title={f.hoja}>{f.fila}</td>
-                            <td className="imp-c-estado"><span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span></td>
-                            {columnasDatos.map((k) => <td key={k}>{celda(f, k)}</td>)}
-                          </tr>
-                          {conNota && (
-                            <tr className={`imp-nota-fila${f.incluir ? '' : ' imp-excluida'}`}>
-                              <td colSpan={3} />
-                              <td colSpan={columnasDatos.length}>
-                                <div className="imp-nota-caja">
-                                {f.errores.map((e, i) => <span key={`e${i}`} className="imp-err">{e.mensaje}</span>)}
-                                {f.duplicadaDe && <span className="imp-av">Misma cédula que la fila {filas.find((x) => x.n === f.duplicadaDe)?.fila ?? f.duplicadaDe}: se salta.</span>}
-                                {f.avisos.map((a, i) => <span key={`a${i}`} className="imp-av">{a.mensaje}</span>)}
-                                {f.estado === 'EXISTE' && f.existe && (
-                                  <span className="imp-existe">
-                                    Ya está en el listado como <b title={f.existe.nombre}>{f.existe.nombre}</b>:
-                                    <select value={f.accion ?? 'ACTUALIZAR_VACIOS'} onChange={(e) => cambiarAccion(f.n, e.target.value as AccionExiste)} disabled={!f.incluir} aria-label={`Qué hacer con ${f.existe.nombre}`}>
-                                      {ACCIONES.map((a) => <option key={a.valor} value={a.valor}>{a.texto}</option>)}
-                                    </select>
-                                  </span>
-                                )}
-                                </div>
-                              </td>
-                            </tr>
-                          )}
-                        </Fragment>
-                      );
-                    })}
-                  </tbody>
-                </table>
-              </div>
-            </>
+            <BorradorImportacion
+              filas={filas}
+              columnas={columnasDatos}
+              campos={campos}
+              cargos={cargosActivos}
+              variasHojas={hojasUsadas.length > 1}
+              guardarGrupo={guardarGrupo}
+              onGuardarGrupo={setGuardarGrupo}
+              onEditar={editarCelda}
+              onConfirmar={confirmarCelda}
+              onElegir={(n, clave, valor) => revisar(filas.map((x) => (x.n === n ? { ...x, valores: { ...x.valores, [clave]: valor } } : x)))}
+              onIncluir={(ns, incluir) => { const cuales = new Set(ns); void revisar(filas.map((f) => (cuales.has(f.n) ? { ...f, incluir } : f))); }}
+              onAccion={cambiarAccion}
+              onAccionTodas={accionParaTodas}
+            />
           )}
 
           {/* ─────────────── 4. Resultado ─────────────── */}
@@ -446,7 +352,8 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                   </table>
                 </div>
               )}
-              <p className="imp-nota">Las fichas ya están en el listado de Guardias. Nada se escribió en Drive.</p>
+              <p className="imp-nota">Las fichas ya están en Guardias o en Administrativo, según el cargo de cada persona. Nada se escribió en Drive.</p>
+              {guardarGrupo && filas.some((f) => f.valores.grupo) && <p className="imp-nota">El grupo del archivo quedó en las notas de cada ficha (solo donde las notas estaban vacías).</p>}
             </div>
           )}
         </div>
@@ -454,7 +361,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
         <div className="modal-actions imp-pie">
           {paso === 1 && (
             <>
-              <span className="imp-pie-info">{hojasUsadas.length} {hojasUsadas.length === 1 ? 'hoja' : 'hojas'} · {totalFilasHojas} filas</span>
+              <span className="imp-pie-info">{hojasUsadas.length} {hojasUsadas.length === 1 ? 'hoja' : 'hojas'} · {totalFilasHojas} {totalFilasHojas === 1 ? 'persona' : 'personas'}</span>
               <button type="button" className="btn-secondary" onClick={reiniciar} disabled={!!ocupado}><ArrowLeft size={14} aria-hidden /> Otro archivo</button>
               <button type="button" className="auth-btn" onClick={armarBorrador} disabled={!!ocupado || !!problemaHojas}>
                 {ocupado ? <Loader2 size={14} className="spin" aria-hidden /> : null} Ver borrador <ArrowRight size={14} aria-hidden />
@@ -463,10 +370,13 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
           )}
           {paso === 2 && (
             <>
-              <span className="imp-pie-info">{aCrear} se crearán · {aActualizar} se actualizarán{conteo.ERROR > 0 ? ` · ${conteo.ERROR} con errores quedan fuera` : ''}</span>
+              <span className="imp-pie-info">
+                {aCrear} {aCrear === 1 ? 'ficha nueva' : 'fichas nuevas'} · {aActualizar} {aActualizar === 1 ? 'se actualiza' : 'se actualizan'}
+                {noSeCargan > 0 ? ` · ${noSeCargan} no se ${noSeCargan === 1 ? 'carga' : 'cargan'}${conteo.ERROR > 0 ? ` (${conteo.ERROR} con errores)` : ''}` : ''}
+              </span>
               <button type="button" className="btn-secondary" onClick={() => setPaso(1)} disabled={!!ocupado}><ArrowLeft size={14} aria-hidden /> Columnas</button>
-              <button type="button" className="auth-btn" onClick={crear} disabled={!!ocupado || aCrear + aActualizar === 0}>
-                {ocupado ? <Loader2 size={14} className="spin" aria-hidden /> : null} {ocupado ? 'Creando…' : `Crear fichas (${aCrear + aActualizar})`}
+              <button type="button" className="auth-btn" onClick={crear} disabled={!!ocupado || aCargar === 0}>
+                {ocupado ? <Loader2 size={14} className="spin" aria-hidden /> : null} {ocupado ? 'Cargando…' : `Cargar ${aCargar} ${aCargar === 1 ? 'persona' : 'personas'}`}
               </button>
             </>
           )}
