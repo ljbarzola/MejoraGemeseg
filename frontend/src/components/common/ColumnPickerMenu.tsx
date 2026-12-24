@@ -220,7 +220,7 @@ export default function ColumnPickerMenu({
           <div style={{ padding: '10px 12px 6px', fontSize: 12, fontWeight: 700, color: '#2d3748' }}>
             Columnas de la tabla
             <div style={{ fontWeight: 400, fontSize: 11, color: '#718096', marginTop: 2 }}>
-              Arrastra el asa para ordenar.{puedeFijar ? ' Usa la chincheta para fijar una columna al desplazar.' : ''} Se guarda en tu cuenta.
+              Arrastra el asa para ordenar.{puedeFijar ? ' Usa el ícono de fijar para que una columna quede quieta al desplazar.' : ''} Se guarda en tu cuenta.
             </div>
           </div>
 
