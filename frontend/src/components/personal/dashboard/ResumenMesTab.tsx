@@ -135,7 +135,7 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
           )}
           <TendenciaMeses puntos={puntos} cargando={cargando} />
         </Tarjeta>
-        <CapacitacionCard cap={cap} planVencidas={planVencidas} enServicio={doc.activos} />
+        <CapacitacionCard cap={cap} planVencidas={planVencidas} enServicio={data.capacitacionPorPersona?.enServicio} />
       </div>
 
       <TablaMovimientos tipo="ingresos" plegable filas={data.detalle.ingresos} titulo="Ingresos del mes" hint={`Personas cuya fecha de ingreso cae en ${mes}. Pulsa un nombre para editar su ficha.`} vacio="Sin ingresos este mes." onCambio={onCambio} />

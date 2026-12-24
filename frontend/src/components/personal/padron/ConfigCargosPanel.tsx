@@ -51,11 +51,15 @@ export default function ConfigCargosPanel() {
     { key: 'area', etiqueta: 'Área', tipo: 'valores', orden: AREAS, getValues: (c) => ({ valor: c.area, etiqueta: AREA_ORG_ETIQUETA[c.area] }) },
     { key: 'personas', etiqueta: 'Personas', tipo: 'numero', getValue: (c) => c.enUso },
     {
+      key: 'entrenamiento', etiqueta: 'Cuenta para entrenamiento', tipo: 'valores', orden: ['SI', 'NO'],
+      getValues: (c) => (c.cuentaEntrenamiento ? { valor: 'SI', etiqueta: 'Sí' } : { valor: 'NO', etiqueta: 'No' }),
+    },
+    {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVO', 'DESACTIVADO'],
       getValues: (c) => (c.activo ? { valor: 'ACTIVO', etiqueta: 'Activo' } : { valor: 'DESACTIVADO', etiqueta: 'Desactivado' }),
     },
   ]);
-  const tablaRef = useResizableColumns('rrhh-config-cargos', ['nombre', 'area', 'personas', 'estado', 'acciones']);
+  const tablaRef = useResizableColumns('rrhh-config-cargos', ['nombre', 'area', 'personas', 'entrenamiento', 'estado', 'acciones']);
 
   const alternarActivo = async (c: CargoPersonal) => {
     try {
@@ -64,6 +68,16 @@ export default function ConfigCargosPanel() {
       await cargar();
     } catch (err) {
       setError(mensajeError(err, 'No se pudo cambiar el estado del cargo.'));
+    }
+  };
+
+  const alternarEntrenamiento = async (c: CargoPersonal) => {
+    try {
+      await editarCargo(c.id, { cuentaEntrenamiento: !c.cuentaEntrenamiento });
+      showToast(c.cuentaEntrenamiento ? `«${c.nombre}» ya no cuenta para las cifras de entrenamiento.` : `«${c.nombre}» ahora cuenta para las cifras de entrenamiento.`, 'success');
+      await cargar();
+    } catch (err) {
+      setError(mensajeError(err, 'No se pudo cambiar si el cargo cuenta para entrenamiento.'));
     }
   };
 
@@ -93,6 +107,7 @@ export default function ConfigCargosPanel() {
       descripcion={<>
         Cada cargo pertenece a un área. Los guardias y supervisores son personal de seguridad (son los que ve Operaciones); el resto de
         cargos son administrativos. El área de cada persona sale de su cargo, así que si cambias el área de un cargo cambia para todos los que lo tienen.
+        Marca «Cuenta para entrenamiento» en los cargos que deben salir en inducción, Nivel I y II y reentrenamiento.
       </>}
       acciones={
         <>
@@ -110,25 +125,32 @@ export default function ConfigCargosPanel() {
         <div className="empty-state"><p style={{ margin: 0 }}>Todavía no hay cargos.</p></div>
       ) : (
         <div className="tasks-table-wrapper">
-          <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={1} style={{ minWidth: 220 + 210 + 120 + 140 + 64 }}>
+          <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={1} style={{ minWidth: 220 + 210 + 120 + 200 + 140 + 64 }}>
             <thead>
               <tr>
                 <th>Cargo <ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
                 <th style={{ width: 210 }}>Área <ColumnFilter cf={cf} col="area" orden={cf.ordenDe('area', ['Seguridad primero', 'Administrativo primero'])} /></th>
                 <th style={{ width: 120 }}>Personas <ColumnFilter cf={cf} col="personas" orden={cf.ordenDe('personas', ['Menos primero', 'Más primero'])} /></th>
+                <th style={{ width: 200 }} title="Cuenta para entrenamiento">Entrenamiento <ColumnFilter cf={cf} col="entrenamiento" orden={cf.ordenDe('entrenamiento')} /></th>
                 <th style={{ width: 140 }}>Estado <ColumnFilter cf={cf} col="estado" orden={cf.ordenDe('estado')} /></th>
                 <th className="col-acciones" title="Acciones"><span className="visually-hidden">Acciones</span></th>
               </tr>
             </thead>
             <tbody>
               {cf.filas.length === 0 && (
-                <FilaSinResultados columnas={5} mensaje="No hay cargos con estos filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
+                <FilaSinResultados columnas={6} mensaje="No hay cargos con estos filtros." onLimpiar={cf.hayFiltros ? cf.limpiar : undefined} />
               )}
               {cf.filas.map((c) => (
                 <tr key={c.id} style={{ opacity: c.activo ? 1 : 0.6 }}>
                   <td><span className="truncate" title={c.nombre} style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>{c.nombre}</span></td>
                   <td>{AREA_ORG_ETIQUETA[c.area]}</td>
                   <td>{c.enUso}</td>
+                  <td>
+                    <label style={{ display: 'inline-flex', alignItems: 'center', gap: 8, whiteSpace: 'nowrap', cursor: puedeEditar ? 'pointer' : 'default' }}>
+                      <input type="checkbox" checked={c.cuentaEntrenamiento} disabled={!puedeEditar} aria-label={`${c.nombre}: cuenta para entrenamiento`} onChange={() => void alternarEntrenamiento(c)} />
+                      {c.cuentaEntrenamiento ? 'Cuenta' : 'No cuenta'}
+                    </label>
+                  </td>
                   <td><span className="status-badge" style={c.activo ? INSIGNIA_ACTIVO : INSIGNIA_APAGADO}>{c.activo ? 'Activo' : 'Desactivado'}</span></td>
                   <td className="col-acciones">{puedeEditar && <RowActionsMenu actions={accionesFila(c)} label={`Acciones de ${c.nombre}`} />}</td>
                 </tr>
@@ -165,6 +187,8 @@ export default function ConfigCargosPanel() {
 function CargoFormModal({ editando, onClose, onGuardado }: { editando: CargoPersonal | null; onClose: () => void; onGuardado: (mensaje: string) => void }) {
   const [nombre, setNombre] = useState(editando?.nombre ?? '');
   const [area, setArea] = useState<AreaOrg>(editando?.area ?? 'SEGURIDAD');
+  // En un cargo nuevo la marca sigue al área hasta que se toque a mano.
+  const [marcaElegida, setMarcaElegida] = useState<boolean | null>(editando ? editando.cuentaEntrenamiento : null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [confirmandoArea, setConfirmandoArea] = useState(false);
@@ -177,7 +201,7 @@ function CargoFormModal({ editando, onClose, onGuardado }: { editando: CargoPers
     setGuardando(true);
     setError('');
     try {
-      const datos = { nombre: nombre.trim(), area };
+      const datos = { nombre: nombre.trim(), area, ...(marcaElegida === null ? {} : { cuentaEntrenamiento: marcaElegida }) };
       if (editando) await editarCargo(editando.id, datos);
       else await crearCargo(datos);
       onGuardado(editando ? 'Cambios guardados.' : `«${datos.nombre}» se agregó a los cargos.`);
@@ -213,6 +237,13 @@ function CargoFormModal({ editando, onClose, onGuardado }: { editando: CargoPers
               Cambiar el área cambia el área de las {editando.enUso} {editando.enUso === 1 ? 'persona' : 'personas'} con este cargo.
             </small>
           )}
+        </div>
+        <div className="form-group">
+          <label style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+            <input type="checkbox" checked={marcaElegida ?? area === 'SEGURIDAD'} onChange={(e) => setMarcaElegida(e.target.checked)} style={{ width: 'auto' }} />
+            Cuenta para entrenamiento
+          </label>
+          <small style={{ color: '#718096' }}>Si no se marca, las personas con este cargo no salen en las cifras ni alertas de entrenamiento.</small>
         </div>
       </FormModal>
 

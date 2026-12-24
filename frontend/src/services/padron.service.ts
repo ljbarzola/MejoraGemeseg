@@ -58,6 +58,8 @@ export interface PersonaPadron {
   clave: string;
   cargo: string | null;
   areaOrg: AreaOrg;
+  /** false = su cargo no entra en las cifras ni alertas de entrenamiento. */
+  cuentaEntrenamiento: boolean;
   telefono: string | null;
   correo: string | null;
   /** Casilla «Es custodio» de los datos laborales. */
@@ -203,10 +205,11 @@ export interface CargoPersonal {
   activo: boolean;
   orden: number;
   enUso: number;
+  cuentaEntrenamiento: boolean;
 }
 export const getCargos = (): Promise<CargoPersonal[]> => api.get('/personal/padron/cargos').then((r) => r.data);
-export const crearCargo = (b: { nombre: string; area: AreaOrg }) => api.post('/personal/padron/cargos', b).then((r) => r.data);
-export const editarCargo = (id: number, b: Partial<Pick<CargoPersonal, 'nombre' | 'area' | 'activo'>>) => api.patch(`/personal/padron/cargos/${id}`, b).then((r) => r.data);
+export const crearCargo = (b: { nombre: string; area: AreaOrg; cuentaEntrenamiento?: boolean }) => api.post('/personal/padron/cargos', b).then((r) => r.data);
+export const editarCargo = (id: number, b: Partial<Pick<CargoPersonal, 'nombre' | 'area' | 'activo' | 'cuentaEntrenamiento'>>) => api.patch(`/personal/padron/cargos/${id}`, b).then((r) => r.data);
 export const quitarCargo = (id: number): Promise<{ ok: true; desactivado: boolean }> => api.delete(`/personal/padron/cargos/${id}`).then((r) => r.data);
 
 // ───────────── Conflictos de la unión de listados ─────────────
@@ -339,7 +342,7 @@ export interface DashboardRrhh {
   /** Reparto por PUESTOS (una fila por puesto de servicio de los contratos activos); null si no se pudo armar. */
   porPuesto?: FilaPuestoDash[] | null;
   /** Capacitación por persona: aún no hay datos (`disponible: false`, `filas` vacías). */
-  capacitacionPorPersona?: { disponible: boolean; columnas: string[]; filas: unknown[] };
+  capacitacionPorPersona?: { disponible: boolean; columnas: string[]; filas: unknown[]; enServicio?: number };
 }
 export interface FilaPuestoDash {
   clave: string;
@@ -375,6 +378,7 @@ export interface PerfilPersona {
   tipo: string;
   entrenamiento: string;
   entrenamientoVence: string | null;
+  cuentaEntrenamiento: boolean;
   activo: boolean;
   /** Más de 1 = reingresó. */
   periodos: number;

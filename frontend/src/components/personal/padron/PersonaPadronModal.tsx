@@ -209,8 +209,11 @@ export default function PersonaPadronModal({
   // Los que RRHH crea en «Entrenamientos» salen en la sección «Formación y entrenamientos».
   const camposEntrenamiento = fieldDefs.filter((f) => f.category === 'ENTRENAMIENTO');
   const correoRequerido = fieldDefs.some((f) => f.key === 'email' && f.required);
+  // Según el cargo elegido: gerencia, administrativo, etc. no generan alertas de entrenamiento (sin cargo manda el área).
+  const cargoElegido = cargos.find((c) => c.nombre.toLowerCase() === cargo.toLowerCase());
+  const cuentaEntrenamiento = cargoElegido ? cargoElegido.cuentaEntrenamiento : (persona?.areaOrg ?? 'SEGURIDAD') === 'SEGURIDAD';
   // Informativo (nunca bloquea): campos marcados «requerido» en la configuración de la ficha que aún no tienen valor.
-  const requeridosSinCompletar = fieldDefs.filter((f) => f.required && !(f.key === 'fecha_ingreso' ? fechaIngreso : (campos[f.key] ?? '').trim())).length;
+  const requeridosSinCompletar = fieldDefs.filter((f) => f.required && (cuentaEntrenamiento || f.category !== 'ENTRENAMIENTO') && !(f.key === 'fecha_ingreso' ? fechaIngreso : (campos[f.key] ?? '').trim())).length;
   const poner = (key: string, valor: string) => setCampos((prev) => ({ ...prev, [key]: valor }));
 
   // Cédula que se escribe en la edición (solo si aún no tiene): mismas reglas del antiguo «Poner cédula».
@@ -394,7 +397,8 @@ export default function PersonaPadronModal({
     return Math.max(0, Math.min(100, Math.round(((d(hoy) - d(ultimoEntrenamiento)) / total) * 100)));
   })();
   const alertas: { texto: string; bg: string; fg: string }[] = [];
-  if (estadoEntr === 'VENCIDO' || estadoEntr === 'POR_VENCER') alertas.push({ texto: `Reentrenamiento ${ENTRENAMIENTO_ETIQUETA[estadoEntr].toLowerCase()}`, ...ENTRENAMIENTO_COLOR[estadoEntr] });
+  if (!cuentaEntrenamiento) { /* sin alerta de reentrenamiento */ }
+  else if (estadoEntr === 'VENCIDO' || estadoEntr === 'POR_VENCER') alertas.push({ texto: `Reentrenamiento ${ENTRENAMIENTO_ETIQUETA[estadoEntr].toLowerCase()}`, ...ENTRENAMIENTO_COLOR[estadoEntr] });
   if (edicion && !persona!.cedula) alertas.push({ texto: 'Sin cédula', bg: '#fed7d7', fg: '#c53030' });
   if (requeridosSinCompletar > 0) alertas.push({ texto: `${requeridosSinCompletar} ${requeridosSinCompletar === 1 ? 'dato requerido' : 'datos requeridos'} sin completar`, bg: '#fefcbf', fg: '#975a16' });
   if (edicion && persona!.carpeta.estado === 'SIN_CARPETA') alertas.push({ texto: 'Sin carpeta en Drive', bg: '#fefcbf', fg: '#975a16' });
@@ -624,6 +628,11 @@ export default function PersonaPadronModal({
         subtitle="Bachiller y Nivel I y II no vencen. El reentrenamiento vence a los 24 meses de su última fecha."
         rejilla={false}
       >
+        {!cuentaEntrenamiento && (
+          <p className="ficha-reent-ayuda" data-testid="no-cuenta-entrenamiento" style={{ margin: '0 0 10px' }}>
+            El cargo «{cargo || 'Sin cargo'}» no cuenta para entrenamiento: no sale en las cifras ni genera alertas. Puedes anotar los datos igual.
+          </p>
+        )}
         <div className="ficha-formacion">
           <div className="ficha-bloque">
             <span className="ficha-bloque-t">Bachiller</span>
@@ -644,7 +653,7 @@ export default function PersonaPadronModal({
           </div>
         </div>
 
-        <div className={`ficha-reent ficha-reent--${estadoEntr.toLowerCase()}`} data-testid="bloque-reentrenamiento">
+        <div className={`ficha-reent ficha-reent--${cuentaEntrenamiento ? estadoEntr.toLowerCase() : 'sin_dato'}`} data-testid="bloque-reentrenamiento">
           <div className="ficha-reent-fechas">
             <div className="form-group">
               <label htmlFor="persona-ultimo-entrenamiento">Reentrenamiento: última fecha</label>
@@ -655,7 +664,7 @@ export default function PersonaPadronModal({
               <DateInput id="persona-entrenamiento-vence" value={entrenamientoVence} onChange={setEntrenamientoVence} min="2000-01-01" max="2100-12-31" />
             </div>
           </div>
-          <div className="ficha-reent-estado" aria-live="polite">
+          {cuentaEntrenamiento && <div className="ficha-reent-estado" aria-live="polite">
             <span className="status-badge" style={{ background: ENTRENAMIENTO_COLOR[estadoEntr].bg, color: ENTRENAMIENTO_COLOR[estadoEntr].fg }}>{ENTRENAMIENTO_ETIQUETA[estadoEntr]}</span>
             <strong>{textoPlazo}</strong>
             {progreso !== null ? (
@@ -665,7 +674,7 @@ export default function PersonaPadronModal({
             ) : (
               <span className="ficha-reent-ayuda">Escribe la última fecha y el vencimiento se calcula solo. Sin reentrenamiento previo, puedes escribir el vencimiento a mano.</span>
             )}
-          </div>
+          </div>}
         </div>
 
         {camposEntrenamiento.length > 0 && (
