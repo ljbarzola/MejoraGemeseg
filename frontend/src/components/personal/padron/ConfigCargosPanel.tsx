@@ -105,8 +105,8 @@ export default function ConfigCargosPanel() {
   return (
     <PanelConfig
       descripcion={<>
-        Cada cargo pertenece a un área. Los guardias y supervisores son personal de seguridad (son los que ve Operaciones); el resto de
-        cargos son administrativos. El área de cada persona sale de su cargo, así que si cambias el área de un cargo cambia para todos los que lo tienen.
+        Cada cargo pertenece a un área. Los cargos de personal de seguridad son los que salen en Guardias y ve Operaciones; los demás son
+        administrativos. El área de cada persona sale de su cargo, así que si cambias el área de un cargo cambia para todos los que lo tienen.
         Marca «Cuenta para entrenamiento» en los cargos que deben salir en inducción, Nivel I y II y reentrenamiento.
       </>}
       acciones={
