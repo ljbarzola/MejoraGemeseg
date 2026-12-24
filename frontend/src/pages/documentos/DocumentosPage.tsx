@@ -9,6 +9,8 @@ import PageHeader from '../../components/common/PageHeader';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import ErrorBanner from '../../components/common/ErrorBanner';
+import FiltroTipoEntidad from '../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../hooks/useTipoEntidad';
 import AvisoExito from '../operaciones/inventario/AvisoExito';
 import PorEntregarTabla from '../../components/documentos/PorEntregarTabla';
 import PedidosTabla from '../../components/documentos/PedidosTabla';
@@ -103,9 +105,18 @@ export default function DocumentosPage({ enCP = false }: {
   }, [pedidos, pedidosCP]);
   const porAprobar = todosPedidos.filter((p) => p.estado === 'ENTREGADO' && !p.borrador && p.puedeRevisar);
 
+  // Pedidos guardados sin enviar: se anuncian en las otras pestañas, para que no parezca que «no aparecen» (2026-12-24).
+  const borradores = new Set(todosPedidos.filter((p) => p.borrador).map((p) => p.solicitudId)).size;
+  const textoBorradores = borradores === 1 ? '1 borrador' : `${borradores} borradores`;
+
+  // «Tipo» (públicos / privados): solo para quien ve CP u Operaciones. Lo general de la empresa no es ni uno ni otro.
+  const porTipo = useFiltroEntidad();
+  const delTipo = (lista: CPDocumentoBandeja[]) =>
+    verDocumentos && porTipo.tipo ? lista.filter((p) => porTipo.coincide({ id: p.entidadId, nombre: p.entidadId ? p.entidadNombre : null })) : lista;
+
   const tabs: { key: Pestana; label: string }[] = [
     { key: 'entregar', label: `Para mí${porEntregar.length ? ` (${porEntregar.length})` : ''}` },
-    { key: 'por-aprobar', label: `Por aprobar${porAprobar.length ? ` (${porAprobar.length})` : ''}` },
+    { key: 'por-aprobar', label: `Por aprobar${porAprobar.length ? ` (${porAprobar.length})` : ''}${borradores ? ` · ${textoBorradores}` : ''}` },
     ...(verDocumentos ? [{ key: 'documentos' as const, label: 'Documentos' }] : []),
   ];
 
@@ -145,13 +156,25 @@ export default function DocumentosPage({ enCP = false }: {
         }
       />
 
-      <PageTabs label="Documentos" value={pestana} onChange={(p) => irA(p)} tabs={tabs} />
+      <div className="doc-pestanas">
+        <PageTabs label="Documentos" value={pestana} onChange={(p) => irA(p)} tabs={tabs} />
+        {verDocumentos && !(pestana === 'documentos' && vista === 'provincia') && <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />}
+      </div>
+      {verDocumentos && porTipo.tipo && !(pestana === 'documentos' && vista === 'provincia') && (
+        <p className="doc-nota-tipo">Solo lo de entidades {porTipo.tipo === 'PUBLICA' ? 'públicas' : 'privadas'}. Lo general de la empresa (provincias, armas, permisos propios) se ve con «Públicos y privados».</p>
+      )}
 
       {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
       {(pestana === 'entregar' || pestana === 'por-aprobar') && <ErrorBanner mensaje={error} />}
+      {pestana !== 'por-aprobar' && borradores > 0 && (
+        <div className="doc-aviso-borrador">
+          <span>{borradores === 1 ? 'Hay 1 pedido en borrador' : `Hay ${borradores} pedidos en borrador`} sin enviar: todavía no le {borradores === 1 ? 'ha' : 'han'} llegado a nadie.</span>
+          <button type="button" className="btn-secondary btn-compacto" onClick={() => irA('por-aprobar')}>Ver y enviar</button>
+        </div>
+      )}
 
       {pestana === 'entregar' && (
-        <PorEntregarTabla filas={porEntregar} loading={cargandoE} onRecargar={() => cargarEntregar(true)} />
+        <PorEntregarTabla filas={delTipo(porEntregar)} loading={cargandoE} onRecargar={() => cargarEntregar(true)} />
       )}
 
       {pestana === 'por-aprobar' && (
@@ -163,7 +186,7 @@ export default function DocumentosPage({ enCP = false }: {
       )}
       {pestana === 'por-aprobar' && (
         <PedidosTabla
-          filas={todosPedidos}
+          filas={delTipo(todosPedidos)}
           loading={cargandoP || cargandoCP}
           onRecargar={() => { cargarPedidos(true); cargarCP(true); }}
           conPidio={esCP}

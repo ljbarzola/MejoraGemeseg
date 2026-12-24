@@ -23,5 +23,5 @@ export default function TablaFiltrableColumnas<T>({ claveColumnas, fija, ...prop
     />
   ) : null;
   // «Columnas» va dentro de la barra de la tabla, junto a «Limpiar filtros» (una sola línea).
-  return <TablaFiltrable<T> {...(props as ComponentProps<typeof TablaFiltrable<T>>)} visibles={visibles} acciones={selector} />;
+  return <TablaFiltrable<T> {...(props as ComponentProps<typeof TablaFiltrable<T>>)} visibles={visibles} acciones={selector} fijas={prefs.fijas} />;
 }

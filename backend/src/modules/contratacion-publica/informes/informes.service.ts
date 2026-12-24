@@ -657,6 +657,8 @@ export class CPInformesService {
     await this.prisma.cPInformeMensual.updateMany({ where: { plantillaId: id, companyId }, data: { plantillaId: null } });
     await deleteStoredFile(this.prisma, p.storedKey, p.docxPath);
     await this.prisma.cPPlantillaInformeArchivo.delete({ where: { id } });
+    // La plantilla antigua (una por empresa) se olvida también: si no, al reiniciar volvía como «Plantilla principal».
+    if (p.docxPath) await this.prisma.cPPlantillaInforme.updateMany({ where: { companyId, docxPath: p.docxPath }, data: { docxPath: null } });
     return { ok: true };
   }
 

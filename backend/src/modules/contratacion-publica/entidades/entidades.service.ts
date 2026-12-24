@@ -67,6 +67,11 @@ export class CPEntidadesService {
     );
   }
 
+  /** Número, nombre y tipo de todas (también las archivadas, que siguen apareciendo en lo ya hecho). */
+  async tipos(companyId: number) {
+    return this.prisma.cPEntidadPublica.findMany({ where: { companyId }, select: { id: true, nombre: true, tipo: true } });
+  }
+
   /** Las archivadas solo salen si se piden (checkbox "Mostrar archivadas"). */
   async findAll(companyId: number, incluirArchivadas = false) {
     const [entidades, vigentes] = await Promise.all([

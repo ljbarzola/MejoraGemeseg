@@ -4,6 +4,8 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../componen
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { filtroDeValores, VACIO, type FiltrosColumna } from '../../../utils/columnFilters';
 import { enlaceMapa } from '../../../utils/ubicacionActual';
 import { getConfigSupervision, getCumplimientoSupervision, getVisitas, guardarConfigSupervision } from '../../../services/supervision.service';
@@ -73,7 +75,8 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
   };
   useEffect(cargar, [dias]);
 
-  const cfFal = useColumnFilters<DiaSinVisita>(c?.faltantes ?? [], [
+  const porTipo = useFiltroEntidad();
+  const cfFal = useColumnFilters<DiaSinVisita>((c?.faltantes ?? []).filter((f) => porTipo.coincide({ nombre: f.entidad })), [
     { key: 'fecha', etiqueta: 'Día', tipo: 'fecha', getValue: (f) => f.fecha },
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (f) => f.puesto },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', vacio: 'Sin entidad', getValues: (f) => (f.entidad ? { valor: f.entidad, etiqueta: f.entidad } : null) },
@@ -86,7 +89,7 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
     { key: 'presente', etiqueta: 'Guardia', tipo: 'valores', orden: ['SI', 'NO', 'NO_APLICA'], getValues: (v) => ({ valor: v.guardiaPresente, etiqueta: PRESENTE_TEXTO[v.guardiaPresente] }) },
     { key: 'ubicacion', etiqueta: 'Ubicación', tipo: 'valores', orden: ORDEN_UBIC, getValues: (v) => ({ valor: v.ubicacion, etiqueta: UBICACION_ESTILO[v.ubicacion].texto }) },
   ]);
-  const cfSin = useColumnFilters<PuestoSinVisita>(c?.puestosSinVisita.lista ?? [], [
+  const cfSin = useColumnFilters<PuestoSinVisita>((c?.puestosSinVisita.lista ?? []).filter((p) => porTipo.coincide({ nombre: p.entidad })), [
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (p) => p.puesto },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (p) => ({ valor: p.entidad, etiqueta: p.entidad }) },
     { key: 'supervisor', etiqueta: 'Supervisor', tipo: 'valores', vacio: 'Sin supervisor', getValues: (p) => (p.supervisor ? { valor: p.supervisor, etiqueta: p.supervisor } : null) },
@@ -278,6 +281,7 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
                 <button type="button" role="tab" aria-selected={vista === 'visitas'} aria-pressed={vista === 'visitas'} onClick={() => setVista('visitas')}>Visitas <span className="sv-cuenta">{num(visitas.length)}</span></button>
                 <button type="button" role="tab" aria-selected={vista === 'puestos'} aria-pressed={vista === 'puestos'} onClick={() => setVista('puestos')}>Puestos esperando visita <span className="sv-cuenta">{c.puestosSinVisita.lista.length}</span></button>
               </div>
+              {vista !== 'visitas' && <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />}
               <ClearFiltersButton onClear={cfs[vista].limpiar} disabled={!cfs[vista].hayFiltros} />
             </div>
 

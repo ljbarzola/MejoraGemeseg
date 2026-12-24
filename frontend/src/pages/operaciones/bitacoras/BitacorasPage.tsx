@@ -18,6 +18,8 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { formatFechaHoraSync } from '../../../utils/formatFechaHora';
 import {
@@ -125,7 +127,8 @@ export default function BitacorasPage() {
   }, [filas]);
 
   // Los filtros viven en la cabecera de cada columna y se aplican a todas las bitácoras cargadas.
-  const cf = useColumnFilters<BitacoraResumen>(filas, [
+  const porTipo = useFiltroEntidad();
+  const cf = useColumnFilters<BitacoraResumen>(filas.filter((b) => porTipo.coincide({ id: b.entidadId, nombre: b.entidadNombre })), [
     { key: 'hoja', etiqueta: 'Hoja', tipo: 'fecha', getValue: (b) => b.fechaDesde, getFin: (b) => b.fechaHasta },
     {
       key: 'puesto', etiqueta: 'Puesto', tipo: 'valores',
@@ -234,6 +237,7 @@ export default function BitacorasPage() {
             className="filtro-buscar"
             aria-label="Buscar bitácoras"
           />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

@@ -116,6 +116,17 @@ export class EntregasController {
     return this.service.listarPedidosMios(await this.actor(req));
   }
 
+  // Eliminar un pedido o apagar su «Repetir»: quien lo pidió o el personal de CP (lo comprueba el servicio).
+  @Delete('pedidos/:id')
+  async eliminarPedido(@Param('id', ParseIntPipe) id: number, @Query('detenerRepeticion') detener: string | undefined, @Req() req: AuthedRequest) {
+    return this.service.eliminarPedido(id, await this.actor(req), detener === 'true');
+  }
+
+  @Post('pedidos/:id/no-repetir')
+  async noRepetir(@Param('id', ParseIntPipe) id: number, @Req() req: AuthedRequest) {
+    return this.service.dejarDeRepetir(id, await this.actor(req));
+  }
+
   // Todos los pedidos en curso de Contratación Pública, para su personal.
   @Get('pedidos')
   @Section(SECCION, 'write')

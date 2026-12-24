@@ -40,7 +40,7 @@ export interface FilaDetalle {
 const anchoInicial = (c: { key: string; etiqueta: string; ancho?: number }) => c.ancho ?? (c.key === 'entidad' ? 200 : Math.min(190, Math.max(72, Math.round(c.etiqueta.length * 7.6 + 52))));
 
 export default function TablaFiltrable<T>({
-  filas, columnas, visibles, vacio, pie, clave, titulo, inicial, detalle, nombreDetalle = 'detalle', nombreFila, cerradoAlInicio = false, margenFlotante = false, ocultarDetalleSiUno = false, altoMax, claveAncho, acciones,
+  filas, columnas, visibles, vacio, pie, clave, titulo, inicial, detalle, nombreDetalle = 'detalle', nombreFila, cerradoAlInicio = false, margenFlotante = false, ocultarDetalleSiUno = false, altoMax, claveAncho, acciones, fijas = 1,
 }: {
   filas: T[];
   columnas: ColumnaTabla<T>[];
@@ -68,6 +68,8 @@ export default function TablaFiltrable<T>({
   claveAncho?: string;
   /** Botones propios de la barra de la tabla («Columnas»…): van en la MISMA línea que «Limpiar filtros», a su izquierda. */
   acciones?: ReactNode;
+  /** Cuántas columnas se quedan a la izquierda al desplazar (la principal y, si se fijó otra, dos). */
+  fijas?: number;
   /** Filtros con los que abre la tabla (enlaces del Dashboard). Solo cuentan en el primer render. */
   inicial?: FiltrosColumna;
 }) {
@@ -119,8 +121,10 @@ export default function TablaFiltrable<T>({
         <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
       </div>
       <ChipsFiltros cf={cf} />
-      <div className="tasks-table-wrapper" {...(altoMax ? { 'data-viva-en-modal': '', style: { maxHeight: altoMax } } : {})}>
-        <table className="tasks-table resizable-table" aria-label={titulo} ref={tablaRef}>
+      {/* La tarjeta del Dashboard apaga las «tablas vivas»: data-viva-en-modal las activa aquí (columnas fijas y arrastre), sin tocar el alto. */}
+      <div className="tasks-table-wrapper" data-viva-en-modal="" style={altoMax ? { maxHeight: altoMax } : undefined}>
+        {/* La columna de la flecha cuenta como fija: sin sumarla, quedaría fija la flecha y no el nombre. */}
+        <table className="tasks-table resizable-table" aria-label={titulo} ref={tablaRef} data-fijas={Math.min(2, fijas + (detalle ? 1 : 0))}>
           <thead>
             <tr>
               {detalle && <th className="col-flecha" style={{ width: 48 }} aria-label="Abrir o cerrar" />}

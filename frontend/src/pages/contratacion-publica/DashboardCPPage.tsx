@@ -1,3 +1,4 @@
+import { useTipoEntidad } from '../../hooks/useTipoEntidad';
 import SelectorPropio from '../../components/common/SelectorPropio';
 import { useCallback, useEffect, useState } from 'react';
 import { AlertTriangle, ArrowDownToLine } from 'lucide-react';
@@ -104,7 +105,9 @@ export default function DashboardCPPage() {
   const mesUrl = params.get('mes') ?? '';
   const mes = /^\d{4}-(0[1-9]|1[0-2])$/.test(mesUrl) && mesUrl <= mesActual() ? mesUrl : mesActual();
   const tipoUrl = params.get('tipo') ?? '';
-  const tipo: Tipo = tipoUrl === 'PUBLICA' || tipoUrl === 'PRIVADA' ? tipoUrl : '';
+  // Sin «?tipo=» en el enlace manda el «Tipo» que la persona eligió (el mismo de CP y Operaciones).
+  const [tipoElegido, setTipoElegido] = useTipoEntidad();
+  const tipo: Tipo = tipoUrl === 'PUBLICA' || tipoUrl === 'PRIVADA' ? tipoUrl : tipoElegido;
   const regionUrl = params.get('region') ?? '';
   const region = REGIONES_VALIDAS.includes(regionUrl) ? regionUrl : '';
   const regionEfectiva = CON_REGION.includes(pestana) ? region : '';
@@ -227,7 +230,7 @@ export default function DashboardCPPage() {
             </FilterField>
             )}
             <FilterField label="Tipo de entidad">
-              <div className="cp3-selector"><SelectorPropio id="cp3-tipo" value={tipo} onChange={(v) => fijar({ tipo: v })} options={[{ value: '', label: 'Públicas y privadas' }, { value: 'PUBLICA', label: 'Solo públicas' }, { value: 'PRIVADA', label: 'Solo privadas' }]} /></div>
+              <div className="cp3-selector"><SelectorPropio id="cp3-tipo" value={tipo} onChange={(v) => { setTipoElegido(v); fijar({ tipo: v }); }} options={[{ value: '', label: 'Públicas y privadas' }, { value: 'PUBLICA', label: 'Solo públicas' }, { value: 'PRIVADA', label: 'Solo privadas' }]} /></div>
             </FilterField>
             {CON_REGION.includes(pestana) && (
               <FilterField label="Región">
@@ -250,7 +253,7 @@ export default function DashboardCPPage() {
               </>
             )}
             {(tipo || regionEfectiva || horasEfectiva || armaEfectiva || !enCurso) && (
-              <button type="button" className="btn-secondary cp3-boton-ir" style={{ alignSelf: 'flex-end', marginBottom: 2 }} onClick={() => fijar({ mes: null, tipo: null, region: null, horas: null, arma: null })}>Quitar filtros</button>
+              <button type="button" className="btn-secondary cp3-boton-ir" style={{ alignSelf: 'flex-end', marginBottom: 2 }} onClick={() => { setTipoElegido(''); fijar({ mes: null, tipo: null, region: null, horas: null, arma: null }); }}>Quitar filtros</button>
             )}
             <div className="cp3-barra-frase">
               <strong>{def.frase}</strong>

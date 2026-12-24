@@ -343,3 +343,8 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 - Dashboard → Puestos y provincias: el bloque se llama «Por horas contratadas en la orden» y explica por qué difiere de «Por jornada del puesto» de Operaciones. Entregas: «Visitas de supervisión» es una cifra aparte (antes salía dentro de Faltas). Inventario: «Total» más ancho.
 - Documentos (`/contratacion-publica/documentos`): «Columnas» también en «Para mí» y «Por aprobar» (claves `documentos-por-entregar-v1`, `documentos-pedidos-v1`).
 - Entidades: «¿Archivar o eliminar?» explica las dos salidas; Archivar sigue siendo la recomendada. Campos de entidad (Configuración): Tipo con selector propio y casillas con el estilo de la app.
+
+## Filtro Público/Privado y tablas del informe (2026-12-24)
+- Un solo selector: `components/common/FiltroTipoEntidad` + `hooks/useTipoEntidad` (preferencia `columnas:tipo-entidad`, compartida con Operaciones). Para listas sin el tipo, `useFiltroEntidad` (`GET entidades/tipos`). Toda pantalla nueva que mezcle entidades lo lleva.
+- `TablaFiltrable` activa las columnas fijas aunque la tarjeta apague las tablas vivas (`data-viva-en-modal`).
+- Texto cortado en cualquier tabla: `utils/tablasVivas.ts` pone el title al pasar el ratón.

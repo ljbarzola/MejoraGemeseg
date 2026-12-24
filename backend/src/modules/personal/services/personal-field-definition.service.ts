@@ -56,7 +56,11 @@ export class PersonalFieldDefinitionService {
       select: { key: true },
     });
     const existentesKeys = new Set(existentes.map((e) => e.key));
-    const faltantes = defaults.filter((d) => !existentesKeys.has(d.key));
+    let faltantes = defaults.filter((d) => !existentesKeys.has(d.key));
+    if (!faltantes.length) return;
+    // Lo que la empresa borró no se vuelve a sembrar.
+    const borrados = await this.camposBorrados(companyId, scope);
+    faltantes = faltantes.filter((d) => !borrados.has(d.key));
     if (!faltantes.length) return;
 
     const ultimo = await this.prisma.personalFieldDefinition.findFirst({
@@ -146,8 +150,32 @@ export class PersonalFieldDefinitionService {
   // los muestre) — mismo criterio de "nunca destruir datos" que el resto del
   // módulo (ver drive.service.ts, syncEntidadesFolder).
   async remove(id: number, companyId: number) {
-    await this.findOne(id, companyId);
+    const def = await this.findOne(id, companyId);
+    const deFabrica = DEFAULT_FIELDS_BY_SCOPE[def.scope as keyof typeof DEFAULT_FIELDS_BY_SCOPE];
+    if (deFabrica?.some((d) => d.key === def.key)) {
+      await this.asegurarTablaBorrados();
+      await this.prisma.$executeRaw`
+        INSERT INTO "PersonalFieldBorrado" ("companyId", "scope", "key")
+        VALUES (${companyId}, ${def.scope}, ${def.key}) ON CONFLICT DO NOTHING`;
+    }
     return this.prisma.personalFieldDefinition.delete({ where: { id } });
+  }
+
+  private tablaBorrados?: Promise<unknown>;
+
+  /** Campos de fábrica que la empresa borró: sin esta lista, `ensureDefaults` los volvía a crear en la siguiente carga. */
+  private asegurarTablaBorrados() {
+    this.tablaBorrados ??= this.prisma.$executeRawUnsafe(
+      'CREATE TABLE IF NOT EXISTS "PersonalFieldBorrado" ("companyId" INTEGER NOT NULL, "scope" TEXT NOT NULL, "key" TEXT NOT NULL, PRIMARY KEY ("companyId", "scope", "key"))',
+    );
+    return this.tablaBorrados;
+  }
+
+  private async camposBorrados(companyId: number, scope: string) {
+    await this.asegurarTablaBorrados();
+    const filas = await this.prisma.$queryRaw<{ key: string }[]>`
+      SELECT "key" FROM "PersonalFieldBorrado" WHERE "companyId" = ${companyId} AND "scope" = ${scope}`;
+    return new Set(filas.map((f) => f.key));
   }
 
   private async findOne(id: number, companyId: number) {

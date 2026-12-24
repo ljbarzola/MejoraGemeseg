@@ -238,10 +238,12 @@ export class DocumentosService {
     await this.asegurarCatalogo(actor.companyId);
     this.validarTipo(dto);
     const nombre = dto.nombre.trim();
-    const existentes = await this.prisma.$queryRaw<{ id: number; nombre: string; codigo: string }[]>`
-      SELECT "id", "nombre", "codigo" FROM "DocTipo" WHERE "companyId" = ${actor.companyId}`;
+    const existentes = await this.prisma.$queryRaw<{ id: number; nombre: string; codigo: string; activo: boolean }[]>`
+      SELECT "id", "nombre", "codigo", "activo" FROM "DocTipo" WHERE "companyId" = ${actor.companyId}`;
     const igual = existentes.find((e) => claveTexto(e.nombre) === claveTexto(nombre));
-    if (igual) throw new BadRequestException(`Ya existe el tipo «${igual.nombre}». Úsalo en vez de crear otro.`);
+    if (igual?.activo) throw new BadRequestException(`Ya existe el tipo «${igual.nombre}». Úsalo en vez de crear otro.`);
+    // Un tipo que se había eliminado vuelve con lo que se escribió ahora (su fila sigue guardada para que no se vuelva a sembrar).
+    if (igual) return this.actualizarTipo(actor.companyId, igual.id, { ...dto, activo: true });
     const usados = new Set(existentes.map((e) => e.codigo));
     const base = codigoDeTipo(nombre);
     let codigo = base;
@@ -277,6 +279,81 @@ export class DocumentosService {
       WHERE "id" = ${id} AND "companyId" = ${companyId}`;
     if (n === 0) throw new NotFoundException('Ese tipo de documento ya no existe.');
     return this.tipoDeEmpresa(companyId, id);
+  }
+
+  /** Qué usa este tipo: documentos de la biblioteca, pedidos sin aprobar y pedidos que se repiten. */
+  async usoDeTipo(companyId: number, id: number) {
+    await this.tipoDeEmpresa(companyId, id);
+    const f = (await this.prisma.$queryRaw<{ documentos: number; pedidos: number; reglas: number }[]>`
+      SELECT
+        (SELECT count(*)::int FROM "DocDocumento" d WHERE d."companyId" = ${companyId} AND d."tipoId" = ${id} AND d."archivado" = false) AS "documentos",
+        (SELECT count(*)::int FROM "CPEntregaDocumento" e JOIN "CPSolicitudMensual" s ON s."id" = e."solicitudId"
+          WHERE s."companyId" = ${companyId} AND e."tipoId" = ${id} AND e."estado" <> 'APROBADO') AS "pedidos",
+        (SELECT count(*)::int FROM "CPPedidoRegla" r WHERE r."companyId" = ${companyId} AND r."tipoId" = ${id} AND r."activa") AS "reglas"`)[0];
+    return { documentos: f?.documentos ?? 0, pedidos: f?.pedidos ?? 0, reglas: f?.reglas ?? 0 };
+  }
+
+  /**
+   * «Eliminar» un tipo (2026-12-24). La fila queda desactivada, no se borra: así el catálogo inicial no la vuelve a crear al
+   * reiniciar, «Deshacer» la recupera y lo ya aprobado conserva su nombre. Si algo lo usa hay que decir por cuál se reemplaza.
+   * Devuelve lo que se movió, para que «Deshacer» lo regrese.
+   */
+  async eliminarTipo(companyId: number, id: number, reemplazarPor: number | null) {
+    const tipo = await this.tipoDeEmpresa(companyId, id);
+    if (!tipo.activo) return { ok: true, documentos: [], pedidos: [], reglas: [], sinTitulo: [] };
+    const uso = await this.usoDeTipo(companyId, id);
+    const enUso = uso.documentos + uso.pedidos + uso.reglas > 0;
+    if (enUso && !reemplazarPor) throw new BadRequestException('Este tipo está en uso: elige con cuál se reemplaza.');
+    if (reemplazarPor) {
+      if (reemplazarPor === id) throw new BadRequestException('Elige un tipo distinto al que vas a eliminar.');
+      const nuevo = await this.tipoDeEmpresa(companyId, reemplazarPor);
+      if (!nuevo.activo) throw new BadRequestException('Ese tipo ya no existe. Elige otro.');
+    }
+    return this.prisma.$transaction(async (tx) => {
+      let documentos: number[] = [];
+      let sinTitulo: number[] = [];
+      let pedidos: number[] = [];
+      let reglas: number[] = [];
+      if (reemplazarPor) {
+        // El documento que se veía con el nombre del tipo conserva ese título al cambiar de tipo.
+        sinTitulo = (await tx.$queryRaw<{ id: number }[]>`
+          UPDATE "DocDocumento" SET "nombre" = ${tipo.nombre}::text
+          WHERE "companyId" = ${companyId} AND "tipoId" = ${id} AND COALESCE(trim("nombre"), '') = '' RETURNING "id"`).map((f) => f.id);
+        documentos = (await tx.$queryRaw<{ id: number }[]>`
+          UPDATE "DocDocumento" SET "tipoId" = ${reemplazarPor}, "updatedAt" = now()
+          WHERE "companyId" = ${companyId} AND "tipoId" = ${id} RETURNING "id"`).map((f) => f.id);
+        pedidos = (await tx.$queryRaw<{ id: number }[]>`
+          UPDATE "CPEntregaDocumento" e SET "tipoId" = ${reemplazarPor}
+          FROM "CPSolicitudMensual" s
+          WHERE s."id" = e."solicitudId" AND s."companyId" = ${companyId} AND e."tipoId" = ${id} AND e."estado" <> 'APROBADO'
+          RETURNING e."id"`).map((f) => f.id);
+        reglas = (await tx.$queryRaw<{ id: number }[]>`
+          UPDATE "CPPedidoRegla" SET "tipoId" = ${reemplazarPor}, "updatedAt" = now()
+          WHERE "companyId" = ${companyId} AND "tipoId" = ${id} RETURNING "id"`).map((f) => f.id);
+      }
+      await tx.$executeRaw`UPDATE "DocTipo" SET "activo" = false, "updatedAt" = now() WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+      return { ok: true, documentos, pedidos, reglas, sinTitulo };
+    });
+  }
+
+  /** «Deshacer» de eliminar un tipo: lo reactiva y regresa lo que se había movido a otro. */
+  async restaurarTipo(companyId: number, id: number, movido: { documentos?: number[]; pedidos?: number[]; reglas?: number[]; sinTitulo?: number[] }) {
+    await this.tipoDeEmpresa(companyId, id);
+    const documentos = movido.documentos ?? [];
+    const pedidos = movido.pedidos ?? [];
+    const reglas = movido.reglas ?? [];
+    const sinTitulo = movido.sinTitulo ?? [];
+    await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`UPDATE "DocTipo" SET "activo" = true, "updatedAt" = now() WHERE "id" = ${id} AND "companyId" = ${companyId}`;
+      if (documentos.length) await tx.$executeRaw`UPDATE "DocDocumento" SET "tipoId" = ${id} WHERE "companyId" = ${companyId} AND "id" = ANY(${documentos}::int[])`;
+      if (sinTitulo.length) await tx.$executeRaw`UPDATE "DocDocumento" SET "nombre" = NULL WHERE "companyId" = ${companyId} AND "id" = ANY(${sinTitulo}::int[])`;
+      if (pedidos.length) {
+        await tx.$executeRaw`UPDATE "CPEntregaDocumento" e SET "tipoId" = ${id} FROM "CPSolicitudMensual" s
+          WHERE s."id" = e."solicitudId" AND s."companyId" = ${companyId} AND e."id" = ANY(${pedidos}::int[])`;
+      }
+      if (reglas.length) await tx.$executeRaw`UPDATE "CPPedidoRegla" SET "tipoId" = ${id} WHERE "companyId" = ${companyId} AND "id" = ANY(${reglas}::int[])`;
+    });
+    return { ok: true };
   }
 
   // ───────────────────────────── Listas de apoyo ─────────────────────────────
@@ -655,11 +732,30 @@ export class DocumentosService {
         ${f.alcance}, ${f.provincia}::text, ${f.armaId}::int, ${f.armaSerie}::text, ${f.entidadId}::int, ${actor.userId}, ${actor.nombre}::text)`;
   }
 
-  async archivar(companyId: number, id: number, archivar: boolean) {
+  /**
+   * «Eliminar» un documento es archivarlo (sus archivos y versiones se conservan y «Deshacer» lo recupera). También se apaga
+   * su «Repetir»; `reglas` son las que se apagaron, para volver a encenderlas al deshacer.
+   */
+  async archivar(companyId: number, id: number, archivar: boolean, reglasAReactivar: number[] = []) {
     await this.filaDocumento(companyId, id);
     await this.prisma.$executeRaw`
       UPDATE "DocDocumento" SET "archivado" = ${archivar}, "updatedAt" = now() WHERE "id" = ${id} AND "companyId" = ${companyId}`;
-    return { ok: true };
+    let reglas: number[] = [];
+    if (archivar) {
+      reglas = (await this.prisma.$queryRaw<{ id: number }[]>`
+        UPDATE "CPPedidoRegla" SET "activa" = false, "updatedAt" = now()
+        WHERE "documentoId" = ${id} AND "companyId" = ${companyId} AND "activa" RETURNING "id"`).map((f) => f.id);
+    } else {
+      // Si entre tanto se eliminó su tipo, el documento recuperado lo trae de vuelta.
+      await this.prisma.$executeRaw`
+        UPDATE "DocTipo" SET "activo" = true WHERE "companyId" = ${companyId} AND "id" IN (SELECT "tipoId" FROM "DocDocumento" WHERE "id" = ${id})`;
+      if (reglasAReactivar.length) {
+        await this.prisma.$executeRaw`
+          UPDATE "CPPedidoRegla" SET "activa" = true, "updatedAt" = now()
+          WHERE "documentoId" = ${id} AND "companyId" = ${companyId} AND "id" = ANY(${reglasAReactivar}::int[])`;
+      }
+    }
+    return { ok: true, reglas };
   }
 
   // ───────────────────────────── Pedidos unidos ─────────────────────────────
@@ -715,7 +811,7 @@ export class DocumentosService {
         "exigeArchivo", "enlaceVerificar", "esencial", "descripcion")
       VALUES (${companyId}, 'OTRO', 'Otro', 'GENERAL', false, NULL, 0, ${diasAvisoATexto([])}, false, NULL, false,
         'Documentos pedidos sin tipo: quedan aquí al aprobarse.')
-      ON CONFLICT ("companyId", "codigo") DO NOTHING`;
+      ON CONFLICT ("companyId", "codigo") DO UPDATE SET "activo" = true`;
     const t = await this.prisma.$queryRaw<{ id: number }[]>`SELECT "id" FROM "DocTipo" WHERE "companyId" = ${companyId} AND "codigo" = 'OTRO'`;
     if (!t[0]) throw new BadRequestException('No se pudo guardar el documento en Documentos. Inténtalo de nuevo.');
     return t[0].id;
@@ -775,7 +871,7 @@ export class DocumentosService {
         RETURNING "id"`;
       await tx.$executeRaw`
         UPDATE "DocDocumento" SET "numero" = ${plan.numero}::text, "emitidoEl" = ${plan.emitidoEl}::date, "venceEl" = ${plan.venceEl}::date,
-          "hitosAvisados" = ARRAY[]::text[], "updatedAt" = now()
+          "hitosAvisados" = ARRAY[]::text[], "archivado" = false, "updatedAt" = now()
         WHERE "id" = ${plan.documentoId} AND "companyId" = ${plan.companyId}`;
       await tx.$executeRaw`UPDATE "CPEntregaDocumento" SET "versionId" = ${nueva[0]?.id ?? null}::int WHERE "id" = ${plan.entregaId}`;
       await this.sincronizarArma(tx, plan.companyId, { alcance: plan.alcance, armaId: plan.armaId, numero: plan.numero, venceEl: plan.venceEl });

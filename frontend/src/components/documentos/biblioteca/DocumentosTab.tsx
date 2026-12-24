@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
-import { ExternalLink, Eye, History, Pencil, Plus, RefreshCw, ShieldCheck, Upload, X } from 'lucide-react';
+import { ExternalLink, Eye, History, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import FiltrarOrdenarMovil from '../../common/FiltrarOrdenarMovil';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
@@ -13,7 +13,10 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { filtroDeValores } from '../../../utils/columnFilters';
-import { bajarArchivoDocumento, getDocumentos, getResponsablesDocumento } from '../../../services/documentos.service';
+import { bajarArchivoDocumento, eliminarDocumentoEmpresa, getDocumentos, getResponsablesDocumento, restaurarDocumentoEmpresa, restaurarTipoDocumento } from '../../../services/documentos.service';
+import ConfirmDialog from '../../common/ConfirmDialog';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
+import EliminarTipoModal from './EliminarTipoModal';
 import type {
   AlcanceDocumento, Documento, EstadoFila, ResponsableDocumento, TipoDocumento, TipoFaltante,
 } from '../../../types/documentos';
@@ -85,8 +88,11 @@ const contenidoDe = (d: Documento) => (d.tieneArchivo ? 'Archivo' : d.enlace ? '
  * Renovar si ya toca > Subir si falta > Abrir el archivo o enlace > Actualizar.
  */
 function AccionesDocumento({
-  f, puedeEscribir, onVer, onActualizar, onEditar, onRenovar, onVersiones, onSubir,
+  f, puedeEscribir, onVer, onActualizar, onEditar, onRenovar, onVersiones, onSubir, onEliminar, onQuitarTipo,
 }: {
+  onEliminar: (d: Documento) => void;
+  /** Fila «Falta»: el tipo básico que no se usa se puede quitar. */
+  onQuitarTipo: () => void;
   onEditar: (d: Documento) => void;
   f: FilaVista;
   puedeEscribir: boolean;
@@ -99,7 +105,10 @@ function AccionesDocumento({
   const d = f.documento;
   const todas: (RowAction & { clave: string })[] = [];
   if (!d) {
-    if (puedeEscribir) todas.push({ clave: 'subir', label: 'Subir', icon: <Plus size={14} />, onClick: onSubir });
+    if (puedeEscribir) {
+      todas.push({ clave: 'subir', label: 'Subir', icon: <Plus size={14} />, onClick: onSubir });
+      todas.push({ clave: 'quitar', label: 'No usamos este tipo (eliminar)', icon: <Trash2 size={14} />, onClick: onQuitarTipo, danger: true });
+    }
   } else {
     const abrirUrl = (url: string) => window.open(url, '_blank', 'noopener,noreferrer');
     if (puedeEscribir && d.vence && (d.estado === 'POR_RENOVAR' || d.estado === 'VENCIDO') && !d.enRenovacion) {
@@ -110,6 +119,7 @@ function AccionesDocumento({
     if (puedeEscribir) todas.push({ clave: 'actualizar', label: 'Actualizar', icon: <Upload size={14} />, onClick: () => onActualizar(d), hint: 'Cargar el archivo o enlace nuevo' });
     if (d.enlaceVerificar) { const url = d.enlaceVerificar; todas.push({ clave: 'verificar', label: 'Verificar en el sitio oficial', icon: <ShieldCheck size={14} />, onClick: () => abrirUrl(url) }); }
     if (d.versionesAnteriores > 0) todas.push({ clave: 'versiones', label: `Versiones anteriores (${d.versionesAnteriores})`, icon: <History size={14} />, onClick: () => onVersiones(d) });
+    if (puedeEscribir) todas.push({ clave: 'eliminar', label: 'Eliminar', icon: <Trash2 size={14} />, onClick: () => onEliminar(d), danger: true, separadorAntes: true });
   }
   const [principal, ...resto] = todas;
   if (!principal) return null;
@@ -180,6 +190,9 @@ export default function DocumentosTab({
   const [verTipos, setVerTipos] = useState(false);
   const [form, setForm] = useState<{ documento: Documento | null; preset?: PresetDocumento; modo?: 'editar' | 'actualizar' } | null>(null);
   const filaResaltada = useRef<HTMLTableRowElement | null>(null);
+  const [eliminando, setEliminando] = useState<Documento | null>(null);
+  const [quitandoTipo, setQuitandoTipo] = useState<{ id: number; nombre: string } | null>(null);
+  const [deshacer, setDeshacer] = useState<{ texto: string; accion: () => Promise<unknown> } | null>(null);
 
   const cargar = useCallback(async () => {
     try {
@@ -211,8 +224,9 @@ export default function DocumentosTab({
     if (resaltarId && !loading) filaResaltada.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   }, [resaltarId, loading]);
 
+  const { tipo: tipoEntidad, coincide } = useFiltroEntidad();
   const filas = useMemo<FilaVista[]>(() => {
-    const cargados: FilaVista[] = documentos.filter((d) => !entidadId || d.entidadId === entidadId).map((d) => {
+    const cargados: FilaVista[] = documentos.filter((d) => (!entidadId || d.entidadId === entidadId) && coincide({ id: d.entidadId })).map((d) => {
       // Pedido y todavía sin entregar (no tiene ninguna versión): sale como «Falta», con a quién se le pidió.
       const pedidoSinVersion = !d.versionId && !!d.pedidoA;
       return {
@@ -232,9 +246,10 @@ export default function DocumentosTab({
     // Si la persona ordena por una columna, manda su orden.
     const rango = (x: FilaVista) =>
       x.documento?.enRenovacion ? 3 : x.estado === 'VENCIDO' ? 0 : x.estado === 'FALTA' ? 1 : x.estado === 'POR_RENOVAR' ? 2 : x.estado === 'VIGENTE' ? 4 : 5;
-    return [...cargados, ...(entidadId ? [] : faltantes)].sort((a, b) =>
+    // Con «Tipo» puesto solo quedan los de entidades: los tipos básicos sin cargar son generales de la empresa.
+    return [...cargados, ...(entidadId || tipoEntidad ? [] : faltantes)].sort((a, b) =>
       rango(a) - rango(b) || (a.venceEl ?? '9999').localeCompare(b.venceEl ?? '9999') || a.nombre.localeCompare(b.nombre, 'es'));
-  }, [documentos, faltan, entidadId]);
+  }, [documentos, faltan, entidadId, tipoEntidad, coincide]);
 
   const cf = useColumnFilters<FilaVista>(filas, [
     { key: 'documento', etiqueta: 'Documento', tipo: 'texto', getValue: (f) => f.nombre },
@@ -289,8 +304,37 @@ export default function DocumentosTab({
   };
 
   const cambio = (texto: string) => {
-    setAviso(texto);
+    if (texto) setAviso(texto);
     void cargar();
+  };
+  const cerrarDeshacer = useCallback(() => setDeshacer(null), []);
+  const hacerDeshacer = async () => {
+    const d = deshacer;
+    if (!d) return;
+    setDeshacer(null);
+    setError('');
+    try {
+      await d.accion();
+      cambio('Listo, se deshizo.');
+    } catch (err) {
+      console.error(err);
+      setError(mensajeError(err, 'No se pudo deshacer. Recarga la página e inténtalo de nuevo.'));
+    }
+  };
+  const eliminarDocumento = async () => {
+    const d = eliminando;
+    if (!d) return;
+    setEliminando(null);
+    setError('');
+    setAviso('');
+    try {
+      const r = await eliminarDocumentoEmpresa(d.id);
+      setDeshacer({ texto: `«${d.nombre}» eliminado.`, accion: () => restaurarDocumentoEmpresa(d.id, r.reglas) });
+      void cargar();
+    } catch (err) {
+      console.error(err);
+      setError(mensajeError(err, 'No se pudo eliminar el documento. Inténtalo de nuevo.'));
+    }
   };
 
   const celda = (k: string, f: FilaVista) => {
@@ -367,6 +411,7 @@ export default function DocumentosTab({
   return (
     <>
       {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
+      {deshacer && <AvisoExito texto={deshacer.texto} onCerrar={cerrarDeshacer} onDeshacer={() => void hacerDeshacer()} />}
       <ErrorBanner mensaje={error} />
 
       <div className="dash-kpis doc-kpis" role="group" aria-label="Filtrar por estado" data-testid="franja-documentos">
@@ -466,6 +511,8 @@ export default function DocumentosTab({
                           onRenovar={onRenovar}
                           onVersiones={setVerVersiones}
                           onSubir={() => setForm({ documento: null, preset: { tipoId: f.faltante?.tipoId, alcance: f.faltante?.alcance } })}
+                          onEliminar={setEliminando}
+                          onQuitarTipo={() => f.faltante && setQuitandoTipo({ id: f.faltante.tipoId, nombre: f.faltante.tipoNombre })}
                         />
                       </td>
                     </tr>
@@ -495,6 +542,29 @@ export default function DocumentosTab({
           puedeEscribir={puedeEscribir}
           onClose={() => setVerTipos(false)}
           onCambio={(t) => { cambio(t); }}
+        />
+      )}
+      {eliminando && (
+        <ConfirmDialog
+          title="Eliminar el documento"
+          danger
+          confirmLabel="Eliminar"
+          message={`Se quita «${eliminando.nombre}»${eliminando.aplicaA && eliminando.alcance !== 'GENERAL' ? ` (${eliminando.aplicaA})` : ''} de la lista y deja de avisar. ${eliminando.enRenovacion || eliminando.pedidoA ? 'Tiene un pedido abierto que sigue en «Por aprobar»: elimínalo ahí si ya no lo quieres (si se aprueba, el documento vuelve a aparecer). ' : ''}Podrás deshacerlo.`}
+          onCancel={() => setEliminando(null)}
+          onConfirm={() => void eliminarDocumento()}
+        />
+      )}
+      {quitandoTipo && (
+        <EliminarTipoModal
+          tipo={quitandoTipo}
+          tipos={tipos}
+          onClose={() => setQuitandoTipo(null)}
+          onEliminado={(texto, movido) => {
+            const id = quitandoTipo.id;
+            setQuitandoTipo(null);
+            setDeshacer({ texto, accion: () => restaurarTipoDocumento(id, movido) });
+            void cargar();
+          }}
         />
       )}
       {verVersiones && <VersionesModal documento={verVersiones} onClose={() => setVerVersiones(null)} />}

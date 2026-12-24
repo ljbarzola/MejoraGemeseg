@@ -38,6 +38,13 @@ export class CPEntidadesController {
     return this.service.findAll(req.user.companyId, archivadas === 'true');
   }
 
+  // Solo número, nombre y tipo (pública o privada), para el filtro «Tipo» de las pantallas de CP y Operaciones.
+  @Get('tipos')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  tipos(@Req() req: any) {
+    return this.service.tipos(req.user.companyId);
+  }
+
   // Compara la lista de entidades con la carpeta de Drive y devuelve las
   // diferencias; no crea nada (solo enlaza por nombre exacto), pero escribe en
   // la base, por eso pide "write".

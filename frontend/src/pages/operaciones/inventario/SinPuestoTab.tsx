@@ -8,6 +8,8 @@ import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
+import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { mensajeError } from './inventarioUi';
@@ -70,7 +72,8 @@ export default function SinPuestoTab({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [recarga]);
 
-  const cf = useColumnFilters<ArmaSinPuesto>(armas, [
+  const porTipo = useFiltroEntidad();
+  const cf = useColumnFilters<ArmaSinPuesto>(armas.filter((a) => porTipo.coincide({ nombre: a.entidad })), [
     { key: 'serie', etiqueta: 'Serie', tipo: 'texto', getValue: (a) => a.serie },
     { key: 'arma', etiqueta: 'Arma', tipo: 'valores', getValues: (a) => { const d = descripcionArma(a); return d ? { valor: d, etiqueta: d } : null; } },
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', vacio: 'Sin entidad', getValues: (a) => (a.entidad ? { valor: a.entidad, etiqueta: a.entidad } : null) },
@@ -111,6 +114,7 @@ export default function SinPuestoTab({
       <div className="filter-bar">
         <div className="filter-bar-fields">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por serie, entidad, orden o ubicación..." aria-label="Buscar armas sin puesto" style={inputBusca} />
+          <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu

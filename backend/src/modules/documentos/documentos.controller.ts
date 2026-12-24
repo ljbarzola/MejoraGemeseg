@@ -2,6 +2,7 @@ import {
   BadRequestException,
   Body,
   Controller,
+  Delete,
   ForbiddenException,
   Get,
   Headers,
@@ -29,7 +30,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { TraducirErroresSubidaInterceptor } from '../custodias/custodias-procedimientos.controller';
 import { contentDisposition } from '../custodias/custodias-procedimientos.util';
-import { ActualizarDocumentoDto, CrearDocumentoDto, TipoDocumentoDto, UmbralPuestosDto } from './dto/documentos.dto';
+import { ActualizarDocumentoDto, CrearDocumentoDto, MovidoTipoDto, RestaurarDocumentoDto, TipoDocumentoDto, UmbralPuestosDto } from './dto/documentos.dto';
 import { DocumentosAvisosService } from './documentos-avisos.service';
 import { type ActorDocumentos, DocumentosService } from './documentos.service';
 import { MAX_ARCHIVO_BYTES } from './documentos.util';
@@ -104,6 +105,25 @@ export class DocumentosController {
   @Put('tipos/:id')
   async actualizarTipo(@Req() req: PeticionDocumentos, @Param('id', ParseIntPipe) id: number, @Body() dto: TipoDocumentoDto) {
     return this.documentos.actualizarTipo(await this.acceso(req, 'write'), id, dto);
+  }
+
+  // Dónde se usa (alimenta el aviso de «Eliminar»).
+  @Get('tipos/:id/uso')
+  async usoDeTipo(@Req() req: PeticionDocumentos, @Param('id', ParseIntPipe) id: number) {
+    return this.documentos.usoDeTipo(await this.acceso(req, 'write'), id);
+  }
+
+  // `?reemplazarPor=<id>`: lo que usa el tipo pasa a ese otro antes de eliminarlo.
+  @Delete('tipos/:id')
+  async eliminarTipo(@Req() req: PeticionDocumentos, @Param('id', ParseIntPipe) id: number, @Query('reemplazarPor') reemplazarPor: string | undefined) {
+    const n = Number(reemplazarPor);
+    return this.documentos.eliminarTipo(await this.acceso(req, 'write'), id, Number.isInteger(n) && n > 0 ? n : null);
+  }
+
+  @Post('tipos/:id/restaurar')
+  @HttpCode(200)
+  async restaurarTipo(@Req() req: PeticionDocumentos, @Param('id', ParseIntPipe) id: number, @Body() dto: MovidoTipoDto) {
+    return this.documentos.restaurarTipo(await this.acceso(req, 'write'), id, dto);
   }
 
   // Documentos vigentes de un tipo, para «Adjuntar el vigente» (al pedir) y «Usar el vigente» (al entregar).
@@ -215,8 +235,8 @@ export class DocumentosController {
 
   @Post(':id/restaurar')
   @HttpCode(200)
-  async restaurar(@Req() req: PeticionDocumentos, @Param('id', ParseIntPipe) id: number) {
-    return this.documentos.archivar(await this.acceso(req, 'write'), id, false);
+  async restaurar(@Req() req: PeticionDocumentos, @Param('id', ParseIntPipe) id: number, @Body() dto: RestaurarDocumentoDto) {
+    return this.documentos.archivar(await this.acceso(req, 'write'), id, false, dto?.reglas ?? []);
   }
 }
 

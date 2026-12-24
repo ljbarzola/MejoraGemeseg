@@ -197,7 +197,7 @@ export default function AtsPanel() {
                 </div>
               </div>
               <ChipsFiltros cf={cf} />
-              <div className="tasks-table-wrapper" data-tablas-vivas="off">
+              <div className="tasks-table-wrapper" data-tablas-vivas="off" data-viva-en-modal="">
                 <table className="tasks-table resizable-table tabla-compacta ats-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                   <thead>
                     <tr>

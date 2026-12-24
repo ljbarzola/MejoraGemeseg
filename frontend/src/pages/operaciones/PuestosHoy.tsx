@@ -1,5 +1,4 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import SelectorPropio from '../../components/common/SelectorPropio';
 import { Link, useNavigate } from 'react-router-dom';
 import {
   BookOpen, Camera, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Clock, Hourglass, MapPin, RefreshCw,
@@ -19,7 +18,8 @@ import { usePerm } from '../../contexts/PermissionsContext';
 import { diaMes, fechaConDia } from '../../utils/bitacoras';
 import { hoyEcuador, sumarDias } from '../../utils/bitacoraFechas';
 import SelectorDia from '../../components/bitacora/SelectorDia';
-import FilterField from '../../components/common/FilterField';
+import FiltroTipoEntidad from '../../components/common/FiltroTipoEntidad';
+import { useTipoEntidad } from '../../hooks/useTipoEntidad';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
@@ -368,7 +368,8 @@ export default function PuestosHoy() {
   const [datos, setDatos] = useState<PuestosDelDia | null>(null);
   const [fecha, setFecha] = useState(() => hoyEcuador());
   // Públicos, privados o todos. Se filtra aquí con lo que ya llegó: las cifras de arriba se recalculan con lo que se ve.
-  const [tipo, setTipo] = useState<'' | 'PUBLICA' | 'PRIVADA'>('');
+  // El mismo «Tipo» de CP y Operaciones: se recuerda en la cuenta de cada persona.
+  const [tipo, setTipo] = useTipoEntidad();
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
   const [subiendoPuesto, setSubiendoPuesto] = useState<number | null>(null);
@@ -583,10 +584,8 @@ export default function PuestosHoy() {
             <ColumnPickerMenu
               columns={columnasHoy}
               visible={prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k))}
-              pinned={prefsHoy.pinned}
-              maxPinned={prefsHoy.maxPinned}
               fixedLabel="Puesto"
-              onApply={async (keys, fijas) => { await prefsHoy.set(keys, fijas); }}
+              onApply={async (keys) => { await prefsHoy.set(keys); }}
             />
           }
           limpiador={<ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />}
@@ -620,16 +619,12 @@ export default function PuestosHoy() {
 
   return (
     <div className="admin-section" style={{ marginBottom: 20 }}>
+      {/* Cabecera en tres filas (2026-12-24, Leidy): título y día; situación y tipo; buscador junto a la tabla. */}
       <div className="ph-barra">
         <h3 className="ph-titulo">
           {esHoy ? `Hoy en los puestos · ${fechaConDia(datos.resumen.fecha)}` : `En los puestos · ${fechaConDia(datos.resumen.fecha)}`}
         </h3>
         <div className="ph-controles">
-          <FilterField label="Tipo">
-            <div style={{ minWidth: 190 }}>
-              <SelectorPropio value={tipo} onChange={(v) => setTipo(v as '' | 'PUBLICA' | 'PRIVADA')} vacio="Públicos y privados" placeholder="Públicos y privados" options={[{ value: 'PUBLICA', label: 'Solo públicos' }, { value: 'PRIVADA', label: 'Solo privados' }]} />
-            </div>
-          </FilterField>
           {nLibres !== null && (
             <button
               type="button"
@@ -646,31 +641,37 @@ export default function PuestosHoy() {
               <Users size={14} aria-hidden />Cubrir una falta
             </button>
           )}
-          <SelectorDia fecha={fecha} onChange={setFecha} permitirFuturos />
+          <SelectorDia fecha={fecha} onChange={setFecha} permitirFuturos compacto />
+        </div>
+      </div>
+
+      <div className="ph-filtros" style={{ opacity: cargando ? 0.6 : 1 }}>
+        <div className="ph-chips" role="group" aria-label="Filtrar los puestos por situación">
+          {base.length > 0 && CHIPS.map((c) => {
+            const n = c.clave === 'todos' ? base.length : base.filter(c.cumple).length;
+            const tono = c.clave !== 'todos' && n > 0 ? c.tono : 'gris';
+            return (
+              <button
+                key={c.clave}
+                type="button"
+                className={`ph-chip ph-chip--${tono}`}
+                aria-pressed={chip === c.clave}
+                onClick={() => setChip(chip === c.clave ? 'todos' : c.clave)}
+                title={chip === c.clave && c.clave !== 'todos' ? 'Quitar este filtro' : c.clave === 'cobertura' ? 'Puestos con menos guardias de los pedidos: por una falta sin reemplazo o porque el horario programó menos gente. Pulsa para verlos.' : `Mostrar solo: ${c.texto.toLowerCase()}`}
+              >
+                {c.texto} <strong>{n}</strong>
+              </button>
+            );
+          })}
+        </div>
+        <div className="ph-lado">
+          <FiltroTipoEntidad value={tipo} onChange={setTipo} />
         </div>
       </div>
 
       {base.length > 0 && (
         <>
-          <div className="ph-filtros" style={{ opacity: cargando ? 0.6 : 1 }}>
-            <div className="ph-chips" role="group" aria-label="Filtrar los puestos por situación">
-              {CHIPS.map((c) => {
-                const n = c.clave === 'todos' ? base.length : base.filter(c.cumple).length;
-                const tono = c.clave !== 'todos' && n > 0 ? c.tono : 'gris';
-                return (
-                  <button
-                    key={c.clave}
-                    type="button"
-                    className={`ph-chip ph-chip--${tono}`}
-                    aria-pressed={chip === c.clave}
-                    onClick={() => setChip(chip === c.clave ? 'todos' : c.clave)}
-                    title={chip === c.clave && c.clave !== 'todos' ? 'Quitar este filtro' : c.clave === 'cobertura' ? 'Puestos con menos guardias de los pedidos: por una falta sin reemplazo o porque el horario programó menos gente. Pulsa para verlos.' : `Mostrar solo: ${c.texto.toLowerCase()}`}
-                  >
-                    {c.texto} <strong>{n}</strong>
-                  </button>
-                );
-              })}
-            </div>
+          <div style={{ opacity: cargando ? 0.6 : 1 }}>
             <div className="ph-buscar-wrap">
               <input
                 type="text"
@@ -683,10 +684,8 @@ export default function PuestosHoy() {
               <ColumnPickerMenu
                 columns={columnasHoy}
                 visible={prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k))}
-                pinned={prefsHoy.pinned}
-                maxPinned={prefsHoy.maxPinned}
                 fixedLabel="Puesto"
-                onApply={async (keys, fijas) => { await prefsHoy.set(keys, fijas); }}
+                onApply={async (keys) => { await prefsHoy.set(keys); }}
               />
               <ClearFiltersButton onClear={limpiarTodo} disabled={!hayFiltros} />
             </div>
