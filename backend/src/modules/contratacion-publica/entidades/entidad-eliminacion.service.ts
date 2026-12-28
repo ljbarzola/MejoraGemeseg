@@ -367,6 +367,12 @@ export class EntidadEliminacionService {
       OR "cronogramaId" IN (SELECT "id" FROM "CPSupervisionCronograma" WHERE "companyId" = ${co} AND "contratoId" = ANY(${c}::int[]))`);
     anota('CPSupervisionCronograma', await tx.$executeRaw`DELETE FROM "CPSupervisionCronograma" WHERE "companyId" = ${co} AND "contratoId" = ANY(${c}::int[])`);
     anota('CPSupervisorPuesto', await tx.$executeRaw`DELETE FROM "CPSupervisorPuesto" WHERE "companyId" = ${co} AND "puestoId" = ANY(${p}::int[])`);
+    anota('CPSupervisorPuestoTexto', await tx.$executeRaw`DELETE FROM "CPSupervisorPuestoTexto" WHERE "companyId" = ${co} AND "puestoId" = ANY(${p}::int[])`);
+    // Dotación del contrato: las filas son lo que exigía el contrato, se van con él. Primero se suelta el arma (sigue en Inventario,
+    // como en 1b) y solo se borran filas sin arma. El historial (InvDotacionEvento) se conserva.
+    await tx.$executeRaw`UPDATE "InvDotacion" SET "armaId" = NULL, "updatedAt" = now()
+      WHERE "companyId" = ${co} AND "contratoId" = ANY(${c}::int[]) AND "armaId" IS NOT NULL`;
+    anota('InvDotacion', await tx.$executeRaw`DELETE FROM "InvDotacion" WHERE "companyId" = ${co} AND "contratoId" = ANY(${c}::int[]) AND "armaId" IS NULL`);
     anota('CPSupervisionPuestoUbicacion', await tx.$executeRaw`DELETE FROM "CPSupervisionPuestoUbicacion" WHERE "companyId" = ${co} AND "puestoId" = ANY(${p}::int[])`);
     anota('CPPuestoUbicacion', await tx.$executeRaw`DELETE FROM "CPPuestoUbicacion" WHERE "companyId" = ${co} AND "puestoId" = ANY(${p}::int[])`);
 

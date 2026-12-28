@@ -4,7 +4,7 @@ import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowRightLeft, Ban, ClipboardCheck, Hammer, History, Pencil, ShieldCheck, Wrench } from 'lucide-react';
 import { getArmas } from '../../../services/inventario.service';
 import type { Arma } from '../../../types/inventario';
-import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_ARMA_LABEL, ESTADO_MANTENIMIENTO_LABEL, ESTADO_PERMISO_LABEL } from '../../../types/inventario';
+import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_ARMA_LABEL, ESTADO_MANTENIMIENTO_LABEL, ESTADO_PERMISO_LABEL, SITUACION_MANTENIMIENTO_LABEL } from '../../../types/inventario';
 import { filtroDeValores } from '../../../utils/columnFilters';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
@@ -16,13 +16,15 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import InspeccionEstado from './InspeccionEstado';
+import { InsigniaMantenimiento, InsigniaPermiso } from './EstadoArmaInsignias';
 import InspeccionLoteModal from './InspeccionLoteModal';
 import { MoverArmaModal } from './PuestoModales';
 import { InspeccionArmaModal } from './InspeccionArmaForm';
 import { AccionArmaModal, ArmaModal, AsignarArmaModal, HistorialArmaModal, MantenimientoArmaModal, type AccionArma } from './ArmaModales';
-import { COLOR_ARMA, COLOR_MANTENIMIENTO, COLOR_PERMISO, COLOR_RESULTADO, ETIQUETA_INSPECCION, formatoFecha, mensajeError } from './inventarioUi';
+import { COLOR_ARMA, COLOR_MANTENIMIENTO, COLOR_RESULTADO, ETIQUETA_INSPECCION, formatoFecha, mensajeError } from './inventarioUi';
 
-// «No operativa» cuenta como un estado más: un arma disponible que no se puede entregar no debe verse como «Disponible».
+// «No se puede entregar» cuenta como un estado más: un arma disponible que no se puede entregar no debe verse como «Disponible».
+const ORDEN_SITUACION = ['NO_APTA', 'VENCIDO', 'EN_MANTENIMIENTO', 'AL_DIA', 'SIN_DATO'];
 const ORDEN_ESTADO = ['DISPONIBLE', 'NO_OPERATIVA', 'ASIGNADA', 'MANTENIMIENTO', 'BAJA'];
 /** Disponible en el rastrillo pero sin poder entregarse (permiso o mantenimiento vencido, «no apta»…). */
 const disponibleNoOperativa = (a: Arma) => a.estado === 'DISPONIBLE' && a.operativa === false;
@@ -43,7 +45,8 @@ const COLUMNAS = [
   { key: 'categoria', label: 'Categoría' },
   { key: 'uso', label: 'Se usa para' },
   { key: 'tiene', label: 'La tiene' },
-  { key: 'permiso', label: 'Tenencia' },
+  { key: 'permiso', label: 'Permiso' },
+  { key: 'situacion', label: 'Mantenimiento' },
   { key: 'porte', label: 'Porte' },
   { key: 'inspeccion', label: 'Inspección' },
   { key: 'mantenimiento', label: 'Último mantenimiento' },
@@ -51,14 +54,13 @@ const COLUMNAS = [
   { key: 'municiones', label: 'Municiones' },
   { key: 'ciudad', label: 'Ciudad' },
   { key: 'revision', label: 'Revisión' },
-  { key: 'operativa', label: 'Operativa' },
 ];
 // Ancho de cada columna (en %): sin esto todas se reparten igual y «La tiene» y el estado quedaban cortados.
-const ANCHO_COLUMNA: Record<string, string> = { clase: '8%', estado: '12.5%', categoria: '12%', uso: '13%', tiene: '14.5%', permiso: '14.5%', porte: '14%', inspeccion: '14.5%', origen: '13%', mantenimiento: '19%', municiones: '10%', ciudad: '11%', revision: '11%', operativa: '13%' };
-// «Operativa» se ve desde el inicio (dice si el arma se puede entregar). «Categoría», «Se usa para» y «Revisión» se agregan con «Columnas».
+const ANCHO_COLUMNA: Record<string, string> = { clase: '8%', estado: '12.5%', categoria: '12%', uso: '13%', tiene: '14.5%', permiso: '14.5%', situacion: '15%', porte: '14%', inspeccion: '14.5%', origen: '13%', mantenimiento: '19%', municiones: '10%', ciudad: '11%', revision: '11%' };
+// «Permiso» y «Mantenimiento» se ven desde el inicio. «Categoría», «Se usa para» y «Revisión» se agregan con «Columnas».
 // Con «Último mantenimiento» (cabecera larga) no caben más a 1530 px sin cortar los títulos.
 // La clase (pistola, revólver) va bajo la serie mientras su columna no se vea: así caben las demás a 1280 px sin cortar títulos.
-const DEFAULT_VISIBLE = ['estado', 'tiene', 'permiso', 'inspeccion', 'operativa'];
+const DEFAULT_VISIBLE = ['estado', 'tiene', 'permiso', 'situacion', 'inspeccion'];
 
 /** Armas por número de serie: quién la tiene, si el permiso está vigente y todo lo que le ha pasado. */
 export default function ArmasTab({
@@ -80,9 +82,9 @@ export default function ArmasTab({
   onCambio: () => void;
 }) {
   const [searchParams, setSearchParams] = useSearchParams();
-  const columnPrefs = useColumnPreferences('op-inventario-armas3', DEFAULT_VISIBLE);
+  const columnPrefs = useColumnPreferences('op-inventario-armas4', DEFAULT_VISIBLE);
   // Los anchos guardados se ligan a la clave de cada columna (no a su posición): las columnas se pueden quitar y poner.
-  const tablaRef = useResizableColumns('op-inventario-armas3', ['serie', ...columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k))]);
+  const tablaRef = useResizableColumns('op-inventario-armas4', ['serie', ...columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k))]);
   const [armas, setArmas] = useState<Arma[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -112,7 +114,7 @@ export default function ArmasTab({
     { key: 'clase', etiqueta: 'Clase', tipo: 'valores', getValues: (a) => ({ valor: a.clase, etiqueta: CLASE_ARMA_LABEL[a.clase] }) },
     {
       key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO,
-      getValues: (a) => (disponibleNoOperativa(a) ? { valor: 'NO_OPERATIVA', etiqueta: 'No operativa' } : { valor: a.estado, etiqueta: ESTADO_ARMA_LABEL[a.estado] }),
+      getValues: (a) => (disponibleNoOperativa(a) ? { valor: 'NO_OPERATIVA', etiqueta: 'No se puede entregar' } : { valor: a.estado, etiqueta: ESTADO_ARMA_LABEL[a.estado] }),
     },
     {
       key: 'categoria', etiqueta: 'Categoría', tipo: 'valores', orden: ORDEN_CATEGORIA, vacio: 'Sin categoría',
@@ -120,7 +122,8 @@ export default function ArmasTab({
     },
     { key: 'uso', etiqueta: 'Se usa para', tipo: 'valores', vacio: 'Sin uso indicado', getValues: (a) => (a.uso ? { valor: a.uso, etiqueta: a.uso } : null) },
     { key: 'tiene', etiqueta: 'La tiene', tipo: 'texto', getValue: (a) => `${a.guardiaNombre ?? ''} ${a.puestoNombre ?? ''}` },
-    { key: 'permiso', etiqueta: 'Tenencia', tipo: 'valores', orden: ORDEN_PERMISO, getValues: (a) => ({ valor: a.permiso, etiqueta: ESTADO_PERMISO_LABEL[a.permiso] }) },
+    { key: 'situacion', etiqueta: 'Mantenimiento', tipo: 'valores', orden: ORDEN_SITUACION, getValues: (a) => ({ valor: a.situacionMantenimiento, etiqueta: SITUACION_MANTENIMIENTO_LABEL[a.situacionMantenimiento] }) },
+    { key: 'permiso', etiqueta: 'Permiso', tipo: 'valores', orden: ORDEN_PERMISO, getValues: (a) => ({ valor: a.permiso, etiqueta: ESTADO_PERMISO_LABEL[a.permiso] }) },
     { key: 'porte', etiqueta: 'Porte', tipo: 'valores', orden: ORDEN_PERMISO, getValues: (a) => ({ valor: a.permisoPorte, etiqueta: ESTADO_PERMISO_LABEL[a.permisoPorte] }) },
     {
       key: 'inspeccion', etiqueta: 'Inspección', tipo: 'valores', orden: ORDEN_INSPECCION,
@@ -138,19 +141,23 @@ export default function ArmasTab({
       key: 'revision', etiqueta: 'Revisión', tipo: 'valores', orden: ['SI', 'NO'],
       getValues: (a) => (a.requiereCorreccion ? { valor: 'SI', etiqueta: 'Por corregir' } : { valor: 'NO', etiqueta: 'Sin observación' }),
     },
-    {
-      key: 'operativa', etiqueta: 'Operativa', tipo: 'valores', orden: ['NO', 'SI', 'BAJA'],
-      getValues: (a) => (a.operativa == null ? { valor: 'BAJA', etiqueta: 'De baja' } : a.operativa ? { valor: 'SI', etiqueta: 'Operativa' } : { valor: 'NO', etiqueta: 'No operativa' }),
-    },
   ]);
 
-  // Enlaces desde el Resumen y la franja del rastrillo: ?filtro=noOperativas | rastrillo | inspeccionPendiente dejan la tabla filtrada.
+  // Enlaces desde el Resumen y la franja del rastrillo: ?filtro=… deja la tabla filtrada.
   useEffect(() => {
-    const f = searchParams.get('filtro');
-    if (f !== 'noOperativas' && f !== 'rastrillo' && f !== 'rastrilloFuera' && f !== 'inspeccionPendiente' && f !== 'asignadas') return;
-    cf.fijarVarios(
-      f === 'noOperativas' ? { operativa: filtroDeValores(['NO']) } : f === 'rastrillo' ? { estado: filtroDeValores(['DISPONIBLE']) } : f === 'rastrilloFuera' ? { estado: filtroDeValores(['NO_OPERATIVA', 'MANTENIMIENTO']) } : f === 'asignadas' ? { estado: filtroDeValores(['ASIGNADA']) } : { inspeccion: filtroDeValores(['SIN_REGISTRO', 'VENCIDO']) },
-    );
+    const filtros: Record<string, Record<string, string[]>> = {
+      noOperativas: { estado: ['NO_OPERATIVA', 'MANTENIMIENTO'] },
+      rastrillo: { estado: ['DISPONIBLE'] },
+      rastrilloFuera: { estado: ['NO_OPERATIVA', 'MANTENIMIENTO'] },
+      asignadas: { estado: ['ASIGNADA'] },
+      inspeccionPendiente: { inspeccion: ['SIN_REGISTRO', 'VENCIDO'] },
+      permisoVencido: { permiso: ['VENCIDO'] },
+      permisoPorVencer: { permiso: ['POR_VENCER'] },
+      enMantenimiento: { situacion: ['EN_MANTENIMIENTO'] },
+    };
+    const f = filtros[searchParams.get('filtro') ?? ''];
+    if (!f) return;
+    cf.fijarVarios(Object.fromEntries(Object.entries(f).map(([k, v]) => [k, filtroDeValores(v)])));
     const next = new URLSearchParams(searchParams);
     next.delete('filtro');
     setSearchParams(next, { replace: true });
@@ -233,21 +240,11 @@ export default function ArmasTab({
         if (disponibleNoOperativa(a))
           return (
             <div title={a.motivosNoOperativa.join(', ')}>
-              <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030' }}>No operativa</span>
-              <div style={{ fontSize: '0.75rem', color: '#718096', marginTop: 2 }}>{a.motivosNoOperativa.join(' · ')}</div>
+              <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030' }}>No se puede entregar</span>
+              <div style={{ fontSize: '0.75rem', color: '#4a5568', marginTop: 2 }}>{a.motivosNoOperativa.join(' · ')}</div>
             </div>
           );
-        return (
-          <>
-            <span className="status-badge" style={{ background: COLOR_ARMA[a.estado].bg, color: COLOR_ARMA[a.estado].fg }}>{ESTADO_ARMA_LABEL[a.estado]}</span>
-            {/* «No operativa» se repite aquí solo si la columna «Operativa» está oculta. */}
-            {a.operativa === false && !columnasVisibles.includes('operativa') && (
-              <div style={{ marginTop: 3 }}>
-                <span className="status-badge" title={a.motivosNoOperativa.join(', ')} style={{ background: '#fed7d7', color: '#c53030', fontSize: '0.68rem' }}>No operativa</span>
-              </div>
-            )}
-          </>
-        );
+        return <span className="status-badge" style={{ background: COLOR_ARMA[a.estado].bg, color: COLOR_ARMA[a.estado].fg }}>{ESTADO_ARMA_LABEL[a.estado]}</span>;
       case 'categoria':
         return a.categoria ? CATEGORIA_ARMA_LABEL[a.categoria] : '—';
       case 'uso':
@@ -265,24 +262,11 @@ export default function ArmasTab({
           </div>
         );
       case 'permiso':
-        return (
-          <>
-            <span className="status-badge" title={ESTADO_PERMISO_LABEL[a.permiso]} style={{ background: COLOR_PERMISO[a.permiso].bg, color: COLOR_PERMISO[a.permiso].fg }}>{a.permiso === 'SIN_PERMISO' ? 'Sin registro' : ESTADO_PERMISO_LABEL[a.permiso]}</span>
-            {a.permisoVence && (
-              <div style={{ fontSize: '0.75rem', color: '#718096', marginTop: 2 }}>
-                {formatoFecha(a.permisoVence)}
-                {a.diasParaVencer != null && a.permiso === 'POR_VENCER' && ` · faltan ${a.diasParaVencer} día${a.diasParaVencer === 1 ? '' : 's'}`}
-              </div>
-            )}
-          </>
-        );
+        return <InsigniaPermiso permiso={a.permiso} dias={a.diasParaVencer} vence={a.permisoVence} />;
+      case 'situacion':
+        return <InsigniaMantenimiento situacion={a.situacionMantenimiento} />;
       case 'porte':
-        return a.permisoPorteVence || a.permisoPorteNumero ? (
-          <>
-            <span className="status-badge" style={{ background: COLOR_PERMISO[a.permisoPorte].bg, color: COLOR_PERMISO[a.permisoPorte].fg }}>{a.permisoPorte === 'SIN_PERMISO' ? 'Sin fecha' : ESTADO_PERMISO_LABEL[a.permisoPorte]}</span>
-            {a.permisoPorteVence && <div style={{ fontSize: '0.75rem', color: '#718096', marginTop: 2 }}>{formatoFecha(a.permisoPorteVence)}</div>}
-          </>
-        ) : '—';
+        return a.permisoPorteVence || a.permisoPorteNumero ? <InsigniaPermiso permiso={a.permisoPorte} dias={a.diasParaVencerPorte} vence={a.permisoPorteVence} /> : '—';
       case 'inspeccion':
         return <InspeccionEstado arma={a} onInspeccionar={puedeEscribir && a.estado !== 'BAJA' ? () => setInspeccionando(a) : undefined} />;
       case 'origen':
@@ -312,15 +296,6 @@ export default function ArmasTab({
         return a.municiones ?? '—';
       case 'ciudad':
         return a.ciudad ?? '—';
-      case 'operativa':
-        return a.operativa == null ? '—' : a.operativa ? (
-          <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Operativa</span>
-        ) : (
-          <div title={a.motivosNoOperativa.join(', ')}>
-            <span className="status-badge" style={{ background: '#fed7d7', color: '#c53030' }}>No operativa</span>
-            <div style={{ fontSize: '0.75rem', color: '#718096', marginTop: 2 }}>{a.motivosNoOperativa.join(' · ')}</div>
-          </div>
-        );
       case 'revision':
         return a.requiereCorreccion ? (
           <div title={a.notas ?? undefined}>

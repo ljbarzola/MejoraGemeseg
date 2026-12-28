@@ -4,16 +4,18 @@ import { AlertTriangle, ArrowLeft, Trash2 } from 'lucide-react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import ExportTableButton from '../../../components/common/ExportTableButton';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import { opcionesDePersonas } from '../../../components/operaciones/SelectorSupervisores';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import {
   editarPuntoCronograma,
   eliminarCronograma,
-  getOpcionesSupervisor,
+  getPersonasSupervisor,
   getCronograma,
   getCronogramaExcelBlob,
   reemplazarDiasPunto,
 } from '../../../services/supervision.service';
-import { JORNADAS_SUPERVISION, type OpcionSupervisor, type Cronograma, type EstadoDiaSupervision, type ModoRelleno, type PuntoCronograma } from '../../../types/supervision';
+import { JORNADAS_SUPERVISION, type PersonaSupervisor, type Cronograma, type EstadoDiaSupervision, type ModoRelleno, type PuntoCronograma } from '../../../types/supervision';
 
 const SEMANA = ['D', 'L', 'M', 'X', 'J', 'V', 'S'];
 const diaSemana = (iso: string) => new Date(`${iso}T00:00:00Z`).getUTCDay();
@@ -42,16 +44,15 @@ export default function CronogramaEditor() {
   const errorRef = useRef<HTMLDivElement>(null);
 
   const [c, setC] = useState<Cronograma | null>(null);
-  const [supervisores, setSupervisores] = useState<OpcionSupervisor[]>([]);
+  const [supervisores, setSupervisores] = useState<PersonaSupervisor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
-  const [escribiendo, setEscribiendo] = useState<Record<number, string>>({});
   const [confirmandoBorrar, setConfirmandoBorrar] = useState(false);
 
   useEffect(() => {
     setCargando(true);
-    Promise.all([getCronograma(cronogramaId), getOpcionesSupervisor()])
+    Promise.all([getCronograma(cronogramaId), getPersonasSupervisor()])
       .then(([cr, sup]) => { setC(cr); setSupervisores(sup); })
       .catch((err) => setError(err.response?.data?.message || 'No se pudo cargar el cronograma.'))
       .finally(() => setCargando(false));
@@ -82,23 +83,10 @@ export default function CronogramaEditor() {
     void aplicar(() => reemplazarDiasPunto(cronogramaId, p.id, [...set]));
   };
 
-  /** El supervisor se elige entre las personas del padrón con cargo «Supervisor». «histórico» = lo que ya tenía un cronograma viejo. */
+  /** El supervisor se elige de la lista del padrón: supervisores primero y después guardias. */
   const elegirSupervisor = (p: PuntoCronograma, valor: string) => {
-    if (valor === 'otro') {
-      setEscribiendo((e) => ({ ...e, [p.id]: p.supervisorUserId ? '' : p.supervisorNombre ?? '' }));
-      return;
-    }
-    if (valor === 'historico') return;
-    setEscribiendo((e) => { const n = { ...e }; delete n[p.id]; return n; });
     void aplicar(() => editarPuntoCronograma(cronogramaId, p.id, { supervisorGuardiaId: valor ? Number(valor) : null }));
   };
-
-  const guardarNombre = (p: PuntoCronograma) => {
-    const nombre = (escribiendo[p.id] ?? '').trim();
-    if (!nombre || nombre === p.supervisorNombre) return;
-    void aplicar(() => editarPuntoCronograma(cronogramaId, p.id, { supervisorUserId: null, supervisorNombre: nombre }));
-  };
-
 
   const borrar = async () => {
     setConfirmandoBorrar(false);
@@ -186,9 +174,8 @@ export default function CronogramaEditor() {
             </thead>
             <tbody>
               {c.puntos.map((p) => {
-                // Histórico: cronogramas viejos con un usuario o un nombre escrito que no es una ficha de supervisor.
+                // Histórico: cronogramas viejos con un usuario o un nombre escrito que no es una ficha del padrón.
                 const historico = !p.supervisorGuardiaId && (!!p.supervisorUserId || !!p.supervisorNombre?.trim());
-                const otro = p.id in escribiendo || (historico && !p.supervisorUserId);
                 const fichaElegida = supervisores.find((s) => s.id === p.supervisorGuardiaId);
                 return (
                   <tr key={p.id}>
@@ -196,31 +183,16 @@ export default function CronogramaEditor() {
                     <td>
                       {puedeEditar ? (
                         <>
-                          <select
+                          <BuscadorSelect
                             disabled={ocupado}
-                            value={otro ? 'otro' : p.supervisorGuardiaId ? String(p.supervisorGuardiaId) : historico ? 'historico' : ''}
-                            onChange={(e) => elegirSupervisor(p, e.target.value)}
-                            style={{ width: '100%' }}
-                          >
-                            <option value="">— Sin asignar —</option>
-                            {supervisores.map((s) => <option key={s.id} value={s.id}>{s.nombre}{s.provincia ? ` · ${s.provincia}` : ''}</option>)}
-                            {historico && !otro && <option value="historico">{p.supervisorNombre} (histórico, sin ficha)</option>}
-                            {historico && !p.supervisorUserId && <option value="otro">Otro (sin usuario, solo histórico)…</option>}
-                          </select>
+                            value={p.supervisorGuardiaId ?? ''}
+                            options={opcionesDePersonas(supervisores)}
+                            onChange={(v) => elegirSupervisor(p, String(v))}
+                            vacio="Sin asignar"
+                            placeholder={historico ? `${p.supervisorNombre} (sin ficha)` : 'Elegir supervisor…'}
+                          />
                           {fichaElegida && !fichaElegida.userId && (
                             <small style={{ display: 'block', color: '#9c4221', marginTop: 2 }}>Sin usuario enlazado: no podrá registrar visitas.</small>
-                          )}
-                          {otro && (
-                            <input
-                              type="text"
-                              placeholder="Nombre del supervisor"
-                              maxLength={120}
-                              value={escribiendo[p.id] ?? p.supervisorNombre ?? ''}
-                              onChange={(e) => setEscribiendo((s) => ({ ...s, [p.id]: e.target.value }))}
-                              onBlur={() => guardarNombre(p)}
-                              onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); guardarNombre(p); } }}
-                              style={{ width: '100%', marginTop: 4 }}
-                            />
                           )}
                         </>
                       ) : (

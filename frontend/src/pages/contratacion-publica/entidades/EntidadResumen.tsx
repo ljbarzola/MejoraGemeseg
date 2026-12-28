@@ -13,6 +13,7 @@ import { MESES_ES } from '../../../types/contratacion-publica';
 import EliminarEntidadModal from './EliminarEntidadModal';
 import DocumentosDeEntidad from '../../../components/documentos/biblioteca/DocumentosDeEntidad';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
+import ChipTipoEntidad from '../../../components/entidades/ChipTipoEntidad';
 import { dinero, formatoDia } from '../../../components/ventas/dashboard/DashboardBits';
 import { mensajeError } from '../../../utils/entregasCp';
 
@@ -106,9 +107,7 @@ export default function EntidadResumen({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 12 }}>
           <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8 }}>
             Datos de la entidad
-            <span className="status-badge" style={entidad.tipo === 'PRIVADA' ? { background: '#fffaf0', color: '#9c4221' } : { background: '#ebf8ff', color: '#2c5282' }}>
-              {entidad.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}
-            </span>
+            <ChipTipoEntidad tipo={entidad.tipo} />
             {entidad.estadoCalculado && (
               <span
                 className="status-badge"

@@ -39,6 +39,7 @@ import { filtroDeValores, type ColumnaFiltro } from '../../utils/columnFilters';
 import CPPageHeader from '../../components/contratacion-publica/CPPageHeader';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import EntidadFormModal from '../../components/entidades/EntidadFormModal';
+import ChipTipoEntidad from '../../components/entidades/ChipTipoEntidad';
 import EliminarEntidadModal from './entidades/EliminarEntidadModal';
 import './entidadesLista.css';
 import { filtrosDeEnlace, idsDeEnlace } from '../../utils/enlacesDashboardCP';
@@ -426,7 +427,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                   <button className="btn-secondary" onClick={() => sincronizar(true)} disabled={sincronizando || !carpeta} title="Revisa la carpeta de Drive y te muestra qué falta en cada lado">
                     <RefreshCw size={16} className={sincronizando ? 'spin' : undefined} /> Sincronizar
                   </button>
-                  {sync?.configurada && sync.sincronizadoAt && <small title="Última sincronización con Drive">Sincronizado: {formatFechaHoraSync(sync.sincronizadoAt)}</small>}
+                  {sync?.configurada && sync.sincronizadoAt && <small title={`Última sincronización con Drive: ${formatFechaHoraSync(sync.sincronizadoAt)}`}>Sinc. {new Date(sync.sincronizadoAt).toLocaleString('es-EC', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false })}</small>}
                 </div>
                 <button className="auth-btn" onClick={() => setModal({ entidad: null })}>
                   <Plus size={16} /> Nueva Entidad
@@ -656,9 +657,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                           </td>
                       ) : c.key === COL_TIPO ? (
                           <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>
-                            <span className={`ent-pastilla ${e.tipo === 'PRIVADA' ? 'ent-pastilla--privada' : 'ent-pastilla--publica'}`}>
-                              {e.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}
-                            </span>
+                            <ChipTipoEntidad tipo={e.tipo} />
                           </td>
                       ) : (
                         <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{problemaRuc(e) && <span title={problemaRuc(e)!} aria-label={problemaRuc(e)!} data-testid="ruc-con-problema" style={{ color: '#b7791f', marginRight: 5, verticalAlign: 'middle', display: 'inline-flex' }}><AlertTriangle size={14} /></span>}{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>

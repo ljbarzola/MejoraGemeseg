@@ -4,12 +4,40 @@ import {
   Injectable,
   Logger,
   NotFoundException,
+  Optional,
 } from '@nestjs/common';
 import { Prisma } from '@prisma/client';
 import type { CotQuote } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CotQuoteAccess, canEditQuote, sanitizeLines, toNum } from './cotizador.util';
 import { calcularCotizacionVenta } from './cotizador-precios.util';
+import { VentasOportunidadesService } from './ventas-oportunidades.service';
+import {
+  ETAPA_ACEPTADA,
+  ETAPA_COTIZADA,
+  ETAPA_PERDIDA,
+  cierrePorCotizaciones,
+  cotizacionEnviada,
+  debePasarACotizada,
+  idsDeServicios,
+  lineasCotizadas,
+  serviciosDeLineas,
+} from './cotizacion-avance.util';
+
+/** Evento «cotización» de la línea de tiempo de la ficha. */
+export interface EventoCotizacion {
+  kind: 'cotizacion';
+  id: string;
+  at: Date;
+  authorName: string | null;
+  step: 'creada' | 'enviada';
+  quoteId: number;
+  quoteNumber: string;
+  total: number;
+  status: string;
+  opportunityName: string;
+  puedeAbrir: boolean;
+}
 
 interface UnionFila {
   quoteId: number;
@@ -36,7 +64,11 @@ const MAX_BUSQUEDA = 40;
 export class CotizadorOportunidadService {
   private readonly logger = new Logger(CotizadorOportunidadService.name);
 
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    // Opcional para las pruebas que crean el servicio solo con Prisma.
+    @Optional() private readonly oportunidades?: VentasOportunidadesService,
+  ) {}
 
   private async union(quoteId: number): Promise<UnionFila | null> {
     const filas = await this.prisma.$queryRaw<UnionFila[]>(
@@ -144,7 +176,207 @@ export class CotizadorOportunidadService {
                    "principal" = EXCLUDED."principal", "unidaPor" = EXCLUDED."unidaPor", "unidaEn" = NOW()`,
     );
     if (principal) await this.sincronizarMonto(q);
+    await this.avanzarOportunidad(q, userId, { cerrar: true });
     return this.deCotizacion(q);
+  }
+
+  /**
+   * Si la cotización YA SE ENVIÓ (ver cotizacionEnviada) y está unida a una oportunidad (2026-12-28): le pone
+   * los servicios que se deducen de sus líneas cuando no tenía ninguno y, si estaba antes de «Cotizada», la
+   * pasa a esa etapa con el mismo camino que un cambio a mano (historial, ficha del cliente, avisos). Nunca
+   * retrocede ni reabre. Un borrador no cambia nada. Se llama al unir, al guardar, al cambiar el estado y al
+   * generar el enlace. Si falla, se registra y no se cae la operación de la cotización.
+   *
+   * `cerrar` (solo al unir o al cambiar el estado, no en cada guardado): además puede dejarla Aceptada o
+   * Perdida según cierrePorCotizaciones.
+   */
+  async avanzarOportunidad(q: CotQuote, userId: number, { cerrar = false } = {}) {
+    try {
+      if (!Array.isArray(q.items) || q.items.length === 0) return;
+      if (!cotizacionEnviada(q.status, q.status === 'vencida' && (await this.tuvoEnlace(q.id)))) return;
+      const u = await this.union(q.id);
+      if (!u) return;
+      const opp = await this.prisma.salesOpportunity.findFirst({
+        where: { id: u.opportunityId, companyId: q.companyId },
+        select: {
+          status: true,
+          closedAt: true,
+          quotedAt: true,
+          renewsAgreementId: true,
+          services: { select: { serviceId: true } },
+        },
+      });
+      if (!opp) return;
+      if (opp.services.length === 0) await this.rellenarServicios(q, u.opportunityId);
+      const etapas = await this.prisma.salesClientStage.findMany({
+        where: { companyId: q.companyId },
+        select: { key: true, order: true, isFinal: true },
+      });
+      // Una renovación ganada necesita las fechas del contrato nuevo: esa se acepta a mano.
+      if (cerrar && opp.closedAt === null && (await this.cerrarSiCorresponde(q, u.opportunityId, opp.renewsAgreementId, etapas, userId))) {
+        return;
+      }
+      if (!debePasarACotizada(etapas, opp.status, opp.closedAt !== null)) return;
+      await this.oportunidades?.cambiarEtapa(
+        q.companyId,
+        u.opportunityId,
+        {
+          toStatus: ETAPA_COTIZADA,
+          notes: `Automático: cotización ${q.quoteNumber}`,
+          ...(opp.quotedAt ? {} : { quotedAt: q.quoteDate.toISOString().slice(0, 10) }),
+        },
+        userId,
+      );
+    } catch (e) {
+      this.logger.error(`No se pudo pasar a Cotizada la oportunidad de la cotización ${q.id}: ${(e as Error).message}`);
+    }
+  }
+
+  private async cerrarSiCorresponde(
+    q: CotQuote,
+    opportunityId: number,
+    renueva: number | null,
+    etapas: { key: string }[],
+    userId: number,
+  ): Promise<boolean> {
+    const estados = await this.prisma.$queryRaw<{ status: string }[]>(
+      Prisma.sql`SELECT c."status" FROM "CotQuoteOportunidad" u JOIN "CotQuote" c ON c."id" = u."quoteId"
+                 WHERE u."opportunityId" = ${opportunityId}`,
+    );
+    const destino = cierrePorCotizaciones(estados.map((e) => e.status));
+    // Solo cierra la cotización que cambió: una aceptada vieja no cierra al unir otra.
+    const propio = destino === ETAPA_ACEPTADA ? 'aceptada' : 'rechazada';
+    if (!destino || q.status !== propio || !etapas.some((e) => e.key === destino)) return false;
+    if (destino === ETAPA_ACEPTADA && renueva !== null) return false;
+    let motivo: { reasonId: number; comment: string } | undefined;
+    if (destino === ETAPA_PERDIDA) {
+      const sinDato = await this.prisma.salesReason.findFirst({
+        where: { companyId: q.companyId, isNoInfo: true, isActive: true },
+        select: { id: true },
+      });
+      if (!sinDato) return false;
+      motivo = { reasonId: sinDato.id, comment: `Cotización ${q.quoteNumber} rechazada` };
+    }
+    await this.oportunidades?.cambiarEtapa(
+      q.companyId,
+      opportunityId,
+      { toStatus: destino, notes: `Automático: cotización ${q.quoteNumber} ${propio}`, motivo },
+      userId,
+      { soloEtapa: destino === ETAPA_ACEPTADA },
+    );
+    return true;
+  }
+
+  private async tuvoEnlace(quoteId: number): Promise<boolean> {
+    const filas = await this.prisma.$queryRaw<{ n: number }[]>(
+      Prisma.sql`SELECT COUNT(*)::int AS n FROM "CotEnlace" WHERE "quoteId" = ${quoteId}`,
+    );
+    return (filas[0]?.n ?? 0) > 0;
+  }
+
+  private async rellenarServicios(q: CotQuote, opportunityId: number) {
+    const codigos = (q.items as { code?: unknown }[])
+      .map((l) => l?.code)
+      .filter((c): c is string => typeof c === 'string');
+    const [productos, catalogo] = await Promise.all([
+      this.prisma.cotProduct.findMany({
+        where: { companyId: q.companyId, code: { in: codigos } },
+        select: { code: true, subcategory: true, name: true },
+      }),
+      this.prisma.salesService.findMany({
+        where: { companyId: q.companyId, isActive: true },
+        select: { id: true, name: true },
+      }),
+    ]);
+    const ids = idsDeServicios(serviciosDeLineas(lineasCotizadas(q.items, productos)), catalogo);
+    if (ids.length === 0) return;
+    await this.prisma.salesOpportunityService.createMany({
+      data: ids.map((serviceId) => ({ opportunityId, serviceId })),
+      skipDuplicates: true,
+    });
+  }
+
+  /**
+   * Cotizaciones de un cliente para su historial (las unidas a sus oportunidades y las ligadas solo al cliente
+   * en "CotQuoteCliente"): una entrada al crearse y otra si se generó el enlace para el cliente. Se leen de los datos, así que salen también las anteriores.
+   */
+  async eventosDeCliente(
+    companyId: number,
+    salesClientId: number,
+    actor?: { userId: number; role: string },
+  ): Promise<EventoCotizacion[]> {
+    const filas = await this.prisma.$queryRaw<
+      { quoteId: number; opportunityName: string | null; enviadaEn: Date | null; enviadaPor: number | null }[]
+    >(
+      Prisma.sql`SELECT u."quoteId", u."opportunityName", e."creadoEn" AS "enviadaEn", e."creadoPor" AS "enviadaPor"
+                 FROM (
+                   SELECT v."quoteId", o."title" AS "opportunityName"
+                   FROM "CotQuoteOportunidad" v JOIN "SalesOpportunity" o ON o."id" = v."opportunityId"
+                   WHERE v."companyId" = ${companyId} AND o."salesClientId" = ${salesClientId}
+                   UNION ALL
+                   -- Sin oportunidad, ligada directo al cliente. Si luego se une a una oportunidad, manda esa.
+                   SELECT c."quoteId", NULL FROM "CotQuoteCliente" c
+                   WHERE c."companyId" = ${companyId} AND c."salesClientId" = ${salesClientId}
+                     AND NOT EXISTS (SELECT 1 FROM "CotQuoteOportunidad" x WHERE x."quoteId" = c."quoteId")
+                 ) u
+                 LEFT JOIN LATERAL (
+                   SELECT "creadoEn", "creadoPor" FROM "CotEnlace" WHERE "quoteId" = u."quoteId"
+                   ORDER BY "creadoEn" ASC LIMIT 1
+                 ) e ON true`,
+    );
+    if (filas.length === 0) return [];
+    const quotes = await this.prisma.cotQuote.findMany({
+      where: { id: { in: filas.map((f) => f.quoteId) }, companyId },
+    });
+    const [shares, grants, usuarios] = await Promise.all([
+      actor
+        ? this.prisma.cotQuoteShare.findMany({
+            where: { companyId, sharedWithId: actor.userId },
+            select: { quoteId: true },
+          })
+        : [],
+      actor
+        ? this.prisma.cotEditGrant.findMany({ where: { companyId, editorId: actor.userId }, select: { ownerId: true } })
+        : [],
+      this.prisma.user.findMany({
+        where: { id: { in: filas.map((f) => f.enviadaPor).filter((x): x is number => x !== null) } },
+        select: { id: true, fullName: true },
+      }),
+    ]);
+    const compartidas = new Set(shares.map((s) => s.quoteId));
+    const deEditores = new Set(grants.map((g) => g.ownerId));
+    const nombres = new Map(usuarios.map((x) => [x.id, x.fullName]));
+    const porId = new Map(quotes.map((q) => [q.id, q]));
+    const eventos: EventoCotizacion[] = [];
+    for (const f of filas) {
+      const q = porId.get(f.quoteId);
+      if (!q) continue;
+      const base = {
+        kind: 'cotizacion' as const,
+        quoteId: q.id,
+        quoteNumber: q.quoteNumber,
+        total: await this.totalDe(q),
+        status: q.status,
+        opportunityName: f.opportunityName ?? '',
+        puedeAbrir:
+          !actor ||
+          actor.role === 'ADMIN' ||
+          q.ownerId === actor.userId ||
+          compartidas.has(q.id) ||
+          deEditores.has(q.ownerId),
+      };
+      eventos.push({ ...base, id: `cotizacion-${q.id}`, step: 'creada', at: q.createdAt, authorName: q.vendorName || null });
+      if (f.enviadaEn) {
+        eventos.push({
+          ...base,
+          id: `cotizacion-${q.id}-enviada`,
+          step: 'enviada',
+          at: f.enviadaEn,
+          authorName: f.enviadaPor ? (nombres.get(f.enviadaPor) ?? null) : null,
+        });
+      }
+    }
+    return eventos;
   }
 
   /** Marca la cotización como principal de su oportunidad (y copia su total a la oportunidad). */
@@ -284,6 +516,7 @@ export class CotizadorOportunidadService {
         status: true,
         closedAt: true,
         outcome: true,
+        renewsAgreementId: true,
         quotedAmount: true,
         receivedAt: true,
         assignedUserId: true,
@@ -316,6 +549,7 @@ export class CotizadorOportunidadService {
       titulo: o.title ?? '',
       etapa: o.status ? (etapas.get(o.status) ?? o.status) : '',
       abierta: o.closedAt === null,
+      renovacion: o.renewsAgreementId !== null,
       monto: o.quotedAmount === null ? null : Number(o.quotedAmount),
       llegada: o.receivedAt,
       responsable: o.assignedUserId ? (responsables.get(o.assignedUserId) ?? '') : '',

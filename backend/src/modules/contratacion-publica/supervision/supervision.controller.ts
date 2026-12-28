@@ -20,7 +20,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { memoryStorage } from 'multer';
 import type { Response } from 'express';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
-import { Section } from '../../../common/decorators/section.decorator';
+import { Section, SectionAny } from '../../../common/decorators/section.decorator';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { ActorSupervision, SupervisionService } from './supervision.service';
 import { SupervisionExcelService } from './supervision-excel.service';
@@ -29,6 +29,7 @@ import { RecorridosService } from './recorridos.service';
 import { CumplimientoService } from './cumplimiento.service';
 import {
   AsignarPuestosDto,
+  SupervisoresPuestoDto,
   ConfigSupervisionDto,
   LlegadaRecorridoDto,
   PerfilSupervisorDto,
@@ -95,12 +96,6 @@ export class SupervisionController {
     return this.supervisores.supervisoresYPuestos(req.user.companyId);
   }
 
-  @Get('supervisores/opciones')
-  @Section(SECCION, 'view')
-  opcionesSupervisores(@Req() req: AuthedRequest) {
-    return this.supervisores.opciones(req.user.companyId);
-  }
-
   @Get('supervisores/usuarios')
   @Section(SECCION, 'write')
   usuariosParaEnlazar(@Req() req: AuthedRequest) {
@@ -122,13 +117,32 @@ export class SupervisionController {
   @Post('supervisores/:id/puestos')
   @Section(SECCION, 'write')
   asignarPuestos(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: AsignarPuestosDto) {
-    return this.supervisores.asignar(req.user.companyId, id, dto.puestoIds, dto.rol);
+    return this.supervisores.asignar(req.user.companyId, id, dto.puestoIds);
   }
 
   @Delete('supervisores/:id/puestos/:puestoId')
   @Section(SECCION, 'write')
   quitarPuesto(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Param('puestoId', ParseIntPipe) puestoId: number) {
     return this.supervisores.quitar(req.user.companyId, id, puestoId);
+  }
+
+  /** Selector de supervisores: primero quienes tienen el cargo, después los guardias. Lo usa también la ficha del puesto (CP). */
+  @Get('personas')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  personas(@Req() req: AuthedRequest) {
+    return this.supervisores.personas(req.user.companyId);
+  }
+
+  @Get('puestos/:puestoId/supervisores')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  supervisoresDePuesto(@Req() req: AuthedRequest, @Param('puestoId', ParseIntPipe) puestoId: number) {
+    return this.supervisores.dePuesto(req.user.companyId, puestoId);
+  }
+
+  @Put('puestos/:puestoId/supervisores')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  fijarSupervisoresDePuesto(@Req() req: AuthedRequest, @Param('puestoId', ParseIntPipe) puestoId: number, @Body() dto: SupervisoresPuestoDto) {
+    return this.supervisores.fijarDePuesto(req.user.companyId, puestoId, dto.guardiaIds, dto.sinEnlazar);
   }
 
   /** Todos los puestos de contratos activos con quién los atiende (la lista «Puestos sin supervisor» sale de aquí). */

@@ -25,7 +25,10 @@ function makeContrato(overrides: Partial<any> = {}) {
 
 describe('CPContratosService', () => {
   let service: CPContratosService;
+  let ejecutados: { sql: string; valores: unknown[] }[];
   let prisma: {
+    $executeRaw: jest.Mock;
+    $transaction: jest.Mock;
     cPContrato: {
       findFirst: jest.Mock;
       findMany: jest.Mock;
@@ -54,7 +57,13 @@ describe('CPContratosService', () => {
     (fs.writeFileSync as jest.Mock).mockReturnValue(undefined);
     (fs.unlinkSync as jest.Mock).mockReturnValue(undefined);
 
+    ejecutados = [];
     prisma = {
+      $executeRaw: jest.fn(async (strings: TemplateStringsArray, ...valores: unknown[]) => {
+        ejecutados.push({ sql: strings.join('?').replace(/\s+/g, ' '), valores });
+        return 1;
+      }),
+      $transaction: jest.fn((fn: (tx: unknown) => unknown) => fn(prisma)),
       cPContrato: {
         findFirst: jest.fn(),
         findMany: jest.fn(),
@@ -250,6 +259,24 @@ describe('CPContratosService', () => {
       prisma.cPContrato.delete.mockResolvedValue({ id: 1 });
       await service.remove(1, 1, 'OC-001');
       expect(prisma.cPContrato.delete).toHaveBeenCalledWith({ where: { id: 1 } });
+    });
+
+    it('al eliminar suelta las armas y borra solo las filas de dotación sin arma de ese contrato, en la misma transacción', async () => {
+      prisma.cPContrato.findFirst.mockResolvedValue(conConteos({}));
+      prisma.cPContrato.delete.mockResolvedValue({ id: 1 });
+      await service.remove(1, 1, 'OC-001');
+
+      expect(prisma.$transaction).toHaveBeenCalledTimes(1);
+      expect(ejecutados).toHaveLength(2);
+      const [suelta, borra] = ejecutados;
+      expect(suelta.sql).toContain('UPDATE "InvDotacion" SET "armaId" = NULL');
+      expect(borra.sql).toContain('DELETE FROM "InvDotacion" WHERE');
+      expect(borra.sql).toContain('"armaId" IS NULL');
+      // Por contrato, sin filtrar por puesto: entran las de «todo el contrato» y las de sus puestos.
+      for (const e of ejecutados) {
+        expect(e.valores).toEqual([1, 1]);
+        expect(e.sql).not.toContain('puestoId');
+      }
     });
   });
 

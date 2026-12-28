@@ -26,7 +26,7 @@ export class CPEntidadCamposController {
 
   // Operaciones también la lee: el formulario «Nueva entidad» (en Entidades y en «Nuevo contrato») pide los datos adicionales.
   @Get()
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'view')
   listar(@Req() req: any) {
     return this.service.listar(req.user.companyId);
   }

@@ -117,7 +117,7 @@ function VisorPagina({
   return (
     <div
       className="modal-overlay"
-      style={{ background: 'rgba(0,0,0,0.8)', zIndex: 60, display: 'flex', flexDirection: 'column', padding: '16px' }}
+      style={{ background: 'rgba(0,0,0,0.8)', zIndex: 1070, display: 'flex', flexDirection: 'column', padding: '16px' }}
       onClick={(e) => {
         e.stopPropagation();
         onClose();
@@ -493,12 +493,12 @@ export default function AnalisisArchivoUnicoModal({
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div
-        className="modal"
+        className="modal cand-analisis"
         onClick={(e) => e.stopPropagation()}
         style={{ maxWidth: '980px', width: '95vw' }}
       >
         <div className="modal-header">
-          <div>
+          <div style={{ flex: "1 1 0", minWidth: 0 }}>
             <h3 style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <Sparkles size={18} color="#6b46c1" />
               Revisar documentos de {nombreCandidato}
@@ -518,14 +518,9 @@ export default function AnalisisArchivoUnicoModal({
                 type="button"
                 onClick={handleReintentar}
                 title={analisis.success ? 'Analizar de nuevo con IA' : 'Reintentar el análisis con IA'}
-                style={{
-                  display: 'inline-flex', alignItems: 'center', gap: '5px',
-                  padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600,
-                  border: '1px solid #d6bcfa', background: '#faf5ff', color: '#6b46c1', cursor: 'pointer',
-                  whiteSpace: 'nowrap',
-                }}
+                className="cand-mini cand-mini--ia"
               >
-                <RefreshCw size={12} /> {analisis.success ? 'Analizar de nuevo' : 'Reintentar'}
+                <RefreshCw size={14} /> <span className="cand-solo-ancho">{analisis.success ? 'Analizar de nuevo' : 'Reintentar'}</span>
               </button>
             )}
             <button className="modal-close" onClick={onClose} aria-label="Cerrar">
@@ -610,19 +605,20 @@ export default function AnalisisArchivoUnicoModal({
                     </button>
 
                     <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
-                      <span style={{ fontSize: '0.75rem', fontWeight: 700, color: 'var(--azul-oscuro)' }}>
+                      <span style={{ fontSize: '0.8rem', fontWeight: 700, color: 'var(--azul-oscuro)' }}>
                         Página {p.numero}
                       </span>
                       {p.confianza && (
                         <span
                           className="status-badge"
+                          title="Seguridad de la IA en esta propuesta"
                           style={{
                             background: CONFIANZA_STYLES[p.confianza].bg,
                             color: CONFIANZA_STYLES[p.confianza].fg,
-                            fontSize: '0.66rem',
+                            fontSize: '0.7rem', padding: '3px 8px', lineHeight: 1.2, textTransform: 'none', whiteSpace: 'nowrap',
                           }}
                         >
-                          {p.confianza}
+                          {p.confianza.charAt(0).toUpperCase() + p.confianza.slice(1)}
                           {p.probabilidad != null ? ` ${p.probabilidad}%` : ''}
                         </span>
                       )}
@@ -632,7 +628,8 @@ export default function AnalisisArchivoUnicoModal({
                       value={p.requisito}
                       onChange={(e) => etiquetar(p.numero, e.target.value)}
                       aria-label={`Documento de la página ${p.numero}`}
-                      style={{ fontSize: '0.78rem', padding: '4px 6px', width: '100%' }}
+                      className="cand-mini-select"
+                      style={{ width: '100%' }}
                     >
                       <option value={SIN_ASIGNAR}>(ninguno)</option>
                       {requisitos.map((r) => (
@@ -658,25 +655,34 @@ export default function AnalisisArchivoUnicoModal({
           )}
         </div>
 
-        <div className="modal-footer" style={{ justifyContent: 'space-between', alignItems: 'center' }}>
-          {puedeEtiquetarManualmente ? (
-            <span style={{ fontSize: '0.8rem', color: '#4a5568' }}>
-              {agrupado.size} documento{agrupado.size === 1 ? '' : 's'}
-              {sinAsignar > 0 && ` · ${sinAsignar} de ${totalPaginasMostrado} página${totalPaginasMostrado === 1 ? '' : 's'} sin asignar`}
+        {/* Pie estándar (modal-actions, con el relleno de la ventana): resumen a la izquierda y botones a la derecha.
+            Antes usaba `modal-footer`, una clase sin estilos: el texto y los botones quedaban pegados al borde. */}
+        <div className="modal-actions cand-pie">
+          {puedeEtiquetarManualmente && (
+            <span className="cand-pie-resumen">
+              {agrupado.size === 0
+                ? 'Todavía no asignas ninguna página'
+                : agrupado.size === 1
+                  ? (() => {
+                      const [[nombre, pags]] = Array.from(agrupado.entries());
+                      return <><strong>1 documento:</strong> {nombre} ({pags.length} página{pags.length === 1 ? '' : 's'})</>;
+                    })()
+                  : <><strong>{agrupado.size} documentos</strong> por separar</>}
+              {sinAsignar > 0 && (
+                <span className="cand-pie-resumen-aviso">
+                  {' · '}{sinAsignar} de {totalPaginasMostrado} página{totalPaginasMostrado === 1 ? '' : 's'} sin asignar
+                </span>
+              )}
             </span>
-          ) : (
-            <span />
           )}
-          <div style={{ display: 'flex', gap: '8px' }}>
-            <button className="btn-secondary" onClick={onClose} disabled={aplicando}>
-              Cancelar
+          <button type="button" className="cand-pie-btn cand-pie-sec cand-pie-cerrar" onClick={onClose} disabled={aplicando}>
+            Cancelar
+          </button>
+          {puedeEtiquetarManualmente && (
+            <button type="button" className="cand-pie-btn cand-pie-prim" onClick={handleAplicar} disabled={aplicando}>
+              {aplicando ? 'Separando…' : 'Confirmar y separar'}
             </button>
-            {puedeEtiquetarManualmente && (
-              <button className="auth-btn" onClick={handleAplicar} disabled={aplicando}>
-                {aplicando ? 'Separando…' : 'Confirmar y separar'}
-              </button>
-            )}
-          </div>
+          )}
         </div>
       </div>
 

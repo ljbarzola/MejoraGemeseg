@@ -27,7 +27,7 @@ const esTipo = (t: string | null | undefined): TipoNegocio => (t === 'PRIVADA' ?
  * Indicador «Puestos por supervisor» del Resumen de Operaciones. Criterio:
  *  - Puestos: los de contratos ACTIVOS de entidades no archivadas; provincia de la entidad (o la que encabeza su nombre); público/privado
  *    según el tipo de la entidad.
- *  - Supervisor de un puesto: quien lo tiene fijo en Supervisión → Supervisores (titular; el suplente solo si no hay titular). Un puesto sin
+ *  - Supervisor de un puesto: quien lo tiene fijo en Supervisión → Supervisores (uno o dos, sin rango). Un puesto sin
  *    supervisor fijo queda «sin supervisor». Es la misma cuenta que muestra la pestaña Supervisores.
  *  - Cada supervisor cuenta una sola vez, aunque tenga puestos de los dos tipos y de varias provincias.
  */
@@ -79,28 +79,20 @@ export class FactorSupervisoresService implements OnModuleInit {
       this.supervisores.puestos(companyId),
     ]);
 
-    // Una sola cuenta con la pestaña Supervisión → Supervisores (2026-12-22): el supervisor de un puesto es quien tiene ese puesto fijo
-    // (titular primero; el suplente solo cuenta si no hay titular). Así Resumen y Supervisión dan las mismas cifras.
-    const supervisorDe = new Map<number, { clave: string; nombre: string }>();
-    for (const f of asignados) {
-      const a = [...f.asignados].sort((x, y) => (x.rol === y.rol ? 0 : x.rol === 'TITULAR' ? -1 : 1))[0];
-      if (a) supervisorDe.set(f.puestoId, { clave: `g${a.guardiaId}`, nombre: a.nombre });
-    }
+    // Una sola cuenta con la pestaña Supervisión → Supervisores: los supervisores de un puesto (uno o dos, iguales) son quienes
+    // lo tienen fijo. Así Resumen y Supervisión dan las mismas cifras.
+    const supervisoresDe = new Map(asignados.map((f) => [f.puestoId, f.asignados.map((a) => ({ clave: `g${a.guardiaId}`, nombre: a.nombre }))]));
 
-    const puestos = puestosBd.map((p) => {
-      const s = supervisorDe.get(p.id);
-      return {
-        id: p.id,
-        puesto: p.puesto,
-        entidad: p.entidad,
-        contratoId: p.contratoId,
-        contrato: p.contrato,
-        provincia: p.provincia?.trim() || provinciaDeNombreEntidad(p.entidad) || SIN_PROVINCIA,
-        tipo: esTipo(p.tipo),
-        supervisorClave: s?.clave ?? null,
-        supervisorNombre: s?.nombre ?? null,
-      };
-    });
+    const puestos = puestosBd.map((p) => ({
+      id: p.id,
+      puesto: p.puesto,
+      entidad: p.entidad,
+      contratoId: p.contratoId,
+      contrato: p.contrato,
+      provincia: p.provincia?.trim() || provinciaDeNombreEntidad(p.entidad) || SIN_PROVINCIA,
+      tipo: esTipo(p.tipo),
+      supervisores: supervisoresDe.get(p.id) ?? [],
+    }));
 
     return {
       umbral,

@@ -49,6 +49,11 @@ export function KpiFila({ children, className }: { children: ReactNode; classNam
   return <div className={`dash-kpis${className ? ` ${className}` : ''}`}>{children}</div>;
 }
 
+/** Los colores de estado de siempre, algo más oscuros para leerse sobre el recuadro suave de la cifra. */
+const TONO_KPI: Record<string, string> = {
+  '#2b6cb0': '#1e4fa3', '#2f855a': '#1f7a4d', '#276749': '#1f7a4d', '#c53030': '#c0392b', '#b7791f': '#a86b12', '#d97706': '#a86b12',
+};
+
 /** Una celda de la franja de cifras: nombre, número y una línea de detalle. */
 export function Contador({
   titulo, valor, color, detalle, onClick,
@@ -60,11 +65,14 @@ export function Contador({
       {detalle && <span className="dash-kpi-d" title={detalle}>{detalle}</span>}
     </>
   );
-  const estilo = { ['--kpi' as string]: color };
+  const estilo = { ['--kpi' as string]: TONO_KPI[color] ?? color };
+  // Con dinero la franja se queda apilada (ver `.dash-kpi` en styles/vistas.css).
+  const texto = typeof valor === 'string' ? valor : '';
+  const clase = `dash-kpi${texto.includes('$') ? ' dash-kpi--monto' : texto.length >= 7 ? ' dash-kpi--ancho' : ''}`;
   return onClick ? (
-    <button type="button" className="dash-kpi" style={estilo} onClick={onClick}>{contenido}</button>
+    <button type="button" className={clase} style={estilo} onClick={onClick}>{contenido}</button>
   ) : (
-    <div className="dash-kpi" style={estilo}>{contenido}</div>
+    <div className={clase} style={estilo}>{contenido}</div>
   );
 }
 

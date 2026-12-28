@@ -67,10 +67,10 @@ export default function DashboardCartera({ alcance, desde, hasta }: { alcance: s
               <button
                 key={x.t} type="button" onClick={() => navigate(`/ventas/contratos?estado=${x.estado}&responsable=${alcance}&desde=${desde}&hasta=${hasta}`)}
                 title="Ver estos contratos en Contratos" disabled={x.n === 0}
-                style={{ background: 'none', border: 0, padding: '4px 0', font: 'inherit', cursor: x.n === 0 ? 'default' : 'pointer' }}
+                style={{ display: 'flex', alignItems: 'center', gap: 8, textAlign: 'left', background: 'none', border: 0, padding: '4px 0', font: 'inherit', cursor: x.n === 0 ? 'default' : 'pointer' }}
               >
-                <div style={{ fontSize: '1.5rem', fontWeight: 800, color: x.c }}>{x.n}</div>
-                <div style={{ fontSize: '0.72rem', color: '#718096' }}>{x.t}</div>
+                <div className="cifra-caja" style={{ ['--kpi' as string]: x.c }}>{x.n}</div>
+                <div style={{ fontSize: 13, color: '#1a202c' }}>{x.t}</div>
               </button>
             ))}
           </div>
@@ -85,9 +85,9 @@ export default function DashboardCartera({ alcance, desde, hasta }: { alcance: s
         <Tarjeta hoy titulo="Renovaciones próximas" hint="Contratos vigentes que terminan pronto">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 8, textAlign: 'center', marginBottom: 10 }}>
             {[['30 días', renovaciones.d30], ['60 días', renovaciones.d60], ['90 días', renovaciones.d90]].map(([t, n]) => (
-              <div key={t as string}>
-                <div style={{ fontSize: '1.4rem', fontWeight: 800, color: COLOR_AVISO }}>{n}</div>
-                <div style={{ fontSize: '0.72rem', color: '#718096' }}>en {t}</div>
+              <div key={t as string} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: 8 }}>
+                <div className="cifra-caja" style={{ ['--kpi' as string]: COLOR_AVISO }}>{n}</div>
+                <div style={{ fontSize: 13, color: '#1a202c' }}>en {t}</div>
               </div>
             ))}
           </div>

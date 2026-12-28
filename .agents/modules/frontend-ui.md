@@ -2,6 +2,16 @@
 
 Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan en `.agents/RECOMENDACIONES_UX_UI.md`. Estilos en `frontend/src/styles.css` (seccion `LAYOUT ESTABLE`) y `styles/vistas.css`.
 
+## Tarjetas de cifras (2026-12-28)
+- **Cifra a la izquierda; a su derecha el título y, debajo, la nota.** Nunca título arriba, número en medio y texto abajo.
+- **Estilo «recuadro suave»** (elegido por Leidy el 2026-12-28): número 22 px/700 en un recuadro de 52×46 px mínimo, radio 10, fondo `color-mix(in srgb, color 11%, #fff)`; **sin punto de color**; título 14 px/600 `#1a202c`; nota 13 px `#4a5568` (nunca gris claro); separación 14 px, relleno 14×18, franja blanca con separadores finos. Colores de estado: azul `#1e4fa3`, verde `#1f7a4d`, rojo `#c0392b`, ámbar `#a86b12`; sin estado, azul marino.
+- La regla vive en `.dash-kpi` (`styles/vistas.css`): usar `KpiFila` + `Contador` (o `dash-kpi-t/-v/-d` con `--kpi`). Fuera de la franja, para una mini-cifra, usar `.cifra-caja`. La Bitácora, Administración, Puestos por jornada, Inventario (`.inv-cifra`) e Importar guardias siguen la misma forma.
+- **Excepción, montos grandes (quedan apiladas):** Dashboard de CP (`cp3-kpis`), Dashboard de Contabilidad (`conta-kpis-*`) y cualquier franja con dinero (`dash-kpi--monto`; `Contador` la pone si el valor es texto con «$»; en marcado a mano hay que ponerla).
+- Ancho: seis cifras van en 3 y 3 por debajo de 1700 px; en el celular, una por fila. El recuadro usa margen negativo para no estirar las filas: el texto queda junto y centrado con él.
+
+## Selector «Columnas»
+- Panel de altura contenida: la lista muestra unas 9 filas como máximo (`min(320px, 50vh)`) y se desplaza dentro; cabecera y «Aplicar» quedan fijos y la rueda no mueve la página. Nunca crecer hasta mostrar todas las columnas. Si no cabe debajo ni encima del botón, lo tapa. Se dice «ícono de fijar».
+
 ## Layout y cabeceras
 - Cabecera con titulo y acciones: `.page-title-row` (las acciones quedan a la derecha aunque se envuelvan) o, mejor, `<PageHeader>` (`components/common/PageHeader.tsx`). Los botones van al PIE del titulo, nunca arriba a la derecha (la campana de notificaciones es `position: fixed` en esa esquina; no anadir otro elemento fijo ahi). La descripcion va dentro del bloque del titulo con `className="page-title-help"`.
 - Barras de filtros: `.filter-bar-fields` / `.filter-bar-actions`; `.filter-select` limita el ancho; `.icon-btn` para botones cuadrados con solo icono; `.truncate` en un `<span>` DENTRO del `<td>` (nunca en el `<td>`).
@@ -43,6 +53,7 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 ## Dashboard comercial (Ventas)
 - Un solo sistema: barra con «Cifras de» + UN «Periodo» compartido por las pestanas; tira de KPIs (`KpiFila`/`Contador`), tarjetas `Tarjeta`, rejilla de 16px, graficos SVG en `DashboardGraficos.tsx`.
 - **Cada numero debe coincidir con la lista que abre su boton**, con el mismo alcance (`responsable=mine|all|<id>`); las pantallas destino lo leen. Una tarjeta que cuenta por periodo abre su lista con `?desde=&hasta=` y el filtro «Fecha» (`FiltroFecha`, `utils/rangoFechas.ts`) lo muestra y permite limpiarlo.
+- **Filtros de fecha (`utils/rangoFechas.ts`, 2026-12-28):** «Este mes», «Esta semana» y «Este año» son el periodo COMPLETO y su etiqueta lo dice (`etiquetaAtajo`: «Este mes · 1–31 dic»); usar esa función, no `ATAJOS_FECHA[].label`. Un dato sin hora (`AAAA-MM-DD` o medianoche UTC) se lee como ese mismo día (`diaDeDato`); solo lo que trae hora se pasa a Ecuador. Cifras «a hoy» o gráficas por semana que reciban el periodo deben cortar en hoy.
 - No mostrar lo mismo dos veces (filtro y tira de tarjetas del mismo campo). Una fila «Estancados» abre la ficha en el sitio, sin `navigate()`.
 - Los dias son dias de Ecuador (UTC-5) en filtros, columnas «Llego» y servidor; nunca comparar el dia UTC de una marca de tiempo.
 

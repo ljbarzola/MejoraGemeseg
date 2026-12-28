@@ -62,6 +62,7 @@ describe('permisos: Sistemas cerrado por defecto', () => {
       }
       expect(permiteEscribirSinFila('VENTAS')).toBe(true);
       expect(permiteEscribirSinFila('OPERACIONES')).toBe(false);
+      expect(permiteEscribirSinFila('RRHH')).toBe(false);
     });
 
     it('hasSectionAccess: con fila explícita en SISTEMAS manda la fila', async () => {

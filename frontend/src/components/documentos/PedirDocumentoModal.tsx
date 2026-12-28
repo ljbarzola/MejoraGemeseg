@@ -9,6 +9,7 @@ import {
   type CPSolicitudSinRegistrarResumen,
 } from '../../services/contratacion-publica.service';
 import { getUsers, type AdminUser } from '../../services/user.service';
+import { useSinHistoricas } from '../entidades/useSinHistoricas';
 import { getTiposDocumento, getVigentes } from '../../services/documentos.service';
 import type { Documento, DocumentoVigente, TipoDocumento } from '../../types/documentos';
 import { ALCANCE_LABEL } from '../../types/documentos';
@@ -59,6 +60,7 @@ export default function PedirDocumentoModal({
   const [entidades, setEntidades] = useState<CPEntidadPublica[] | null>(null);
   const [usuarios, setUsuarios] = useState<AdminUser[]>([]);
   const [entidadId, setEntidadId] = useState('');
+  const { visibles: entidadesVisibles, casilla: casillaInactivas } = useSinHistoricas(entidades ?? [], entidadId);
   const [mes, setMes] = useState(hoy.getMonth() + 1);
   const [anio, setAnio] = useState(hoy.getFullYear());
   const [solicitudes, setSolicitudes] = useState<CPSolicitudResumen[] | null>(null);
@@ -208,10 +210,11 @@ export default function PedirDocumentoModal({
             <label>Entidad *</label>
             <select className="sel-propio" value={entidadId} onChange={(e) => setEntidadId(e.target.value)} required>
               <option value="">{entidades === null ? 'Cargando entidades...' : 'Elige una entidad'}</option>
-              {(entidades ?? []).map((e) => (
+              {entidadesVisibles.map((e) => (
                 <option key={e.id} value={e.id}>{e.nombre}{e.tipo === 'PRIVADA' ? ' (privada)' : ''}</option>
               ))}
             </select>
+            {casillaInactivas}
             {falloCarga && <div style={{ fontSize: '0.8rem', color: '#c53030', marginTop: 4 }}>No se pudieron cargar las entidades. Cierra la ventana y vuelve a intentar.</div>}
           </div>
           <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap' }}>

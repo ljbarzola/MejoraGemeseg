@@ -3,6 +3,7 @@ import SelectPropio from '../contabilidad/SelectPropio';
 import {
   ATAJOS_FECHA,
   FILTRO_FECHA_VACIO,
+  etiquetaAtajo,
   rangoDeAtajo,
   type AtajoFecha,
   type FiltroFechaValor,
@@ -43,14 +44,14 @@ export default function FiltroFecha({ label, valor, onChange, title, sinVacio, a
         {!propio ? (
         <select className="filter-select" value={valor.atajo} onChange={(e) => elegir(e.target.value as AtajoFecha)} title={title}>
           {!sinVacio && <option value="">Cualquier fecha</option>}
-          {lista.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          {lista.map((a) => <option key={a.value} value={a.value}>{etiquetaAtajo(a.value)}</option>)}
           {/* Corto a propósito: al elegirlo salen «Desde» y «Hasta» y la barra de una línea no deja más ancho. */}
           <option value="personalizado">{etiquetaPersonalizado}</option>
         </select>
         ) : (
         <SelectPropio className="filter-select" value={valor.atajo} onChange={(e) => elegir(e.target.value as AtajoFecha)} title={title}>
           {!sinVacio && <option value="">Cualquier fecha</option>}
-          {lista.map((a) => <option key={a.value} value={a.value}>{a.label}</option>)}
+          {lista.map((a) => <option key={a.value} value={a.value}>{etiquetaAtajo(a.value)}</option>)}
           <option value="personalizado">{etiquetaPersonalizado}</option>
         </SelectPropio>
         )}

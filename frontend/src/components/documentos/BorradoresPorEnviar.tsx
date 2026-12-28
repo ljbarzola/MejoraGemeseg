@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { FileText, Pencil, Send, Trash2 } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ConfirmDialog from '../common/ConfirmDialog';
+import ChipNoEnviado from './ChipNoEnviado';
 import { eliminarPedido, enviarSolicitud } from '../../services/contratacion-publica.service';
 import { getUser } from '../../services/auth.service';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
@@ -72,7 +73,7 @@ export default function BorradoresPorEnviar({ filas, onAbrir, onEnviado }: {
   return (
     <section className="admin-section doc-borradores" aria-label="Borradores sin enviar">
       <div ref={errorRef}><ErrorBanner mensaje={error} /></div>
-      <p className="doc-borradores-titulo"><b>{lista.length === 1 ? '1 pedido en borrador' : `${lista.length} pedidos en borrador`}</b> · falta enviarlos: todavía no le llegan a nadie.</p>
+      <p className="doc-borradores-titulo"><b>{lista.length === 1 ? '1 pedido en borrador' : `${lista.length} pedidos en borrador`}</b> · {lista.length === 1 ? 'falta enviarlo: todavía no le llega a nadie.' : 'falta enviarlos: todavía no le llegan a nadie.'}</p>
       <ul>
         {lista.map((b) => {
           const primero = b.docs[0];
@@ -82,7 +83,7 @@ export default function BorradoresPorEnviar({ filas, onAbrir, onEnviado }: {
             <li key={b.solicitudId}>
               <FileText size={16} aria-hidden />
               <span className="doc-borradores-que">
-                <b title={b.para}>{b.para}</b>
+                <span style={{ display: 'flex', alignItems: 'center', gap: 8, minWidth: 0 }}><b title={b.para}>{b.para}</b> <ChipNoEnviado /></span>
                 <small>{b.periodo} · {b.docs.length === 1 ? '1 documento' : `${b.docs.length} documentos`}: {b.docs.map((d) => d.nombre).join(', ')}{autor ? ` · Creado por ${autor}` : ''}</small>
                 {sinPersona > 0 && <small className="doc-borradores-falta">Antes de enviar, elige quién {b.docs.length === 1 ? 'lo entrega' : 'entrega cada documento'} (botón «Abrir»).</small>}
               </span>
@@ -90,7 +91,7 @@ export default function BorradoresPorEnviar({ filas, onAbrir, onEnviado }: {
                 <button type="button" className="btn-secondary btn-compacto" onClick={() => onAbrir(primero)} title="Agregar, cambiar o quitar documentos"><Pencil size={14} aria-hidden /> Abrir</button>
               )}
               <button type="button" className="auth-btn btn-compacto" onClick={() => enviar(b)} disabled={enviando !== null || sinPersona > 0} title={sinPersona > 0 ? 'Falta elegir quién lo entrega' : undefined}>
-                <Send size={14} aria-hidden /> {enviando === b.solicitudId ? 'Enviando…' : 'Enviar'}
+                <Send size={14} aria-hidden /> {enviando === b.solicitudId ? 'Enviando…' : 'Enviar ahora'}
               </button>
               {b.docs.every((d) => d.puedeEliminar) && (
                 <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} onClick={() => setEliminando(b)} aria-label={`Eliminar el borrador de ${b.para}`} title="Eliminar borrador"><Trash2 size={15} /></button>

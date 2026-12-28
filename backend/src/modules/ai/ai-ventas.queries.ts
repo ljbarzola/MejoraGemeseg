@@ -258,6 +258,7 @@ export class AiVentasQueries {
         const tipo = ev.type === 'OTRO' ? ev.otherLabel || 'Otro' : ETIQUETA_ACTIVIDAD[String(ev.type)] || String(ev.type);
         return `- ${cuando} ${tipo}${quien}: ${recortar(ev.text)}`;
       }
+      if (ev.kind === 'cotizacion') return `- ${cuando} Cotización ${ev.quoteNumber} ${ev.step} por $${Number(ev.total).toFixed(2)}${quien}`;
       if (ev.kind === 'etapa') return `- ${cuando} Cambió de etapa: ${ev.from?.label ?? 'inicio'} → ${ev.to?.label ?? '?'}${quien}`;
       if (ev.kind === 'contrato') return `- ${cuando} Contrato ${ev.contractNumber || `#${ev.contractId}`} ${ev.step === 'creado' ? 'creado' : ev.step === 'enviado' ? 'enviado a firma' : 'firmado'}`;
       return `- ${cuando} Cliente registrado${ev.referredByName ? ` (referido por ${ev.referredByName})` : ''}${quien}`;

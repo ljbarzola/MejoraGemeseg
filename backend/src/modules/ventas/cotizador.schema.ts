@@ -333,4 +333,16 @@ export const COTIZADOR_DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS "CotQuoteConversacion_conv_idx" ON "CotQuoteConversacion"("companyId", "conversationId")`,
   fk('CotQuoteConversacion', 'quoteId', 'CotQuote', 'CASCADE'),
+  // Cotización ligada a una empresa o persona del Directorio SIN oportunidad (2026-12-28): solo para que salga en
+  // su historial. No cambia quién ve la cotización ni el Cotizador. Hoy la llena scripts/ajustar-cotizadas.mjs.
+  `CREATE TABLE IF NOT EXISTS "CotQuoteCliente" (
+    "quoteId" INTEGER NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "salesClientId" INTEGER NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "CotQuoteCliente_pkey" PRIMARY KEY ("quoteId")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "CotQuoteCliente_cliente_idx" ON "CotQuoteCliente"("companyId", "salesClientId")`,
+  fk('CotQuoteCliente', 'quoteId', 'CotQuote', 'CASCADE'),
+  fk('CotQuoteCliente', 'salesClientId', 'SalesClient', 'CASCADE'),
 ];

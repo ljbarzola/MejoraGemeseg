@@ -741,3 +741,178 @@ export class ConfigInventarioDto {
   @Max(60, { message: 'El plazo máximo es 60 meses.' })
   inspeccionMeses?: number;
 }
+
+/* ── Dotación del contrato ── */
+export class AgregarDotacionDto {
+  @IsInt()
+  contratoId: number;
+
+  /** Sin puesto = para todo el contrato. */
+  @IsOptional()
+  @IsInt()
+  puestoId?: number | null;
+
+  @IsIn(['ARMA', 'CHALECO', 'MUNICION'])
+  articulo: 'ARMA' | 'CHALECO' | 'MUNICION';
+
+  @IsOptional()
+  @IsIn(['LETAL', 'LETAL_MOVIL', 'NO_LETAL', 'TRAUMATICA', 'FOGUEO'])
+  categoria?: string | null;
+
+  @IsOptional()
+  @IsIn(CLASES_ARMA as unknown as string[])
+  clase?: string | null;
+
+  @IsInt()
+  @Min(1, { message: 'La cantidad debe ser de al menos 1.' })
+  @Max(100000, { message: 'La cantidad es demasiado grande.' })
+  cantidad: number;
+}
+
+export class EditarDotacionDto {
+  /** Puesto (nulo = todo el contrato). Solo en filas sin serie anotadas por una persona. */
+  @IsOptional()
+  @IsInt()
+  puestoId?: number | null;
+
+  @IsOptional()
+  @IsIn(['ARMA', 'CHALECO', 'MUNICION'])
+  articulo?: 'ARMA' | 'CHALECO' | 'MUNICION';
+
+  @IsOptional()
+  @IsIn(['LETAL', 'LETAL_MOVIL', 'NO_LETAL', 'TRAUMATICA', 'FOGUEO'])
+  categoria?: string | null;
+
+  @IsOptional()
+  @IsIn(CLASES_ARMA as unknown as string[])
+  clase?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  serie?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  marca?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  modelo?: string | null;
+
+  @IsOptional()
+  @Matches(FECHA, { message: MSG_FECHA })
+  vence?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(1, { message: 'La cantidad debe ser de al menos 1.' })
+  @Max(100000, { message: 'La cantidad es demasiado grande.' })
+  cantidad?: number;
+}
+
+export class ArmaDeFilaDto {
+  @IsInt()
+  armaId: number;
+
+  /** Solo si la fila es «para todo el contrato». */
+  @IsOptional()
+  @IsInt()
+  puestoId?: number | null;
+}
+
+export class ArmaNuevaDeFilaDto {
+  @IsOptional()
+  @IsInt()
+  puestoId?: number | null;
+
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  serie: string;
+
+  @IsOptional()
+  @IsIn(CLASES_ARMA as unknown as string[])
+  clase?: string;
+
+  @IsOptional()
+  @IsIn(CATEGORIAS_ARMA as unknown as string[])
+  categoria?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  marca?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  modelo?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(40)
+  calibre?: string | null;
+
+  @IsOptional()
+  @Matches(FECHA, { message: MSG_FECHA })
+  permisoVence?: string | null;
+
+  @IsOptional()
+  @IsInt()
+  @Min(0)
+  @Max(100000)
+  municiones?: number | null;
+}
+
+/** Deshacer, en los segundos siguientes, una asignación hecha desde el listado. */
+export class DeshacerAsignacionDto {
+  @IsInt()
+  armaId: number;
+}
+
+/** Deshacer una devolución al rastrillo: el arma vuelve al mismo puesto (y a la misma fila si sigue vacía). */
+export class DeshacerDevolucionDto {
+  @IsInt()
+  armaId: number;
+
+  @IsInt()
+  puestoId: number;
+
+  @IsOptional()
+  @IsInt()
+  filaId?: number | null;
+}
+
+/** Corregir los datos de un arma ya asignada desde el listado (la serie no: eso es devolver una y asignar otra). */
+export class CorregirArmaDeFilaDto {
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  marca?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(60)
+  modelo?: string | null;
+
+  @IsOptional()
+  @Transform(texto)
+  @IsString()
+  @MaxLength(40)
+  calibre?: string | null;
+
+  @IsOptional()
+  @Matches(FECHA, { message: MSG_FECHA })
+  permisoVence?: string | null;
+}

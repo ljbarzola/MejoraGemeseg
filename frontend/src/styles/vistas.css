@@ -94,6 +94,51 @@ button.dash-kpi:hover { background: #f8fafc; }
 .dash-kpis--dos .dash-kpi-d { white-space: normal; }
 .dash-kpis--cuatro { grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); border-radius: 12px; }
 .dash-kpis--cuatro .dash-kpi-d { white-space: normal; }
+/* Cifra a la izquierda y, a su derecha, el título con la nota debajo (2026-12-28): las tarjetas quedan bajas. Siguen
+   apiladas solo las franjas de montos grandes: Dashboard de CP, Dashboard de Contabilidad y las que traen dinero
+   (`dash-kpi--monto`, que `Contador` pone solo). `:where` deja que cada pantalla siga ajustando su franja. */
+:where(.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto))) > .dash-kpi {
+  display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-content: center; align-items: center;
+  padding-top: 9px; padding-bottom: 9px;
+}
+:where(.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto))) > .dash-kpi > :where(:not(.sv-tip2)) { grid-column: 2; }
+:where(.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto))) > .dash-kpi > :where(.dash-kpi-v, .sv-kpi-fila) { grid-column: 1; grid-row: 1 / span 3; }
+:where(.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto))) > .dash-kpi > :where(.sv-kpi-fila) { flex-direction: column; align-items: flex-start; gap: 0; }
+:where(.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto))) > .dash-kpi > :where(.dash-kpi-d) { white-space: normal; line-height: 1.3; }
+
+/* Estilo «recuadro suave» (2026-12-28, elegido por Leidy): sin punto; el color va solo en el recuadro del número y el
+   texto es oscuro. Las variantes fuera de la franja (Bitácora, Administración, Puestos por jornada, mini-cifras) usan
+   la misma caja. Para cambiar el color de una cifra basta con `--kpi`. */
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi { column-gap: 14px; padding: 14px 18px; }
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .dash-kpi-t { font-size: 14px; font-weight: 600; line-height: 1.25; color: #1a202c; }
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .dash-kpi-t::before { content: none; }
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .dash-kpi-d { font-size: 13px; line-height: 1.3; color: #4a5568; }
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .dash-kpi-v,
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .sv-kpi-fila > .dash-kpi-v,
+.cifra-caja, .bit-kpi > .bit-kpi-valor, .admin-stat-card > .admin-stat-number,
+.puestos-turno-tile > .puestos-turno-tile__valor, .imp-cifra > b, .ventas-cifra > .ventas-cifra-n {
+  box-sizing: border-box; display: flex; flex-direction: column; align-items: center; justify-content: center; justify-self: start;
+  min-width: 52px; min-height: 46px; padding: 2px 10px; border-radius: 10px; margin: 0;
+  background: color-mix(in srgb, var(--kpi, #100F31) 11%, #fff); color: var(--kpi, #100F31);
+  font-size: 22px; font-weight: 700; line-height: 1.15; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums;
+}
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi.dash-kpi--ancho > .dash-kpi-v { font-size: 18px; }
+
+/* El recuadro no cuenta para el alto de las filas (margen negativo): así el texto queda junto y centrado con él. */
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi { min-height: 76px; }
+.dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .dash-kpi-v, .dash-kpis:not(.cp3-kpis, .conta-kpis-seis, .conta-kpis-siete, :has(.dash-kpi--monto)) > .dash-kpi > .sv-kpi-fila { grid-row: 1 / span 4; align-self: center; margin-block: -30px; }
+.puestos-turno-tile, .ventas-cifra { min-height: 70px; align-content: center; }
+.puestos-turno-tile > .puestos-turno-tile__valor, .ventas-cifra > .ventas-cifra-n, .ventas-cifra > :nth-child(2) { grid-row: 1 / span 3; align-self: center; margin-block: -30px; }
+
+/* Con el texto al lado cada cifra pide más ancho. Seis van en 3 y 3; en el celular, una por fila. */
+.dash-kpis:not(.dash-kpis--dos, .doc-kpis, .sv-kpis, .cc-kpis, .conta-kpis-seis, .conta-kpis-siete, .cp3-kpis, :has(.dash-kpi--monto)) { grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); }
+.dash-kpi--ancho > .dash-kpi-v { font-size: 1.35rem; }
+@media (min-width: 601px) and (max-width: 1699px) {
+  .dash-kpis:has(> .dash-kpi:nth-child(6):last-child):not(.conta-kpis-seis, .conta-kpis-siete, .cp3-kpis, :has(.dash-kpi--monto)) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .dash-kpis.dash-kpis:not(.cc-kpis, .conta-kpis-seis, .conta-kpis-siete, .cp3-kpis, :has(.dash-kpi--monto)) { grid-template-columns: minmax(0, 1fr); }
+}
 
 /* Rejilla de tarjetas */
 .dash-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(340px, 1fr)); gap: 16px; align-items: stretch; }
@@ -181,6 +226,11 @@ button.dash-kpi:hover { background: #f8fafc; }
 .dash-leyenda--filas li > button, .dash-leyenda--filas li > div { padding: 8px 8px; border-bottom: 1px solid var(--v-fondo-suave); border-radius: 0; }
 .dash-leyenda--filas li:last-child > button, .dash-leyenda--filas li:last-child > div { border-bottom: 0; }
 .dash-leyenda--filas b { font-size: 1.15rem; }
+
+/* Resumen de Reportes de Ventas: cifra a la izquierda, texto a la derecha (2026-12-28). */
+.ventas-cifra { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 14px; align-items: center; padding: 10px 14px; margin: 0; }
+.ventas-cifra > * { grid-column: 2; }
+.ventas-cifra > :nth-child(2) { grid-column: 1; grid-row: 1 / span 2; }
 
 /* cifra grande + gráfico (tarjeta «Nuevos») */
 .dash-cifra { display: flex; align-items: baseline; gap: 10px; margin: 0 0 8px; }
@@ -383,9 +433,16 @@ a.enlace-entidad:focus-visible {
   padding: 10px 12px;
   min-width: 0;
 }
+/* Cifra a la izquierda; título y guardias a su derecha (2026-12-28). */
+.puestos-turno-tile { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-items: center; }
+.puestos-turno-tile > * { grid-column: 2; }
+.puestos-turno-tile > .puestos-turno-tile__valor { grid-column: 1; grid-row: 1 / span 2; }
+.puestos-turno-tile { column-gap: 14px; }
+.puestos-turno-tile > .puestos-turno-tile__titulo { font-size: 14px; font-weight: 600; color: #1a202c; text-transform: none; letter-spacing: 0; }
+.puestos-turno-tile > .puestos-turno-tile__detalle { font-size: 13px; }
 .puestos-turno-tile__titulo { font-size: 12px; font-weight: 700; color: #4a5568; text-transform: uppercase; letter-spacing: 0.04em; }
 .puestos-turno-tile__valor { font-size: 26px; font-weight: 800; color: #1a202c; line-height: 1.2; }
-.puestos-turno-tile__valor span { font-size: 12.5px; font-weight: 600; color: #718096; }
+.puestos-turno-tile__valor span { font-size: 11px; font-weight: 600; color: #4a5568; }
 .puestos-turno-tile__detalle { font-size: 12.5px; color: #4a5568; }
 .puestos-turno-barra { display: flex; height: 8px; margin-top: 12px; background: #edf2f7; border-radius: 4px; overflow: hidden; }
 .puestos-turno-barra span { display: block; height: 100%; }

@@ -21,6 +21,7 @@ import { MovimientoPersonalService } from './services/movimiento-personal.servic
 import { DocumentReviewService } from './services/document-review.service';
 import { EntidadService } from './services/entidad.service';
 import { EntidadCatalogoService } from './services/entidad-catalogo.service';
+import { EntidadSugerenciaService } from './services/entidad-sugerencia.service';
 import { RequisitoDocumentoService } from './services/requisito-documento.service';
 import { AsignacionGuardiaService } from './services/asignacion-guardia.service';
 import { CumplimientoEntidadService } from './services/cumplimiento-entidad.service';
@@ -108,6 +109,7 @@ import { CPPuestosService } from '../contratacion-publica/puestos/puestos.servic
     DocumentReviewService,
     EntidadService,
     EntidadCatalogoService,
+    EntidadSugerenciaService,
     RequisitoDocumentoService,
     AsignacionGuardiaService,
     CumplimientoEntidadService,

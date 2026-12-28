@@ -2250,12 +2250,11 @@ select.campo-tabla {
 .admin-stat-card {
   background: white;
   border-radius: 16px;
-  padding: 24px;
+  padding: 14px 18px;
   box-shadow: 0 8px 24px rgba(0, 0, 0, 0.06);
   display: flex;
-  flex-direction: column;
   align-items: center;
-  gap: 4px;
+  gap: 12px;
 }
 
 .admin-stat-number {
@@ -2564,8 +2563,11 @@ select.campo-tabla {
 
 @media (max-width: 768px) {
   .admin-stats-grid {
-    grid-template-columns: repeat(2, 1fr);
+    grid-template-columns: repeat(2, minmax(0, 1fr));
   }
+
+  .admin-stat-card { min-width: 0; padding: 12px; gap: 8px; }
+  .admin-stat-label { min-width: 0; font-size: 0.7rem; letter-spacing: 0; overflow-wrap: anywhere; }
 
   .admin-toolbar {
     flex-direction: column;
@@ -6671,3 +6673,6 @@ textarea.chat-input {
 .pt-punto.pt-punto--yo,
 .kanban-avatar.kanban-avatar--yo { box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px #94a3b8; }
 .pt-punto.pt-punto--yo { background: #fff; box-shadow: 0 0 0 1.5px #94a3b8; }
+
+.admin-stat-card { gap: 14px; }
+.admin-stat-card > .admin-stat-label { font-size: 14px; font-weight: 600; color: #1a202c; text-transform: none; letter-spacing: 0; }

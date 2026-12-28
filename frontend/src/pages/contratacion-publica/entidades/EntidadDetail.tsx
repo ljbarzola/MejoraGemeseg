@@ -27,6 +27,8 @@ import { MESES_ES } from '../../../types/contratacion-publica';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
 import AQuienDelPedidoModal from '../../../components/documentos/AQuienDelPedidoModal';
+import AvisoBorrador from '../../../components/documentos/AvisoBorrador';
+import ChipNoEnviado from '../../../components/documentos/ChipNoEnviado';
 import ErrorBanner from '../../../components/common/ErrorBanner';
 import CPPageHeader from '../../../components/contratacion-publica/CPPageHeader';
 import EntregarModal from '../../../components/contratacion-publica/EntregarModal';
@@ -215,6 +217,7 @@ export default function EntidadDetail() {
   useEffect(() => { if (avisoEnviado) avisoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' }); }, [avisoEnviado]);
   // «Nuevo documento» (maqueta v4, 2026-12-18): el mismo «Nuevo» de Documentos, con esta entidad ya elegida.
   const [nuevoDoc, setNuevoDoc] = useState(false);
+  const [borradorRecien, setBorradorRecien] = useState<number | null>(null);
   const [tiposDoc, setTiposDoc] = useState<TipoDocumento[]>([]);
   const [recargarDocs, setRecargarDocs] = useState(0);
   useEffect(() => { if (nuevoDoc && !tiposDoc.length) getTiposDocumento().then(setTiposDoc).catch((err) => console.error(err)); }, [nuevoDoc, tiposDoc.length]);
@@ -407,6 +410,13 @@ export default function EntidadDetail() {
         />
       )}
 
+      {borradorRecien !== null && (
+        <AvisoBorrador
+          solicitudId={borradorRecien}
+          onCerrar={() => setBorradorRecien(null)}
+          onEnviado={(t) => { setBorradorRecien(null); setAvisoEnviado(t); setRecargarDocs((n) => n + 1); void cargarLista(); }}
+        />
+      )}
       {avisoEnviado && vista === 'resumen' && (
         <div role="status" style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem' }}>{avisoEnviado}</div>
       )}
@@ -444,9 +454,9 @@ export default function EntidadDetail() {
                   >
                     <td style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}><span className="truncate">{tituloMes(s.anio, s.mes, s.periodoCiclo)}</span></td>
                     <td>
-                      <span className="status-badge" style={s.estado === 'ENVIADA' ? { background: '#c6f6d5', color: '#276749' } : { background: '#e2e8f0', color: '#4a5568' }}>
-                        {s.estado === 'ENVIADA' ? 'Enviada' : 'Borrador'}
-                      </span>
+                      {s.estado === 'ENVIADA'
+                        ? <span className="status-badge" style={{ background: '#c6f6d5', color: '#276749' }}>Enviada</span>
+                        : <ChipNoEnviado />}
                     </td>
                     <td>{s.total === 0 ? '—' : `${s.aprobadas} de ${s.total} aprobados`}</td>
                     <td>{s.vencidas > 0 ? <span style={{ color: '#c53030', fontWeight: 700 }}>{s.vencidas}</span> : '—'}</td>
@@ -467,10 +477,10 @@ export default function EntidadDetail() {
             <>
               <div className="page-title-row" style={{ marginBottom: '12px' }}>
                 <div>
-                  <h3 style={{ margin: 0 }}>{tituloMes(solicitud.anio, solicitud.mes, solicitud.periodoCiclo)}</h3>
+                  <h3 style={{ margin: 0, display: 'flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>{tituloMes(solicitud.anio, solicitud.mes, solicitud.periodoCiclo)}{solicitud.estado === 'BORRADOR' && <ChipNoEnviado />}</h3>
                   <p style={{ margin: '4px 0 0', fontSize: '0.85rem', color: '#718096' }}>
                     {solicitud.estado === 'BORRADOR'
-                      ? 'Estado: Borrador'
+                      ? 'Borrador: todavía no le llega a nadie'
                       : `${avance.aprobadas} de ${avance.total} aprobados`}
                   </p>
                 </div>
@@ -500,7 +510,7 @@ export default function EntidadDetail() {
                       )}
                       {solicitud.estado === 'BORRADOR' && (
                         <button className="auth-btn" onClick={() => setConfirmarEnviar(true)}>
-                          <Send size={14} /> Enviar solicitud
+                          <Send size={14} /> Enviar ahora
                         </button>
                       )}
                       <button type="button" className="btn-icon-toolbar" style={{ color: '#c53030' }} title="Eliminar solicitud" aria-label="Eliminar solicitud" onClick={() => setConfirmarEliminarSolicitud(true)}>
@@ -513,7 +523,7 @@ export default function EntidadDetail() {
 
               {canEdit && solicitud.estado === 'BORRADOR' && (
                 <div style={{ background: '#fffbeb', border: '1px solid #f6e05e', color: '#744210', borderRadius: 8, padding: '10px 14px', marginBottom: 12, fontSize: '0.85rem', lineHeight: 1.5 }}>
-                  <strong>Esta solicitud es un borrador.</strong> Los responsables aún no la ven ni recibieron ningún aviso. Cuando los documentos estén listos, pulsa <strong>«Enviar solicitud»</strong> para avisarles.
+                  <strong>Esta solicitud es un borrador.</strong> Los responsables aún no la ven ni recibieron ningún aviso. Cuando los documentos estén listos, pulsa <strong>«Enviar ahora»</strong> para avisarles.
                 </div>
               )}
 
@@ -742,7 +752,7 @@ export default function EntidadDetail() {
           preset={{ modo: 'pido', entidadId, alcance: 'ENTIDAD' }}
           onClose={() => setNuevoDoc(false)}
           onTipoCreado={(t) => setTiposDoc((l) => [...l.filter((x) => x.id !== t.id), t])}
-          onCreado={(r) => { setNuevoDoc(false); setAvisoEnviado(r.aviso); setRecargarDocs((n) => n + 1); void cargarLista(); }}
+          onCreado={(r) => { setNuevoDoc(false); setBorradorRecien(r.borradorSolicitudId ?? null); setAvisoEnviado(r.borradorSolicitudId ? '' : r.aviso); setRecargarDocs((n) => n + 1); void cargarLista(); }}
         />
       )}
     </div>

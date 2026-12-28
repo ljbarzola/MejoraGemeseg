@@ -6,6 +6,7 @@ import BuscadorSelect from '../../../components/common/BuscadorSelect';
 import AyudaTermino from '../../../components/common/AyudaTermino';
 import DateInput from '../../../components/common/DateInput';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
+import { useSinHistoricas } from '../../../components/entidades/useSinHistoricas';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
 import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 
@@ -51,6 +52,8 @@ export default function ContratoFormModal({
   const [plazoDias, setPlazoDias] = useState(contrato?.plazoDias != null ? String(contrato.plazoDias) : '');
   const [administradorNombre, setAdministradorNombre] = useState(contrato?.administradorNombre ?? '');
   const [administradorCargo, setAdministradorCargo] = useState(contrato?.administradorCargo ?? '');
+
+  const { visibles: entidadesVisibles, casilla: casillaInactivas } = useSinHistoricas(entidades, entidadId);
 
   const cargarEntidades = () => {
     setCargandoEntidades(true);
@@ -143,7 +146,7 @@ export default function ContratoFormModal({
                   <BuscadorSelect
                     id="contrato-entidad"
                     value={entidadId ? Number(entidadId) : ''}
-                    options={entidades.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' }))}
+                    options={entidadesVisibles.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' }))}
                     onChange={(v) => setEntidadId(v === '' ? '' : String(v))}
                     placeholder="Busca por nombre o RUC…"
                     sinOpciones="Todavía no hay entidades: crea una con «+ Nueva entidad»"
@@ -155,6 +158,7 @@ export default function ContratoFormModal({
                   </button>
                 )}
               </div>
+              {casillaInactivas}
               {errorEntidades && (
                 <div className="form-error" role="alert" style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   <span>No se pudieron cargar las entidades. Reintenta.</span>

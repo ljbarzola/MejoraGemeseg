@@ -14,6 +14,11 @@
   background: #fff;
 }
 
+/* Cifra a la izquierda y el texto a su derecha (2026-12-28), igual que `.dash-kpi`. */
+.bit-kpi { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 12px; align-content: center; align-items: center; }
+.bit-kpi > * { grid-column: 2; }
+.bit-kpi > .bit-kpi-valor { grid-column: 1; grid-row: 1 / span 2; }
+
 .bit-kpi-etiqueta {
   display: block;
   font-size: 0.78rem;
@@ -394,3 +399,12 @@
   flex-wrap: wrap;
   gap: 6px;
 }
+
+.bit-kpi { column-gap: 14px; }
+.bit-kpi > .bit-kpi-etiqueta { font-size: 14px; font-weight: 600; color: #1a202c; }
+.bit-kpi > .bit-kpi-detalle { font-size: 13px; color: #4a5568; }
+.bit-kpi-favor { --kpi: #1f7a4d; }
+.bit-kpi-deuda { --kpi: #a86b12; }
+
+.bit-kpi { min-height: 70px; }
+.bit-kpi > .bit-kpi-valor { grid-row: 1 / span 3; margin-block: -30px; }

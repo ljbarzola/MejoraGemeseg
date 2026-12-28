@@ -14,7 +14,7 @@ const dias = (v: number | null) => (v === null ? '—' : `${v} ${v === 1 ? 'día
 
 function Velocidad({ titulo, detalle, m }: { titulo: string; detalle: string; m: ResumenMuestra }) {
   return (
-    <div className="dash-kpi" style={{ ['--kpi' as string]: '#2b6cb0' }}>
+    <div className="dash-kpi" style={{ ['--kpi' as string]: '#1e4fa3' }}>
       <span className="dash-kpi-t">{titulo}</span>
       <span className="dash-kpi-v">{dias(m.mediana)}</span>
       <span className="dash-kpi-d">

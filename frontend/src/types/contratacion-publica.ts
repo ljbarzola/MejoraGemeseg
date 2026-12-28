@@ -20,6 +20,8 @@ export interface CPEntidadPublica {
   nombre: string;
   /** Calculado por el servidor: ACTIVA si hoy tiene una orden o contrato vigente; si no, INACTIVA (2026-12-17). */
   estadoCalculado?: 'ACTIVA' | 'INACTIVA';
+  /** Tiene órdenes y todas terminadas: los selectores la ocultan por defecto. */
+  soloHistorica?: boolean;
   /** Sin dato = pública. */
   tipo?: TipoEntidad;
   ruc: string | null;

@@ -3,6 +3,7 @@ import { PrismaService } from '../../../prisma/prisma.service';
 import { PermissionsService } from '../../permissions/permissions.service';
 import { hoyEcuador } from '../../bitacora/bitacora-fecha.util';
 import { armarDashboard, type EntradaDashboard, type TipoEntidad } from './cp-dashboard.util';
+import { idsSoloHistoricas } from '../entidades/entidad-historica.util';
 
 /** Un @db.Date llega a medianoche UTC: su día es el del texto ISO, no el de Ecuador. */
 const diaDeFecha = (d: Date) => d.toISOString().slice(0, 10);
@@ -45,6 +46,7 @@ export class CPDashboardService {
       orderBy: { nombre: 'asc' },
     });
     const entidadIds = entidades.map((e) => e.id);
+    const historicas = await idsSoloHistoricas(this.prisma, companyId);
 
     const [contratos, entregas, verOperaciones] = await Promise.all([
       this.prisma.cPContrato.findMany({
@@ -137,7 +139,7 @@ export class CPDashboardService {
     const entidadesArchivadas = await this.prisma.cPEntidadPublica.count({ where: { companyId, archivada: true, ...(q.tipo ? { tipo: q.tipo } : {}) } });
     const tablero = armarDashboard({
       hoy,
-      entidades,
+      entidades: entidades.map((e) => ({ ...e, historica: historicas.has(e.id) })),
       contratos: contratos.map((c) => ({
         id: c.id,
         entidadId: c.entidadId,

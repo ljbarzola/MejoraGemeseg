@@ -4,6 +4,7 @@ import * as fs from 'fs';
 import * as path from 'path';
 import { CorreoEnvioService, PANTALLA_CORREO, type ModuloEnvio, type RemitenteResuelto } from './correo-envio.service';
 import { SmtpMailService } from './smtp-mail.service';
+import { cuerpoConEnlaces } from './correo-enlaces.util';
 
 const PREFIJO_SIN_REMITENTE = 'Configura el correo de envío en ';
 
@@ -405,17 +406,19 @@ export class GmailMailService {
               : 'GMAIL_SENDER_ADDRESS';
     }
     const remitente = this.resolverRemitente(from, params.modulo);
+    // Todo enlace del cuerpo sale como un vínculo completo (ver correo-enlaces.util.ts).
+    const mensaje = { ...params, ...cuerpoConEnlaces(params.bodyText, params.bodyHtml) };
 
     // Casilla creada en el servidor de correo (DirectAdmin): sale por SMTP, no por Gmail API.
     if (resuelto?.tipo === 'SMTP') {
       if (!resuelto.smtp) throw new BadRequestException(resuelto.smtpError ?? 'Esta casilla no se puede usar para enviar.');
-      await this.smtp.enviar(resuelto.smtp, { ...params, from: remitente, fromName });
+      await this.smtp.enviar(resuelto.smtp, { ...mensaje, from: remitente, fromName });
       this.logger.log(`Correo enviado por SMTP a ${Array.isArray(params.to) ? params.to.join(', ') : params.to} desde ${remitente} (${origen}, ${resuelto.smtp.host})`);
       return;
     }
 
     const gmail = this.getGmailClient(remitente);
-    const raw = this.buildRawMessage({ ...params, from: remitente, fromName });
+    const raw = this.buildRawMessage({ ...mensaje, from: remitente, fromName });
     try {
       await gmail.users.messages.send({
         userId: 'me',

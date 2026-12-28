@@ -124,7 +124,6 @@ export interface SinVisita {
 
 // ---------------------------------------------------------------- Supervisores, puestos fijos, ubicación y camioneta (2026-12-15)
 
-export type RolSupervisor = 'TITULAR' | 'SUPLENTE';
 export type TipoNegocio = 'PUBLICA' | 'PRIVADA';
 export type EstadoUbicacion = 'DENTRO' | 'FUERA' | 'SIN_REFERENCIA' | 'SIN_UBICACION';
 
@@ -138,8 +137,8 @@ export interface SupervisorFila {
   usuarioNombre: string | null;
   tieneUsuario: boolean;
   puestos: number;
-  titular: number;
-  suplente: number;
+  /** false = guardia elegido como supervisor de algún puesto. */
+  esSupervisor: boolean;
   publicos: number;
   privados: number;
   turnosEnHorarios: number;
@@ -160,7 +159,9 @@ export interface PuestoFijo {
   tipo: TipoNegocio;
   provincia: string;
   conUbicacion: boolean;
-  asignados: { guardiaId: number; nombre: string; rol: RolSupervisor }[];
+  asignados: { guardiaId: number; nombre: string }[];
+  /** Nombres que trae el Excel y todavía no se enlazan a ninguna persona. */
+  sinEnlazar: string[];
 }
 
 export interface DetalleSupervisor {
@@ -171,14 +172,17 @@ export interface DetalleSupervisor {
   ciudad: string | null;
   userId: number | null;
   usuarioNombre: string | null;
-  puestosFijos: (PuestoFijo & { rol: RolSupervisor; ultimaVisita: string | null })[];
+  puestosFijos: (PuestoFijo & { ultimaVisita: string | null })[];
 }
 
-export interface OpcionSupervisor {
+/** Persona del padrón de seguridad que se puede elegir como supervisor. */
+export interface PersonaSupervisor {
   id: number;
   nombre: string;
-  userId: number | null;
+  cedula: string | null;
   provincia: string | null;
+  userId: number | null;
+  esSupervisor: boolean;
 }
 
 export interface UsuarioEnlazable {

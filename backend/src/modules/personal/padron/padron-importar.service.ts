@@ -354,7 +354,10 @@ export class PadronImportarService {
   /** El catálogo de entidades (Contratación Pública) más las de RRHH que aún no están enlazadas. Solo lee. */
   private async entidades(companyId: number): Promise<string[]> {
     const filas = await this.prisma.$queryRaw<{ nombre: string }[]>`
-      SELECT "nombre" FROM "CPEntidadPublica" WHERE "companyId" = ${companyId} AND "archivada" = false
+      SELECT c."nombre" FROM "CPEntidadPublica" c WHERE c."companyId" = ${companyId} AND c."archivada" = false
+        -- sin las que solo tienen órdenes terminadas (ver entidad-historica.util): no estorban al emparejar
+        AND (NOT EXISTS (SELECT 1 FROM "CPContrato" k WHERE k."entidadId" = c."id")
+             OR EXISTS (SELECT 1 FROM "CPContrato" k WHERE k."entidadId" = c."id" AND k."estado" <> 'FINALIZADO'))
       UNION
       SELECT "nombre" FROM "Entidad" WHERE "companyId" = ${companyId} AND "activo" = true AND "cpEntidadId" IS NULL`;
     return filas.map((f) => f.nombre).sort((a, b) => a.localeCompare(b, 'es'));

@@ -232,7 +232,7 @@ export function MoverArmaModal({ arma, onClose, onSaved, asignar = false }: { ar
 // ───────────────────────── Enviar armas y dotación a un puesto ─────────────────────────
 
 /**
- * Mandar a un puesto armas y dotación del rastrillo. Solo salen armas DISPONIBLES y operativas; las armas pueden ir también a un guardia.
+ * Mandar a un puesto armas y dotación del rastrillo. Solo salen armas DISPONIBLES que se pueden entregar; las armas pueden ir también a un guardia.
  * Se envía todo junto y queda en el historial de cada arma y en el kardex de la dotación.
  */
 export function EnviarAPuestoModal({ puesto, onClose, onSaved }: { puesto: PuestoInventario; onClose: () => void; onSaved: (aviso: string) => void }) {
@@ -300,12 +300,12 @@ export function EnviarAPuestoModal({ puesto, onClose, onSaved }: { puesto: Puest
           <div className="modal-body">
             {error && <div ref={errorRef} className="form-error">{error}</div>}
             <p style={{ margin: 0, fontSize: '0.88rem', color: '#4a5568' }}>
-              Elige lo que sale del <Rastrillo /> hacia este puesto. Solo salen armas operativas; la dotación se descuenta del rastrillo.
+              Elige lo que sale del <Rastrillo /> hacia este puesto. Solo salen las armas que se pueden entregar; la dotación se descuenta del rastrillo.
             </p>
 
             <h4 style={{ margin: '4px 0 0', fontSize: '0.95rem', color: 'var(--azul-oscuro)' }}>Armas disponibles</h4>
             {armas == null ? <div className="loading-state">Cargando...</div> : operativas.length === 0 ? (
-              <div className="empty-state" style={{ padding: 12 }}>No hay armas operativas en el rastrillo.</div>
+              <div className="empty-state" style={{ padding: 12 }}>No hay armas que se puedan entregar en el rastrillo.</div>
             ) : (
               <div className="tasks-table-wrapper" style={{ flexShrink: 0, maxHeight: 270, overflowY: 'auto' }}>
                 <table className="tasks-table">
@@ -331,7 +331,7 @@ export function EnviarAPuestoModal({ puesto, onClose, onSaved }: { puesto: Puest
                 </table>
               </div>
             )}
-            {noOperativas > 0 && <small style={{ color: '#718096' }}>{plural(noOperativas, 'arma del rastrillo no está operativa y no aparece', 'armas del rastrillo no están operativas y no aparecen')}.</small>}
+            {noOperativas > 0 && <small style={{ color: '#718096' }}>{plural(noOperativas, 'arma del rastrillo no se puede entregar y no aparece', 'armas del rastrillo no se pueden entregar y no aparecen')}.</small>}
 
             {sel.size > 0 && (
               <>

@@ -5,9 +5,9 @@ import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
-import { asignarPuestos, getPuestosFijos, getSupervisores } from '../../../services/supervision.service';
-import type { PuestoFijo, SupervisorFila } from '../../../types/supervision';
-import SelectorPropio from '../../../components/common/SelectorPropio';
+import { fijarSupervisoresDePuesto, getPersonasSupervisor, getPuestosFijos, getSupervisores } from '../../../services/supervision.service';
+import type { PersonaSupervisor, PuestoFijo, SupervisorFila } from '../../../types/supervision';
+import SelectorSupervisores from '../../../components/operaciones/SelectorSupervisores';
 import SupervisorDetalleModal from './SupervisorDetalleModal';
 import { mensajeErrorSupervision } from './supervisionUi';
 import './supervision.css';
@@ -29,7 +29,7 @@ const POR_DEFECTO = COLUMNAS.map((c) => c.key);
 const zonaDe = (s: SupervisorFila) => [s.provincia, s.ciudad].filter(Boolean).join(' · ');
 
 /**
- * Pestaña «Supervisores»: las personas del padrón con cargo «Supervisor», su zona, si tienen usuario de la app y cuántos puestos
+ * Pestaña «Supervisores»: las personas con cargo «Supervisor» y los guardias elegidos para algún puesto, su zona, si tienen usuario de la app y cuántos puestos
  * fijos atienden; al abrir una se ven y editan sus puestos. Debajo, los puestos que ningún supervisor atiende, con asignación rápida.
  * Los supervisores siguen siendo guardias: pueden estar en horarios y cubrir turnos.
  */
@@ -37,6 +37,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
   const columnPrefs = useColumnPreferences('op-supervision-supervisores', POR_DEFECTO);
   const [supervisores, setSupervisores] = useState<SupervisorFila[]>([]);
   const [puestos, setPuestos] = useState<PuestoFijo[]>([]);
+  const [personas, setPersonas] = useState<PersonaSupervisor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
   const [busqueda, setBusqueda] = useState('');
@@ -44,8 +45,8 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
 
   const cargar = () => {
     setError('');
-    return Promise.all([getSupervisores(), getPuestosFijos()])
-      .then(([l, p]) => { setSupervisores(l.supervisores); setPuestos(p); })
+    return Promise.all([getSupervisores(), getPuestosFijos(), getPersonasSupervisor()])
+      .then(([l, p, x]) => { setSupervisores(l.supervisores); setPuestos(p); setPersonas(x); })
       .catch((err) => setError(mensajeErrorSupervision(err, 'No se pudo cargar la lista de supervisores.')))
       .finally(() => setCargando(false));
   };
@@ -98,22 +99,22 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
       {error && <div className="form-error" style={{ marginBottom: 14 }}>{error}</div>}
       {!cargando && supervisores.length > 0 && (
         <div className='dash-kpis' style={{ marginBottom: 14, borderRadius: 14 }}>
-          <div className='dash-kpi' style={{ ['--kpi' as string]: '#2b6cb0' }}>
+          <div className='dash-kpi' style={{ ['--kpi' as string]: '#1e4fa3' }}>
             <span className='dash-kpi-t'>Supervisores</span>
             <span className='dash-kpi-v'>{supervisores.length}</span>
             <span className='dash-kpi-d'>{conPuestos} con puestos fijos</span>
           </div>
-          <div className='dash-kpi' style={{ ['--kpi' as string]: '#2f855a' }}>
+          <div className='dash-kpi' style={{ ['--kpi' as string]: '#1f7a4d' }}>
             <span className='dash-kpi-t'>Puestos con supervisor</span>
             <span className='dash-kpi-v'>{cubiertos}</span>
             <span className='dash-kpi-d'>de {puestos.length} puestos vigentes hoy</span>
           </div>
-          <button type='button' className='dash-kpi' style={{ ['--kpi' as string]: '#c53030' }} onClick={() => sinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
+          <button type='button' className='dash-kpi' style={{ ['--kpi' as string]: '#c0392b' }} onClick={() => sinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
             <span className='dash-kpi-t'>Puestos sin supervisor</span>
             <span className='dash-kpi-v'>{sinSupervisor.length}</span>
             <span className='dash-kpi-d'>Asígnalos abajo</span>
           </button>
-          <div className='dash-kpi' style={{ ['--kpi' as string]: '#b7791f' }}>
+          <div className='dash-kpi' style={{ ['--kpi' as string]: '#a86b12' }}>
             <span className='dash-kpi-t'>Con usuario de la app</span>
             <span className='dash-kpi-v'>{enlazados}</span>
             <span className='dash-kpi-d'>
@@ -172,7 +173,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
                 {filas.length === 0 && <FilaSinResultados columnas={columnasVisibles.length + 2} mensaje="No hay supervisores que coincidan con los filtros." onLimpiar={hayFiltros ? limpiar : undefined} />}
                 {filas.map((s) => (
                   <tr key={s.id} onClick={() => setAbierto(s.id)} style={{ cursor: 'pointer' }}>
-                    <td style={{ fontWeight: 600 }}>{s.nombre}</td>
+                    <td style={{ fontWeight: 600 }}>{s.nombre}{!s.esSupervisor && <span style={{ fontWeight: 400, color: '#718096' }}> (guardia)</span>}</td>
                     {columnasVisibles.map((k) => <td key={k}>{celda(k, s)}</td>)}
                     <td className="col-acciones" onClick={(e) => e.stopPropagation()}>
                       <button type="button" className="btn-secondary" onClick={() => setAbierto(s.id)}>Abrir</button>
@@ -188,7 +189,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
       {!cargando && (
         <div ref={sinRef} style={{ scrollMarginTop: 80 }}><SinSupervisorPanel
           puestos={sinSupervisor}
-          supervisores={supervisores}
+          personas={personas}
           puedeEditar={puedeEditar}
           onAsignado={(texto) => { onAviso(texto); void cargar(); }}
           onError={setError}
@@ -209,19 +210,21 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
 /** «Puestos sin supervisor»: los puestos de contratos activos que ningún supervisor atiende, con asignación rápida. */
 function SinSupervisorPanel({
   puestos,
-  supervisores,
+  personas,
   puedeEditar,
   onAsignado,
   onError,
 }: {
   puestos: PuestoFijo[];
-  supervisores: SupervisorFila[];
+  personas: PersonaSupervisor[];
   puedeEditar: boolean;
   onAsignado: (texto: string) => void;
   onError: (texto: string) => void;
 }) {
-  const [elegidos, setElegidos] = useState<Record<number, string>>({});
+  const [elegidos, setElegidos] = useState<Record<number, number[]>>({});
   const [ocupado, setOcupado] = useState<number | null>(null);
+  // Lo del Excel que se conserva en cada puesto mientras se elige (si no se tocó, todo).
+  const [textos, setTextos] = useState<Record<number, string[]>>({});
 
   const cf = useColumnFilters<PuestoFijo>(puestos, [
     { key: 'entidad', etiqueta: 'Entidad', tipo: 'valores', getValues: (p) => ({ valor: String(p.entidadId), etiqueta: p.entidad }) },
@@ -231,22 +234,17 @@ function SinSupervisorPanel({
     { key: 'provincia', etiqueta: 'Provincia', tipo: 'valores', getValues: (p) => ({ valor: p.provincia, etiqueta: p.provincia }) },
   ]);
 
-  /** Los supervisores de la misma provincia van primero. */
-  const opcionesPara = (p: PuestoFijo) => {
-    const misma = supervisores.filter((s) => s.provincia === p.provincia);
-    const otras = supervisores.filter((s) => s.provincia !== p.provincia);
-    return { misma, otras };
-  };
-
   const asignar = async (p: PuestoFijo) => {
-    const id = Number(elegidos[p.puestoId]);
-    if (!id) return;
+    const ids = elegidos[p.puestoId] ?? [];
+    const quedan = textos[p.puestoId] ?? p.sinEnlazar;
+    if (!ids.length && quedan.length === p.sinEnlazar.length) return;
     setOcupado(p.puestoId);
     try {
-      const s = supervisores.find((x) => x.id === id);
-      await asignarPuestos(id, [p.puestoId], 'TITULAR');
+      await fijarSupervisoresDePuesto(p.puestoId, ids, quedan);
       setElegidos((e) => { const n = { ...e }; delete n[p.puestoId]; return n; });
-      onAsignado(`«${p.puesto}» ahora lo atiende ${s?.nombre ?? 'el supervisor'}.`);
+      const nombres = ids.map((i) => personas.find((x) => x.id === i)?.nombre).filter(Boolean).join(' y ');
+      onAsignado(nombres ? `«${p.puesto}» ahora lo atiende ${nombres}.` : `Se guardó «${p.puesto}».`);
+      setTextos((x) => { const n = { ...x }; delete n[p.puestoId]; return n; });
     } catch (err) {
       onError(mensajeErrorSupervision(err, 'No se pudo asignar el puesto.'));
     } finally {
@@ -262,7 +260,7 @@ function SinSupervisorPanel({
       ) : (
         <>
           <p style={{ fontSize: '0.82rem', color: '#718096', margin: '0 0 8px' }}>
-            {puedeEditar ? 'Elige quién lo atiende; primero los de su provincia.' : 'Ningún supervisor los atiende.'}
+            {puedeEditar ? 'Elige uno o dos; salen primero los supervisores y después los guardias.' : 'Ningún supervisor los atiende.'}
           </p>
           <ChipsFiltros cf={cf} />
           <div className="tasks-table-wrapper" style={{ maxHeight: 420, overflow: 'auto' }}>
@@ -280,31 +278,32 @@ function SinSupervisorPanel({
               <tbody>
                 {cf.filas.length === 0 && <FilaSinResultados columnas={puedeEditar ? 6 : 5} mensaje="No hay puestos que coincidan con los filtros." onLimpiar={cf.limpiar} />}
                 {cf.filas.map((p) => {
-                  const { misma, otras } = opcionesPara(p);
                   return (
                     <tr key={p.puestoId}>
                       <td>{p.entidad}</td>
                       <td>{p.contrato}</td>
-                      <td style={{ fontWeight: 600 }}>{p.puesto}</td>
+                      <td style={{ fontWeight: 600 }}>
+                        {p.puesto}
+                        {!puedeEditar && p.sinEnlazar.length > 0 && <span style={{ display: 'block', fontWeight: 400, color: '#4a5568', fontSize: '0.78rem' }}>Supervisor según el Excel: {p.sinEnlazar.join(', ')}</span>}
+                      </td>
                       <td>{TIPO_TEXTO[p.tipo]}</td>
                       <td>{p.provincia}</td>
                       {puedeEditar && (
                         <td>
                           <div className="sup-asignar">
                             <div className="sup-asignar-lista">
-                              <SelectorPropio
+                              <SelectorSupervisores
                                 id={`sup-${p.puestoId}`}
-                                value={elegidos[p.puestoId] ?? ''}
+                                value={elegidos[p.puestoId] ?? []}
                                 onChange={(v) => setElegidos((x) => ({ ...x, [p.puestoId]: v }))}
-                                placeholder="Elegir supervisor…"
-                                options={[
-                                  ...misma.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.cedula ? `CI ${s.cedula} · ` : ''}De ${p.provincia} · ${s.puestos} puestos` })),
-                                  ...otras.map((s) => ({ value: String(s.id), label: s.nombre, detalle: `${s.cedula ? `CI ${s.cedula} · ` : ''}${s.provincia ? `${s.provincia} · ` : ''}${s.puestos} puestos` })),
-                                ]}
+                                personas={personas}
+                                provincia={p.provincia}
+                                sinEnlazar={textos[p.puestoId] ?? p.sinEnlazar}
+                                onSinEnlazar={(v) => setTextos((x) => ({ ...x, [p.puestoId]: v }))}
                               />
                             </div>
-                            <button type="button" className="auth-btn" disabled={!elegidos[p.puestoId] || ocupado === p.puestoId} onClick={() => void asignar(p)}>
-                              {ocupado === p.puestoId ? '...' : 'Asignar'}
+                            <button type="button" className="auth-btn" disabled={(!elegidos[p.puestoId]?.length && (textos[p.puestoId] ?? p.sinEnlazar).length === p.sinEnlazar.length) || ocupado === p.puestoId} onClick={() => void asignar(p)}>
+                              {ocupado === p.puestoId ? '...' : elegidos[p.puestoId]?.length ? 'Asignar' : 'Guardar'}
                             </button>
                           </div>
                         </td>

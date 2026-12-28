@@ -22,7 +22,7 @@ export interface PickableColumn {
  *  - Las filas visibles se reordenan arrastrando el asa de tres rayitas (☰);
  *    con teclado, el asa responde a flecha arriba/abajo.
  *  - Columnas fijas (2026-10-20): la principal ya viene fijada y no se suelta; con
- *    la chincheta de otra fila se fija una más (máximo 2 en total) y esa pasa a
+ *    el ícono de fijar de otra fila se fija una más (máximo 2 en total) y esa pasa a
  *    ir pegada a la izquierda. Solo se muestra si la pantalla pasa `pinned`
  *    (viene de useColumnPreferences) y `onApply` recibe la fijada como 2.º argumento.
  */
@@ -85,18 +85,26 @@ export default function ColumnPickerMenu({
       setCoords(null);
       return;
     }
-    const place = () => {
+    const place = (e?: Event) => {
       const btn = btnRef.current;
       const menu = menuRef.current;
       if (!btn || !menu) return;
+      // Desplazar la propia lista no debe recolocar el panel.
+      if (e?.target instanceof Node && menu.contains(e.target)) return;
       const rect = btn.getBoundingClientRect();
       const gap = 4;
-      const spaceBelow = window.innerHeight - rect.bottom - gap - 8;
-      const spaceAbove = rect.top - gap - 8;
-      const openUp = menu.offsetHeight > spaceBelow && spaceAbove > spaceBelow;
-      const maxHeight = Math.max(160, Math.min(480, openUp ? spaceAbove : spaceBelow));
-      const alto = Math.min(menu.offsetHeight, maxHeight);
-      const top = openUp ? Math.max(8, rect.top - gap - alto) : rect.bottom + gap;
+      const lista = menu.querySelector('.cpm-lista');
+      // Alto que pide el panel sin el recorte de la vez anterior; el tope de la lista es el de `.cpm-lista`.
+      const tope = Math.min(320, window.innerHeight / 2);
+      const natural = menu.offsetHeight + (lista ? Math.min(lista.scrollHeight, tope) - lista.clientHeight : 0);
+      const maxHeight = window.innerHeight - 16;
+      const alto = Math.min(natural, maxHeight);
+      // Debajo del botón si cabe; si no, encima; y si no cabe en ninguno, pegado al borde inferior (tapando el botón)
+      // antes que dejar una lista de dos filas.
+      let top = rect.bottom + gap;
+      if (top + alto > window.innerHeight - 8) {
+        top = rect.top - gap - alto >= 8 ? rect.top - gap - alto : Math.max(8, window.innerHeight - 8 - alto);
+      }
       const left = Math.max(8, Math.min(rect.right - menu.offsetWidth, window.innerWidth - menu.offsetWidth - 8));
       setCoords({ top, left, maxHeight });
     };
@@ -129,6 +137,21 @@ export default function ColumnPickerMenu({
       document.removeEventListener('mousedown', onClickOutside);
       document.removeEventListener('keydown', onKey);
     };
+  }, [open]);
+
+  // La rueda sobre la cabecera o el pie del panel mueve la lista, nunca la página de atrás.
+  useEffect(() => {
+    const menu = menuRef.current;
+    if (!open || !menu) return;
+    const onWheel = (e: WheelEvent) => {
+      const lista = menu.querySelector('.cpm-lista');
+      // Dentro de una lista con scroll, el navegador ya la mueve (y `overscroll-behavior` no deja seguir a la página).
+      if (!lista || (lista.contains(e.target as Node) && lista.scrollHeight > lista.clientHeight)) return;
+      e.preventDefault();
+      lista.scrollTop += e.deltaY;
+    };
+    menu.addEventListener('wheel', onWheel, { passive: false });
+    return () => menu.removeEventListener('wheel', onWheel);
   }, [open]);
 
   const toggle = (key: string) => {
@@ -220,7 +243,7 @@ export default function ColumnPickerMenu({
           <div style={{ padding: '10px 12px 6px', fontSize: 12, fontWeight: 700, color: '#2d3748' }}>
             Columnas de la tabla
             <div style={{ fontWeight: 400, fontSize: 11, color: '#718096', marginTop: 2 }}>
-              Arrastra el asa para ordenar.{puedeFijar ? ' Usa el ícono de fijar para que una columna quede quieta al desplazar.' : ''} Se guarda en tu cuenta.
+              Arrastra para ordenar{puedeFijar ? ' · fija con el ícono' : ''}.
             </div>
           </div>
 

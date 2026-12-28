@@ -290,3 +290,12 @@ textarea::-webkit-resizer {
       radial-gradient(farthest-side at 50% 100%, rgba(255, 255, 255, 0.55), rgba(255, 255, 255, 0)) center bottom / 100% 16px no-repeat scroll;
   }
 }
+
+/* ───────────── Ícono con explicación (PistaIcono) ───────────── */
+.pista-icono { display: inline-flex; flex-shrink: 0; vertical-align: middle; border: 0; background: none; padding: 3px; margin: -3px; border-radius: 6px; cursor: help; }
+.pista-icono:focus-visible { outline: 2px solid var(--azul-claro, #3182ce); outline-offset: 1px; }
+.pista-flotante {
+  position: fixed; z-index: 1200; pointer-events: none; box-sizing: border-box; max-width: calc(100vw - 16px);
+  background: #1a202c; color: #fff; font-size: 0.8rem; font-weight: 500; line-height: 1.45; text-align: left; padding: 8px 10px; border-radius: 8px;
+  box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
+}

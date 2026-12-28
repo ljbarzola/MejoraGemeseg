@@ -14,15 +14,17 @@ import {
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
-import { BadRequestException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
 import { memoryStorage } from 'multer';
 import { AuthGuard } from '@nestjs/passport';
 import { SectionPermissionGuard } from '../../common/guards/section-permission.guard';
-import { Section, SectionAny } from '../../common/decorators/section.decorator';
+import { NoSectionCheck, Section, SectionAny } from '../../common/decorators/section.decorator';
 import { PrismaService } from '../../prisma/prisma.service';
 import { ActorInventario, InventarioService } from './inventario.service';
 import { InventarioImportService } from './inventario-import.service';
+import { DotacionService } from './inventario-dotacion.service';
+import { PermissionsService } from '../permissions/permissions.service';
 import {
   ActualizarArmaDto,
   ActualizarArticuloDto,
@@ -43,6 +45,13 @@ import {
   MoverArmaDto,
   RetirarDePuestoDto,
   TenenciasQueryDto,
+  AgregarDotacionDto,
+  EditarDotacionDto,
+  ArmaDeFilaDto,
+  ArmaNuevaDeFilaDto,
+  DeshacerAsignacionDto,
+  DeshacerDevolucionDto,
+  CorregirArmaDeFilaDto
 } from './dto/inventario.dto';
 
 const SECCION = 'OPERACIONES';
@@ -63,6 +72,8 @@ export class InventarioController {
     private readonly service: InventarioService,
     private readonly importador: InventarioImportService,
     private readonly prisma: PrismaService,
+    private readonly dotacion: DotacionService,
+    private readonly permisos: PermissionsService,
   ) {}
 
   private async actor(req: AuthedRequest): Promise<ActorInventario> {
@@ -187,10 +198,98 @@ export class InventarioController {
   @Get('por-contrato-cp')
   @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
   armasPorContratoCP(@Req() req: AuthedRequest, @Query('tipo') tipo?: string, @Query('region') region?: string) {
-    return this.service.armasPorContratoCP(req.user.companyId, {
+    return this.dotacion.armasPorContratoCP(req.user.companyId, {
       tipo: tipo === 'PUBLICA' || tipo === 'PRIVADA' ? tipo : undefined,
       region: ['COSTA', 'SIERRA', 'AMAZONIA', 'INSULAR', 'SIN_REGION'].includes(region ?? '') ? region : undefined,
     });
+  }
+
+  // ── Dotación del contrato: un solo listado que ven y completan Contratación Pública y Operaciones ──
+  /** Para escribir basta el permiso de UNO de los dos módulos (aquí no decide desde dónde se trabaja). */
+  private async actorDotacion(req: AuthedRequest): Promise<ActorInventario> {
+    const puede =
+      (await this.permisos.hasSectionAccess(req.user, 'CONTRATACION_PUBLICA', 'write')) ||
+      (await this.permisos.hasSectionAccess(req.user, SECCION, 'write'));
+    if (!puede) throw new ForbiddenException('No tienes permiso para modificar esto');
+    return this.actor(req);
+  }
+
+  @Get('dotacion')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
+  dotacionDeContrato(@Req() req: AuthedRequest, @Query('contratoId', ParseIntPipe) contratoId: number) {
+    return this.dotacion.deContrato(req.user.companyId, contratoId);
+  }
+
+  @Post('dotacion')
+  @NoSectionCheck()
+  async agregarDotacion(@Req() req: AuthedRequest, @Body() dto: AgregarDotacionDto) {
+    return this.dotacion.agregar(await this.actorDotacion(req), dto);
+  }
+
+  @Patch('dotacion/:id')
+  @NoSectionCheck()
+  async editarDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: EditarDotacionDto) {
+    return this.dotacion.editar(await this.actorDotacion(req), id, dto);
+  }
+
+  /** Quitar una fila sin nada asignado: CP u Operaciones. Con arma asignada, solo Operaciones (el servicio responde 403 a CP). */
+  @Delete('dotacion/:id')
+  @NoSectionCheck()
+  async quitarFilaDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    const actor = await this.actorDotacion(req);
+    return this.dotacion.quitarFila(actor, id, await this.permisos.hasSectionAccess(req.user, SECCION, 'write'));
+  }
+
+  /** Corregir marca, modelo, calibre o caducidad del arma asignada a la fila (CP u Operaciones; queda en el historial del arma). */
+  @Patch('dotacion/:id/arma')
+  @NoSectionCheck()
+  async corregirArmaDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: CorregirArmaDeFilaDto) {
+    return this.dotacion.corregirArma(await this.actorDotacion(req), id, dto);
+  }
+
+  @Post('dotacion/:id/arma')
+  @NoSectionCheck()
+  async elegirArmaDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: ArmaDeFilaDto) {
+    return this.dotacion.elegirArma(await this.actorDotacion(req), id, dto);
+  }
+
+  @Post('dotacion/:id/arma-nueva')
+  @NoSectionCheck()
+  async crearArmaDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: ArmaNuevaDeFilaDto) {
+    return this.dotacion.crearArma(await this.actorDotacion(req), id, dto);
+  }
+
+  /** Devolver un arma al rastrillo es un movimiento físico de la armería: solo Operaciones (Contratación Pública no, aunque escriba). */
+  private async actorRastrillo(req: AuthedRequest): Promise<ActorInventario> {
+    if (!(await this.permisos.hasSectionAccess(req.user, SECCION, 'write')))
+      throw new ForbiddenException('Devolver un arma al rastrillo lo hace Operaciones.');
+    return this.actor(req);
+  }
+
+  @Delete('dotacion/:id/arma')
+  @NoSectionCheck()
+  async quitarArmaDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number) {
+    return this.dotacion.quitarArma(await this.actorRastrillo(req), id);
+  }
+
+  /** Deshacer la asignación recién hecha (quien la hizo, en los 2 minutos siguientes). */
+  @Post('dotacion/:id/deshacer-asignacion')
+  @NoSectionCheck()
+  async deshacerAsignacionDotacion(@Req() req: AuthedRequest, @Param('id', ParseIntPipe) id: number, @Body() dto: DeshacerAsignacionDto) {
+    return this.dotacion.deshacerAsignacion(await this.actorDotacion(req), id, dto.armaId);
+  }
+
+  /** Deshacer una devolución al rastrillo: solo Operaciones. */
+  @Post('dotacion/deshacer-devolucion')
+  @NoSectionCheck()
+  async deshacerDevolucionDotacion(@Req() req: AuthedRequest, @Body() dto: DeshacerDevolucionDto) {
+    return this.dotacion.deshacerDevolucion(await this.actorRastrillo(req), dto);
+  }
+
+  @Get('dotacion/historial')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
+  historialDotacion(@Req() req: AuthedRequest, @Query('contratoId', ParseIntPipe) contratoId: number) {
+    return this.dotacion.historial(req.user.companyId, contratoId);
   }
 
   /** Armas libres en el rastrillo (armería de Gemeseg), para la pestaña Rastrillo de Inventario en Contratación Pública. Solo lectura y pocos datos. */
@@ -198,6 +297,13 @@ export class InventarioController {
   @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
   rastrilloCP(@Req() req: AuthedRequest) {
     return this.service.rastrilloCP(req.user.companyId);
+  }
+
+  /** Material guardado en la armería (municiones, chalecos…) y armas en mantenimiento. Solo lectura. */
+  @Get('rastrillo/material')
+  @SectionAny([SECCION, 'CONTRATACION_PUBLICA'], 'view')
+  materialRastrillo(@Req() req: AuthedRequest) {
+    return this.service.materialRastrillo(req.user.companyId);
   }
 
   @Post('puestos/retirar')

@@ -861,7 +861,26 @@ export default function CotizadorPage() {
     };
   }, [draft.client.name, draft.quoteNumber]);
 
+  // Aceptar una cotización también acepta su oportunidad: se avisa antes.
+  const [porAceptar, setPorAceptar] = useState<{ q: CotQuote; oportunidad: string } | null>(null);
+
   const cambiarEstado = async (q: CotQuote, s: CotStatus) => {
+    if (s === 'aceptada' && q.status !== 'aceptada') {
+      try {
+        const o = (await getCotQuoteOportunidad(q.id)).oportunidad;
+        if (o?.abierta && !o.renovacion) {
+          setPorAceptar({ q, oportunidad: o.titulo || o.cliente.nombre });
+          return;
+        }
+      } catch (e) {
+        showToast(apiError(e, 'No se pudo revisar la oportunidad de la cotización. Intenta de nuevo.'), 'error');
+        return;
+      }
+    }
+    await aplicarEstado(q, s);
+  };
+
+  const aplicarEstado = async (q: CotQuote, s: CotStatus) => {
     try {
       const upd = await changeCotQuoteStatus(q.id, s);
       setQuotes((qs) => qs.map((x) => (x.id === q.id ? upd : x)));
@@ -1515,6 +1534,19 @@ export default function CotizadorPage() {
           confirmLabel="Empezar nueva"
           onConfirm={nuevaCotizacion}
           onCancel={() => setConfirmNueva(false)}
+        />
+      )}
+      {porAceptar && (
+        <ConfirmDialog
+          title="Aceptar la cotización"
+          message={`Al aceptar esta cotización, también se guarda como aceptada la oportunidad «${porAceptar.oportunidad}» ligada.`}
+          confirmLabel="Aceptar"
+          onConfirm={() => {
+            const { q } = porAceptar;
+            setPorAceptar(null);
+            void aplicarEstado(q, 'aceptada');
+          }}
+          onCancel={() => setPorAceptar(null)}
         />
       )}
       {preguntaMonto && (

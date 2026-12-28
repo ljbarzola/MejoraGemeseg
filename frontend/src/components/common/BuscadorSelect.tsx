@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 
 export interface OpcionBuscador {
   value: number | string;
@@ -6,6 +6,8 @@ export interface OpcionBuscador {
   label: string;
   /** Línea pequeña debajo: contexto que ayuda a distinguir opciones parecidas. */
   detalle?: string;
+  /** Encabezado bajo el que sale (las opciones de un mismo grupo deben venir seguidas). */
+  grupo?: string;
 }
 
 interface Props {
@@ -99,10 +101,13 @@ export default function BuscadorSelect({ value, options, onChange, placeholder =
           {options.length === 0 && <div style={{ padding: '10px 12px', color: '#718096', fontSize: 13 }}>{sinOpciones}</div>}
           {options.length > 0 && visibles.length === 0 && <div style={{ padding: '10px 12px', color: '#718096', fontSize: 13 }}>Nada coincide con «{q}».</div>}
           {visibles.map((o, i) => (
-            <button key={o.value} type="button" className="cot-link" style={filaStyle(i === activo || o.value === value)} onMouseEnter={() => setActivo(i)} onClick={() => elegir(o.value)}>
-              <span style={{ display: 'block', fontSize: 14 }}>{o.label}</span>
-              {o.detalle && <span style={{ display: 'block', fontSize: 12, color: '#718096' }}>{o.detalle}</span>}
-            </button>
+            <Fragment key={o.value}>
+              {o.grupo && o.grupo !== visibles[i - 1]?.grupo && <div style={{ padding: '7px 12px 4px', fontSize: 11, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#4a5568', background: '#f7fafc' }}>{o.grupo}</div>}
+              <button type="button" className="cot-link" style={filaStyle(i === activo || o.value === value)} onMouseEnter={() => setActivo(i)} onClick={() => elegir(o.value)}>
+                <span style={{ display: 'block', fontSize: 14 }}>{o.label}</span>
+                {o.detalle && <span style={{ display: 'block', fontSize: 12, color: '#718096' }}>{o.detalle}</span>}
+              </button>
+            </Fragment>
           ))}
         </div>
       )}

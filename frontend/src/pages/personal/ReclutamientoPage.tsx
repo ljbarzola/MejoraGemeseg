@@ -303,24 +303,16 @@ function ReassignAdicionalControl({
         value={selected}
         onChange={(e) => setSelected(e.target.value)}
         disabled={saving}
-        style={{ fontSize: '0.75rem', padding: '5px 6px', border: '1px solid #e2e8f0', borderRadius: '6px', maxWidth: '180px' }}
+        className="cand-mini-select"
+        aria-label="Documento que es en realidad"
       >
         <option value="">Es el documento...</option>
         {faltantes.map((req) => (
           <option key={req.nombre} value={req.nombre}>{req.nombre}</option>
         ))}
       </select>
-      <button
-        type="button"
-        disabled={!selected || saving}
-        onClick={handleAssign}
-        style={{
-          padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', border: 'none',
-          background: '#3182ce', color: 'white', whiteSpace: 'nowrap',
-          cursor: !selected || saving ? 'default' : 'pointer', opacity: !selected || saving ? 0.5 : 1,
-        }}
-      >
-        {saving ? '⏳' : 'Asignar'}
+      <button type="button" className="cand-mini cand-mini--prim" disabled={!selected || saving} onClick={handleAssign}>
+        {saving ? 'Asignando...' : 'Asignar'}
       </button>
       {error && <span style={{ fontSize: '0.72rem', color: '#c53030' }}>{error}</span>}
     </div>
@@ -1673,7 +1665,7 @@ export default function ReclutamientoPage() {
       {/* MODAL DETALLE CANDIDATO */}
       {selectedCandidate && (
         <div className="modal-overlay" onClick={intentarCerrarCandidato}>
-          <div className="modal" style={{ maxWidth: '720px' }} onClick={(e) => e.stopPropagation()}>
+          <div className="modal cand-expediente" onClick={(e) => e.stopPropagation()}>
             <div className="modal-header">
               <div>
                 <h3>Expediente de {selectedCandidate.nombre}</h3>
@@ -1743,13 +1735,9 @@ export default function ReclutamientoPage() {
                       type="button"
                       onClick={() => openAnalisisModal(undefined)}
                       title="La IA identifica qué documento está en cada página, para que las revises y confirmes su separación"
-                      style={{
-                        display: 'inline-flex', alignItems: 'center', gap: '5px',
-                        padding: '6px 12px', borderRadius: '6px', fontSize: '0.78rem', fontWeight: 600,
-                        border: '1px solid #d6bcfa', background: '#fff', color: '#6b46c1', cursor: 'pointer',
-                      }}
+                      className="cand-mini cand-mini--ia"
                     >
-                      <Sparkles size={13} /> Analizar con IA
+                      <Sparkles size={14} /> Analizar con IA
                     </button>
                   )}
                 </div>
@@ -1757,7 +1745,7 @@ export default function ReclutamientoPage() {
 
               <div className="candidate-modal-grid">
                 {/* FICHA DE IDENTIDAD + COMPLETITUD */}
-                <div style={{ padding: '14px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', height: 'fit-content', minWidth: 0 }}>
+                <div className="cand-ficha" style={{ padding: '16px', background: '#f8fafc', borderRadius: '12px', border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: '12px', height: 'fit-content', minWidth: 0 }}>
                   <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '6px' }}>
                     <div style={{ fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' }}>Datos del Postulante</div>
                     {canWrite('RRHH') && !editingDatos && selectedCandidate.camposRequeridos?.length > 0 && (
@@ -1862,14 +1850,10 @@ export default function ReclutamientoPage() {
                           type="button"
                           onClick={() => setShowRevisionModal(true)}
                           title="Revisa si cada archivo subido es el documento que se pidió, y dice qué es cada adicional"
-                          style={{
-                            marginLeft: 'auto',
-                            display: 'inline-flex', alignItems: 'center', gap: '5px',
-                            padding: '4px 10px', borderRadius: '6px', fontSize: '0.75rem', fontWeight: 600,
-                            border: '1px solid #d6bcfa', background: '#faf5ff', color: '#6b46c1', cursor: 'pointer',
-                          }}
+                          className="cand-mini cand-mini--ia"
+                          style={{ marginLeft: 'auto' }}
                         >
-                          <Sparkles size={12} /> Revisar con IA
+                          <Sparkles size={14} /> Revisar con IA
                         </button>
                       )
                     )}
@@ -1883,10 +1867,11 @@ export default function ReclutamientoPage() {
                     <p style={{ fontSize: '0.8rem', color: '#718096', margin: 0 }}>Esta vacante no pide documentos.</p>
                   ) : (
                     <div style={{ display: 'flex', flexDirection: 'column', gap: '6px' }}>
-                      <div style={{ display: esCelular ? 'none' : 'grid', gridTemplateColumns: '1fr 84px 120px', gap: '10px', padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
+                      <div className={canWrite('RRHH') ? 'cand-doc-fila' : 'cand-doc-fila cand-doc-fila--sin-acciones'} style={{ display: esCelular ? 'none' : undefined, padding: '0 12px', fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.04em', color: '#a0aec0' }}>
                         <span>Archivo</span>
                         <span>Subido</span>
                         <span>Revisión</span>
+                        {canWrite('RRHH') && <span />}
                       </div>
                       {selectedCandidate.archivosRequeridos.map((req) => {
                         const slot = selectedCandidate.slots?.find((s) => s.nombre === req.nombre);
@@ -1906,8 +1891,8 @@ export default function ReclutamientoPage() {
                         const esObligatorio = req.obligatorio !== false;
                         return (
                           <div key={req.nombre} style={{ padding: '10px 12px', background: '#fff', borderRadius: '8px', border: '1px solid #e2e8f0' }}>
-                            <div style={{ display: 'grid', gridTemplateColumns: esCelular ? 'auto 1fr' : '1fr 84px 120px', gap: '10px', alignItems: 'center' }}>
-                              <div style={{ minWidth: 0, ...(esCelular ? { gridColumn: '1 / -1' } : {}) }}>
+                            <div className={canWrite('RRHH') ? 'cand-doc-fila' : 'cand-doc-fila cand-doc-fila--sin-acciones'}>
+                              <div className="cand-doc-nombre" style={{ minWidth: 0 }}>
                                 <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>
                                   {req.nombre}
                                   {esObligatorio && <span style={{ color: '#c53030', marginLeft: '3px' }}>*</span>}
@@ -1954,6 +1939,16 @@ export default function ReclutamientoPage() {
                                   <span style={{ color: '#cbd5e0', fontSize: '0.76rem' }}>—</span>
                                 )}
                               </div>
+                              {canWrite('RRHH') && file && (
+                                <div className="cand-doc-acciones">
+                                  <button type="button" className="cand-mini cand-mini--validar" disabled={busy} onClick={() => sendReview(file.id, file.name, 'APROBADO')}>
+                                    <Check size={14} /> Validar
+                                  </button>
+                                  <button type="button" className="cand-mini cand-mini--rechazar" disabled={busy} onClick={() => setRejectTarget({ driveFileId: file.id, label: req.nombre, fileName: file.name })}>
+                                    <X size={14} /> Rechazar
+                                  </button>
+                                </div>
+                              )}
                             </div>
                             {file && !extensionValida && (
                               <div style={{ display: 'flex', alignItems: 'center', gap: '4px', fontSize: '0.75rem', color: '#c05621', marginTop: '6px' }}>
@@ -1969,24 +1964,6 @@ export default function ReclutamientoPage() {
                                 {revisionReq.notas ? ` — ${revisionReq.notas}` : ''}
                               </div>
                             )}
-                            {file && canWrite('RRHH') && (
-                              <div style={{ display: 'flex', gap: '6px', marginTop: '8px' }}>
-                                <button
-                                  disabled={busy}
-                                  onClick={() => sendReview(file.id, file.name, 'APROBADO')}
-                                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', border: 'none', background: '#276749', color: 'white', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}
-                                >
-                                  <Check size={13} /> Validar
-                                </button>
-                                <button
-                                  disabled={busy}
-                                  onClick={() => setRejectTarget({ driveFileId: file.id, label: req.nombre, fileName: file.name })}
-                                  style={{ display: 'flex', alignItems: 'center', gap: '4px', padding: '5px 10px', borderRadius: '6px', fontSize: '0.75rem', border: 'none', background: '#c53030', color: 'white', cursor: busy ? 'default' : 'pointer', opacity: busy ? 0.6 : 1 }}
-                                >
-                                  <X size={13} /> Rechazar
-                                </button>
-                              </div>
-                            )}
                           </div>
                         );
                       })}
@@ -1996,7 +1973,7 @@ export default function ReclutamientoPage() {
                   {selectedCandidate.archivosAdicionales?.length > 0 && (
                     <div style={{ marginTop: '20px' }}>
                       <h4 style={{ margin: '0 0 6px', display: 'flex', alignItems: 'center', gap: '6px', fontSize: '0.85rem', fontWeight: 700, color: '#b7791f' }}>
-                        <AlertTriangle size={15} /> Archivos Adicionales ({selectedCandidate.archivosAdicionales.length})
+                        <AlertTriangle size={15} /> Archivos adicionales ({selectedCandidate.archivosAdicionales.length})
                       </h4>
                       <p style={{ fontSize: '0.78rem', color: '#718096', margin: '0 0 10px' }}>
                         El postulante subió estos archivos pero no coinciden con ningún documento requerido. Si alguno es en realidad uno de los que falta (ej. la cédula subida por error como adicional), asígnalo abajo.
@@ -2029,14 +2006,9 @@ export default function ReclutamientoPage() {
                                     type="button"
                                     onClick={() => openAnalisisModal(file.id)}
                                     title="Revisar con IA si este archivo contiene más de un documento"
-                                    style={{
-                                      display: 'inline-flex', alignItems: 'center', gap: '4px',
-                                      padding: '3px 8px', borderRadius: '6px', fontSize: '0.72rem', fontWeight: 600,
-                                      border: '1px solid #d6bcfa', background: '#faf5ff', color: '#6b46c1', cursor: 'pointer',
-                                      whiteSpace: 'nowrap',
-                                    }}
+                                    className="cand-mini cand-mini--ia"
                                   >
-                                    <Sparkles size={11} /> Analizar con IA
+                                    <Sparkles size={14} /> Analizar con IA
                                   </button>
                                 )}
                               </div>
@@ -2056,40 +2028,42 @@ export default function ReclutamientoPage() {
               </div>
             </div>
 
-            <div className="modal-actions cand-acciones">
+            {/* Pie en una línea: a la izquierda los enlaces a la carpeta; a la derecha Cerrar, Descartar y la acción principal. */}
+            <div className="modal-actions cand-pie">
+              <button
+                type="button"
+                onClick={() => window.open(selectedCandidate.folderUrl, '_blank', 'noopener')}
+                className="cand-pie-btn cand-pie-enlace"
+                title="Abrir la carpeta del postulante en Drive"
+              >
+                <FolderOpen size={16} /> <span>Ver carpeta<span className="cand-pie-largo"> en Drive</span></span>
+              </button>
+              <CopyLinkButton
+                url={selectedCandidate.folderUrl}
+                title="Copiar enlace de la carpeta"
+                etiqueta="Copiar enlace"
+                size={16}
+                className="cand-pie-btn cand-pie-enlace"
+                classNameCopiado="cand-pie-copiado"
+              />
+              <button type="button" onClick={intentarCerrarCandidato} className="cand-pie-btn cand-pie-sec cand-pie-cerrar">
+                Cerrar
+              </button>
               {canWrite('RRHH') && !descartados[selectedCandidate.id] && (
-                <button
-                  onClick={handleContratar}
-                  disabled={contratando}
-                  className="btn-secondary cand-contratar"
-                  style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}
-                >
-                  <UserCheck size={16} /> {contratando ? 'Contratando...' : 'Marcar como Contratado'}
+                <button type="button" className="cand-pie-btn cand-pie-peligro" onClick={() => { setErrorDescarte(''); setPidiendoMotivoDescarte(true); }}>
+                  <UserX size={16} /> <span>Descartar<span className="cand-pie-largo"> candidato</span></span>
                 </button>
               )}
               {canWrite('RRHH') && !descartados[selectedCandidate.id] && (
-                <button type="button" className="btn-secondary cand-descartar" onClick={() => { setErrorDescarte(''); setPidiendoMotivoDescarte(true); }} style={{ color: '#c53030' }}>
-                  <UserX size={16} /> Descartar candidato
+                <button type="button" onClick={handleContratar} disabled={contratando} className="cand-pie-btn cand-pie-prim">
+                  <UserCheck size={16} /> {contratando ? 'Contratando...' : 'Marcar como contratado'}
                 </button>
               )}
               {canWrite('RRHH') && descartados[selectedCandidate.id] && (
-                <button type="button" className="btn-secondary cand-contratar" onClick={() => void reactivar(selectedCandidate)} disabled={guardandoDescarte} style={{ display: 'flex', alignItems: 'center', gap: '6px', marginRight: 'auto' }}>
+                <button type="button" className="cand-pie-btn cand-pie-prim" onClick={() => void reactivar(selectedCandidate)} disabled={guardandoDescarte}>
                   <RotateCcw size={16} /> {guardandoDescarte ? 'Reactivando...' : 'Reactivar candidato'}
                 </button>
               )}
-              <button onClick={intentarCerrarCandidato} className="btn-secondary">
-                Cerrar
-              </button>
-              <div className="cand-carpeta">
-                <button
-                  onClick={() => window.open(selectedCandidate.folderUrl, '_blank')}
-                  className="auth-btn"
-                  style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', gap: '8px' }}
-                >
-                  <FolderOpen size={16} /> Ver carpeta en Drive
-                </button>
-                <CopyLinkButton url={selectedCandidate.folderUrl} title="Copiar enlace de la carpeta" etiqueta="Copiar enlace" />
-              </div>
             </div>
           </div>
         </div>

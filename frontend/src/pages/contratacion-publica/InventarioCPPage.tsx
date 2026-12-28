@@ -2,7 +2,6 @@ import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
-import PuestosTab from '../operaciones/inventario/PuestosTab';
 import RastrilloTab from '../operaciones/inventario/RastrilloTab';
 import { TabInventario } from './informe/TabInventario';
 import './informe/informePortada.css';
@@ -10,21 +9,19 @@ import type { NavCP } from './informe/informeComun';
 import FiltroTipoEntidad from '../../components/common/FiltroTipoEntidad';
 import { useTipoEntidad } from '../../hooks/useTipoEntidad';
 
-// Inventario de Operaciones visto desde Contratación Pública (2026-12-17): «Por contrato» (lo entregado en cada puesto) y «Rastrillo»
-// (lo libre en la armería de Gemeseg, 2026-12-18), con los mismos componentes que Operaciones, pero solo para mirar. Una sola área
-// (Operaciones) mueve las armas, así nadie se pisa. Los endpoints son los del inventario de Operaciones; el servidor deja pasar a
-// quien tenga la sección de Contratación Pública.
+// Inventario de Operaciones visto desde Contratación Pública (2026-12-17): las armas y la dotación de cada contrato y el «Rastrillo»
+// (lo guardado en la armería de Gemeseg, 2026-12-18). Solo para mirar: una sola área (Operaciones) mueve las armas, así nadie se
+// pisa. Los endpoints son los del inventario de Operaciones; el servidor deja pasar a quien tenga la sección de Contratación Pública.
+// La pestaña «Por contrato» se unió a «Armas por clase y tipo» (2026-12-28): eran casi lo mismo.
 
-type Pestana = 'resumen' | 'contratos' | 'rastrillo';
+type Pestana = 'resumen' | 'rastrillo';
 
 const PESTANAS: PageTab<Pestana>[] = [
-  { key: 'resumen', label: 'Armas por clase y tipo', title: 'Cuántas armas hay de cada clase (letal, traumática…) y de cada tipo (pistola, revólver, escopeta), por contrato' },
-  { key: 'contratos', label: 'Por contrato', title: 'Cada contrato con sus puestos y lo que tiene cada uno' },
-  { key: 'rastrillo', label: 'Rastrillo', title: 'Armas libres en la armería de Gemeseg, listas para entregar' },
+  { key: 'resumen', label: 'Armas por clase y tipo', title: 'Cuántas armas hay de cada clase (letal, traumática…) y de cada tipo (pistola, revólver, escopeta), y qué tiene cada contrato' },
+  { key: 'rastrillo', label: 'Rastrillo', title: 'Armas libres y material guardado en la armería de Gemeseg' },
 ];
 
 const sinAccion = () => undefined;
-const rutaContratoCP = (id: number) => `/contratacion-publica/contratos/${id}`;
 
 export default function InventarioCPPage() {
   const navigate = useNavigate();
@@ -35,17 +32,11 @@ export default function InventarioCPPage() {
 
   return (
     <div className="page-container" data-op-pagina="">
-      <PageHeader eyebrow="Contratación Pública" title="Inventario" description="Armas y dotación entregadas en cada puesto y armas libres en el rastrillo (la armería de Gemeseg). Solo para ver: Operaciones lo actualiza." />
+      <PageHeader eyebrow="Contratación Pública" title="Inventario" description="Armas y dotación entregadas en cada puesto y lo guardado en el rastrillo (la armería de Gemeseg). La dotación de cada contrato se ve y se completa en «Ver listado»." />
       <PageTabs tabs={PESTANAS} value={pestana} onChange={setPestana} label="Secciones del inventario" />
-      {/* «Por contrato» tiene el selector en su barra de filtros; el rastrillo (armería) no es de ninguna entidad. */}
+      {/* El rastrillo (armería) no es de ninguna entidad. */}
       {pestana === 'resumen' && <div style={{ marginBottom: 12 }}><FiltroTipoEntidad value={tipo} onChange={setTipo} /></div>}
-      {pestana === 'resumen' ? (
-        <TabInventario nav={nav} />
-      ) : pestana === 'contratos' ? (
-        <PuestosTab puedeEscribir={false} recarga={0} onAviso={sinAccion} onCambio={sinAccion} onMovimiento={sinAccion} rutaContrato={rutaContratoCP} />
-      ) : (
-        <RastrilloTab />
-      )}
+      {pestana === 'resumen' ? <TabInventario nav={nav} completo /> : <RastrilloTab />}
     </div>
   );
 }

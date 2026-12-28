@@ -139,7 +139,8 @@ export default function RowActionsMenu({
             border: '1px solid #e2e8f0',
             borderRadius: 10,
             boxShadow: '0 10px 30px rgba(0,0,0,0.12)',
-            zIndex: 1000,
+            // Por encima de las ventanas (1100-1200): el menú también se abre desde tablas dentro de un modal.
+            zIndex: 1300,
             padding: '4px',
             visibility: coords ? 'visible' : 'hidden',
           }}

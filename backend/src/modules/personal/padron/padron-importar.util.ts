@@ -282,16 +282,16 @@ export function leerEstadoCivil(valor: unknown): string | null | 'ambiguo' {
 /** Palabras que no distinguen a una entidad de otra. */
 const RELLENO_ENTIDAD = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'ejemplo', 's', 'a', 'sa', 'cia', 'ltda', 'sas', 'ep']);
 /** Una sola de estas palabras no alcanza para saber de qué entidad se habla. */
-const GENERICAS_ENTIDAD = new Set(['hospital', 'clinica', 'colegio', 'escuela', 'unidad', 'educativa', 'universidad', 'instituto', 'ministerio', 'gad', 'municipio', 'agencia', 'centro', 'banco', 'empresa', 'cooperativa', 'fundacion', 'corporacion', 'edificio', 'conjunto', 'general']);
+export const GENERICAS_ENTIDAD = new Set(['hospital', 'clinica', 'colegio', 'escuela', 'unidad', 'educativa', 'universidad', 'instituto', 'ministerio', 'gad', 'municipio', 'agencia', 'centro', 'banco', 'empresa', 'cooperativa', 'fundacion', 'corporacion', 'edificio', 'conjunto', 'general']);
 
-function palabrasEntidad(nombre: string): string[] {
+export function palabrasEntidad(nombre: string): string[] {
   const n = String(nombre ?? '').trim();
   const sinProvincia = provinciaDeNombreEntidad(n) ? n.split('-').slice(1).join('-') : n;
   return normalizar(sinProvincia).split(' ').filter((p) => p && !RELLENO_ENTIDAD.has(p));
 }
 
 /** Iguales, o con una sola letra distinta en palabras largas (una errata o el plural). */
-function mismaPalabra(a: string, b: string): boolean {
+export function mismaPalabra(a: string, b: string): boolean {
   if (a === b) return true;
   if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1 || /\d/.test(a + b)) return false;
   let i = 0;

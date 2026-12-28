@@ -125,7 +125,7 @@ export default function ResolverConflictosSeparacionModal({ conflictos, folderId
   if (!actual) return null;
 
   return (
-    <div className="modal-overlay" onClick={onCancel} style={{ zIndex: 70 }}>
+    <div className="modal-overlay" onClick={onCancel} style={{ zIndex: 1060 }}>
       <div className="modal" onClick={(e) => e.stopPropagation()} style={{ maxWidth: '760px', width: '95vw' }}>
         <div className="modal-header">
           <div>
@@ -177,11 +177,12 @@ export default function ResolverConflictosSeparacionModal({ conflictos, folderId
           </div>
         </div>
 
-        <div className="modal-footer" style={{ justifyContent: 'flex-end', gap: '8px' }}>
-          <button className="btn-secondary" onClick={() => elegir('mantener')} disabled={enviando}>
+        {/* Pie estándar con relleno (antes `modal-footer`, clase sin estilos: los botones quedaban pegados al borde). */}
+        <div className="modal-actions cand-pie">
+          <button type="button" className="cand-pie-btn cand-pie-sec cand-pie-cerrar" onClick={() => elegir('mantener')} disabled={enviando}>
             Mantener el anterior
           </button>
-          <button className="auth-btn" onClick={() => elegir('reemplazar')} disabled={enviando}>
+          <button type="button" className="cand-pie-btn cand-pie-prim" onClick={() => elegir('reemplazar')} disabled={enviando}>
             {enviando && esUltimo ? 'Separando…' : 'Reemplazar'}
           </button>
         </div>

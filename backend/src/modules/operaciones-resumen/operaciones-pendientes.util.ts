@@ -81,7 +81,7 @@ export function lineasDelResumen(p: PendientesOperaciones): string[] {
   agregar(p.bitacorasSinSubir, (t) => `${plural(t.total, 'puesto', 'puestos')} con bitácoras sin subir esta semana`);
   agregar(p.permisosDeArmas, (t) => `${plural(t.total, 'arma', 'armas')} con permiso vencido o por vencer`);
   agregar(p.inventarioBajoMinimo, (t) => `${plural(t.total, 'artículo', 'artículos')} de inventario en el mínimo o debajo`);
-  if (p.armasNoOperativas) agregar(p.armasNoOperativas, (t) => `${plural(t.total, 'arma no operativa', 'armas no operativas')}`);
+  if (p.armasNoOperativas) agregar(p.armasNoOperativas, (t) => `${plural(t.total, 'arma que no se puede entregar', 'armas que no se pueden entregar')}`);
   if (p.inspeccionesPendientes) agregar(p.inspeccionesPendientes, (t) => `${plural(t.total, 'arma', 'armas')} sin inspección en el plazo`);
   if (p.armasEnContratosTerminados) agregar(p.armasEnContratosTerminados, (t) => `${plural(t.total, 'puesto', 'puestos')} de contratos terminados con armas o material por retirar`);
   if (p.articulosPorCaducar) agregar(p.articulosPorCaducar, (t) => `${plural(t.total, 'unidad', 'unidades')} con caducidad vencida o por vencer en 90 días`);

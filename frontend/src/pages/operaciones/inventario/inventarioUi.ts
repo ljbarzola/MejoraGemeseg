@@ -1,5 +1,5 @@
 import { fechaCorta } from '../../../utils/bitacoras';
-import type { EstadoArma, EstadoMantenimiento, EstadoPermiso, ResultadoMantenimiento, EstadoStock, TipoMovimiento } from '../../../types/inventario';
+import type { EstadoArma, EstadoMantenimiento, EstadoPermiso, ResultadoMantenimiento, EstadoStock, TipoMovimiento, SituacionMantenimiento } from '../../../types/inventario';
 
 // Colores de las insignias del inventario, en un solo sitio para que todas las pestañas se vean igual.
 export const COLOR_STOCK: Record<EstadoStock, { bg: string; fg: string }> = {
@@ -21,6 +21,20 @@ export const COLOR_PERMISO: Record<EstadoPermiso, { bg: string; fg: string }> = 
   POR_VENCER: { bg: '#feebc8', fg: '#c05621' },
   VENCIDO: { bg: '#fed7d7', fg: '#c53030' },
   SIN_PERMISO: { bg: '#e2e8f0', fg: '#4a5568' },
+};
+
+/** «Vigente», «Vence en N días» (90 o menos), «Vencido» o «Sin fecha». */
+export function textoPermiso(permiso: EstadoPermiso, dias: number | null | undefined): string {
+  if (permiso === 'POR_VENCER') return dias == null ? 'Por vencer' : dias <= 0 ? 'Vence hoy' : `Vence en ${dias} ${dias === 1 ? 'día' : 'días'}`;
+  return permiso === 'VENCIDO' ? 'Vencido' : permiso === 'VIGENTE' ? 'Vigente' : 'Sin fecha';
+}
+
+export const COLOR_SITUACION: Record<SituacionMantenimiento, { bg: string; fg: string }> = {
+  EN_MANTENIMIENTO: { bg: '#feebc8', fg: '#9c4221' },
+  NO_APTA: { bg: '#fed7d7', fg: '#c53030' },
+  VENCIDO: { bg: '#fed7d7', fg: '#c53030' },
+  AL_DIA: { bg: '#c6f6d5', fg: '#276749' },
+  SIN_DATO: { bg: '#e2e8f0', fg: '#2d3748' },
 };
 
 /** Mismos colores que la vigencia del permiso: verde al día, naranja por vencer, rojo vencido. */

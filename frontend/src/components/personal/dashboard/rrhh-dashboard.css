@@ -125,7 +125,8 @@
 .rd-vacio-txt { margin: 0; font-size: 0.84rem; color: var(--v-suave); }
 
 /* KPI de rotación: cifra y variación en la misma línea */
-.rd-kpi-rot { display: inline-flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+/* Debajo una de otra: la cifra va a la izquierda de su texto y no puede ensancharse. */
+.rd-kpi-rot { display: inline-flex; flex-direction: column; align-items: center; gap: 0; max-width: 96px; }
 .rd-var { font-size: 0.76rem; font-weight: 700; white-space: nowrap; }
 .rd-var--sube { color: #c53030; }
 .rd-var--baja { color: #2f855a; }
@@ -297,3 +298,10 @@
 }
 /* Las líneas de detalle de las cifras pueden ocupar dos renglones (dicen sobre qué base se calcula cada una). */
 .rd-kpis6 .dash-kpi-d { white-space: normal; line-height: 1.25; }
+
+.rd-kpi-rot > * { font-size: 11px; font-weight: 600; white-space: normal; line-height: 1.2; }
+/* Cinco cifras, la última con título largo: 3 y 2 para que el texto respire. */
+@media (max-width: 1699px) {
+  .dash-kpis.rd-kpis { display: flex; flex-wrap: wrap; }
+  .dash-kpis.rd-kpis > .dash-kpi { flex: 1 1 300px; }
+}

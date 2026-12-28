@@ -183,8 +183,22 @@ export function permiteSinFila(section: string): boolean {
  * dado en Permisos usuarios. Ver sigue abierto para no dejar fuera de golpe a quien hoy trabaja
  * sin fila. Como los contratos aceptan cualquiera de las dos (@SectionAny), las dos van cerradas:
  * si solo una lo estuviera, la otra seguiría abriendo la escritura.
+ *
+ * Recursos Humanos entra en la lista el 2026-12-28: guarda datos del personal y desde «Entidades y
+ * Requisitos» también se corrigen las entidades del catálogo, así que escribir exige que alguien lo
+ * haya marcado. El administrador de la empresa no lo pierde (ver SECCIONES_ADMIN_ESCRIBE_SIN_FILA).
  */
-export const SECCIONES_SOLO_VER_SIN_FILA: string[] = ['CONTRATACION_PUBLICA', 'OPERACIONES', 'CUSTODIAS'];
+export const SECCIONES_SOLO_VER_SIN_FILA: string[] = ['CONTRATACION_PUBLICA', 'OPERACIONES', 'CUSTODIAS', 'RRHH'];
+
+/** Secciones «solo ver sin fila» donde el ADMINISTRADOR de la empresa sí escribe aunque no tenga fila. */
+export const SECCIONES_ADMIN_ESCRIBE_SIN_FILA: string[] = ['RRHH'];
+
+export function esAdminQueEscribeSinFila(
+  user: { role: string; companyId?: number | null },
+  section: string,
+): boolean {
+  return user.role === 'ADMIN' && !!user.companyId && SECCIONES_ADMIN_ESCRIBE_SIN_FILA.includes(section);
+}
 
 /**
  * ¿Una sección «fija para todos» deja ESCRIBIR sin fila de permiso? Fija significa «la ve todo el
@@ -325,7 +339,9 @@ export class PermissionsService implements OnModuleInit {
     const perm = perms.find((p) => p.section === section);
     if (!perm) {
       if (empleadoSinFilaEnSeccionBase(user, section)) return false;
-      return access === 'write' ? permiteEscribirSinFila(section) : permiteSinFila(section);
+      return access === 'write'
+        ? permiteEscribirSinFila(section) || esAdminQueEscribeSinFila(user, section)
+        : permiteSinFila(section);
     }
 
     return access === 'write' ? perm.canWrite : perm.canView;
@@ -503,6 +519,7 @@ export class PermissionsService implements OnModuleInit {
       where: { companyId, isActive: true },
       select: {
         id: true,
+        role: true,
         permissions: { where: { section }, select: { canWrite: true } },
       },
     });
@@ -510,7 +527,9 @@ export class PermissionsService implements OnModuleInit {
       .filter(
         (u) =>
           sinRestriccion ||
-          (u.permissions.length === 0 ? permiteEscribirSinFila(section) : u.permissions[0].canWrite),
+          (u.permissions.length === 0
+            ? permiteEscribirSinFila(section) || esAdminQueEscribeSinFila({ role: u.role, companyId }, section)
+            : u.permissions[0].canWrite),
       )
       .map((u) => u.id);
   }
@@ -790,6 +809,7 @@ export class PermissionsService implements OnModuleInit {
     }
     // En las de «solo ver sin fila», sin fila = ve pero no escribe (el frontend toma la fila como final).
     for (const section of SECCIONES_SOLO_VER_SIN_FILA) {
+      if (role && esAdminQueEscribeSinFila({ role, companyId }, section)) continue;
       if (!userPerms.some((p) => p.section === section)) {
         userPerms.push({ section, canView: true, canWrite: false });
       }

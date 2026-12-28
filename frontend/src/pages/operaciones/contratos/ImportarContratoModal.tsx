@@ -2,6 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
 import { api } from '../../../services/auth.service';
 import SelectorPropio from '../../../components/common/SelectorPropio';
+import { useSinHistoricas } from '../../../components/entidades/useSinHistoricas';
 import { createEntidadPublica, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
 import type { CPEntidadPublica } from '../../../types/contratacion-publica';
 import DateInput from '../../../components/common/DateInput';
@@ -69,6 +70,7 @@ export default function ImportarContratoModal({
   const [marcados, setMarcados] = useState<Record<number, TipoTurno | null>>({});
 
   const [entidadId, setEntidadId] = useState('');
+  const { visibles: entidadesVisibles, casilla: casillaInactivas } = useSinHistoricas(entidades, entidadId);
   const [numero, setNumero] = useState('');
   const [objeto, setObjeto] = useState('');
   const [referencia, setReferencia] = useState('');
@@ -320,7 +322,8 @@ export default function ImportarContratoModal({
                   <h4 style={{ margin: '4px 0 6px', fontSize: '0.9rem' }}>2. Datos del contrato</h4>
                   <div className="form-group">
                     <label>Entidad pública *</label>
-                    <SelectorPropio value={entidadId} onChange={setEntidadId} vacio="Elegir entidad" placeholder="Elegir entidad" options={entidades.map((e) => ({ value: String(e.id), label: e.nombre }))} />
+                    <SelectorPropio value={entidadId} onChange={setEntidadId} vacio="Elegir entidad" placeholder="Elegir entidad" options={entidadesVisibles.map((e) => ({ value: String(e.id), label: e.nombre }))} />
+                    {casillaInactivas}
                     {errorEntidades && (
                       <div className="form-error" role="alert" style={{ marginTop: 6, display: 'flex', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                         <span>No se pudieron cargar las entidades. Reintenta.</span>

@@ -30,6 +30,7 @@ import {
   renovarDesde,
   sumarMeses,
 } from './documentos.util';
+import { idsSoloHistoricas } from '../contratacion-publica/entidades/entidad-historica.util';
 
 export interface ActorDocumentos {
   userId: number;
@@ -375,11 +376,15 @@ export class DocumentosService {
 
   /** Entidades de Contratación Pública (con su RUC) para el alcance «Entidad». */
   async entidades(companyId: number) {
-    return this.prisma.cPEntidadPublica.findMany({
-      where: { companyId, archivada: false },
-      select: { id: true, nombre: true, ruc: true },
-      orderBy: { nombre: 'asc' },
-    });
+    const [filas, historicas] = await Promise.all([
+      this.prisma.cPEntidadPublica.findMany({
+        where: { companyId, archivada: false },
+        select: { id: true, nombre: true, ruc: true },
+        orderBy: { nombre: 'asc' },
+      }),
+      idsSoloHistoricas(this.prisma, companyId),
+    ]);
+    return filas.map((e) => ({ ...e, soloHistorica: historicas.has(e.id) }));
   }
 
   /** Armas del inventario de Operaciones (sin las dadas de baja) para el alcance «Arma»: serie, tipo y marca. */

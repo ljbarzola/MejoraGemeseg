@@ -171,7 +171,7 @@ export default function TablaMovimientos({
 
   if (plegable) {
     return (
-      <section className="dash-card" data-tablas-vivas="off">
+      <section className="dash-card">
         <button type="button" className="rd-plegable-cab" aria-expanded={abierta} onClick={() => setAbierta((v) => !v)}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3>{titulo}<span className="rd-cuenta">{filas.length}</span></h3>
