@@ -1,5 +1,5 @@
 import { ajustarMapa, armarHoja, FilaHoja, pareceCedula } from './padron-importar-bloques.util';
-import { emparejarColumnas, enmascararMuestra, leerCedula, leerRespuestaFilas } from './padron-importar.util';
+import { emparejarColumnas, emparejarEntidad, enmascararMuestra, leerCedula, leerRespuestaFilas } from './padron-importar.util';
 
 // Cédulas ficticias con dígito verificador correcto.
 const C = ['0931007918', '0931015838', '0931023758', '0931031678', '0931039598', '0931047518'];
@@ -142,5 +142,21 @@ describe('apoyos', () => {
   it('lee solo las filas preguntadas de la respuesta de la IA', () => {
     expect([...leerRespuestaFilas('```json\n{"filas":{"3":"grupo","9":"persona","4":"otra"}}\n```', new Set([3, 4]))]).toEqual([[3, 'grupo']]);
     expect(leerRespuestaFilas('no sé', new Set([3])).size).toBe(0);
+  });
+});
+
+describe('entidad y cédula', () => {
+  const ENTIDADES = ['Guayas - Hospital General del Sur', 'Hospital General del Norte', 'Terminal Ejemplo S.A.'];
+
+  it('empareja el título del bloque con la entidad del sistema sin adivinar entre dos parecidas', () => {
+    expect(emparejarEntidad('HOSPITAL GENERAL EJEMPLO DEL SUR', ENTIDADES)).toBe(ENTIDADES[0]);
+    expect(emparejarEntidad('terminal', ENTIDADES)).toBe(ENTIDADES[2]);
+    expect(emparejarEntidad('Hospital General', ENTIDADES)).toBeNull();
+    expect(emparejarEntidad('Museo Central', ENTIDADES)).toBeNull();
+  });
+
+  it('una cédula que no cuadra es un aviso, no un error', () => {
+    expect(leerCedula('1234567890')).toEqual({ valor: '1234567890', aviso: 'Cédula inválida' });
+    expect(leerCedula('TEMP-1')).toEqual({ valor: 'TEMP1', error: 'Cédula inválida' });
   });
 });

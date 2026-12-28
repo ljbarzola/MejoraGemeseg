@@ -33,6 +33,8 @@ interface FormModalProps {
   soloLectura?: boolean;
   /** Oculta «Cancelar» (p. ej. en el resultado de algo que ya se guardó: queda solo el botón principal). */
   sinCancelar?: boolean;
+  /** Otro texto para «Cancelar» (p. ej. «Volver» en un aviso antes de continuar). */
+  cancelarTexto?: string;
   /**
    * Si la persona ya escribió o eligió algo, cerrar (Esc, ✕, Cancelar o clic fuera) pregunta «¿Descartar lo que escribiste?»
    * con el diálogo de la app. Es opt-in: las demás pantallas se comportan como siempre (Contabilidad lo activa en todas sus ventanas).
@@ -58,7 +60,7 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, avisarAlDescartar = false, conCambios = false, className, resumen, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, cancelarTexto, avisarAlDescartar = false, conCambios = false, className, resumen, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -116,7 +118,7 @@ export default function FormModal({
           <div className="modal-actions">
             {resumen && <div className="form-modal-resumen">{resumen}</div>}
             <FaltaLista faltan={faltan} onIrACampo={onIrACampo} />
-            {!sinCancelar && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{soloLectura ? 'Cerrar' : 'Cancelar'}</button>}
+            {!sinCancelar && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{cancelarTexto ?? (soloLectura ? 'Cerrar' : 'Cancelar')}</button>}
             {!soloLectura && <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>}
           </div>
         </form>

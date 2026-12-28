@@ -44,7 +44,7 @@ export interface HojaArmada {
 }
 
 export const MOTIVO_SALTADA: Record<TipoSaltada, string> = {
-  GRUPO: 'Título de grupo (entidad)',
+  GRUPO: 'Nombre de la entidad',
   ENCABEZADO: 'Títulos de columna',
   NOTA: 'Título, total, nota o firma',
   SIN_PERSONA: 'Fila sin nombre ni cédula',

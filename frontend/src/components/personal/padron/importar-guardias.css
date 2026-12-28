@@ -49,6 +49,18 @@
 .imp-ejemplos { display: flex; gap: 6px; flex-wrap: wrap; }
 .imp-ejemplos span { background: #f1f5f9; border-radius: 6px; padding: 2px 8px; font-size: 0.76rem; color: #475569; }
 .imp-ejemplos em { color: #a0aec0; font-size: 0.78rem; }
+.modal.imp-modal .imp-crear-entidad { display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; margin-top: 4px; font-size: 0.76rem; font-weight: 700; white-space: nowrap; background: #b45309; border: 1px solid #b45309; color: #fff; }
+.modal.imp-modal .imp-crear-entidad:hover { background: #92400e; border-color: #92400e; color: #fff; }
+.modal.imp-modal .imp-grupo-nombre .imp-crear-entidad { margin: 0 0 0 10px; }
+.modal.imp-modal .imp-tabla-envoltura .imp-grupo--sin td { background: #fef3c7; border-top: 1px solid #f6c667; border-bottom: 1px solid #f6c667; }
+.imp-grupo-aviso { display: inline-flex; align-items: center; gap: 4px; margin-left: 10px; font-size: 0.78rem; color: #92400e; vertical-align: middle; }
+.imp-pendientes-texto { margin: 0 0 10px; font-size: 0.86rem; color: #2d3748; }
+.imp-pendientes { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; max-height: 45vh; overflow-y: auto; }
+.imp-pendientes li { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 8px 10px; border: 1px solid #f6c667; background: #fffbeb; border-radius: 8px; font-size: 0.84rem; }
+.imp-pendientes li.creada { border-color: #9ae6b4; background: #f0fff4; }
+.imp-pendientes li small { display: block; color: #64748b; }
+.imp-pendientes li button { display: inline-flex; align-items: center; gap: 4px; white-space: nowrap; }
+.imp-pendientes-lista { display: inline-flex; align-items: center; gap: 4px; color: #276749; font-weight: 700; white-space: nowrap; }
 .imp-repetido { display: block; margin-top: 3px; font-size: 0.72rem; color: #92400e; }
 
 /* 3. Borrador */
@@ -104,7 +116,6 @@
 .imp-buscar { display: inline-flex; align-items: center; gap: 7px; padding: 0 10px; border: 1px solid #d3dce8; border-radius: 9px; background: #fff; color: #94a3b8; min-width: 260px; }
 .modal.imp-modal .imp-buscar input { border: none; outline: none; box-shadow: none; padding: 6px 0; font-size: 0.82rem; width: 100%; background: transparent; margin: 0; height: auto; }
 .imp-buscar:focus-within { border-color: var(--azul-claro); }
-.imp-opcion { display: inline-flex; align-items: center; gap: 7px; font-size: 0.8rem; color: #475569; cursor: pointer; margin: 0; }
 .imp-barra-fin { margin-left: auto; display: inline-flex; align-items: center; gap: 8px; }
 .imp-borrador input[type="checkbox"] { width: 16px; height: 16px; accent-color: var(--azul-claro); cursor: pointer; margin: 0; }
 .imp-borrador input[type="checkbox"]:disabled { cursor: default; }
