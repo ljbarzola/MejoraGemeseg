@@ -155,13 +155,13 @@
 }
 .tg-avatar:first-child { margin-left: 0; }
 .tg-avatares-mas { margin-left: 4px; font-size: 0.68rem; font-weight: 700; color: #718096; }
-.tg-claude {
+.tg-sin-responsable {
   display: inline-flex;
   align-items: center;
   gap: 3px;
   font-size: 0.7rem;
   font-weight: 600;
-  color: #7c3aed;
+  color: #a0aec0;
   opacity: 0.85;
 }
 
@@ -210,3 +210,24 @@
 .tg-avatar--yo { position: relative; z-index: 1; box-shadow: 0 0 0 1px #94a3b8; }
 /* Participo sin ser responsable (la creé o estoy en copia): gris de «en copia» y anillo punteado. */
 .tg-avatar--yo-copia { margin-left: 0; background: #e2e8f0; color: #4a5568; outline: 1px dashed #94a3b8; }
+/* Personas en la tarjeta: el mismo componente de la tabla, un poco más chico para la tarjeta. */
+.tg-info .pt-av { width: 22px; height: 22px; min-width: 22px; font-size: 0.58rem; }
+.tg-info .pt-mas { font-size: 0.68rem; }
+
+/* Flechas para cambiar de etapa arriba a la derecha, más finas, para que no queden tapadas por las personas
+   (antes salían al pasar el mouse en el mismo sitio que los círculos). El título deja ese espacio libre. */
+.tg-titulo { padding-right: 24px; box-sizing: border-box; }
+.tg-card:has(.tg-flecha + .tg-flecha) .tg-titulo { padding-right: 46px; }
+.tg-acciones { position: absolute; top: 6px; right: 6px; gap: 2px; z-index: 2; }
+.tg-flecha { width: 20px; height: 20px; border: 1px solid #cbd5e0; color: #2d3748; }
+.tg-flecha:hover { color: #fff; }
+@media (hover: hover) and (min-width: 769px) {
+  .tg-sitio { display: inline-flex; }
+  .tg-info, .tg-acciones { grid-area: auto; }
+  .tg-card:hover .tg-info,
+  .tg-card:focus-within .tg-info { opacity: 1; }
+}
+@media (max-width: 700px) {
+  .tg-flecha { width: 24px; height: 24px; }
+  .tg-titulo { padding-right: 56px; }
+}
