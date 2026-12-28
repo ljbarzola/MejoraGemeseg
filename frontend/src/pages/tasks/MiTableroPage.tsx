@@ -5,7 +5,7 @@ import { getMyTasks, updateTask } from '../../services/task.service';
 import { getAllProjects } from '../../services/project.service';
 import { getUser } from '../../services/auth.service';
 import type { Task } from '../../types/task';
-import { responsablesDe } from '../../types/task';
+import { responsablesDe, personasDeTarea } from '../../types/task';
 import { STATUS_LABELS, STATUS_COLORS, PRIORITY_LABELS, PRIORITY_COLORS } from '../../types/task';
 import TaskDetailModal from '../../components/tasks/TaskDetailModal';
 import CreateTaskModal from '../../components/tasks/CreateTaskModal';
@@ -159,6 +159,12 @@ export default function MiTableroPage() {
     const next = NEXT_STATUS[task.status];
     const vencida =
       !!task.endDate && task.status !== 'DONE' && new Date(task.endDate).getTime() < Date.now() - MS_DIA;
+    // Mi círculo va primero (así nunca queda dentro del «+N»). Si participo sin ser responsable, sale solo con borde.
+    const responsables = [...responsablesDe(task)].sort(
+      (a, b) => Number(b.user.id === currentUser?.id) - Number(a.user.id === currentUser?.id),
+    );
+    const yo = personasDeTarea(task).find((p) => p.id === currentUser?.id);
+    const miRotulo = yo && `Tú — ${yo.fullName} (${yo.creo ? 'la creaste' : 'en copia'})`;
     const onKey = (e: KeyboardEvent<HTMLDivElement>) => {
       if (e.target !== e.currentTarget) return;
       if (e.key === 'Enter' || e.key === ' ') {
@@ -194,14 +200,23 @@ export default function MiTableroPage() {
                 {fechaCorta(task.endDate)}
               </span>
             )}
-            {responsablesDe(task).length > 0 ? (
+            {yo && !yo.responsable && (
+              <span className="tg-avatar tg-avatar--yo-copia" title={miRotulo} aria-label={miRotulo}>
+                {yo.fullName.charAt(0)}
+              </span>
+            )}
+            {responsables.length > 0 ? (
               <span className="tg-avatares">
-                {responsablesDe(task).slice(0, 3).map((a) => (
-                  <span key={a.user.id} className="tg-avatar" title={a.user.fullName}>
-                    {a.user.fullName.charAt(0)}
-                  </span>
-                ))}
-                {responsablesDe(task).length > 3 && <span className="tg-avatares-mas">+{responsablesDe(task).length - 3}</span>}
+                {responsables.slice(0, 3).map((a) => {
+                  const soyYo = a.user.id === currentUser?.id;
+                  const nombre = soyYo ? `Tú — ${a.user.fullName}` : a.user.fullName;
+                  return (
+                    <span key={a.user.id} className={`tg-avatar${soyYo ? ' tg-avatar--yo' : ''}`} title={nombre} aria-label={nombre}>
+                      {a.user.fullName.charAt(0)}
+                    </span>
+                  );
+                })}
+                {responsables.length > 3 && <span className="tg-avatares-mas">+{responsables.length - 3}</span>}
               </span>
             ) : (
               <span className="tg-claude" title="Sin responsable: la trabaja Claude">

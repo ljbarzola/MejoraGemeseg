@@ -205,3 +205,8 @@
   .tg-board { grid-template-columns: minmax(0, 1fr); }
   .tg-flecha { width: 26px; height: 26px; }
 }
+
+/* «Tú»: el círculo de la persona conectada conserva su relleno; solo suma un anillo gris fino por fuera del borde blanco. */
+.tg-avatar--yo { position: relative; z-index: 1; box-shadow: 0 0 0 1px #94a3b8; }
+/* Participo sin ser responsable (la creé o estoy en copia): gris de «en copia» y anillo punteado. */
+.tg-avatar--yo-copia { margin-left: 0; background: #e2e8f0; color: #4a5568; outline: 1px dashed #94a3b8; }

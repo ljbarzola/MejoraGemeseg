@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
+import { getUser } from '../../services/auth.service';
 import { personasDeTarea } from '../../types/task';
 import type { PersonaDeTarea, Task } from '../../types/task';
 
@@ -32,8 +33,13 @@ function textoPapeles(p: PersonaDeTarea): string {
 
 /** Un círculo con iniciales; el papel se distingue SOLO por el color de relleno. De tamaño fijo y sin encogerse: nunca sale ovalado, por estrecha que sea la celda. */
 export function CirculoPersona({ persona }: { persona: PersonaDeTarea }) {
+  // La persona conectada lleva un anillo naranja encima del color de su papel.
+  const soyYo = persona.id === getUser()?.id;
   return (
-    <span className={`pt-av pt-av--${papelPrincipal(persona)}`} aria-label={`${persona.fullName} · ${textoPapeles(persona)}`}>
+    <span
+      className={`pt-av pt-av--${papelPrincipal(persona)}${soyYo ? ' pt-av--yo' : ''}`}
+      aria-label={`${soyYo ? 'Tú — ' : ''}${persona.fullName} · ${textoPapeles(persona)}`}
+    >
       {inicialesDe(persona.fullName)}
     </span>
   );
@@ -68,7 +74,11 @@ export function CeldaPersonasTarea({ task }: { task: Task }) {
     return () => window.removeEventListener('scroll', ocultar, true);
   }, [pos]);
 
+  const miId = getUser()?.id;
   const visibles = personas.slice(0, MAX_CIRCULOS);
+  // Si yo participo pero quedé dentro del «+N», ocupo el último círculo: lo mío siempre se ve.
+  const yo = personas.find((p) => p.id === miId);
+  if (yo && !visibles.includes(yo)) visibles[visibles.length - 1] = yo;
   const ocultas = personas.length - visibles.length;
 
   return (
@@ -107,7 +117,7 @@ export function CeldaPersonasTarea({ task }: { task: Task }) {
           {personas.map((p) => (
             <p key={p.id} className="pt-tip-fila">
               <span className={`pt-punto pt-punto--${papelPrincipal(p)}`} aria-hidden />
-              <span className="pt-tip-nombre">{p.fullName}</span>
+              <span className="pt-tip-nombre">{p.id === miId ? `Tú — ${p.fullName}` : p.fullName}</span>
               <span className="pt-tip-papel">{textoPapeles(p)}</span>
             </p>
           ))}
@@ -123,6 +133,7 @@ export function LeyendaPersonas() {
   return (
     <p className="pt-leyenda">
       <span className="pt-leyenda-titulo">Personas:</span>
+      <span className="pt-leyenda-item"><span className="pt-punto pt-punto--yo" aria-hidden /> Tú</span>
       <span className="pt-leyenda-item"><span className="pt-punto pt-punto--resp" aria-hidden /> Responsable (la hace)</span>
       <span className="pt-leyenda-item"><span className="pt-punto pt-punto--creo" aria-hidden /> La creó</span>
       <span className="pt-leyenda-item"><span className="pt-punto pt-punto--copia" aria-hidden /> En copia (solo está al tanto)</span>

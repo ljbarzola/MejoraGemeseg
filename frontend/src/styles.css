@@ -4579,6 +4579,20 @@ textarea.chat-input {
   background: rgba(255,255,255,0.1);
 }
 
+/* Menú plegado: el perfil queda como un botón con la inicial, centrado y del ancho del menú. */
+.sidebar-user.sidebar-user-plegado {
+  width: 100%;
+  justify-content: center;
+  padding: 6px 0;
+  border: none;
+  background: transparent;
+  font: inherit;
+}
+.sidebar-user.sidebar-user-plegado:hover,
+.sidebar-user.sidebar-user-plegado:focus-visible {
+  background: rgba(255,255,255,0.1);
+}
+
 .sidebar-avatar {
   width: 32px;
   height: 32px;
@@ -6640,3 +6654,20 @@ textarea.chat-input {
   .sidebar-footer .sidebar-user-name { font-size: 0.8rem; }
   .sidebar-footer .sidebar-user-role { text-transform: none; letter-spacing: 0; font-size: 0.68rem; }
 }
+
+/* Menú plegado: «Mi perfil» y «Salir» centrados en la misma columna en cualquier alto de pantalla
+   (en pantallas bajas «Salir» quedaba corrido a la izquierda bajo el círculo del perfil). */
+.sidebar.sidebar-collapsed .sidebar-footer .sidebar-logout {
+  justify-content: center;
+  padding-left: 0;
+  padding-right: 0;
+}
+.sidebar.sidebar-collapsed .sidebar-footer .sidebar-logout .sidebar-icon { width: 24px; }
+.sidebar.sidebar-collapsed .sidebar-footer .sidebar-user-plegado { padding-left: 0; padding-right: 0; margin-bottom: 2px; }
+
+/* ---------- «Tú»: el círculo de la persona conectada en las tareas ----------
+   Conserva su relleno de siempre (el color dice el papel); el mío solo suma un anillo gris fino por fuera. */
+.pt-av.pt-av--yo,
+.pt-punto.pt-punto--yo,
+.kanban-avatar.kanban-avatar--yo { box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px #94a3b8; }
+.pt-punto.pt-punto--yo { background: #fff; box-shadow: 0 0 0 1.5px #94a3b8; }
