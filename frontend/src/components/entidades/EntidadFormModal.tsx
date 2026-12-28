@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import { PROVINCIAS, sectoresDe } from '../../utils/entidadClasificacion';
 import { createEntidadPublica, getCamposEntidad, getEntidadesPublicas, updateEntidadPublica } from '../../services/contratacion-publica.service';
@@ -21,12 +21,15 @@ export default function EntidadFormModal({
   onSaved,
   /** Por encima de otra ventana (por ejemplo, desde «Nuevo contrato»). */
   encima = false,
+  pie,
 }: {
   /** null = entidad nueva. */
   entidad: CPEntidadPublica | null;
   onClose: () => void;
   onSaved: (guardada: CPEntidadGuardada) => void;
   encima?: boolean;
+  /** Información de solo consulta al final de la ventana (p. ej. las fechas de los contratos, desde RRHH). */
+  pie?: ReactNode;
 }) {
   const [campos, setCampos] = useState<CPEntidadCampo[]>([]);
   const [cargandoCampos, setCargandoCampos] = useState(true);
@@ -237,6 +240,7 @@ export default function EntidadFormModal({
                 })}
               </div>
             )}
+            {pie}
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>

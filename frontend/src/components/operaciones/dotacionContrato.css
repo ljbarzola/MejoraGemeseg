@@ -1,0 +1,50 @@
+/* «Dotación del contrato»: un solo listado por contrato (2026-12-28). */
+.modal.dotc-modal { width: min(1420px, 96vw); max-width: 96vw; max-height: 92vh; display: flex; flex-direction: column; }
+.dotc-modal > .modal-body { overflow: auto; min-height: 320px; }
+.modal.dotc-sub { width: min(470px, 94vw); max-height: 90vh; display: flex; flex-direction: column; }
+.modal.dotc-sub--md { width: min(640px, 94vw); }
+.dotc-sub > .modal-body { overflow: auto; }
+.dotc-cabecera { display: flex; justify-content: space-between; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 10px; }
+.dotc-cabecera p { margin: 0; color: #4a5568; }
+.dotc-cabecera p .cp3-link { margin-left: 10px; }
+.dotc-cabecera-botones { display: flex; gap: 8px; }
+.dotc-modal .dotc-boton { width: auto; padding: 8px 14px; font-size: 0.88rem; display: inline-flex; align-items: center; gap: 6px; }
+.dotc-numero { font-variant-numeric: tabular-nums; font-weight: 600; white-space: nowrap; }
+.dotc-sin { color: #718096; white-space: nowrap; }
+.dotc-mini { padding: 5px 11px !important; font-size: 0.8rem !important; white-space: nowrap; display: inline-flex; align-items: center; gap: 5px; width: auto; }
+/* Acciones de fila: el siguiente paso en un hueco fijo (para que los «⋯» queden alineados) y el menú. */
+.dotc-acciones { display: flex; align-items: center; gap: 6px; }
+.dotc-acciones-btn { width: 128px; display: inline-flex; }
+/* Aviso para deshacer: arriba de la tabla, se ve aunque se haya bajado. */
+.dotc-deshacer { position: sticky; top: 0; z-index: 3; display: flex; align-items: center; justify-content: space-between; gap: 12px; margin-bottom: 10px;
+  padding: 10px 14px; border-radius: 10px; background: #f0f7f3; border: 1px solid #b7dcc6; color: #1a202c; font-size: 0.9rem; }
+.dotc-nota { margin: 0 0 12px; color: #4a5568; font-size: 0.9rem; line-height: 1.45; }
+.dotc-dos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 6px 12px; }
+.dotc-dos input, .dotc-rejilla input { width: 100%; box-sizing: border-box; min-width: 0; }
+.dotc-cant input { max-width: 160px; }
+.dotc-rejilla { display: grid; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); gap: 0 12px; }
+.dotc-buscar { width: 100%; box-sizing: border-box; padding: 10px 14px; border: 2px solid #e2e8f0; border-radius: 10px; font-size: 0.9rem; margin-bottom: 8px; }
+.dotc-pestanas { display: flex; gap: 4px; padding: 4px; background: #edf2f7; border-radius: 10px; margin-bottom: 14px; }
+.dotc-pestanas button { flex: 1; border: 0; background: transparent; padding: 8px 10px; border-radius: 8px; font-size: 0.88rem; color: #4a5568; cursor: pointer; }
+.dotc-pestanas button.activa { background: #fff; color: #1a202c; font-weight: 600; box-shadow: 0 1px 3px rgba(0, 0, 0, 0.08); }
+.dotc-armas { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow: auto; border: 1px solid #e2e8f0; border-radius: 10px; }
+.dotc-armas li + li { border-top: 1px solid #edf2f7; }
+.dotc-armas button { display: flex; align-items: center; gap: 12px; width: 100%; text-align: left; padding: 10px 12px; background: #fff; border: 0; cursor: pointer; }
+.dotc-armas button:hover { background: #f7fafc; }
+.dotc-armas button.elegida { background: #ebf2fb; }
+.dotc-armas small { display: block; color: #4a5568; font-size: 0.8rem; }
+.dotc-radio { flex: 0 0 16px; height: 16px; border-radius: 50%; border: 2px solid #a0aec0; box-sizing: border-box; }
+.elegida .dotc-radio { border: 5px solid #1e4fa3; }
+.dotc-resumen p { margin: 0 0 12px; line-height: 1.5; color: #1a202c; }
+.dotc-historial { list-style: none; margin: 0; padding: 0; }
+.dotc-historial li { padding: 10px 2px; border-bottom: 1px solid #edf2f7; }
+.dotc-historial-cab { display: flex; align-items: baseline; gap: 10px; flex-wrap: wrap; }
+.dotc-historial-cab strong { color: #1a202c; font-size: 0.9rem; }
+.dotc-historial-cab .dotc-numero { font-size: 0.84rem; font-weight: 500; color: #2d3748; }
+.dotc-historial-fecha { margin-left: auto; color: #4a5568; font-size: 0.8rem; white-space: nowrap; }
+.dotc-historial-det { color: #2d3748; font-size: 0.86rem; margin-top: 2px; }
+.dotc-historial-quien { color: #4a5568; font-size: 0.8rem; margin-top: 2px; }
+@media (max-width: 768px) {
+  .dotc-dos { grid-template-columns: 1fr; }
+  .dotc-deshacer { flex-wrap: wrap; }
+}

@@ -27,10 +27,18 @@ export class EntregasCronController {
   /** El job diario: primero crea los pedidos que se repiten (así ya cuentan en los avisos) y después recuerda. */
   @Post('recordatorios')
   @HttpCode(200)
-  async ejecutar(@Headers('x-cron-secret') recibido?: string) {
+  async ejecutar(
+    @Headers('x-cron-secret') recibido?: string,
+    @Query('dryRun') dryRun?: string,
+    @Query('hoy') hoy?: string,
+  ) {
     this.validar(recibido);
-    const repetidos = await this.repetir.procesar();
-    const recordatorios = await this.recordatorios.procesar();
+    // `?dryRun=true`: lista a quién se avisaría y qué se crearía, sin enviar ni escribir nada.
+    const prueba = dryRun === 'true';
+    // `?hoy=AAAA-MM-DD` simula otra fecha, solo fuera de producción.
+    const simulado = process.env.NODE_ENV !== 'production' && hoy && /^\d{4}-\d{2}-\d{2}$/.test(hoy) ? hoy : undefined;
+    const repetidos = await this.repetir.procesar({ dryRun: prueba, hoy: simulado });
+    const recordatorios = await this.recordatorios.procesar(simulado ? new Date(`${simulado}T13:00:00Z`) : new Date(), { dryRun: prueba });
     return { ...recordatorios, repetidos: repetidos.creados.length };
   }
 

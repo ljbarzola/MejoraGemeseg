@@ -12,7 +12,12 @@ import type { CPPuestoServicio, TipoTurnoPuesto, TurnoPuesto } from '../../../ty
 import { turnosSugeridos, revisarCoherenciaPuesto } from './turnosPuesto';
 import { masDoceHoras } from '../../../utils/horasTurno';
 import AyudaTermino from '../../../components/common/AyudaTermino';
+import './turnos-puesto.css';
 import SelectorPropio from '../../../components/common/SelectorPropio';
+import DotacionContratoModal from '../../../components/operaciones/DotacionContrato';
+import SelectorSupervisores from '../../../components/operaciones/SelectorSupervisores';
+import { fijarSupervisoresDePuesto, getPersonasSupervisor, getSupervisoresDePuesto } from '../../../services/supervision.service';
+import type { PersonaSupervisor } from '../../../types/supervision';
 import { useDescartarCambios } from '../../../hooks/useDescartarCambios';
 import { TIPOS_TURNO_PUESTO } from '../../../types/contratacion-publica';
 import EmpleadoSelect from '../../../components/custodias/EmpleadoSelect';
@@ -79,6 +84,31 @@ export default function PuestoFormModal({
   const [canton, setCanton] = useState(puesto?.canton || '');
   const [edificio, setEdificio] = useState(puesto?.edificio || '');
   const [ubicacion, setUbicacion] = useState(puesto?.ubicacion || '');
+  // Uno o dos supervisores, elegidos del padrón (supervisores primero, después guardias). Se guardan con el puesto.
+  const [personas, setPersonas] = useState<PersonaSupervisor[]>([]);
+  const [supervisores, setSupervisores] = useState<number[]>([]);
+  // null = todavía no se sabe lo guardado (cargando o sin acceso): en ese caso no se toca.
+  const [supervisoresGuardados, setSupervisoresGuardados] = useState<number[] | null>(puesto ? null : []);
+  const [errorSupervisores, setErrorSupervisores] = useState('');
+  // Lo que trae el Excel sin enlazar: se ve en gris hasta que se reemplace o se quite.
+  const [sinEnlazar, setSinEnlazar] = useState<string[]>([]);
+  const [sinEnlazarGuardados, setSinEnlazarGuardados] = useState<string[]>([]);
+  const [verRequerido, setVerRequerido] = useState(false);
+  useEffect(() => {
+    let vigente = true;
+    Promise.all([getPersonasSupervisor(), puesto ? getSupervisoresDePuesto(puesto.id) : Promise.resolve({ asignados: [], sinEnlazar: [] as string[] })])
+      .then(([lista, actuales]) => {
+        if (!vigente) return;
+        const ids = actuales.asignados.map((a) => a.guardiaId);
+        setSinEnlazar(actuales.sinEnlazar);
+        setSinEnlazarGuardados(actuales.sinEnlazar);
+        setPersonas(lista);
+        setSupervisores(ids);
+        setSupervisoresGuardados(ids);
+      })
+      .catch((err) => { console.error(err); if (vigente) setErrorSupervisores('No se pudo cargar la lista de supervisores.'); });
+    return () => { vigente = false; };
+  }, [puesto]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState('');
   // El cuerpo de la ventana tiene scroll: si el aviso sale arriba y la persona ya bajó, no lo vería.
@@ -116,7 +146,7 @@ export default function PuestoFormModal({
     ? revisarCoherenciaPuesto({ tipoTurno, plantilla: cantidadGuardias, turnos })
     : [];
   // Cancelar, la X, Esc y el clic fuera preguntan «¿Descartar?» si ya se escribió algo.
-  const { cerrar, dialogo: dialogoDescartar } = useDescartarCambios({ nombre, tipoTurno, cantidadGuardias, guardiasSimultaneosRequeridos, turnos, canton, edificio, ubicacion }, onClose);
+  const { cerrar, dialogo: dialogoDescartar } = useDescartarCambios({ nombre, tipoTurno, cantidadGuardias, guardiasSimultaneosRequeridos, turnos, canton, edificio, ubicacion, supervisores: supervisores.join() === (supervisoresGuardados ?? supervisores).join() ? '' : supervisores.join(), sinEnlazar: sinEnlazar.length === sinEnlazarGuardados.length ? '' : sinEnlazar.join() }, onClose);
 
   const handleSubmit = async (ev: React.FormEvent) => {
     ev.preventDefault();
@@ -147,6 +177,7 @@ export default function PuestoFormModal({
           edificio: edificio.trim(),
           ubicacion: ubicacion.trim(),
         });
+        await guardarSupervisores(current.id);
         onGuardado({ ...current, ...updated }, false);
       } else {
         const created = await createPuesto({
@@ -160,6 +191,8 @@ export default function PuestoFormModal({
           edificio: edificio.trim() || undefined,
           ubicacion: ubicacion.trim() || undefined,
         });
+        // El puesto ya quedó creado: si los supervisores fallan no se repite el alta.
+        await guardarSupervisores(created.id).catch((err) => console.error(err));
         onGuardado(created, true);
       }
     } catch (err: any) {
@@ -169,6 +202,13 @@ export default function PuestoFormModal({
       setSaving(false);
     }
   };
+
+  async function guardarSupervisores(puestoId: number) {
+    if (supervisoresGuardados === null || (supervisores.join() === supervisoresGuardados.join() && sinEnlazar.join() === sinEnlazarGuardados.join())) return;
+    await fijarSupervisoresDePuesto(puestoId, supervisores, sinEnlazar);
+    setSupervisoresGuardados(supervisores);
+    setSinEnlazarGuardados(sinEnlazar);
+  }
 
   const handleAsignar = async () => {
     if (!current) return;
@@ -241,6 +281,15 @@ export default function PuestoFormModal({
               <label>Nombre del puesto *</label>
               <input type="text" value={nombre} onChange={(e) => setNombre(e.target.value)} placeholder="Ej: Garita norte" required />
             </div>
+            <div className="form-group">
+              <label htmlFor="puesto-supervisores">Supervisores</label>
+              {errorSupervisores
+                ? <small style={{ color: '#718096' }}>{errorSupervisores}</small>
+                : <SelectorSupervisores id="puesto-supervisores" value={supervisores} onChange={setSupervisores} personas={personas} sinEnlazar={sinEnlazar} onSinEnlazar={setSinEnlazar} disabled={supervisoresGuardados === null} />}
+              {current && (
+                <button type="button" className="btn-secondary" style={{ marginTop: 8, alignSelf: 'flex-start' }} onClick={() => setVerRequerido(true)}>Dotación del contrato</button>
+              )}
+            </div>
             <div style={{ display: 'flex', gap: '16px', flexWrap: 'wrap' }}>
               <div className="form-group" style={{ flex: '1 1 160px' }}>
                 <label>Jornada *</label>
@@ -272,24 +321,43 @@ export default function PuestoFormModal({
               )}
             </div>
 
-            <div className="form-group">
+            <div className="form-group turnos-puesto">
               <label>Turnos del puesto</label>
               <p style={{ fontSize: '0.8rem', color: '#718096', margin: '0 0 8px' }}>
                 Qué turnos tiene el puesto y cuántos guardias van en cada uno. {turnos.length > 0 && <>Mínimo por día: <strong>{minimoPorTurnos}</strong> guardia{minimoPorTurnos === 1 ? '' : 's'}.</>}
               </p>
-              {turnos.map((t, i) => (
-                <div key={i} style={{ display: 'flex', gap: 6, alignItems: 'center', marginBottom: 6, flexWrap: 'wrap' }}>
-                  <input type="text" value={t.nombre} onChange={(e) => cambiarTurno(i, { nombre: e.target.value })} placeholder="Nombre (Día, Noche…)" aria-label="Nombre del turno" style={{ flex: '1 1 auto', minWidth: 0 }} />
-                  <input type="text" inputMode="numeric" maxLength={5} placeholder="07:00" value={t.horaInicio ?? ''} onChange={(e) => cambiarTurno(i, { horaInicio: horaEscrita(e.target.value) })} aria-label="Desde (HH:MM)" title="Desde, en formato de 24 horas (HH:MM)" style={{ width: 96, flex: 'none', textAlign: 'center', padding: '8px 4px' }} />
-                  <span style={{ color: '#a0aec0' }}>a</span>
-                  <input type="text" inputMode="numeric" maxLength={5} placeholder="19:00" value={t.horaFin ?? ''} onChange={(e) => cambiarTurno(i, { horaFin: horaEscrita(e.target.value) })} aria-label="Hasta (HH:MM)" title="Hasta, en formato de 24 horas (HH:MM)" style={{ width: 96, flex: 'none', textAlign: 'center', padding: '8px 4px' }} />
-                  <input type="number" min={1} max={50} value={t.guardias} onChange={(e) => cambiarTurno(i, { guardias: Math.max(1, Number(e.target.value)) })} aria-label="Guardias en este turno" title="Guardias en este turno" style={{ width: 84, flex: 'none' }} />
-                  <span style={{ fontSize: '0.78rem', color: '#718096', flex: 'none' }}>guardia{t.guardias === 1 ? '' : 's'}</span>
-                  <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Quitar turno" aria-label="Quitar turno" onClick={() => setTurnos((ts) => ts.filter((_, j) => j !== i))}>
-                    <Trash2 size={15} />
-                  </button>
+              {turnos.length > 0 && (
+                <div className="tp-rejilla">
+                  <div className="tp-cabecera" aria-hidden="true">
+                    <span>Turno</span>
+                    <span className="tp-cab-centro">Desde</span>
+                    <span />
+                    <span className="tp-cab-centro">Hasta</span>
+                    <span className="tp-cab-guardias">Guardias</span>
+                    <span />
+                  </div>
+                  {turnos.map((t, i) => {
+                    // Cruza la medianoche (19:00 a 07:00): se avisa discretamente bajo la hora de fin.
+                    const cruza = !!t.horaInicio && !!t.horaFin && HORA_VALIDA.test(t.horaInicio) && HORA_VALIDA.test(t.horaFin) && t.horaFin <= t.horaInicio;
+                    return (
+                      <div key={i} className={`tp-fila${cruza ? ' tp-cruza' : ''}`}>
+                        <input className="tp-campo tp-nombre" type="text" value={t.nombre} onChange={(e) => cambiarTurno(i, { nombre: e.target.value })} placeholder="Día, Noche…" aria-label="Nombre del turno" />
+                        <input className="tp-campo tp-hora tp-hora-desde" type="text" inputMode="numeric" maxLength={5} placeholder="07:00" value={t.horaInicio ?? ''} onChange={(e) => cambiarTurno(i, { horaInicio: horaEscrita(e.target.value) })} aria-label="Desde (HH:MM)" title="Desde, en formato de 24 horas (HH:MM)" />
+                        <span className="tp-a">a</span>
+                        <div className="tp-hasta">
+                          <input className="tp-campo tp-hora" type="text" inputMode="numeric" maxLength={5} placeholder="19:00" value={t.horaFin ?? ''} onChange={(e) => cambiarTurno(i, { horaFin: horaEscrita(e.target.value) })} aria-label="Hasta (HH:MM)" title="Hasta, en formato de 24 horas (HH:MM)" />
+                          {cruza && <span className="tp-siguiente">(día siguiente)</span>}
+                        </div>
+                        <input className="tp-campo tp-cantidad tp-cantidad-celda" type="number" min={1} max={50} value={t.guardias} onChange={(e) => cambiarTurno(i, { guardias: Math.max(1, Number(e.target.value)) })} aria-label="Guardias en este turno" title="Guardias en este turno" />
+                        <span className="tp-unidad">guardia{t.guardias === 1 ? '' : 's'}</span>
+                        <button type="button" className="btn-secondary icon-btn tp-quitar" title="Quitar turno" aria-label="Quitar turno" onClick={() => setTurnos((ts) => ts.filter((_, j) => j !== i))}>
+                          <Trash2 size={15} />
+                        </button>
+                      </div>
+                    );
+                  })}
                 </div>
-              ))}
+              )}
               {turnos.length < 6 && (
                 <button type="button" className="btn-secondary" style={{ alignSelf: 'flex-start' }} onClick={() => setTurnos((ts) => [...ts, { nombre: '', horaInicio: null, horaFin: null, guardias: 1 }])}>
                   <Plus size={14} /> Agregar turno
@@ -389,6 +457,7 @@ export default function PuestoFormModal({
       </div>
     </div>
       {dialogoDescartar}
+      {verRequerido && current && <DotacionContratoModal contratoId={contratoId} puestoInicial={current.id} onClose={() => setVerRequerido(false)} />}
 
       {fichaClave && <PersonaFichaModal clave={fichaClave} onClose={() => setFichaClave(null)} />}
 

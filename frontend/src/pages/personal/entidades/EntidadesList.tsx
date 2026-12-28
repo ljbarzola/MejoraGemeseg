@@ -1,6 +1,15 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Plus, Pencil, Trash2, X, Building2, Check, GitMerge, AlertTriangle, Link2, ExternalLink } from 'lucide-react';
+import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
+import BuscadorSelect from '../../../components/common/BuscadorSelect';
+import PistaIcono from '../../../components/common/PistaIcono';
+import ChipTipoEntidad from '../../../components/entidades/ChipTipoEntidad';
+import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
+import { getEntidadPublica } from '../../../services/contratacion-publica.service';
+import type { CPEntidadPublica } from '../../../types/contratacion-publica';
+import ContratosVigencia from './ContratosVigencia';
+import AvisoExito from '../../operaciones/inventario/AvisoExito';
 import { getUser } from '../../../services/auth.service';
 import CedulaMergeModal from './CedulaMergeModal';
 import ConfirmDialog from '../../../components/common/ConfirmDialog';
@@ -17,6 +26,8 @@ import {
   createRequisito,
   updateRequisito,
   deleteRequisito,
+  getSugerenciasEnlace,
+  type SugerenciaEnlace,
   type Entidad,
   type EntidadCpOpcion,
   type EntidadTipo,
@@ -38,20 +49,23 @@ import { filtroDeValores } from '../../../utils/columnFilters';
 
 const CLAVE_TABLA = 'rrhh-entidades';
 const COLUMNAS = [
-  { key: 'catalogo', label: 'Catálogo' },
   { key: 'tipo', label: 'Tipo' },
   { key: 'estado', label: 'Estado' },
   { key: 'requisitos', label: 'Requisitos específicos' },
 ];
-const COLUMNAS_POR_DEFECTO = ['catalogo', 'tipo', 'estado', 'requisitos'];
-const ANCHO_COLUMNA: Record<string, number> = { catalogo: 185, tipo: 110, estado: 120, requisitos: 225 };
+const COLUMNAS_POR_DEFECTO = ['tipo', 'estado', 'requisitos'];
+const ANCHO_COLUMNA: Record<string, number> = { tipo: 110, estado: 120, requisitos: 225 };
+const AVISO_SIN_ENLAZAR = 'Leída de la carpeta de Drive; no está enlazada con una entidad de Contratación Pública.';
+const COMO_ENLAZAR = 'Usa «Enlazar» en el menú «…».';
 
 const TIPO_LABEL: Record<EntidadTipo, string> = { PUBLICA: 'Pública', PRIVADA: 'Privada' };
-const TIPO_COLOR: Record<EntidadTipo, { bg: string; fg: string }> = {
-  PUBLICA: { bg: '#bfdbfe', fg: '#1d4ed8' },
-  PRIVADA: { bg: '#e9d8fd', fg: '#6b46c1' },
-};
 
+/** Texto del triángulo junto al nombre, o null si no hay nada que avisar. */
+const avisoDe = (e: Entidad, puedeEnlazar: boolean): string | null => {
+  const formato = e.formatoValido === false ? 'El nombre no empieza por una provincia del Ecuador (ej. GUAYAS - ZUMOCACAO).' : null;
+  if (e.enlazada === false) return [AVISO_SIN_ENLAZAR, puedeEnlazar ? COMO_ENLAZAR : null, formato].filter(Boolean).join(' ');
+  return formato;
+};
 
 export default function EntidadesList() {
   const navigate = useNavigate();
@@ -106,6 +120,11 @@ export default function EntidadesList() {
   const [cpElegida, setCpElegida] = useState('');
   const [enlazandoError, setEnlazandoError] = useState('');
   const [guardandoEnlace, setGuardandoEnlace] = useState(false);
+  const [sugerencias, setSugerencias] = useState<{ lista: SugerenciaEnlace[]; noParece: string | null } | null>(null);
+
+  // Editar los datos de una entidad enlazada: la misma ventana de Contratación Pública.
+  const [avisoGuardado, setAvisoGuardado] = useState('');
+  const [editandoCp, setEditandoCp] = useState<{ cp: CPEntidadPublica; rrhhId: number } | null>(null);
 
   // Panel de requisitos específicos de una entidad
   const [detailEntidad, setDetailEntidad] = useState<Entidad | null>(null);
@@ -147,7 +166,7 @@ export default function EntidadesList() {
   const cf = useColumnFilters<Entidad>(entidades, [
     { key: 'nombre', etiqueta: 'Entidad', tipo: 'texto', getValue: (e) => e.nombre },
     {
-      key: 'catalogo', etiqueta: 'Catálogo', tipo: 'valores', orden: ['CP', 'SIN_ENLAZAR'],
+      key: 'catalogo', etiqueta: 'Enlace', tipo: 'valores', orden: ['CP', 'SIN_ENLAZAR'],
       getValues: (e) => (e.enlazada === false ? { valor: 'SIN_ENLAZAR', etiqueta: 'Sin enlazar' } : { valor: 'CP', etiqueta: 'Contratación Pública' }),
     },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (e) => ({ valor: e.tipo, etiqueta: TIPO_LABEL[e.tipo] }) },
@@ -179,6 +198,12 @@ export default function EntidadesList() {
     setEnlazando(e);
     setCpElegida('');
     setEnlazandoError('');
+    setOpcionesCp([]);
+    setSugerencias(null);
+    // La sugerencia es una ayuda: si falla, se elige a mano igual.
+    getSugerenciasEnlace(e.id)
+      .then((r) => setSugerencias({ lista: r.sugerencias ?? [], noParece: r.noParece ?? null }))
+      .catch((err) => { console.error(err); setSugerencias({ lista: [], noParece: null }); });
     getEntidadesCpParaEnlazar()
       .then((o) => setOpcionesCp(Array.isArray(o) ? o : []))
       .catch((err: any) => setEnlazandoError(err.response?.data?.message || 'No se pudo cargar la lista de Contratación Pública. Cierra la ventana e inténtalo de nuevo.'));
@@ -199,6 +224,24 @@ export default function EntidadesList() {
     }
   };
 
+
+  const abrirEditarDatos = (e: Entidad) => {
+    if (!e.cpEntidadId) return;
+    setEliminarEntidadError('');
+    getEntidadPublica(e.cpEntidadId)
+      .then((cp) => setEditandoCp({ cp, rrhhId: e.id }))
+      .catch((err: any) => setEliminarEntidadError(err.response?.data?.message || 'No se pudieron abrir los datos de la entidad. Inténtalo de nuevo.'));
+  };
+
+  const accionesDe = (e: Entidad): RowAction[] => {
+    if (!canEdit) return [];
+    if (e.enlazada !== false) return [{ label: 'Editar datos', icon: <Pencil size={14} />, onClick: () => abrirEditarDatos(e) }];
+    return [
+      { label: 'Enlazar', icon: <Link2 size={14} />, onClick: () => abrirEnlazar(e), hint: 'Con una entidad de Contratación Pública' },
+      { label: 'Editar', icon: <Pencil size={14} />, onClick: () => openEditEntidad(e) },
+      { label: 'Eliminar', icon: <Trash2 size={14} />, onClick: () => handleDeleteEntidad(e), danger: true, separadorAntes: true },
+    ];
+  };
 
   const openEditEntidad = (e: Entidad) => {
     setEditingEntidad(e);
@@ -353,6 +396,8 @@ export default function EntidadesList() {
         <div ref={toggleActivoErrorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{toggleActivoError}</div>
       )}
 
+      {avisoGuardado && <AvisoExito texto={avisoGuardado} onCerrar={() => setAvisoGuardado('')} />}
+
       {eliminarEntidadError && (
         <div ref={eliminarEntidadErrorRef} style={{ background: '#fff5f5', border: '1px solid #feb2b2', color: '#c53030', borderRadius: '8px', padding: '10px 14px', marginBottom: '16px', fontSize: '0.85rem' }}>{eliminarEntidadError}</div>
       )}
@@ -360,13 +405,13 @@ export default function EntidadesList() {
       <AvisoCorto
         detalle={
           <>
-            El nombre, el tipo y si está activa se cambian en Contratación Pública; aquí aparecen solas y en RRHH solo se agregan los <strong>documentos que exige</strong> cada entidad.
-            Las marcadas <strong>«Sin enlazar»</strong> son entidades que RRHH ya tenía y no coinciden con ninguna de ese catálogo: no se perdió nada, enlázalas con su entidad para que quede un solo listado.
-            Una carpeta nueva de Drive (Público o Privado) también puede crear una entidad sin enlazar.
+            Las entidades se crean, archivan y eliminan en Contratación Pública; aquí aparecen solas. Sus datos se pueden corregir desde «⋯ → Editar datos» y aquí se agregan los <strong>documentos que exige</strong> cada una.
+            Las que tienen un <strong>triángulo</strong> junto al nombre se leyeron de la carpeta de Drive y no están en ese listado: no se perdió nada, con «⋯ → Enlazar» quedan unidas a su entidad.
+            La lectura no cambia nada en Drive.
           </>
         }
       >
-        Las entidades son las mismas de Contratación Pública y Operaciones; aquí solo se agregan los documentos que exige cada una.
+        Las entidades son las mismas de Contratación Pública y Operaciones; aquí se agregan los documentos que exige cada una.
       </AvisoCorto>
 
       <div className="admin-section">
@@ -423,23 +468,17 @@ export default function EntidadesList() {
                 <article key={e.id} className="lista-tarjeta" style={{ opacity: e.activo ? 1 : 0.7 }}>
                   <div className="lista-tarjeta-cab">
                     <div className="lista-tarjeta-titulo">
-                      <div className="lista-tarjeta-nombre">{e.nombre}</div>
+                      <div className="lista-tarjeta-nombre">{e.nombre} {avisoDe(e, canEdit) && <PistaIcono texto={avisoDe(e, canEdit)!}><AlertTriangle size={14} color="#d97706" aria-hidden /></PistaIcono>}</div>
                       <div className="lista-tarjeta-sub">{e.enlazada === false ? 'Sin enlazar con Contratación Pública' : 'Contratación Pública'}</div>
                     </div>
                     <span className="status-badge" style={{ background: e.activo ? '#c6f6d5' : '#fed7d7', color: e.activo ? '#276749' : '#c53030' }}>{e.activo ? 'Activa' : 'Inactiva'}</span>
                   </div>
                   <dl className="lista-tarjeta-datos">
-                    <div className="lista-tarjeta-par"><dt>Tipo</dt><dd>{TIPO_LABEL[e.tipo]}</dd></div>
+                    <div className="lista-tarjeta-par"><dt>Tipo</dt><dd><ChipTipoEntidad tipo={e.tipo} /></dd></div>
                     <div className="lista-tarjeta-par"><dt>Requisitos</dt><dd>{reqCount} requisito{reqCount === 1 ? '' : 's'}</dd></div>
                   </dl>
                   <div className="lista-tarjeta-acciones">
-                    {canEdit && e.enlazada === false && (
-                      <>
-                        <button type="button" className="btn-secondary" onClick={() => abrirEnlazar(e)}><Link2 size={14} /> Enlazar</button>
-                        <button type="button" className="btn-secondary" onClick={() => openEditEntidad(e)} aria-label={`Editar ${e.nombre}`}><Pencil size={14} /> Editar</button>
-                        <button type="button" className="btn-secondary" style={{ color: '#c53030' }} onClick={() => handleDeleteEntidad(e)} aria-label={`Eliminar ${e.nombre}`}><Trash2 size={14} /></button>
-                      </>
-                    )}
+                    <RowActionsMenu actions={accionesDe(e)} label={`Acciones de ${e.nombre}`} />
                     <button type="button" className="auth-btn" onClick={() => setDetailEntidad(e)} style={{ padding: '8px 14px' }}>Requisitos</button>
                   </div>
                 </article>
@@ -457,17 +496,17 @@ export default function EntidadesList() {
               className="tasks-table resizable-table"
               ref={tablaRef}
               data-fijas={columnPrefs.fijas}
-              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 170}px` }}
+              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 90}px` }}
             >
               <thead>
                 <tr>
-                  <th style={{ width: '240px' }}>Entidad<ColumnFilter cf={cf} col="nombre" orden={cf.ordenDe('nombre')} /></th>
+                  <th style={{ width: '240px' }}>Entidad<ColumnFilter cf={cf} col="nombre" tambien="catalogo" etiqueta="Entidad" orden={cf.ordenDe('nombre')} /></th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: `${ANCHO_COLUMNA[k] ?? 140}px` }}>
                       {COLUMNAS.find((c) => c.key === k)!.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
-                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '170px' }}>Acciones</th>
+                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '90px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -481,32 +520,18 @@ export default function EntidadesList() {
                       <td style={{ fontWeight: 700, color: 'var(--azul-oscuro)' }}>
                         <span style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
                           {e.nombre}
-                          {e.formatoValido === false && (
-                            <span
-                              title='El nombre no empieza por una provincia del Ecuador (ej. GUAYAS - ZUMOCACAO). El espacio alrededor del guion da igual.'
-                              style={{ display: 'inline-flex' }}
-                            >
-                              <AlertTriangle size={14} color="#d97706" />
-                            </span>
+                          {avisoDe(e, canEdit) && (
+                            <PistaIcono texto={avisoDe(e, canEdit)!}>
+                              <AlertTriangle size={14} color="#d97706" aria-hidden />
+                            </PistaIcono>
                           )}
                         </span>
                       </td>
                       {visibles.map((k) => {
                         switch (k) {
-                          case 'catalogo': return (
-                            <td key={k}>
-                              {e.enlazada === false ? (
-                                <span className="status-badge" style={{ background: '#feebc8', color: '#975a16' }} title="RRHH ya la tenía y no coincide con ninguna entidad de Contratación Pública">Sin enlazar</span>
-                              ) : (
-                                <span className="status-badge" style={{ background: '#e6fffa', color: '#2c7a7b' }} title={e.nombreRrhh ? `En RRHH (Drive) se llamaba «${e.nombreRrhh}»` : 'Es la misma entidad de Contratación Pública y Operaciones'}>Contratación Pública</span>
-                              )}
-                            </td>
-                          );
                           case 'tipo': return (
                             <td key={k}>
-                              <span className="status-badge" style={{ background: TIPO_COLOR[e.tipo].bg, color: TIPO_COLOR[e.tipo].fg }}>
-                                {TIPO_LABEL[e.tipo]}
-                              </span>
+                              <ChipTipoEntidad tipo={e.tipo} />
                             </td>
                           );
                           case 'estado': return (
@@ -540,19 +565,7 @@ export default function EntidadesList() {
                         }
                       })}
                       <td style={{ textAlign: 'right' }}>
-                        {canEdit && e.enlazada === false && (
-                          <div style={{ display: 'flex', gap: '6px', justifyContent: 'flex-end' }}>
-                            <button onClick={() => abrirEnlazar(e)} style={{ background: 'none', border: '1px solid #e2e8f0', borderRadius: '8px', color: 'var(--azul-oscuro)', cursor: 'pointer', display: 'flex', alignItems: 'center', gap: '4px', padding: '3px 8px', fontSize: '0.78rem', fontWeight: 600 }} title="Enlazar con una entidad de Contratación Pública">
-                              <Link2 size={14} /> Enlazar
-                            </button>
-                            <button onClick={() => openEditEntidad(e)} style={{ background: 'none', border: 'none', color: '#3b82f6', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Editar entidad" aria-label={`Editar ${e.nombre}`}>
-                              <Pencil size={15} />
-                            </button>
-                            <button onClick={() => handleDeleteEntidad(e)} style={{ background: 'none', border: 'none', color: '#ef4444', cursor: 'pointer', display: 'flex', padding: '4px' }} title="Eliminar entidad" aria-label={`Eliminar ${e.nombre}`}>
-                              <Trash2 size={15} />
-                            </button>
-                          </div>
-                        )}
+                        <RowActionsMenu actions={accionesDe(e)} label={`Acciones de ${e.nombre}`} />
                       </td>
                     </tr>
                   );
@@ -672,6 +685,7 @@ export default function EntidadesList() {
                   <p style={{ fontSize: '0.82rem', color: '#718096', margin: 0 }}>No hay requisitos específicos para esta entidad todavía.</p>
                 )}
               </div>
+              {detailEntidad.enlazada !== false && <ContratosVigencia key={detailEntidad.id} entidadId={detailEntidad.id} />}
             </div>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => { setDetailEntidad(null); resetReqForm(); }}>Cerrar</button>
@@ -691,16 +705,50 @@ export default function EntidadesList() {
           error={enlazandoError}
           faltan={cpElegida ? [] : [{ id: 'enlace-cp', etiqueta: 'Entidad de Contratación Pública' }]}
         >
-          <div className="form-group">
-            <label htmlFor="enlace-cp">Entidad de Contratación Pública *</label>
-            <select id="enlace-cp" value={cpElegida} onChange={(ev) => setCpElegida(ev.target.value)}>
-              <option value="">Selecciona una entidad…</option>
-              {opcionesCp.map((o) => (
-                <option key={o.id} value={o.id} disabled={!o.libre}>{o.nombre}{o.archivada ? ' (archivada)' : ''}{o.libre ? '' : ' — ya tiene requisitos o guardias en RRHH'}</option>
-              ))}
-            </select>
+          <div>
+            <div style={{ fontWeight: 700, fontSize: '0.85rem', marginBottom: 6 }}>Sugerencias</div>
+            {sugerencias === null ? (
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#718096' }}>Buscando la más parecida…</p>
+            ) : sugerencias.lista.length === 0 ? (
+              <p style={{ margin: 0, fontSize: '0.82rem', color: '#718096' }}>{sugerencias.noParece ? `${sugerencias.noParece}. Si aun así corresponde a una, elígela abajo.` : 'No encontramos una parecida. Búscala abajo.'}</p>
+            ) : (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 6 }} role="group" aria-label="Sugerencias">
+                {sugerencias.lista.map((s) => {
+                  const elegida = cpElegida === String(s.id);
+                  return (
+                    <button key={s.id} type="button" disabled={!s.libre} aria-pressed={elegida} onClick={() => setCpElegida(String(s.id))}
+                      style={{ textAlign: 'left', padding: '8px 12px', borderRadius: 10, border: elegida ? '2px solid var(--azul-oscuro)' : '2px solid #e2e8f0', background: elegida ? '#eef2ff' : '#fff', cursor: s.libre ? 'pointer' : 'default', opacity: s.libre ? 1 : 0.55, fontFamily: 'inherit' }}>
+                      <span style={{ display: 'block', fontWeight: 700, fontSize: '0.86rem', color: 'var(--azul-oscuro)' }}>{s.nombre}</span>
+                      <span style={{ display: 'block', fontSize: '0.76rem', color: '#718096' }}>{s.libre ? s.motivo : 'Ya tiene requisitos o guardias en RRHH'}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            )}
           </div>
+          <div className="form-group" style={{ margin: 0 }}>
+            <label htmlFor="enlace-cp">Entidad de Contratación Pública *</label>
+            <BuscadorSelect
+              id="enlace-cp"
+              value={cpElegida ? Number(cpElegida) : ''}
+              onChange={(v) => setCpElegida(v === '' ? '' : String(v))}
+              placeholder="Escribe para buscar entre todas…"
+              options={opcionesCp.filter((o) => o.libre).map((o) => ({ value: o.id, label: o.nombre, ...(o.archivada ? { detalle: 'Archivada' } : {}) }))}
+            />
+            <p style={{ margin: '6px 0 0', fontSize: '0.75rem', color: '#718096' }}>No aparecen las que ya tienen requisitos, guardias o carpeta propios en RRHH.</p>
+          </div>
+          {/* Sitio de sobra para que la lista del buscador no quede cortada dentro de la ventana. */}
+          <div aria-hidden style={{ height: 120, flexShrink: 0 }} />
         </FormModal>
+      )}
+
+      {editandoCp && (
+        <EntidadFormModal
+          entidad={editandoCp.cp}
+          onClose={() => setEditandoCp(null)}
+          onSaved={(g) => { setEditandoCp(null); setAvisoGuardado(g.advertenciaDrive || 'Datos de la entidad guardados.'); load(); }}
+          pie={<ContratosVigencia entidadId={editandoCp.rrhhId} />}
+        />
       )}
 
       {showMergeModal && <CedulaMergeModal onClose={() => setShowMergeModal(false)} />}

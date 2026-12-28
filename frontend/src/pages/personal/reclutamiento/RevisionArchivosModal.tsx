@@ -87,7 +87,7 @@ export default function RevisionArchivosModal({
   }, [folderId]);
 
   return (
-    <div className="modal-overlay" style={{ zIndex: 60 }} onClick={onClose}>
+    <div className="modal-overlay" style={{ zIndex: 1050 }} onClick={onClose}>
       <div className="modal" style={{ maxWidth: '640px' }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
           <div>
@@ -121,7 +121,7 @@ export default function RevisionArchivosModal({
                             <strong style={{ fontSize: '0.85rem' }}>{r.requisito}</strong>
                             {estilo && r.confianza && (
                               <span style={{ padding: '2px 8px', borderRadius: '10px', fontSize: '0.72rem', fontWeight: 700, background: estilo.bg, color: estilo.fg }}>
-                                {r.confianza}{r.probabilidad != null ? ` ${r.probabilidad}%` : ''}
+                                {r.confianza.charAt(0).toUpperCase() + r.confianza.slice(1)}{r.probabilidad != null ? ` ${r.probabilidad}%` : ''}
                               </span>
                             )}
                           </div>
@@ -155,11 +155,11 @@ export default function RevisionArchivosModal({
             </>
           )}
         </div>
-        <div className="modal-actions">
-          <button type="button" className="btn-secondary" onClick={() => void correr()} disabled={cargando} style={{ display: 'inline-flex', alignItems: 'center', gap: '6px' }}>
-            <RefreshCw size={14} /> {revision?.success ? 'Revisar de nuevo' : 'Reintentar'}
+        <div className="modal-actions cand-pie">
+          <button type="button" className="cand-pie-btn cand-pie-enlace" onClick={() => void correr()} disabled={cargando}>
+            <RefreshCw size={16} /> {revision?.success ? 'Revisar de nuevo' : 'Reintentar'}
           </button>
-          <button type="button" className="auth-btn" onClick={onClose}>Cerrar</button>
+          <button type="button" className="cand-pie-btn cand-pie-prim cand-pie-cerrar" onClick={onClose}>Cerrar</button>
         </div>
       </div>
     </div>

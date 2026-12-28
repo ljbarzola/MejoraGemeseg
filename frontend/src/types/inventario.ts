@@ -34,10 +34,19 @@ export const ESTADO_ARMA_LABEL: Record<EstadoArma, string> = {
   BAJA: 'De baja',
 };
 export const ESTADO_PERMISO_LABEL: Record<EstadoPermiso, string> = {
-  SIN_PERMISO: 'Sin permiso registrado',
+  SIN_PERMISO: 'Sin fecha',
   VIGENTE: 'Vigente',
-  POR_VENCER: 'Vigente, por vencer',
+  POR_VENCER: 'Vence en 90 días o menos',
   VENCIDO: 'Vencido',
+};
+/** Cómo está el arma por mantenimiento (el permiso va aparte). */
+export type SituacionMantenimiento = 'EN_MANTENIMIENTO' | 'NO_APTA' | 'VENCIDO' | 'AL_DIA' | 'SIN_DATO';
+export const SITUACION_MANTENIMIENTO_LABEL: Record<SituacionMantenimiento, string> = {
+  EN_MANTENIMIENTO: 'En mantenimiento',
+  NO_APTA: 'No apta',
+  VENCIDO: 'Mantenimiento vencido',
+  AL_DIA: 'Al día',
+  SIN_DATO: 'Sin dato',
 };
 export const ESTADO_MANTENIMIENTO_LABEL: Record<EstadoMantenimiento, string> = {
   AL_DIA: 'Al día',
@@ -171,7 +180,48 @@ export interface Tenencia {
   vencidas?: number;
 }
 
+export type ArticuloDotacion = 'ARMA' | 'CHALECO' | 'MUNICION';
+/** Una fila del listado «Dotación del contrato»: un arma, un chaleco o municiones. */
+export interface FilaDotacion {
+  id: number;
+  contratoId: number;
+  /** Nulo = para todo el contrato. */
+  puestoId: number | null;
+  puestoNombre: string | null;
+  articulo: ArticuloDotacion;
+  categoria: string | null;
+  clase: string | null;
+  cantidad: number;
+  /** REQUISITO: la agregó una persona. ENTREGA: viene de algo ya entregado. */
+  origen: 'REQUISITO' | 'ENTREGA';
+  serie: string | null;
+  marca: string | null;
+  modelo: string | null;
+  /** Caducidad del chaleco. */
+  vence: string | null;
+  detalle: string | null;
+  arma: { id: number; serie: string; clase: string; categoria: string | null; marca: string | null; modelo: string | null; calibre: string | null; permisoVence: string | null; permiso: EstadoPermiso; diasParaVencer: number | null; situacionMantenimiento: SituacionMantenimiento; municiones: number | null; ciudad: string | null } | null;
+}
+/** Una línea del historial del listado: entrega, devolución o corrección de un arma, o algo anotado en el listado. */
+export interface MovimientoDotacion {
+  clave: string;
+  tipo: string;
+  fecha: string;
+  porNombre: string;
+  puestoNombre: string | null;
+  detalle: string | null;
+  serie: string | null;
+}
+export interface DotacionContrato {
+  contratoId: number;
+  numero: string;
+  entidad: string;
+  puestos: { id: number; nombre: string }[];
+  filas: FilaDotacion[];
+}
+
 export interface Arma {
+  situacionMantenimiento: SituacionMantenimiento;
   id: number;
   serie: string;
   clase: ClaseArma;
@@ -572,7 +622,17 @@ export interface InventarioCPContrato {
   porClase: Record<string, number>;
   /** Armas de cada clase de poder (LETAL, LETAL_MOVIL, TRAUMATICA, FOGUEO, SIN_CLASE). */
   porCategoria: Record<string, number>;
-  armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string }[];
+  armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string; permisoVence: string | null; permiso: EstadoPermiso; diasParaVencer: number | null; situacionMantenimiento: SituacionMantenimiento; municiones: number | null; ciudad: string | null }[];
+  /** El listado «Dotación del contrato». */
+  filas: FilaDotacion[];
+  /** Puestos del contrato que tienen dotación (chalecos, uniformes, munición…). */
+  dotacion: DotacionDePuesto[];
+}
+
+export interface DotacionDePuesto {
+  puestoNombre: string;
+  /** `detalle`: marca, serie y caducidad anotadas al entregar (chalecos). */
+  equipo: { articulo: string; variante: string; unidad: string; categoria: string; cantidad: number; detalle: string | null }[];
 }
 
 export interface InventarioCP {
@@ -580,8 +640,10 @@ export interface InventarioCP {
   /** Lo mismo por clase de poder (letal, letal móvil, traumática, fogueo, sin clasificar). */
   categorias: { categoria: string; entregadas: number; libres: number; fuera: number; sinPuesto: number }[];
   /** fuera = en el rastrillo pero fuera de servicio; sinPuesto = entregadas sin puesto en la app. */
-  totales: { entregadas: number; libres: number; fuera: number; sinPuesto: number; contratos: number };
+  totales: { entregadas: number; libres: number; fuera: number; sinPuesto: number; contratos: number; sinSerie: number };
   contratos: InventarioCPContrato[];
+  /** Dotación anotada en lugares que no son un puesto de la aplicación. */
+  dotacionSinContrato?: DotacionDePuesto[];
 }
 
 /** Arma libre en el rastrillo (armería de Gemeseg), tal como la ve Contratación Pública. `operativa` = cuenta como «Libres en rastrillo». */
@@ -592,6 +654,20 @@ export interface ArmaRastrillo {
   marca: string | null;
   modelo: string | null;
   calibre: string | null;
+  categoria: CategoriaArma | null;
+  permisoVence: string | null;
+  permiso: EstadoPermiso;
+  diasParaVencer: number | null;
+  situacionMantenimiento: SituacionMantenimiento;
+  municiones: number | null;
+  ciudad: string | null;
+  uso: string | null;
   operativa: boolean;
   motivos: string[];
+}
+
+/** Lo que hay guardado en la armería además de las armas libres. */
+export interface MaterialRastrillo {
+  enMantenimiento: number;
+  material: { id: number; tipo: TipoArticulo; nombre: string; variante: string; unidad: string; cantidad: number }[];
 }

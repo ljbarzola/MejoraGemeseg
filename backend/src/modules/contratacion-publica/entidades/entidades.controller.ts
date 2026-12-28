@@ -32,8 +32,9 @@ export class CPEntidadesController {
 
   // `?archivadas=true` incluye las archivadas (checkbox "Mostrar archivadas").
   // Operaciones también necesita la lista y poder crear una entidad al armar o importar un contrato.
+  // RRHH también (2026-12-28): edita los datos de una entidad con la misma ventana, desde «Entidades y Requisitos».
   @Get()
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'view')
   findAll(@Req() req: any, @Query('archivadas') archivadas?: string) {
     return this.service.findAll(req.user.companyId, archivadas === 'true');
   }
@@ -127,7 +128,7 @@ export class CPEntidadesController {
   }
 
   @Get(':id')
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'view')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'view')
   findOne(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
     return this.service.findOne(id, req.user.companyId);
   }
@@ -138,8 +139,9 @@ export class CPEntidadesController {
     return this.service.create(dto, req.user.companyId);
   }
 
+  // RRHH solo EDITA datos (con escritura en RRHH y X-Modulo: RRHH); crear, archivar y eliminar siguen sin RRHH.
   @Patch(':id')
-  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA'], 'write')
+  @SectionAny(['OPERACIONES', 'CONTRATACION_PUBLICA', 'RRHH'], 'write')
   update(
     @Param('id', ParseIntPipe) id: number,
     @Body() dto: UpdateEntidadDto,

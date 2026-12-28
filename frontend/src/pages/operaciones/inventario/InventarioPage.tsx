@@ -62,7 +62,7 @@ const tranquilo: React.CSSProperties = { margin: 0, color: '#718096', fontSize: 
 const botonTarjeta: React.CSSProperties = { padding: '6px 12px', fontSize: '0.82rem', whiteSpace: 'nowrap' };
 const enlaceMas: React.CSSProperties = { background: 'none', border: 0, padding: 0, marginTop: 10, cursor: 'pointer', fontSize: '0.82rem', fontWeight: 600, color: AZUL, alignSelf: 'flex-start' };
 
-/** Dónde están las armas que no son de baja: en el rastrillo (operativas), entregadas y fuera de servicio (no operativas o en mantenimiento). */
+/** Dónde están las armas que no son de baja: en el rastrillo (se pueden entregar), entregadas y fuera de servicio. */
 function repartoArmas(d: ResumenInventario): ParteReparto[] {
   const fuera = d.rastrillo.armasNoOperativas + d.rastrillo.armasEnMantenimiento;
   return [
@@ -113,8 +113,6 @@ function ResumenTab({
   }
 
   const unidadesAReponer = datos.reposicion.reduce((n, x) => n + x.reponer, 0);
-  const faltanOperativas = r.total - r.operativas;
-  const permisos = r.permisosVencidos + r.permisosPorVencer;
   const hayCaducidad = cad.vencidas + cad.vencen30 + cad.vencen90 + cad.vigentes > 0;
   const irAPermisos = () => document.getElementById('resumen-permisos')?.scrollIntoView({ behavior: 'smooth', block: 'center' });
   const conPlan = plan && plan.articulos.length > 0;
@@ -130,7 +128,7 @@ function ResumenTab({
   const alDia: { clave: string; titulo: string; texto?: string; id?: string }[] = [];
   if (r.total > 0 && !verNoOperativas) alDia.push({ clave: 'armas', titulo: 'Armas', texto: 'ninguna en mantenimiento, con permiso vencido ni marcada «no apta» (la inspección se cuenta aparte)' });
   if (r.total > 0 && !verInspecciones) alDia.push({ clave: 'insp', titulo: 'Inspecciones', texto: `todas hechas en los últimos ${insp.plazoMeses} meses` });
-  if (r.total > 0 && !verPermisos) alDia.push({ clave: 'permisos', id: 'resumen-permisos', titulo: 'Permisos', texto: `ninguno vence en 30 días${r.sinPermiso > 0 ? ` (${r.sinPermiso} ${r.sinPermiso === 1 ? 'arma sin permiso registrado' : 'armas sin permiso registrado'})` : ''}` });
+  if (r.total > 0 && !verPermisos) alDia.push({ clave: 'permisos', id: 'resumen-permisos', titulo: 'Permisos', texto: `ninguno vence en 90 días${r.sinPermiso > 0 ? ` (${r.sinPermiso} ${r.sinPermiso === 1 ? 'arma sin permiso registrado' : 'armas sin permiso registrado'})` : ''}` });
   if (!verReponer) alDia.push({ clave: 'reponer', titulo: 'Dotación', texto: 'todo sobre su mínimo' });
 
   return (
@@ -154,13 +152,12 @@ function ResumenTab({
           >
             <CifraInv titulo="En total" valor={r.total} reparto={repartoArmas(datos)} onClick={() => onIr('armas')} />
             <CifraInv
-              titulo="Operativas"
-              valor={r.operativas}
-              de={r.total}
-              tono={faltanOperativas === 0 ? 'ok' : 'rojo'}
+              titulo="En mantenimiento"
+              valor={r.mantenimiento}
+              tono={r.mantenimiento > 0 ? 'ambar' : 'ok'}
               soloDetalle
-              detalle={faltanOperativas === 0 ? 'Sin mantenimiento, permiso vencido ni «no apta». Cuenta las del rastrillo y las entregadas' : `${faltanOperativas} ${faltanOperativas === 1 ? 'necesita' : 'necesitan'} atención`}
-              onClick={() => onIr('armas', { filtro: 'noOperativas' })}
+              detalle={r.mantenimiento > 0 ? 'Fuera de servicio' : 'Ninguna'}
+              onClick={() => onIr('armas', { filtro: 'enMantenimiento' })}
             />
           </GrupoCifras>
         )}
@@ -174,16 +171,17 @@ function ResumenTab({
               onClick={() => onIr('armas', { filtro: 'inspeccionPendiente' })}
             />
             <CifraInv
-              titulo="Permisos por renovar"
-              valor={permisos}
-              tono={r.permisosVencidos > 0 ? 'rojo' : permisos > 0 ? 'ambar' : 'ok'}
-              detalle={
-                permisos === 0
-                  ? 'Ninguno vence en 30 días'
-                  : r.permisosVencidos === 0
-                    ? `${r.permisosPorVencer} ${r.permisosPorVencer === 1 ? 'vence' : 'vencen'} en 30 días`
-                    : `${r.permisosVencidos} ${r.permisosVencidos === 1 ? 'vencido' : 'vencidos'}${r.permisosPorVencer > 0 ? `, ${r.permisosPorVencer} por vencer` : ''}`
-              }
+              titulo="Permiso vencido"
+              valor={r.permisosVencidos}
+              tono={r.permisosVencidos > 0 ? 'rojo' : 'ok'}
+              detalle={r.permisosVencidos > 0 ? 'Por renovar' : 'Ninguno'}
+              onClick={irAPermisos}
+            />
+            <CifraInv
+              titulo="Vence en 90 días"
+              valor={r.permisosPorVencer}
+              tono={r.permisosPorVencer > 0 ? 'ambar' : 'ok'}
+              detalle={r.permisosPorVencer > 0 ? 'Por renovar pronto' : 'Ninguno'}
               onClick={irAPermisos}
             />
           </GrupoCifras>
@@ -233,11 +231,11 @@ function ResumenTab({
         {verNoOperativas && (
           <Tarjeta
             titulo="Armas que no se pueden entregar"
-            hint={faltanOperativas === 0 ? undefined : 'Por qué cada una no está operativa.'}
-            accion={faltanOperativas > 0 ? <button type="button" className="btn-secondary" style={botonTarjeta} onClick={() => onIr('armas', { filtro: 'noOperativas' })}>Ver armas</button> : undefined}
+            hint="Por qué cada una no se puede entregar."
+            accion={<button type="button" className="btn-secondary" style={botonTarjeta} onClick={() => onIr('armas', { filtro: 'noOperativas' })}>Ver armas</button>}
           >
             {datos.noOperativas.length === 0 ? (
-              <p style={tranquilo}>Todas las armas están operativas.</p>
+              <p style={tranquilo}>Todas las armas se pueden entregar.</p>
             ) : (
               <ul style={lista}>
                 {datos.noOperativas.slice(0, 5).map((x) => (
@@ -250,7 +248,7 @@ function ResumenTab({
               </ul>
             )}
             {r.sinMantenimiento > 0 && (
-              <p style={{ ...tranquilo, fontSize: '0.78rem', marginTop: 10 }}>{r.sinMantenimiento} {r.sinMantenimiento === 1 ? 'arma sigue operativa pero no tiene' : 'armas siguen operativas pero no tienen'} mantenimiento registrado.</p>
+              <p style={{ ...tranquilo, fontSize: '0.78rem', marginTop: 10 }}>{r.sinMantenimiento} {r.sinMantenimiento === 1 ? 'arma no tiene' : 'armas no tienen'} ningún mantenimiento registrado.</p>
             )}
           </Tarjeta>
         )}
@@ -285,10 +283,10 @@ function ResumenTab({
 
         {verPermisos && (
           <div id="resumen-permisos" style={{ display: 'grid' }}>
-            <Tarjeta titulo="Permisos que vencen" hint="Tenencia y porte vencidos o que vencen en los próximos 30 días.">
+            <Tarjeta titulo="Permisos que vencen" hint="Tenencia y porte vencidos o que vencen en los próximos 90 días.">
               {datos.permisos.length === 0 ? (
                 <p style={tranquilo}>
-                  Ningún permiso vence en los próximos 30 días.
+                  Ningún permiso vence en los próximos 90 días.
                   {r.sinPermiso > 0 && ` ${r.sinPermiso} ${r.sinPermiso === 1 ? 'arma no tiene' : 'armas no tienen'} permiso registrado.`}
                 </p>
               ) : (
@@ -379,7 +377,7 @@ export default function InventarioPage() {
   const pedidaCruda = searchParams.get('pestana');
   const pedida = (pedidaCruda === 'puestos' ? 'contratos' : pedidaCruda) as Pestana | null;
   const pestana: Pestana = PESTANAS_BASE.some((t) => t.key === pedida) ? (pedida as Pestana) : 'resumen';
-  // `extra`: parámetros que viajan con el enlace (p. ej. filtro=noOperativas o buscar=<serie>); sin ellos se limpian los anteriores.
+  // `extra`: parámetros que viajan con el enlace (p. ej. filtro=enMantenimiento o buscar=<serie>); sin ellos se limpian los anteriores.
   const irA = useCallback(
     (p: Pestana, extra?: Record<string, string>) => {
       const next = new URLSearchParams(searchParams);

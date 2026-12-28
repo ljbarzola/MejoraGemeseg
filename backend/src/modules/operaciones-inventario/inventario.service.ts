@@ -40,6 +40,7 @@ import {
   inspeccionPendiente,
   sumarMeses,
   motivosNoOperativa,
+  situacionMantenimiento,
   resultadoInspeccion,
   type MomentoInspeccion,
   proximoMantenimiento,
@@ -64,6 +65,15 @@ export interface ExtraArma {
   permisoPorteNumero: string | null;
   permisoPorteVence: string | null;
   origen: string | null;
+}
+
+/** Lo que de una fila de «Dotación del contrato» necesita el resumen por contrato. */
+export interface FilaDeDotacion {
+  contratoId: number;
+  articulo: string;
+  categoria: string | null;
+  clase: string | null;
+  serie: string | null;
 }
 
 export interface ActorInventario {
@@ -638,6 +648,8 @@ export class InventarioService {
       proximoMantenimiento: proximo,
       mantenimiento,
       diasParaMantenimiento: proximo ? diasEntre(hoy, proximo) : null,
+      /** Columna «Mantenimiento» (el permiso va aparte, en `permiso`). */
+      situacionMantenimiento: situacionMantenimiento({ estado: a.estado, mantenimiento, ultimoResultadoMantenimiento: mant?.ultimoResultado ?? null, inspeccionNoApta }),
       // Fase 1: ¿está operativa? (no aplica a las dadas de baja) y su última inspección (recepción, entrega o revisión).
       operativa: a.estado === 'BAJA' ? null : noOperativa.length === 0,
       motivosNoOperativa: noOperativa,
@@ -1801,11 +1813,12 @@ export class InventarioService {
    * (disponibles y operativas, las que se pueden asignar) y entregadas sin puesto. Los filtros de tipo de entidad y región solo
    * recortan lo entregado en contratos: el rastrillo y las armas sin puesto no pertenecen a un contrato.
    */
-  async armasPorContratoCP(companyId: number, filtros: { tipo?: string; region?: string } = {}) {
-    const CLASES = ['REVOLVER', 'PISTOLA', 'ESCOPETA', 'OTRA'] as const;
+  async armasPorContratoCP(companyId: number, filtros: { tipo?: string; region?: string }, filas: FilaDeDotacion[]) {
+    // «SIN_TIPO»: filas sin serie que no piden un tipo concreto.
+    const CLASES = ['REVOLVER', 'PISTOLA', 'ESCOPETA', 'OTRA', 'SIN_TIPO'] as const;
     // Clase de poder del arma (letal, letal móvil, fogueo, traumática): InvArma.categoria. Sin dato = «SIN_CLASE» (nunca se inventa).
-    const CATEGORIAS = ['LETAL', 'LETAL_MOVIL', 'TRAUMATICA', 'FOGUEO', 'SIN_CLASE'] as const;
-    const [porPuestos, rastrillo, sinPuesto, datos] = await Promise.all([
+    const CATEGORIAS = ['LETAL', 'LETAL_MOVIL', 'TRAUMATICA', 'FOGUEO', 'NO_LETAL', 'SIN_CLASE'] as const;
+    const [porPuestos, rastrillo, sinPuesto, datos, fichas] = await Promise.all([
       this.inventarioPorPuestos(companyId),
       this.listarArmas(companyId, 'DISPONIBLE'),
       this.armasSinPuesto(companyId),
@@ -1815,7 +1828,14 @@ export class InventarioService {
           JOIN "CPEntidadPublica" e ON e.id = c."entidadId"
           LEFT JOIN "CPContratoEconomia" x ON x."contratoId" = c.id
          WHERE c."companyId" = ${companyId}`.catch(() => [] as { id: number; region: string | null; provincia: string | null; provinciaEntidad: string | null }[]),
+      this.fichasDeDotacion(companyId),
     ]);
+    // Dotación de un puesto, con la marca, serie y caducidad que se anotaron al entregarla.
+    const dotacionDe = (p: (typeof porPuestos.puestos)[number]) =>
+      p.equipo.map((e) => ({
+        articulo: e.articulo, variante: e.variante, unidad: e.unidad, categoria: e.categoria, cantidad: e.cantidad,
+        detalle: fichas.get(`${e.articuloId}|${p.puestoId ?? normalizarPuesto(p.nombre)}`) ?? null,
+      }));
     const regionDe = new Map(datos.map((d) => [d.id, d.region ?? regionDeProvincia(d.provincia ?? d.provinciaEntidad) ?? 'SIN_REGION']));
     const claseDe = (c: string) => ((CLASES as readonly string[]).includes(c) ? c : 'OTRA');
     const vacioClases = () => Object.fromEntries(CLASES.map((c) => [c, 0])) as Record<string, number>;
@@ -1825,30 +1845,66 @@ export class InventarioService {
     type Contrato = {
       contratoId: number; numero: string | null; entidad: string; tipoEntidad: string | null; region: string; terminado: boolean; porIniciar: boolean; sinFechas: boolean;
       total: number; porClase: Record<string, number>; porCategoria: Record<string, number>;
-      armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string }[];
+      armas: { id: number; serie: string; clase: string; categoria: string; marca: string | null; modelo: string | null; calibre: string | null; puestoNombre: string; permisoVence: string | null; permiso: string; diasParaVencer: number | null; situacionMantenimiento: string; municiones: number | null; ciudad: string | null }[];
+      /** Puestos del contrato que tienen dotación (chalecos, uniformes, munición…). */
+      dotacion: { puestoNombre: string; equipo: ReturnType<typeof dotacionDe> }[];
+      /** El listado «Dotación del contrato». Los totales por tipo y clase salen de sus filas de armas. */
+      filas: FilaDeDotacion[];
     };
     const contratos = new Map<number, Contrato>();
+    // Dotación anotada en lugares que no son un puesto de la aplicación: no es de ningún contrato, pero se ve.
+    const dotacionSinContrato: Contrato['dotacion'] = [];
     for (const p of porPuestos.puestos) {
-      if (p.contratoId == null || p.armas.length === 0) continue;
+      if (p.contratoId == null) {
+        if (p.equipo.length && !filtros.tipo && !filtros.region) dotacionSinContrato.push({ puestoNombre: p.nombre, equipo: dotacionDe(p) });
+        continue;
+      }
+      if (p.armas.length === 0 && p.equipo.length === 0 && !filas.some((f) => f.contratoId === p.contratoId)) continue;
       const region = regionDe.get(p.contratoId) ?? 'SIN_REGION';
       if (filtros.tipo && p.tipoEntidad !== filtros.tipo) continue;
       if (filtros.region && region !== filtros.region) continue;
       let c = contratos.get(p.contratoId);
       if (!c) {
-        c = { contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, tipoEntidad: p.tipoEntidad, region, terminado: p.contratoTerminado, porIniciar: p.contratoPorIniciar, sinFechas: !!p.contratoSinFechas, total: 0, porClase: vacioClases(), porCategoria: vacioCategorias(), armas: [] };
+        c = { contratoId: p.contratoId, numero: p.contratoNumero, entidad: p.entidad, tipoEntidad: p.tipoEntidad, region, terminado: p.contratoTerminado, porIniciar: p.contratoPorIniciar, sinFechas: !!p.contratoSinFechas, total: 0, porClase: vacioClases(), porCategoria: vacioCategorias(), armas: [], dotacion: [], filas: [] };
         contratos.set(p.contratoId, c);
       }
+      if (p.equipo.length) c.dotacion.push({ puestoNombre: p.nombre, equipo: dotacionDe(p) });
       for (const a of p.armas) {
         const clase = claseDe(a.clase);
-        c.total += 1;
-        c.porClase[clase] += 1;
         const categoria = categoriaDe(a.categoria);
-        c.porCategoria[categoria] += 1;
-        c.armas.push({ id: a.id, serie: a.serie, clase, categoria, marca: a.marca, modelo: a.modelo, calibre: a.calibre, puestoNombre: p.nombre });
+        c.armas.push({ id: a.id, serie: a.serie, clase, categoria, marca: a.marca, modelo: a.modelo, calibre: a.calibre, puestoNombre: p.nombre, permisoVence: a.permisoVence, permiso: a.permiso, diasParaVencer: a.diasParaVencer, situacionMantenimiento: a.situacionMantenimiento, municiones: a.municiones, ciudad: a.ciudad });
+      }
+    }
+    // Un contrato sin puestos también puede tener filas (todavía sin serie).
+    const sinPuestos = [...new Set(filas.map((f) => f.contratoId))].filter((id) => !contratos.has(id) && !porPuestos.puestos.some((p) => p.contratoId === id));
+    if (sinPuestos.length) {
+      const otros = await this.prisma.cPContrato.findMany({
+        where: { companyId, id: { in: sinPuestos } },
+        select: { id: true, numero: true, objeto: true, estado: true, fechaInicio: true, fechaFin: true, entidad: { select: { nombre: true, tipo: true } } },
+      });
+      const hoy = hoyEcuador();
+      for (const x of otros) {
+        const region = regionDe.get(x.id) ?? 'SIN_REGION';
+        const tipoEntidad = x.entidad?.tipo ?? null;
+        if ((filtros.tipo && tipoEntidad !== filtros.tipo) || (filtros.region && region !== filtros.region)) continue;
+        const sinFechas = esSinFechas(x);
+        const terminado = x.estado === 'FINALIZADO' || (!sinFechas && !!x.fechaFin && aISO(x.fechaFin)! < hoy);
+        const porIniciar = x.estado === 'ACTIVO' && !sinFechas && !!x.fechaInicio && aISO(x.fechaInicio)! > hoy;
+        contratos.set(x.id, { contratoId: x.id, numero: x.numero, entidad: x.entidad?.nombre ?? 'Sin entidad', tipoEntidad, region, terminado, porIniciar, sinFechas, total: 0, porClase: vacioClases(), porCategoria: vacioCategorias(), armas: [], dotacion: [], filas: [] });
       }
     }
     const lista = [...contratos.values()].sort((a, b) => a.entidad.localeCompare(b.entidad, 'es') || (a.numero ?? '').localeCompare(b.numero ?? '', 'es'));
     for (const c of lista) c.armas.sort((a, b) => a.clase.localeCompare(b.clase) || a.serie.localeCompare(b.serie, 'es'));
+
+    for (const c of lista) {
+      c.filas = filas.filter((f) => f.contratoId === c.contratoId);
+      for (const f of c.filas) {
+        if (f.articulo !== 'ARMA') continue;
+        c.total += 1;
+        c.porClase[f.clase ? claseDe(f.clase) : 'SIN_TIPO'] += 1;
+        c.porCategoria[categoriaDe(f.categoria)] += 1;
+      }
+    }
 
     const entregadas = vacioClases();
     for (const c of lista) for (const k of CLASES) entregadas[k] += c.porClase[k];
@@ -1871,9 +1927,11 @@ export class InventarioService {
         libres: suma(libres),
         fuera: suma(fuera),
         sinPuesto: suma(sueltas),
-        contratos: lista.length,
+        contratos: lista.filter((c) => c.total > 0).length,
+        sinSerie: lista.reduce((n, c) => n + c.filas.filter((f) => f.articulo === 'ARMA' && !f.serie).length, 0),
       },
       contratos: lista,
+      dotacionSinContrato,
     };
   }
 
@@ -1885,8 +1943,43 @@ export class InventarioService {
     const armas = await this.listarArmas(companyId, 'DISPONIBLE');
     return armas.map((a) => ({
       id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, calibre: a.calibre,
+      categoria: a.categoria, permisoVence: a.permisoVence, permiso: a.permiso, diasParaVencer: a.diasParaVencer, situacionMantenimiento: a.situacionMantenimiento, municiones: a.municiones, ciudad: a.ciudad, uso: a.uso,
       operativa: a.operativa !== false, motivos: a.motivosNoOperativa ?? [],
     }));
+  }
+
+  /** Armas en mantenimiento (no están libres en el rastrillo, pero tampoco entregadas) y el material guardado en la armería. Solo lee. */
+  async materialRastrillo(companyId: number) {
+    const [articulos, enMantenimiento] = await Promise.all([
+      this.listarArticulos(companyId),
+      this.prisma.invArma.count({ where: { companyId, estado: 'MANTENIMIENTO' } }),
+    ]);
+    return {
+      enMantenimiento,
+      material: articulos
+        .filter((a) => a.enBodega > 0)
+        .map((a) => ({ id: a.id, tipo: a.tipo, nombre: a.nombre, variante: a.variante, unidad: a.unidad, cantidad: a.enBodega })),
+    };
+  }
+
+  /** Marca, serie y caducidad que quedaron anotadas al entregar un chaleco u otro material, por artículo y puesto. */
+  async fichasDeDotacion(companyId: number): Promise<Map<string, string>> {
+    const filas = await this.prisma.invMovimiento.findMany({
+      where: { companyId, tipo: 'ENTREGA', motivo: { not: null } },
+      orderBy: { id: 'asc' },
+      select: { articuloId: true, puestoId: true, puestoNombre: true, motivo: true },
+    });
+    const out = new Map<string, string>();
+    for (const f of filas) {
+      const partes = [...(f.motivo ?? '').matchAll(/(?:^|\. )(Marca|Serie|Caduca) (.+?)(?=\.(?: |$))/g)].map((m) => `${m[1].toLowerCase()} ${m[2]}`);
+      const lugar = f.puestoId ?? (f.puestoNombre ? normalizarPuesto(f.puestoNombre) : null);
+      if (!partes.length || lugar == null) continue;
+      const k = `${f.articuloId}|${lugar}`;
+      const texto = partes.join(', ');
+      const previo = out.get(k);
+      out.set(k, previo && !previo.includes(texto) ? `${previo}; ${texto}` : texto);
+    }
+    return out;
   }
 
   // ───────────────────────── Caducidad y plan de reposición (Fase 1, M-112) ─────────────────────────

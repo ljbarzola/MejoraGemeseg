@@ -201,7 +201,10 @@ export class VentasClientesController {
   @Get(':id/timeline')
   @Section('VENTAS', 'view')
   timeline(@Req() req: any, @Param('id') id: string) {
-    return this.clientesService.getTimeline(req.user.companyId, +id);
+    return this.clientesService.getTimeline(req.user.companyId, +id, {
+      userId: req.user.userId,
+      role: req.user.role,
+    });
   }
 
   @Post(':id/activities')

@@ -221,8 +221,8 @@ export class CumplimientoService {
       { puestoId: number; puesto: string; contrato: string; entidad: string; supervisor: string | null; ultima: Date | null }[]
     >`
       SELECT ps."id" AS "puestoId", ps."nombre" AS puesto, ct."numero" AS contrato, e."nombre" AS entidad,
-             (SELECT g."nombre" FROM "CPSupervisorPuesto" sp JOIN "OpGuardia" g ON g."id" = sp."opGuardiaId"
-               WHERE sp."puestoId" = ps."id" AND g."activo" = true ORDER BY (sp."rol" = 'TITULAR') DESC, sp."id" LIMIT 1) AS supervisor,
+             (SELECT string_agg(g."nombre", ' y ' ORDER BY sp."id") FROM "CPSupervisorPuesto" sp JOIN "OpGuardia" g ON g."id" = sp."opGuardiaId"
+               WHERE sp."puestoId" = ps."id" AND g."activo" = true) AS supervisor,
              (SELECT MAX(v."fecha") FROM "CPSupervisionVisita" v WHERE v."puestoId" = ps."id") AS ultima
         FROM "CPPuestoServicio" ps
         JOIN "CPContrato" ct ON ct."id" = ps."contratoId"

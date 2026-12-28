@@ -99,7 +99,7 @@ export class VentasAnaliticaService {
   }
 
   // Periodo del tablero (2026-10-28): UN solo periodo para todas las pestañas. Sin fechas, es el mes en curso
-  // (del 1 a hoy), el mismo «Este mes» que el frontend elige por defecto. Los días son los de Ecuador (UTC-5):
+  // (del 1 a hoy; el «Este mes» del frontend va hasta el último día desde 2026-12-28). Los días son los de Ecuador (UTC-5):
   // `desde` y `hastaFin` son INSTANTES (inicio del primer día y último milisegundo del último, hora de Ecuador),
   // para comparar contra columnas con hora (receivedAt, createdAt...); `desdeStr`/`hastaStr` son los días tal cual,
   // para columnas de solo-día (inicio y fin de los contratos).
@@ -410,8 +410,10 @@ export class VentasAnaliticaService {
     let retenidoBruto = 0;
     let sinValorEnCohorte = 0;
     let clientesRetenidos = 0;
+    // «Este mes» llega hasta el último día: la retención se mide como está hoy, no contra un fin que aún no pasa.
+    const corte = r.hastaStr < hoyEcuador() ? r.hastaStr : hoyEcuador();
     for (const [clienteId, cs0] of cohorte) {
-      const cs1 = contratos.filter((c) => c.salesClientId === clienteId && cubre(c, r.hastaStr));
+      const cs1 = contratos.filter((c) => c.salesClientId === clienteId && cubre(c, corte));
       if (cs1.length > 0) clientesRetenidos++;
       // Solo se mide el dinero de clientes cuyos contratos del inicio tienen valor.
       if (cs0.some((c) => valor(c) === null)) {
@@ -986,7 +988,8 @@ export class VentasAnaliticaService {
 
     // Semanas (lunes) del periodo, de la más vieja a la más nueva.
     const semanas: string[] = [];
-    for (let s = lunesDe(r.desdeStr); s <= r.hastaStr; s = sumarDiasStr(s, 7)) semanas.push(s);
+    const ultimoDia = r.hastaStr < hoyEcuador() ? r.hastaStr : hoyEcuador(); // sin semanas que aún no llegan
+    for (let s = lunesDe(r.desdeStr); s <= ultimoDia; s = sumarDiasStr(s, 7)) semanas.push(s);
 
     const filas = new Map<number, { actividades: number; cambios: number; porSemana: Record<string, number> }>();
     const fila = (id: number) => {

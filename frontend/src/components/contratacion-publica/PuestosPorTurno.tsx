@@ -14,7 +14,7 @@ export default function PuestosPorTurno({ tipos, puestos, guardias }: { tipos: T
     <div>
       <div className="puestos-turno-tiles">
         {tipos.map((t) => (
-          <div key={t.tipoTurno} className="puestos-turno-tile" style={{ borderTopColor: COLOR_TURNO[t.tipoTurno] ?? COLOR_TURNO.OTRO }}>
+          <div key={t.tipoTurno} className="puestos-turno-tile" style={{ borderTopColor: COLOR_TURNO[t.tipoTurno] ?? COLOR_TURNO.OTRO, ['--kpi' as string]: COLOR_TURNO[t.tipoTurno] ?? COLOR_TURNO.OTRO }}>
             <div className="puestos-turno-tile__titulo">{t.etiqueta}</div>
             <div className="puestos-turno-tile__valor">{t.puestos}<span> puesto{t.puestos === 1 ? '' : 's'}</span></div>
             <div className="puestos-turno-tile__detalle">{t.guardias} guardia{t.guardias === 1 ? '' : 's'} requerido{t.guardias === 1 ? '' : 's'}</div>

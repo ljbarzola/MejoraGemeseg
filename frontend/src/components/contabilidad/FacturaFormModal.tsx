@@ -37,9 +37,11 @@ function tipoDeCliente(c: ClienteBusqueda): FacturaTipoId {
  * (descuento antes del IVA); el servidor los recalcula al guardar y manda.
  */
 export default function FacturaFormModal({
-  editar, desdeOportunidad, onClose, onGuardado,
+  editar, desdeOportunidad, desdeOrden, onClose, onGuardado,
 }: {
   editar?: FacturaDetalle | null;
+  /** Mes sin factura de una orden pública: parte de la entidad, la orden, el mes y su valor (sin IVA). Todo se puede cambiar. */
+  desdeOrden?: { contratoId: number; numero: string; entidad: string; mes: string; etiquetaMes: string; valor: number } | null;
   /** Oportunidad ganada sin cotización: la factura parte de su cliente y su nombre, y queda enlazada a ella. */
   desdeOportunidad?: PorFacturar | null;
   onClose: () => void;
@@ -56,7 +58,7 @@ export default function FacturaFormModal({
   const [salesClientId, setSalesClientId] = useState<number | null>(editar?.salesClientId ?? desdeOportunidad?.salesClientId ?? null);
   const [tipoId, setTipoId] = useState<FacturaTipoId>(editar?.clienteTipoId ?? 'RUC');
   const [identificacion, setIdentificacion] = useState(editar?.clienteIdentificacion ?? '');
-  const [nombre, setNombre] = useState(editar?.clienteNombre ?? desdeOportunidad?.clienteNombre ?? '');
+  const [nombre, setNombre] = useState(editar?.clienteNombre ?? desdeOportunidad?.clienteNombre ?? desdeOrden?.entidad ?? '');
   const [direccion, setDireccion] = useState(editar?.clienteDireccion ?? '');
   const [email, setEmail] = useState(editar?.clienteEmail ?? '');
   const [telefono, setTelefono] = useState(editar?.clienteTelefono ?? '');
@@ -68,10 +70,12 @@ export default function FacturaFormModal({
   const [lineas, setLineas] = useState<LineaEditable[]>(() =>
     editar?.lineas?.length
       ? editar.lineas.map((l) => ({ codigo: l.codigo ?? '', descripcion: l.descripcion, cantidad: String(l.cantidad), precioUnitario: String(l.precioUnitario), ivaPct: l.ivaPct }))
-      : [{ ...LINEA_VACIA(), descripcion: desdeOportunidad?.nombre ?? '' }],
+      : [desdeOrden
+        ? { ...LINEA_VACIA(), descripcion: `Servicio de seguridad, ${desdeOrden.etiquetaMes} · orden ${desdeOrden.numero}`, precioUnitario: desdeOrden.valor > 0 ? String(desdeOrden.valor) : '' }
+        : { ...LINEA_VACIA(), descripcion: desdeOportunidad?.nombre ?? '' }],
   );
-  const [cpContratoId, setCpContratoId] = useState<number | null>(editar?.cpContratoId ?? null);
-  const [cpMes, setCpMes] = useState<string | null>(editar?.cpMes ?? null);
+  const [cpContratoId, setCpContratoId] = useState<number | null>(editar?.cpContratoId ?? desdeOrden?.contratoId ?? null);
+  const [cpMes, setCpMes] = useState<string | null>(editar?.cpMes ?? desdeOrden?.mes ?? null);
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
 
@@ -79,6 +83,15 @@ export default function FacturaFormModal({
   useEffect(() => {
     if (!desdeOportunidad?.salesClientId) return;
     getClienteContab(desdeOportunidad.salesClientId).then(elegirCliente).catch(() => setErrorBusqueda(true));
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+  // Desde una orden pública: si el Directorio tiene un cliente con el mismo nombre que la entidad, se rellenan su RUC y demás datos.
+  useEffect(() => {
+    if (!desdeOrden) return;
+    const igual = (s?: string | null) => (s ?? '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
+    buscarClientesContab(desdeOrden.entidad)
+      .then((cs) => { const c = cs.find((x) => igual(x.name) === igual(desdeOrden.entidad) || igual(x.razonSocial) === igual(desdeOrden.entidad)); if (c) elegirCliente(c); })
+      .catch(() => setErrorBusqueda(true));
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
   // Buscador de clientes (M8): lo resuelve el servidor con el permiso de Contabilidad, sin traer todo el Directorio.

@@ -41,6 +41,7 @@ import RowActionsMenu from '../../../components/common/RowActionsMenu';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import DateInput from '../../../components/common/DateInput';
 import PuestoFormModal from '../puestos/PuestoFormModal';
+import DotacionContratoModal from '../../../components/operaciones/DotacionContrato';
 import DotacionPuestoModal from '../puestos/DotacionPuestoModal';
 import { useModuloContratos } from '../../../hooks/useModuloContratos';
 import { usePerm } from '../../../contexts/PermissionsContext';
@@ -204,6 +205,7 @@ export default function ContratoDetail() {
   const [eliminandoContrato, setEliminandoContrato] = useState(false);
 
   const [showPuestoModal, setShowPuestoModal] = useState(false);
+  const [verRequerido, setVerRequerido] = useState(false);
   const [editingPuesto, setEditingPuesto] = useState<CPPuestoServicio | null>(null);
   const [confirmandoEliminarPuesto, setConfirmandoEliminarPuesto] = useState<CPPuestoServicio | null>(null);
   const [avisoPuesto, setAvisoPuesto] = useState('');
@@ -585,6 +587,7 @@ export default function ContratoDetail() {
                   <CalendarPlus size={16} /> Crear horario
                 </button>
               )}
+              <button type="button" className="btn-secondary" style={{ marginRight: 10 }} onClick={() => setVerRequerido(true)}>Dotación del contrato</button>
               {puedeEditar && (
                 <button className="auth-btn" onClick={() => { setEditingPuesto(null); setEnfocarGuardias(false); setShowPuestoModal(true); }}>
                   <Plus size={16} /> Nuevo Puesto
@@ -897,6 +900,8 @@ export default function ContratoDetail() {
           onSaved={() => { cerrarEdicion(); load(); }}
         />
       )}
+
+      {verRequerido && <DotacionContratoModal contratoId={contratoId} onClose={() => setVerRequerido(false)} />}
 
       {showPuestoModal && (
         <PuestoFormModal

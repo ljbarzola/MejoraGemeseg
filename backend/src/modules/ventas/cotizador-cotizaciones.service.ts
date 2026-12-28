@@ -152,6 +152,11 @@ export class CotizadorCotizacionesService {
     return { q, access };
   }
 
+  /** Al enviar al cliente: la oportunidad de la cotización pasa a Cotizada si aún estaba antes. */
+  async avanzarOportunidad(q: CotQuote, userId: number) {
+    await this.oportunidad?.avanzarOportunidad(q, userId);
+  }
+
   // ---------------------------------------------------------------------
   // Lectura
   // ---------------------------------------------------------------------
@@ -385,6 +390,7 @@ export class CotizadorCotizacionesService {
       const upd = await this.prisma.cotQuote.update({ where: { id }, data });
       // Si es la cotización principal de su oportunidad, el monto de la oportunidad se pone al día.
       await this.oportunidad?.sincronizarMonto(upd);
+      await this.oportunidad?.avanzarOportunidad(upd, actor.userId);
       return this.mapConTelefono(upd, access);
     } catch (e) {
       if (
@@ -411,6 +417,8 @@ export class CotizadorCotizacionesService {
       // cliente no diga «Actualizada el…» solo porque se marcó aceptada/rechazada (2026-11-17).
       data: { status: dto.status, updatedAt: q.updatedAt },
     });
+    // Marcarla a mano como enviada o aceptada también pone al día la oportunidad.
+    await this.oportunidad?.avanzarOportunidad(upd, actor.userId, { cerrar: q.status !== upd.status });
     return this.mapConTelefono(upd, access);
   }
 

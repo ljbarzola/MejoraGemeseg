@@ -8,7 +8,7 @@ import { PadronCoreService } from './padron-core.service';
 import { MESES_VIGENCIA_ENTRENAMIENTO, hoyEcuadorDia, sumarMesesDia } from './padron.util';
 import {
   CAMPOS_FIJOS_IMPORT, CAMPOS_NOMBRE_JUNTO, CLAVE_PERSONALIZADO, CORREO_VALIDO, CampoImport, ColumnaLeida,
-  celdaATexto, emparejarColumnas, enmascararMuestra, leerCedula, leerCsv, leerEstadoCivil, leerFecha,
+  celdaATexto, emparejarColumnas, emparejarEntidad, enmascararMuestra, leerCedula, leerCsv, leerEstadoCivil, leerFecha,
   leerRespuestaFilas, leerRespuestaMapa, leerSexo, leerSiNo, leerTelefono, normalizar, repartirNombre,
 } from './padron-importar.util';
 import { DecisionFila, FilaHoja, FilaPersona, FilaSaltada, ajustarMapa, armarHoja } from './padron-importar-bloques.util';
@@ -42,6 +42,8 @@ export interface FilaRevisada extends FilaEntrada {
   /** En qué lista queda con el cargo del archivo (o el de por defecto). */
   lista?: AreaLista;
   duplicadaDe?: number;
+  /** Entidad del sistema que corresponde al texto de `valores.grupo`; null si no se encontró. */
+  entidad?: string | null;
 }
 
 export interface HojaLeida {
@@ -65,11 +67,23 @@ interface ContextoRevision {
   cargos: Map<string, { nombre: string; area: AreaLista }>;
   cargoDefecto: string | null;
   personalizados: Map<string, CampoImport>;
+  /** Nombres de las entidades del sistema. */
+  entidades: string[];
 }
 
 /** Área de un cargo según el catálogo; sin cargo o fuera del catálogo, SEGURIDAD. */
 function areaDe(cargos: ContextoRevision['cargos'], cargo: string | null | undefined): AreaLista {
   return (cargo ? cargos.get(normalizar(cargo))?.area : undefined) ?? 'SEGURIDAD';
+}
+
+function anotarEntidad(actuales: string | null, nota: string | null, reemplazar: boolean): string | null {
+  if (!nota) return actuales;
+  if (!actuales?.trim()) return nota;
+  const linea = /^Entidad: .*$/m;
+  const previa = linea.test(actuales);
+  if (previa && !reemplazar) return actuales;
+  const nuevas = previa ? actuales.replace(linea, () => nota) : `${actuales}\n${nota}`;
+  return nuevas.length > 500 ? actuales : nuevas;
 }
 
 /** Importar guardias desde un Excel o CSV: lee, empareja columnas (IA o por nombres), arma el borrador y crea las fichas en masa. No toca Drive. */
@@ -303,7 +317,7 @@ export class PadronImportarService {
   async borrador(
     actor: { companyId: number; userId: number },
     hojas: { nombre: string; mapa: (string | null)[]; filas: FilaPersona[] }[],
-  ): Promise<{ filas: FilaRevisada[] }> {
+  ): Promise<{ filas: FilaRevisada[]; entidades: string[] }> {
     if (!Array.isArray(hojas) || hojas.length === 0) throw new BadRequestException('Elige al menos una hoja para importar.');
     const entrada: FilaEntrada[] = [];
     let n = 1;
@@ -332,10 +346,22 @@ export class PadronImportarService {
       }
     }
     if (entrada.length > MAX_FILAS) throw new BadRequestException(`Son ${entrada.length} filas y el máximo es ${MAX_FILAS}. Divídelo en partes.`);
-    return { filas: await this.revisar(actor, entrada) };
+    return { filas: await this.revisar(actor, entrada), entidades: await this.entidades(actor.companyId) };
   }
 
   // ───────────────────────────── Revisión (errores, duplicados, existentes) ─────────────────────────────
+
+  /** El catálogo de entidades (Contratación Pública) más las de RRHH que aún no están enlazadas. Solo lee. */
+  private async entidades(companyId: number): Promise<string[]> {
+    const filas = await this.prisma.$queryRaw<{ nombre: string }[]>`
+      SELECT c."nombre" FROM "CPEntidadPublica" c WHERE c."companyId" = ${companyId} AND c."archivada" = false
+        -- sin las que solo tienen órdenes terminadas (ver entidad-historica.util): no estorban al emparejar
+        AND (NOT EXISTS (SELECT 1 FROM "CPContrato" k WHERE k."entidadId" = c."id")
+             OR EXISTS (SELECT 1 FROM "CPContrato" k WHERE k."entidadId" = c."id" AND k."estado" <> 'FINALIZADO'))
+      UNION
+      SELECT "nombre" FROM "Entidad" WHERE "companyId" = ${companyId} AND "activo" = true AND "cpEntidadId" IS NULL`;
+    return filas.map((f) => f.nombre).sort((a, b) => a.localeCompare(b, 'es'));
+  }
 
   private async contexto(companyId: number): Promise<ContextoRevision> {
     const cargos = await this.core.listarCargos(companyId, true);
@@ -345,6 +371,7 @@ export class PadronImportarService {
       cargos: new Map(cargos.map((c) => [normalizar(c.nombre), { nombre: c.nombre, area: c.area === 'ADMINISTRATIVO' ? 'ADMINISTRATIVO' : 'SEGURIDAD' }])),
       cargoDefecto: cargos.find((c) => c.area === 'SEGURIDAD' && normalizar(c.nombre) === 'guardia')?.nombre ?? null,
       personalizados: new Map(campos.personalizados.map((c) => [c.clave, c])),
+      entidades: await this.entidades(companyId),
     };
   }
 
@@ -480,7 +507,8 @@ export class PadronImportarService {
       const ctx = await this.contexto(actor.companyId);
       const revisadas: FilaRevisada[] = filas.map((f) => {
         const r = this.revisarCeldas(f, ctx);
-        return { ...f, incluir: f.incluir !== false, accion: f.accion ?? 'ACTUALIZAR_VACIOS', ...r, estado: 'NUEVO' as EstadoFilaImport };
+        const entidad = r.valores.grupo ? emparejarEntidad(r.valores.grupo, ctx.entidades) : null;
+        return { ...f, incluir: f.incluir !== false, accion: f.accion ?? 'ACTUALIZAR_VACIOS', ...r, entidad, estado: 'NUEVO' as EstadoFilaImport };
       });
       // Cédulas ya en el sistema (por cédula o por la clave con la que RRHH conoce a la persona).
       const cedulas = [...new Set(revisadas.filter((r) => r.valores.cedula && !r.errores.some((e) => e.campo === 'cedula')).map((r) => r.valores.cedula))];
@@ -529,7 +557,7 @@ export class PadronImportarService {
 
   // ───────────────────────────── Paso 4: crear las fichas ─────────────────────────────
 
-  async crear(actor: { companyId: number; userId: number }, filas: FilaEntrada[], guardarGrupo = true) {
+  async crear(actor: { companyId: number; userId: number }, filas: FilaEntrada[]) {
     const revisadas = await this.revisar(actor, filas);
     const ctx = await this.contexto(actor.companyId);
 
@@ -557,7 +585,7 @@ export class PadronImportarService {
     const aplicar = async (lote: FilaRevisada[]): Promise<Res[]> => {
       const resultados: Res[] = [];
       await this.prisma.$transaction(async (tx) => {
-        for (const r of lote) resultados.push(await this.guardarFila(tx as unknown as PrismaService, actor, r, ctx, guardarGrupo));
+        for (const r of lote) resultados.push(await this.guardarFila(tx as unknown as PrismaService, actor, r, ctx));
       }, { timeout: 60_000 });
       return resultados;
     };
@@ -596,7 +624,6 @@ export class PadronImportarService {
     actor: { companyId: number; userId: number },
     r: FilaRevisada,
     ctx: ContextoRevision,
-    guardarGrupo: boolean,
   ): Promise<'creada' | 'actualizada' | 'sinCambios'> {
     const v = r.valores;
     const nombre = formatNombrePersona(v.apellidos, v.nombres);
@@ -611,8 +638,8 @@ export class PadronImportarService {
     const telFicha: Record<string, string> = v.telefono ? { telefono: v.telefono } : {};
     const mailFicha: Record<string, string> = v.correo ? { email: v.correo } : {};
     const ingresoFicha: Record<string, string> = v.fechaIngreso ? { fecha_ingreso: v.fechaIngreso } : {};
-    // El grupo del archivo (entidad) queda como nota de la ficha: es un dato informativo, no una asignación a un puesto.
-    const nota = guardarGrupo && v.grupo ? `Grupo en el archivo: ${v.grupo}` : null;
+    // La entidad queda anotada en la ficha: no hay un campo directo del guardia (la del listado sale de su puesto en un contrato).
+    const nota = v.grupo ? `Entidad: ${r.entidad ?? v.grupo}` : null;
 
     if (r.estado === 'NUEVO') {
       const cargo = v.cargo || ctx.cargoDefecto;
@@ -682,9 +709,9 @@ export class PadronImportarService {
     const ultimoEntrenamiento = decide(antesEntrena, dia('ultimoEntrenamiento'));
     const vence = ultimoEntrenamiento && ultimoEntrenamiento !== antesEntrena ? sumarMesesDia(ultimoEntrenamiento, MESES_VIGENCIA_ENTRENAMIENTO) : (actual.entrenamientoVence as string | null);
 
-    // Las notas son texto libre de RRHH: el grupo solo se anota si estaban vacías (nunca se pisan).
-    const notasActuales = actual.notas as string | null;
-    const notas = !notasActuales?.trim() && nota ? (cambios++, nota) : notasActuales;
+    // Las notas son texto libre de RRHH: la entidad se agrega en su propia línea sin pisar lo escrito; una ya anotada solo se cambia al reemplazar.
+    const notas = anotarEntidad(actual.notas as string | null, nota, todo);
+    if (notas !== (actual.notas as string | null)) cambios++;
 
     // Ficha: se mezclan los campos personalizados, el teléfono y el correo.
     const ficha = await tx.guardiaFichaPersonal.findUnique({ where: { companyId_cedula: { companyId: actor.companyId, cedula: clave } }, select: { camposPersonalizados: true } });

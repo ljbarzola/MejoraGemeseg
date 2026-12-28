@@ -10,12 +10,11 @@ import type {
   ListaSupervisores,
   MiCamioneta,
   MisVisitasHoy,
-  OpcionSupervisor,
+  PersonaSupervisor,
   PropuestaCronograma,
   PuestoFijo,
   Recorrido,
   RecorridosDelDia,
-  RolSupervisor,
   SinVisita,
   Ubicacion,
   UsuarioEnlazable,
@@ -95,7 +94,9 @@ export const getYoSupervision = (): Promise<YoSupervision> => api.get(`${BASE}/y
 
 export const getSupervisores = (): Promise<ListaSupervisores> => api.get(`${BASE}/supervisores`).then((r) => r.data);
 
-export const getOpcionesSupervisor = (): Promise<OpcionSupervisor[]> => api.get(`${BASE}/supervisores/opciones`).then((r) => r.data);
+export const getPersonasSupervisor = (): Promise<PersonaSupervisor[]> => api.get(`${BASE}/personas`).then((r) => r.data);
+export const getSupervisoresDePuesto = (puestoId: number): Promise<{ asignados: { guardiaId: number; nombre: string }[]; sinEnlazar: string[] }> => api.get(`${BASE}/puestos/${puestoId}/supervisores`).then((r) => r.data);
+export const fijarSupervisoresDePuesto = (puestoId: number, guardiaIds: number[], sinEnlazar: string[]) => api.put(`${BASE}/puestos/${puestoId}/supervisores`, { guardiaIds, sinEnlazar }).then((r) => r.data);
 
 export const getUsuariosParaEnlazar = (): Promise<UsuarioEnlazable[]> => api.get(`${BASE}/supervisores/usuarios`).then((r) => r.data);
 
@@ -106,11 +107,11 @@ export const guardarPerfilSupervisor = (
   data: { provincia?: string | null; ciudad?: string | null; userId?: number | null },
 ): Promise<DetalleSupervisor> => api.patch(`${BASE}/supervisores/${id}/perfil`, data).then((r) => r.data);
 
-export const asignarPuestos = (id: number, puestoIds: number[], rol: RolSupervisor): Promise<DetalleSupervisor> =>
-  api.post(`${BASE}/supervisores/${id}/puestos`, { puestoIds, rol }).then((r) => r.data);
+export const asignarPuestos = (id: number, puestoIds: number[]): Promise<DetalleSupervisor> =>
+  api.post(`${BASE}/supervisores/${id}/puestos`, { puestoIds }).then((r) => r.data);
 
-export const quitarPuestoSupervisor = (id: number, puestoId: number): Promise<DetalleSupervisor> =>
-  api.delete(`${BASE}/supervisores/${id}/puestos/${puestoId}`).then((r) => r.data);
+export const quitarPuestoSupervisor = (id: number, puestoId: number): Promise<DetalleSupervisor | null> =>
+  api.delete(`${BASE}/supervisores/${id}/puestos/${puestoId}`).then((r) => r.data || null);
 
 export const getPuestosFijos = (): Promise<PuestoFijo[]> => api.get(`${BASE}/puestos`).then((r) => r.data);
 

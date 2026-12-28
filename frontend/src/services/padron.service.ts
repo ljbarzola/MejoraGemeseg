@@ -580,6 +580,8 @@ export interface FilaImportacion {
   accion?: AccionExiste;
 }
 export interface FilaImportacionRevisada extends FilaImportacion {
+  /** Entidad del sistema que corresponde a `valores.grupo`; null si no se encontró. */
+  entidad?: string | null;
   estado: EstadoFilaImportacion;
   errores: { campo: string; mensaje: string }[];
   avisos: { campo?: string; mensaje: string }[];
@@ -603,9 +605,9 @@ export const analizarImportacionGuardias = (archivo: File): Promise<AnalisisImpo
   fd.append('archivo', archivo);
   return api.post('/personal/padron/importar/analizar', fd, { headers: { 'Content-Type': 'multipart/form-data' } }).then((r) => r.data);
 };
-export const borradorImportacionGuardias = (hojas: { nombre: string; mapa: (string | null)[]; filas: FilaHojaImportacion[] }[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
+export const borradorImportacionGuardias = (hojas: { nombre: string; mapa: (string | null)[]; filas: FilaHojaImportacion[] }[]): Promise<{ filas: FilaImportacionRevisada[]; entidades: string[] }> =>
   api.post('/personal/padron/importar/borrador', { hojas }).then((r) => r.data);
 export const revisarImportacionGuardias = (filas: FilaImportacion[]): Promise<{ filas: FilaImportacionRevisada[] }> =>
   api.post('/personal/padron/importar/revisar', { filas }).then((r) => r.data);
-export const crearImportacionGuardias = (filas: FilaImportacion[], guardarGrupo: boolean): Promise<ResumenImportacion> =>
-  api.post('/personal/padron/importar/crear', { filas, guardarGrupo }, { timeout: 280000 }).then((r) => r.data);
+export const crearImportacionGuardias = (filas: FilaImportacion[]): Promise<ResumenImportacion> =>
+  api.post('/personal/padron/importar/crear', { filas }, { timeout: 280000 }).then((r) => r.data);

@@ -73,11 +73,21 @@ describe('SectionPermissionGuard', () => {
   // Este es el comportamiento que replica usePermissions en el frontend: si el
   // usuario no tiene permisos explícitos cargados, se le permite. Si algún día
   // se invierte el default, este test debe avisar antes de dejar fuera a RRHH.
-  it('permite cuando el usuario no tiene fila de permisos para la sección', async () => {
-    requireSection({ section: 'RRHH', access: 'write' });
+  it('sin fila de permisos deja ver Recursos Humanos pero no escribir', async () => {
     permissions.getUserPermissions.mockResolvedValue([]);
 
+    requireSection({ section: 'RRHH', access: 'view' });
     await expect(guard.canActivate(context(employee))).resolves.toBe(true);
+    requireSection({ section: 'RRHH', access: 'write' });
+    await expect(guard.canActivate(context(employee))).rejects.toBeInstanceOf(ForbiddenException);
+  });
+
+  it('el administrador de la empresa escribe en Recursos Humanos aunque no tenga fila', async () => {
+    requireSection({ section: 'RRHH', access: 'write' });
+
+    await expect(
+      guard.canActivate(context({ userId: 2, role: 'ADMIN', companyId: 1 })),
+    ).resolves.toBe(true);
   });
 
   it('respeta canWrite cuando hay permiso explícito', async () => {

@@ -1,6 +1,7 @@
 // Lo que el cliente completa de un documento (enlace público + firma) y el correo que le lleva el enlace.
 // Funciones puras: sin base de datos ni red, para poder probarlas con datos de ejemplo.
 
+import { enlaceCorreo } from '../mail/correo-enlaces.util';
 import { claveContratoDe, formatearFechaLarga } from './documento-formato.util';
 import { etiquetaTipoDocumento } from './ventas-documento-tipos.const';
 
@@ -136,7 +137,7 @@ export function correoEnlaceCliente(e: {
 <p><strong>${esc(e.empresa)}</strong> le comparte el documento «${esc(doc)}». ${esc(lineaPide)}</p>
 <p>Al terminar, el documento se enviará a su correo para la firma electrónica.</p>
 <p style="margin:24px 0"><a href="${esc(e.enlace)}" style="background:#100f31;color:#ffffff;text-decoration:none;padding:12px 22px;border-radius:8px;font-weight:bold;display:inline-block">Completar información</a></p>
-<p style="font-size:12px;color:#636781">Si el botón no funciona, copie este enlace en su navegador:<br>${esc(e.enlace)}</p>
+<p style="font-size:12px;color:#636781">Si el botón no funciona, copie este enlace en su navegador:<br>${enlaceCorreo(e.enlace)}</p>
 </div>`;
   return { asunto, texto, html };
 }

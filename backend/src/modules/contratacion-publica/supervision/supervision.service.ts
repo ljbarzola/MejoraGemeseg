@@ -189,7 +189,7 @@ export class SupervisionService {
     });
     const previos = new Map((anterior?.puntos ?? []).map((p) => [p.puestoId, p]));
     // La asignación fija (Supervisión → Supervisores) manda; donde no hay, se hereda del cronograma anterior.
-    const titulares = await this.supervisores.titularesDeContrato(actor.companyId, dto.contratoId);
+    const propuestos = await this.supervisores.supervisoresDeContrato(actor.companyId, dto.contratoId);
     const guardiaPrevio = anterior
       ? new Map(
           (await this.prisma.$queryRaw<{ puestoId: number; g: number | null }[]>`
@@ -208,7 +208,7 @@ export class SupervisionService {
         puntos: {
           create: contrato.puestos.map((p, i) => {
             const prev = previos.get(p.id);
-            const fijo = titulares.get(p.id);
+            const fijo = propuestos.get(p.id);
             return {
               puestoId: p.id,
               puestoNombre: p.nombre,
@@ -224,7 +224,7 @@ export class SupervisionService {
       },
     });
     for (const p of contrato.puestos) {
-      const g = titulares.get(p.id)?.guardiaId ?? (titulares.has(p.id) ? null : (guardiaPrevio.get(p.id) ?? null));
+      const g = propuestos.get(p.id)?.guardiaId ?? (propuestos.has(p.id) ? null : (guardiaPrevio.get(p.id) ?? null));
       if (g) {
         await this.prisma.$executeRaw`
           UPDATE "CPSupervisionPunto" SET "supervisorGuardiaId" = ${g} WHERE "cronogramaId" = ${creado.id} AND "puestoId" = ${p.id}`;
@@ -237,10 +237,10 @@ export class SupervisionService {
   async propuestaDeContrato(companyId: number, contratoId: number) {
     const contrato = await this.prisma.cPContrato.findFirst({ where: { id: contratoId, companyId }, select: { id: true, puestos: { select: { id: true } } } });
     if (!contrato) throw new NotFoundException('Contrato no encontrado');
-    const titulares = await this.supervisores.titularesDeContrato(companyId, contratoId);
+    const propuestos = await this.supervisores.supervisoresDeContrato(companyId, contratoId);
     const porSupervisor = new Map<number, { nombre: string; puestos: number }>();
     for (const p of contrato.puestos) {
-      const t = titulares.get(p.id);
+      const t = propuestos.get(p.id);
       if (!t) continue;
       const x = porSupervisor.get(t.guardiaId) ?? { nombre: t.nombre, puestos: 0 };
       x.puestos++;
@@ -248,7 +248,7 @@ export class SupervisionService {
     }
     return {
       puestos: contrato.puestos.length,
-      conSupervisorFijo: contrato.puestos.filter((p) => titulares.has(p.id)).length,
+      conSupervisorFijo: contrato.puestos.filter((p) => propuestos.has(p.id)).length,
       supervisores: [...porSupervisor.values()].sort((a, b) => a.nombre.localeCompare(b.nombre)),
     };
   }
@@ -353,7 +353,7 @@ export class SupervisionService {
         guardia = null;
       } else {
         const ficha = (await this.supervisores.deIds(companyId, [dto.supervisorGuardiaId])).get(dto.supervisorGuardiaId);
-        if (!ficha) throw new BadRequestException('Esa persona no es un supervisor activo del padrón.');
+        if (!ficha) throw new BadRequestException('Esa persona ya no está activa en el padrón de seguridad.');
         data.supervisorUserId = ficha.userId;
         data.supervisorNombre = ficha.nombre;
         guardia = ficha.id;

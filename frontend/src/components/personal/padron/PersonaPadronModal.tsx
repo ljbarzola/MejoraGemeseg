@@ -23,7 +23,7 @@ import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { EVENTO_PERSONA_ACTUALIZADA } from '../../custodias/EmpleadoSelect';
 import AvisoCampo from '../../custodias/AvisoCampo';
-import { avisoCedula, avisoCorreo, avisoTelefono } from '../../../utils/validacionDatos';
+import { avisoCedula, avisoCorreo, avisoTelefono, sugerirCorreo } from '../../../utils/validacionDatos';
 import './ficha-persona.css';
 
 /** Misma regla que la ficha personal: las claves internas (ID-…, TEMP-…, SC-…) no son una cédula. */
@@ -233,12 +233,13 @@ export default function PersonaPadronModal({
   // El mensaje del campo sale al salir de él (o al pulsar «Revisar: Cédula»); escribir de nuevo lo oculta hasta la próxima salida.
   const [cedulaRevisada, setCedulaRevisada] = useState(false);
   const mostrarProblemaCedula = cedulaRevisada && !!problemaCedula;
-  // Correo y teléfono: igual que la cédula, el mensaje sale al salir del campo y queda marcado en el propio campo (nunca impide guardar).
+  // Correo y teléfono: aviso ámbar bajo el campo (nunca impide guardar). Lo ya guardado se avisa al abrir la ficha; mientras se escribe, al salir del campo.
   const [camposRevisados, setCamposRevisados] = useState<Record<string, boolean>>({});
   const revisar = (k: string, v: boolean) => setCamposRevisados((p) => (p[k] === v ? p : { ...p, [k]: v }));
   const avisoDeCampo = (k: string, valor: string): string | null => {
-    if (!camposRevisados[k]) return null;
-    return k === 'email' ? avisoCorreo(valor) : k === 'telefono' ? avisoTelefono(valor) : null;
+    if (camposRevisados[k] === false) return null;
+    if (k === 'email') return avisoCorreo(valor) ?? (sugerirCorreo(valor) ? 'El correo parece mal escrito.' : null);
+    return k.includes('telefono') ? avisoTelefono(valor) : null;
   };
 
   // ¿Hay algo escrito que se perdería? Se compara con lo que había al terminar de cargar la ficha.
@@ -373,12 +374,10 @@ export default function PersonaPadronModal({
             maxLength={f.key === 'telefono' ? 30 : undefined}
             onChange={(e) => { revisar(f.key, false); poner(f.key, e.target.value); }}
             onBlur={() => revisar(f.key, true)}
-            aria-invalid={!!avisoDeCampo(f.key, campos[f.key] ?? '')}
-            aria-describedby={avisoDeCampo(f.key, campos[f.key] ?? '') ? `${id}-error` : undefined}
             autoComplete="off"
           />
         )}
-        {avisoDeCampo(f.key, campos[f.key] ?? '') && <span id={`${id}-error`} role="alert" className="ficha-error-campo">{avisoDeCampo(f.key, campos[f.key] ?? '')}</span>}
+        <AvisoCampo aviso={avisoDeCampo(f.key, campos[f.key] ?? '')} />
       </div>
     );
   };
@@ -512,20 +511,29 @@ export default function PersonaPadronModal({
             aria-describedby={mostrarProblemaCedula ? 'persona-cedula-error' : undefined}
           />
           {mostrarProblemaCedula && <span id="persona-cedula-error" role="alert" className="ficha-error-campo">{problemaCedula}</span>}
-          {escribeCedula && cedula && !problemaCedula && <AvisoCampo aviso={avisoCedula(cedula)} />}
+          {!problemaCedula && <AvisoCampo aviso={avisoCedula(cedulaVista)} />}
         </div>
         <div className="form-group">
           <label htmlFor="persona-ficha-email">
             Correo de contacto{correoRequerido && <span style={{ color: '#c53030', marginLeft: '4px' }}>*</span>}
           </label>
+          {/* «text» y no «email»: el navegador no debe impedir guardar la ficha por un correo ya guardado mal escrito. */}
           <input
-            id="persona-ficha-email" type="email" inputMode="email" value={campos.email ?? ''} maxLength={120} autoComplete="off"
+            id="persona-ficha-email" type="text" inputMode="email" value={campos.email ?? ''} maxLength={120} autoComplete="off"
             onChange={(e) => { revisar('email', false); poner('email', e.target.value); }}
             onBlur={() => revisar('email', true)}
-            aria-invalid={!!avisoDeCampo('email', campos.email ?? '')}
-            aria-describedby={avisoDeCampo('email', campos.email ?? '') ? 'persona-ficha-email-error' : undefined}
           />
-          {avisoDeCampo('email', campos.email ?? '') && <span id="persona-ficha-email-error" role="alert" className="ficha-error-campo">{avisoDeCampo('email', campos.email ?? '')}</span>}
+          <AvisoCampo aviso={avisoDeCampo('email', campos.email ?? '') && (
+            <>
+              {avisoDeCampo('email', campos.email ?? '')}
+              {sugerirCorreo(campos.email ?? '') && (
+                <>
+                  {' '}¿Quisiste decir{' '}
+                  <button type="button" className="ficha-sugerencia" onClick={() => poner('email', sugerirCorreo(campos.email ?? '') ?? '')}>{sugerirCorreo(campos.email ?? '')}</button>?
+                </>
+              )}
+            </>
+          )} />
         </div>
         {seVe('sexo') && <div className="form-group">
           <label htmlFor="persona-sexo">Sexo</label>
@@ -566,6 +574,7 @@ export default function PersonaPadronModal({
         <div className="form-group">
           <label htmlFor="persona-ingreso">Fecha de ingreso *</label>
           <DateInput id="persona-ingreso" value={fechaIngreso} onChange={setFechaIngreso} max="2100-12-31" min="1950-01-01" onInvalidoChange={setFechaInvalida} />
+          <AvisoCampo aviso={fechaIngreso && fechaIngreso < '2015-01-01' ? 'La fecha de ingreso es anterior a 2015 y puede no ser la real (revisa que no sea la de nacimiento).' : null} />
         </div>
         <div className="form-group">
           <label id="persona-es-custodio-l">Es custodio</label>

@@ -210,7 +210,7 @@ describe('chips', () => {
   });
 
   it('textoFecha: atajos por su nombre y rangos con el año solo si es otro', () => {
-    expect(textoFecha({ atajo: 'mes', desde: '2026-10-01', hasta: '2026-10-28' })).toBe('Este mes');
+    expect(textoFecha({ atajo: 'mes', desde: '2026-10-01', hasta: '2026-10-31' })).toMatch(/^Este mes · 1–\d{2} [a-z]{3}$/);
     expect(textoFecha({ atajo: 'personalizado', desde: '2025-12-01', hasta: '2026-01-05' }, '2026')).toBe('01/12/25–05/01');
     expect(textoFecha({ atajo: 'personalizado', desde: '2026-10-03', hasta: '' }, '2026')).toBe('desde 03/10');
   });

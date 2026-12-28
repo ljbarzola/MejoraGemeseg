@@ -206,6 +206,11 @@ export class CotizadorEnlacesService {
         data: { status: 'enviada', updatedAt: q.updatedAt },
       });
     }
+    // Con el enlace generado la cotización ya cuenta como enviada.
+    await this.cotizaciones.avanzarOportunidad?.(
+      q.status === 'borrador' ? { ...q, status: 'enviada' } : q,
+      actor.userId,
+    );
     return this.seguimiento(actor, quoteId);
   }
 

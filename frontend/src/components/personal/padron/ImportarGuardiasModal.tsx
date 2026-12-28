@@ -6,7 +6,10 @@ import {
   type FilaSaltadaImportacion, type FilaImportacion, type FilaImportacionRevisada, type HojaImportacion, type ResumenImportacion,
 } from '../../../services/padron.service';
 import { mensajeDeError } from '../../custodias/ClienteSelect';
-import BorradorImportacion from './BorradorImportacion';
+import { usePermissions } from '../../../hooks/usePermissions';
+import BorradorImportacion, { claveEntidad } from './BorradorImportacion';
+import CrearEntidadModal from './CrearEntidadModal';
+import EntidadesPendientesModal, { type EntidadPendiente } from './EntidadesPendientesModal';
 import FilasSaltadas from './FilasSaltadas';
 import './importar-guardias.css';
 
@@ -30,7 +33,14 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
   const [hojaActiva, setHojaActiva] = useState(0);
   const [filas, setFilas] = useState<FilaImportacionRevisada[]>([]);
   const [cargos, setCargos] = useState<CargoPersonal[]>([]);
-  const [guardarGrupo, setGuardarGrupo] = useState(true);
+  const [entidades, setEntidades] = useState<string[]>([]);
+  const [entidadNueva, setEntidadNueva] = useState<string | null>(null);
+  const [avisoEntidad, setAvisoEntidad] = useState('');
+  /** Lo que se muestra antes de cargar si hay entidades que no existen (null = cerrado). */
+  const [pendientes, setPendientes] = useState<Omit<EntidadPendiente, 'creada'>[] | null>(null);
+  // El mismo permiso que exige el servidor para crear una entidad.
+  const { canWrite } = usePermissions();
+  const puedeCrearEntidad = canWrite('CONTRATACION_PUBLICA') || canWrite('OPERACIONES');
   const [resumen, setResumen] = useState<ResumenImportacion | null>(null);
   const [ocupado, setOcupado] = useState('');
   const [error, setError] = useState('');
@@ -114,6 +124,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
     try {
       const r = await borradorImportacionGuardias(hojasUsadas.map((h) => ({ nombre: h.nombre, mapa: h.mapa, filas: h.filas })));
       setFilas(r.filas);
+      setEntidades(r.entidades ?? []);
       setPaso(2);
     } catch (err) {
       setError(mensajeDeError(err, 'No se pudo armar el borrador. Revisa las columnas e inténtalo de nuevo.'));
@@ -143,6 +154,15 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
   const cambiarAccion = (n: number, accion: AccionExiste) => revisar(filas.map((f) => (f.n === n ? { ...f, accion } : f)));
   const accionParaTodas = (accion: AccionExiste) => revisar(filas.map((f) => (f.estado === 'EXISTE' ? { ...f, accion } : f)));
 
+  /** Las filas que traían ese nombre quedan con la entidad recién creada. */
+  function entidadCreada(nombre: string, aviso: string) {
+    const clave = claveEntidad(entidadNueva ?? '');
+    setEntidadNueva(null);
+    setAvisoEntidad(aviso);
+    setEntidades((l) => [...l, nombre].sort((a, b) => a.localeCompare(b, 'es')));
+    void revisar(filas.map((f) => (!f.entidad && f.valores.grupo && claveEntidad(f.valores.grupo) === clave ? { ...f, valores: { ...f.valores, grupo: nombre }, entidad: nombre } : f)));
+  }
+
   const conteo = useMemo(() => {
     const c: Record<EstadoFilaImportacion, number> = { NUEVO: 0, EXISTE: 0, DUPLICADO_ARCHIVO: 0, ERROR: 0, EXCLUIDA: 0 };
     for (const f of filas) c[f.estado]++;
@@ -167,11 +187,28 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [hojas]);
 
+  /** Antes de cargar: si a alguien marcado no se le encontró la entidad, se avisa. */
+  function pedirCarga() {
+    const porNombre = new Map<string, Omit<EntidadPendiente, 'creada'>>();
+    for (const f of filas) {
+      const seCarga = f.estado === 'NUEVO' || (f.estado === 'EXISTE' && f.accion !== 'SALTAR');
+      if (!seCarga || !f.valores.grupo || f.entidad) continue;
+      const clave = claveEntidad(f.valores.grupo);
+      const e = porNombre.get(clave) ?? { clave, nombre: f.valores.grupo, filas: [], personas: 0 };
+      e.filas.push(f.n);
+      e.personas++;
+      porNombre.set(clave, e);
+    }
+    if (porNombre.size) setPendientes([...porNombre.values()]);
+    else void crear();
+  }
+
   async function crear() {
+    setPendientes(null);
     setError('');
     setOcupado('Cargando las personas…');
     try {
-      const r = await crearImportacionGuardias(filas.map(aEntrada), guardarGrupo);
+      const r = await crearImportacionGuardias(filas.map(aEntrada));
       setResumen(r);
       setPaso(3);
       onTerminado();
@@ -189,6 +226,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
 
   // Con columnas o borrador a medias no se cierra por un clic fuera ni con Escape: se perdería lo corregido.
   return (
+    <>
     <div className="modal-overlay" onClick={() => { if (!ocupado && (paso === 0 || paso === 3)) onClose(); }}>
       <div className="modal modal-ventas-xl imp-modal" role="dialog" aria-modal="true" aria-labelledby="imp-titulo" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header imp-header">
@@ -278,7 +316,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                               <td>
                                 <select value={h.mapa[c] ?? ''} onChange={(e) => cambiarCampo(hojaActiva, c, e.target.value)} aria-label={`Campo para la columna ${enc}`} className={repetido(h.mapa[c]) ? 'imp-celda--aviso' : ''}>
                                   <option value="">No usar esta columna</option>
-                                  <optgroup label="Nombre, cédula y grupo">
+                                  <optgroup label="Nombre, cédula y entidad">
                                     {['cedula', 'apellidos', 'nombres', 'grupo'].map((k) => <option key={k} value={k}>{campos.get(k)?.etiqueta}</option>)}
                                     {analisis.campos.nombreJunto.map((k) => <option key={k.clave} value={k.clave}>{k.etiqueta}</option>)}
                                   </optgroup>
@@ -310,18 +348,19 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
           )}
 
           {/* ─────────────── 3. Borrador ─────────────── */}
+          {paso === 2 && avisoEntidad && <p className="imp-nota imp-nota--aviso" role="status"><AlertTriangle size={14} aria-hidden /> {avisoEntidad}</p>}
           {paso === 2 && (
             <BorradorImportacion
+              onCrearEntidad={puedeCrearEntidad ? setEntidadNueva : undefined}
               filas={filas}
               columnas={columnasDatos}
               campos={campos}
               cargos={cargosActivos}
               variasHojas={hojasUsadas.length > 1}
-              guardarGrupo={guardarGrupo}
-              onGuardarGrupo={setGuardarGrupo}
+              entidades={entidades}
               onEditar={editarCelda}
               onConfirmar={confirmarCelda}
-              onElegir={(n, clave, valor) => revisar(filas.map((x) => (x.n === n ? { ...x, valores: { ...x.valores, [clave]: valor } } : x)))}
+              onElegir={(n, clave, valor) => revisar(filas.map((x) => (x.n === n ? { ...x, valores: { ...x.valores, [clave]: valor }, ...(clave === 'grupo' ? { entidad: valor || null } : {}) } : x)))}
               onIncluir={(ns, incluir) => { const cuales = new Set(ns); void revisar(filas.map((f) => (cuales.has(f.n) ? { ...f, incluir } : f))); }}
               onAccion={cambiarAccion}
               onAccionTodas={accionParaTodas}
@@ -338,7 +377,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                 <div className={`imp-cifra${resumen.conErrores.length + resumen.fallidas.length ? ' imp-cifra--error' : ''}`}><b>{resumen.conErrores.length + resumen.fallidas.length}</b><span>con errores</span></div>
               </div>
               {resumen.excluidas > 0 && <p className="imp-nota">{resumen.excluidas} {resumen.excluidas === 1 ? 'fila se excluyó' : 'filas se excluyeron'} a mano.</p>}
-              {resumen.saltadas > 0 && <p className="imp-nota">{resumen.saltadas} {resumen.saltadas === 1 ? 'fila se saltó' : 'filas se saltaron'}: repetidas dentro del archivo o marcadas con «Saltar».</p>}
+              {resumen.saltadas > 0 && <p className="imp-nota">{resumen.saltadas} {resumen.saltadas === 1 ? 'fila se saltó' : 'filas se saltaron'}: repetidas dentro del archivo o marcadas con «No cambiar».</p>}
               {resumen.sinCambios > 0 && <p className="imp-nota">{resumen.sinCambios} de las que ya existían no tenían nada nuevo que completar.</p>}
               {[...resumen.conErrores, ...resumen.fallidas].length > 0 && (
                 <div className="imp-tabla-envoltura" data-tablas-vivas="off">
@@ -353,7 +392,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                 </div>
               )}
               <p className="imp-nota">Las fichas ya están en Guardias o en Administrativo, según el cargo de cada persona. Nada se escribió en Drive.</p>
-              {guardarGrupo && filas.some((f) => f.valores.grupo) && <p className="imp-nota">El grupo del archivo quedó en las notas de cada ficha (solo donde las notas estaban vacías).</p>}
+              {filas.some((f) => f.valores.grupo) && <p className="imp-nota">La entidad quedó anotada en las notas de la ficha. En el listado aparece en «Entidad actual» cuando se le asigne un puesto desde la ficha.</p>}
             </div>
           )}
         </div>
@@ -375,7 +414,7 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
                 {noSeCargan > 0 ? ` · ${noSeCargan} no se ${noSeCargan === 1 ? 'carga' : 'cargan'}${conteo.ERROR > 0 ? ` (${conteo.ERROR} con errores)` : ''}` : ''}
               </span>
               <button type="button" className="btn-secondary" onClick={() => setPaso(1)} disabled={!!ocupado}><ArrowLeft size={14} aria-hidden /> Columnas</button>
-              <button type="button" className="auth-btn" onClick={crear} disabled={!!ocupado || aCargar === 0}>
+              <button type="button" className="auth-btn" onClick={pedirCarga} disabled={!!ocupado || aCargar === 0}>
                 {ocupado ? <Loader2 size={14} className="spin" aria-hidden /> : null} {ocupado ? 'Cargando…' : `Cargar ${aCargar} ${aCargar === 1 ? 'persona' : 'personas'}`}
               </button>
             </>
@@ -390,5 +429,16 @@ export default function ImportarGuardiasModal({ onClose, onTerminado }: { onClos
         </div>
       </div>
     </div>
+    {pendientes && (
+      <EntidadesPendientesModal
+        entidades={pendientes.map((p) => ({ ...p, creada: p.filas.every((n) => !!filas.find((f) => f.n === n)?.entidad) }))}
+        aCargar={aCargar}
+        onCrear={puedeCrearEntidad ? setEntidadNueva : undefined}
+        onCargar={() => void crear()}
+        onClose={() => setPendientes(null)}
+      />
+    )}
+    {entidadNueva !== null && <CrearEntidadModal nombreInicial={entidadNueva} onClose={() => setEntidadNueva(null)} onCreada={entidadCreada} />}
+    </>
   );
 }

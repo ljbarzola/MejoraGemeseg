@@ -163,8 +163,16 @@ describe('EntidadEliminacionService', () => {
       // El historial laboral se cierra (no se borra) por cada contrato.
       expect(ejecutadoCon('UPDATE "PersonaPuestoHistorial"')).toHaveLength(2);
       expect(ejecutadoCon('DELETE FROM "PersonaPuestoHistorial"')).toHaveLength(0);
-      // Inventario: nunca se borra.
-      expect(ejecutados.some((s) => /DELETE FROM "Inv/.test(s))).toBe(false);
+      // Inventario: armas, movimientos, artículos e historiales nunca se borran. La única excepción son las filas SIN arma de la
+      // dotación de estos contratos (lo que exigía el contrato), y solo después de soltar las que tenían arma.
+      const borradosInv = ejecutados.filter((s) => /DELETE FROM "Inv/.test(s));
+      expect(borradosInv).toHaveLength(1);
+      expect(borradosInv[0]).toContain('DELETE FROM "InvDotacion" WHERE');
+      expect(borradosInv[0]).toContain('"contratoId" = ANY');
+      expect(borradosInv[0]).toContain('"armaId" IS NULL');
+      const iSuelta = ejecutados.findIndex((s) => s.includes('UPDATE "InvDotacion" SET "armaId" = NULL'));
+      expect(iSuelta).toBeGreaterThanOrEqual(0);
+      expect(iSuelta).toBeLessThan(ejecutados.indexOf(borradosInv[0]));
     });
 
     it('limpia en StoredFile los archivos de lo borrado (adjuntos, hojas de bitácora, fotos), no en Drive', async () => {

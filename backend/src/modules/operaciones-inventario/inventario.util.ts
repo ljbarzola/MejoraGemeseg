@@ -26,7 +26,7 @@ export const requiereCorreccion = (notas: string | null | undefined): boolean =>
   (notas ?? '').trimStart().toUpperCase().startsWith(PREFIJO_CORREGIR);
 
 /** Días de aviso antes de que venza el permiso de un arma. */
-export const DIAS_AVISO_PERMISO = 30;
+export const DIAS_AVISO_PERMISO = 90;
 
 /** «1 unidad», «2 unidades», «3 pares», «5 cartuchos»: plural simple de la unidad de medida. */
 export function pluralUnidad(unidad: string, cantidad: number): string {
@@ -283,6 +283,18 @@ export function motivosNoOperativa(a: {
   if (a.ultimoResultadoMantenimiento === 'NO_APTA') motivos.push('Último mantenimiento: no apta');
   if (a.inspeccionNoApta) motivos.push('Inspección: no apta');
   return motivos;
+}
+
+/**
+ * Cómo está el arma por mantenimiento (aparte del permiso): en mantenimiento, marcada «no apta», con el plazo vencido,
+ * al día o sin ningún registro. Lo que no está registrado no se supone.
+ */
+export type SituacionMantenimiento = 'EN_MANTENIMIENTO' | 'NO_APTA' | 'VENCIDO' | 'AL_DIA' | 'SIN_DATO';
+export function situacionMantenimiento(a: { estado: string; mantenimiento: EstadoMantenimiento; ultimoResultadoMantenimiento?: string | null; inspeccionNoApta?: boolean }): SituacionMantenimiento {
+  if (a.estado === 'MANTENIMIENTO') return 'EN_MANTENIMIENTO';
+  if (a.ultimoResultadoMantenimiento === 'NO_APTA' || a.inspeccionNoApta) return 'NO_APTA';
+  if (a.mantenimiento === 'SIN_REGISTRO') return 'SIN_DATO';
+  return a.mantenimiento === 'VENCIDO' ? 'VENCIDO' : 'AL_DIA';
 }
 
 /** Puntos que se revisan al recibir un arma de matriz y al asignarla. El texto vive en la pantalla; aquí solo las claves. */

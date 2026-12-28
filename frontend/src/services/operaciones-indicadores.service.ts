@@ -13,8 +13,8 @@ export interface PuestoFactor {
   contrato: string;
   provincia: string;
   tipo: TipoNegocioFactor;
-  supervisorClave: string | null;
-  supervisorNombre: string | null;
+  /** Uno o dos, sin rango; vacío = sin supervisor. */
+  supervisores: { clave: string; nombre: string }[];
 }
 
 export interface FactorSupervisores {

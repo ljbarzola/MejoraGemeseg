@@ -140,9 +140,9 @@ export default function BitacorasResumen({ filtros }: { filtros: FiltrosBitacora
                 ['Vehículos', datos.actividad.vehiculos],
                 ['Ingresos sin autorización', datos.actividad.ingresosSinAutorizacion],
               ] as const).map(([etiqueta, valor]) => (
-                <div key={etiqueta}>
-                  <div style={{ fontSize: '1.5rem', fontWeight: 800, lineHeight: 1.1, color: etiqueta === 'Ingresos sin autorización' && valor > 0 ? '#c05621' : 'var(--azul-oscuro)' }}>{valor}</div>
-                  <div style={{ fontSize: '0.74rem', color: '#718096', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{etiqueta}</div>
+                <div key={etiqueta} style={{ display: 'flex', alignItems: 'center', gap: 10 }}>
+                  <div className="cifra-caja" style={{ ['--kpi' as string]: etiqueta === 'Ingresos sin autorización' && valor > 0 ? '#a86b12' : '#100F31' }}>{valor}</div>
+                  <div style={{ fontSize: 14, fontWeight: 600, color: '#1a202c' }}>{etiqueta}</div>
                 </div>
               ))}
             </div>

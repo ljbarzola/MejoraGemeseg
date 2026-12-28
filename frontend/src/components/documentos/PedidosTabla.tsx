@@ -29,7 +29,7 @@ const porRevisarDe = (f: CPDocumentoBandeja) => f.estado === 'ENTREGADO' && !f.b
 
 /** Estado de lo que pedí: por revisar (ya llegó), esperando, atrasado, rechazado, aprobado o borrador sin enviar. */
 const estadoPedido = (f: CPDocumentoBandeja) =>
-  f.borrador ? { clave: 'BORRADOR', texto: 'Borrador', bg: '#fefcbf', fg: '#975a16' }
+  f.borrador ? { clave: 'BORRADOR', texto: 'No enviado', bg: '#feebc8', fg: '#975a16' }
     : f.estado === 'ENTREGADO' ? { clave: 'ENTREGADO', texto: 'Por revisar', bg: '#bee3f8', fg: '#2a4365' }
       : f.estado === 'APROBADO' ? { clave: 'APROBADO', texto: 'Aprobado', bg: '#c6f6d5', fg: '#276749' }
         : f.vencida ? { clave: 'ATRASADO', texto: 'Atrasado', bg: '#fed7d7', fg: '#c53030' }
@@ -64,7 +64,7 @@ function AccionesPedido({ f, onVer, onEnviar, onRecordar, onEliminar, onNoRepeti
   const recordable = f.puedeRevisar && !f.borrador && (f.estado === 'PENDIENTE' || f.estado === 'RECHAZADO');
   const todas: (RowAction & { clave: string })[] = [];
   if (porRevisar) todas.push({ clave: 'revisar', label: 'Revisar', icon: <Search size={14} />, onClick: onVer });
-  if (f.borrador) todas.push({ clave: 'enviar', label: 'Enviar', icon: <Send size={14} />, onClick: onEnviar, hint: 'Le llega a quien debe entregarlo' });
+  if (f.borrador) todas.push({ clave: 'enviar', label: 'Enviar ahora', icon: <Send size={14} />, onClick: onEnviar, hint: 'Le llega a quien debe entregarlo' });
   if (recordable) todas.push({ clave: 'recordar', label: 'Recordar', icon: <BellRing size={14} />, onClick: onRecordar });
   if (tieneDetalle && !porRevisar) todas.push({ clave: 'ver', label: 'Ver detalle', icon: <Search size={14} />, onClick: onVer });
   const [principal, ...resto] = todas;

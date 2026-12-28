@@ -6,6 +6,7 @@ import ErrorBanner from '../common/ErrorBanner';
 import FaltaLista, { type FaltaFormulario } from '../common/FaltaLista';
 import { createPedido } from '../../services/contratacion-publica.service';
 import { crearDocumento, getArmasDocumento, getEntidadesDocumento, getResponsablesDocumento } from '../../services/documentos.service';
+import { useSinHistoricas } from '../entidades/useSinHistoricas';
 import type { AlcanceDocumento, ArmaOpcion, EntidadOpcion, ResponsableDocumento, TipoDocumento } from '../../types/documentos';
 import { ALCANCE_LABEL } from '../../types/documentos';
 import { getUser } from '../../services/auth.service';
@@ -39,6 +40,8 @@ export interface PresetNuevo {
 export interface ResultadoNuevo {
   modo: Modo;
   aviso: string;
+  /** Se guardó como borrador: quien llama ofrece «Enviar ahora». */
+  borradorSolicitudId?: number;
 }
 
 /** Otro documento del mismo pedido («+ Agregar otro documento», 2026-12-21): tipo, qué documento y, si cambia, su fecha.
@@ -98,6 +101,7 @@ export default function NuevoDocumentoModal({
   const cambiarOtro = (key: number, cambio: Partial<OtroDoc>) => setOtros((l) => l.map((o) => (o.key === key ? { ...o, ...cambio } : o)));
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [entidades, setEntidades] = useState<EntidadOpcion[]>([]);
+  const { visibles: entidadesVisibles, casilla: casillaInactivas } = useSinHistoricas(entidades, entidadId);
   const [armas, setArmas] = useState<ArmaOpcion[]>([]);
   const [usuarios, setUsuarios] = useState<ResponsableDocumento[]>([]);
   const [creandoTipo, setCreandoTipo] = useState(false);
@@ -132,7 +136,7 @@ export default function NuevoDocumentoModal({
 
   const opcionesTipo = useMemo<OpcionBuscador[]>(() => tipos.filter((t) => t.activo !== false).map((t) => ({ value: t.id, label: t.nombre, detalle: ALCANCE_LABEL[t.alcance] })), [tipos]);
   const opcionesProvincia = useMemo<OpcionBuscador[]>(() => PROVINCIAS.map((p) => ({ value: p, label: p })), []);
-  const opcionesEntidad = useMemo<OpcionBuscador[]>(() => entidades.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' })), [entidades]);
+  const opcionesEntidad = useMemo<OpcionBuscador[]>(() => entidadesVisibles.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' })), [entidadesVisibles]);
   const opcionesArma = useMemo<OpcionBuscador[]>(() => armas.map((a) => ({ value: a.id, label: `Serie ${a.serie}`, detalle: [a.clase, a.marca, a.modelo].filter(Boolean).join(', ') || undefined })), [armas]);
   const miId = getUser()?.id;
   const opcionPersona = (u: ResponsableDocumento): OpcionBuscador => ({ value: u.id, label: u.fullName, detalle: u.documentNumber ? `CI ${u.documentNumber}` : u.email });
@@ -186,7 +190,7 @@ export default function NuevoDocumentoModal({
         }, archivo);
         onCreado({ modo, aviso: 'Documento guardado.' });
       } else {
-        await createPedido({
+        const creado = await createPedido({
           nombre: titulo.trim(),
           descripcion: nota.trim() || undefined,
           fechaLimite,
@@ -203,8 +207,8 @@ export default function NuevoDocumentoModal({
         });
         const nombres = usuarios.filter((u) => personas.includes(u.id)).map((u) => u.fullName).join(', ');
         const cuantos = otros.length ? `Los ${otros.length + 1} documentos` : 'El pedido';
-        onCreado({ modo, aviso: borrador
-          ? `Borrador guardado: todavía no le llega a nadie. Envíalo desde «Por aprobar» cuando esté listo.`
+        onCreado({ modo, ...(borrador ? { borradorSolicitudId: creado.solicitudId } : {}), aviso: borrador
+          ? `Borrador guardado: todavía no le llega a nadie.`
           : `${cuantos} se ${otros.length ? 'enviaron' : 'envió'} a ${nombres || 'las personas elegidas'}.${cadaMeses ? ` Se pedirá de nuevo ${textoCada(cadaMeses)}.` : ''}` });
       }
     } catch (err) {
@@ -270,6 +274,7 @@ export default function NuevoDocumentoModal({
                     <div className="form-group">
                       <label htmlFor="nuevo-entidad">Entidad *</label>
                       <BuscadorSelect id="nuevo-entidad" value={entidadId} options={opcionesEntidad} onChange={(v) => setEntidadId(v === '' ? '' : Number(v))} placeholder="Busca por nombre o RUC…" sinOpciones="No hay entidades" />
+                {casillaInactivas}
                     </div>
                   )}
                   {alcance === 'ARMA' && (
@@ -387,7 +392,7 @@ export default function NuevoDocumentoModal({
                 <>
                   <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
                   {puedeBorrador && (
-                    <button type="button" className="btn-secondary" onClick={() => guardar(true)} disabled={saving || faltan.length > 0} title="Se guarda sin avisar a nadie; lo envías después desde «Por aprobar»"><Save size={16} aria-hidden /> Guardar como borrador</button>
+                    <button type="button" className="btn-secondary" onClick={() => guardar(true)} disabled={saving || faltan.length > 0} title="Se guarda sin avisar a nadie; lo envías cuando esté listo"><Save size={16} aria-hidden /> Guardar como borrador</button>
                   )}
                   <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>
                     {modo === 'guardo' ? <Save size={16} aria-hidden /> : <Send size={16} aria-hidden />} {saving ? 'Guardando…' : modo === 'guardo' ? 'Guardar documento' : 'Enviar'}

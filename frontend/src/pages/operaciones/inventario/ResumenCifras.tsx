@@ -5,6 +5,7 @@ import { BarraReparto, type ParteReparto } from './Reparto';
 
 /** Tono de una cifra: solo se colorea lo que pide actuar. */
 export type Tono = 'normal' | 'ok' | 'ambar' | 'rojo';
+const COLOR_TONO: Record<Tono, string> = { normal: '#1e4fa3', ok: '#1f7a4d', ambar: '#a86b12', rojo: '#c0392b' };
 
 /** Una cifra del Resumen: etiqueta, número grande y una línea de contexto. Siempre abre su lista. */
 export function CifraInv({
@@ -36,12 +37,14 @@ export function CifraInv({
   soloDetalle?: boolean;
 }) {
   const icono = tono === 'ok' ? <CheckCircle2 size={13} aria-hidden="true" /> : tono === 'rojo' || tono === 'ambar' ? <AlertTriangle size={13} aria-hidden="true" /> : null;
+  // La tarjeta es la común de toda la app (`.dash-kpi`, frontend-ui.md): aquí solo se elige su color.
+  const color = soloDetalle ? COLOR_TONO.normal : COLOR_TONO[tono];
   return (
-    <button type="button" className={`inv-cifra inv-cifra--${tono}${soloDetalle ? ' inv-cifra--num-tinta' : ''}`} onClick={onClick} data-testid={testId}>
-      <span className="inv-cifra-t">{titulo}</span>
-      <span className="inv-cifra-v">
+    <button type="button" className="dash-kpi" style={{ ['--kpi' as string]: color }} onClick={onClick} data-testid={testId}>
+      <span className="dash-kpi-t">{titulo}</span>
+      <span className="dash-kpi-v">
         {valor}
-        {de != null && <small>de {de}</small>}
+        {de != null && <small> de {de}</small>}
       </span>
       {barra != null && (
         <span className={`inv-barra${barra >= 1 ? ' inv-barra--completa' : ''}`} role="img" aria-label={`${Math.round(barra * 100)} % operativas`}>
@@ -49,7 +52,7 @@ export function CifraInv({
         </span>
       )}
       {reparto && <BarraReparto partes={reparto} total={valor} />}
-      {detalle != null && <span className="inv-cifra-d">{icono}{detalle}</span>}
+      {detalle != null && <span className="dash-kpi-d">{icono} {detalle}</span>}
     </button>
   );
 }
@@ -60,7 +63,7 @@ export function GrupoCifras({ titulo, icono, children, una, pie }: { titulo: str
   return (
     <section className={`inv-grupo${pie ? ' inv-grupo--con-pie' : ''}`} aria-label={titulo}>
       <header className="inv-grupo-cab"><Icono size={15} aria-hidden="true" /> {titulo}</header>
-      <div className={`inv-grupo-celdas${una ? ' inv-grupo-celdas--una' : ''}`}>{children}</div>
+      <div className={`dash-kpis inv-grupo-celdas${una ? ' inv-grupo-celdas--una' : ''}`}>{children}</div>
       {pie}
     </section>
   );

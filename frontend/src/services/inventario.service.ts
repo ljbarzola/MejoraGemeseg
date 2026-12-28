@@ -2,9 +2,13 @@ import { api } from './auth.service';
 import type {
   Arma,
   ArmaRastrillo,
+  MaterialRastrillo,
   ArmaSinPuesto,
   ConfigInventario,
   InventarioCP,
+  DotacionContrato,
+  ArticuloDotacion,
+  MovimientoDotacion,
   InventarioPuestos,
   Articulo,
   DatosArma,
@@ -135,5 +139,23 @@ export const getCaducidad = (): Promise<PlanCaducidad> => api.get(`${BASE}/caduc
 /** Armas por tipo y por contrato (Dashboard de Contratación Pública, solo lectura). Mismos filtros de tipo de entidad y región. */
 export const getInventarioCP = (p: { tipo?: string; region?: string } = {}): Promise<InventarioCP> =>
   api.get(`${BASE}/por-contrato-cp`, { params: { tipo: p.tipo || undefined, region: p.region || undefined } }).then((r) => r.data);
+/** «Dotación del contrato»: un solo listado. Cada acción devuelve el listado ya actualizado. */
+export const getDotacion = (contratoId: number): Promise<DotacionContrato> => api.get(`${BASE}/dotacion`, { params: { contratoId } }).then((r) => r.data);
+export const agregarDotacion = (d: { contratoId: number; puestoId: number | null; articulo: ArticuloDotacion; categoria: string | null; clase: string | null; cantidad: number }): Promise<DotacionContrato> =>
+  api.post(`${BASE}/dotacion`, d).then((r) => r.data);
+export const editarDotacion = (id: number, d: { puestoId?: number | null; articulo?: ArticuloDotacion; categoria?: string | null; clase?: string | null; serie?: string | null; marca?: string | null; modelo?: string | null; vence?: string | null; cantidad?: number }): Promise<DotacionContrato> =>
+  api.patch(`${BASE}/dotacion/${id}`, d).then((r) => r.data);
+export const quitarFilaDotacion = (id: number): Promise<DotacionContrato> => api.delete(`${BASE}/dotacion/${id}`).then((r) => r.data);
+export const elegirArmaDotacion = (id: number, armaId: number, puestoId: number | null): Promise<DotacionContrato> =>
+  api.post(`${BASE}/dotacion/${id}/arma`, { armaId, puestoId }).then((r) => r.data);
+export const crearArmaDotacion = (id: number, d: { puestoId: number | null; serie: string; clase: string; categoria: string | null; marca: string | null; modelo: string | null; calibre: string | null; permisoVence: string | null; municiones: number | null }): Promise<DotacionContrato> =>
+  api.post(`${BASE}/dotacion/${id}/arma-nueva`, d).then((r) => r.data);
+export const quitarArmaDotacion = (id: number): Promise<DotacionContrato> => api.delete(`${BASE}/dotacion/${id}/arma`).then((r) => r.data);
+export const corregirArmaDotacion = (id: number, d: { marca: string | null; modelo: string | null; calibre: string | null; permisoVence: string | null }): Promise<DotacionContrato> =>
+  api.patch(`${BASE}/dotacion/${id}/arma`, d).then((r) => r.data);
+export const deshacerAsignacionDotacion = (id: number, armaId: number): Promise<DotacionContrato> => api.post(`${BASE}/dotacion/${id}/deshacer-asignacion`, { armaId }).then((r) => r.data);
+export const deshacerDevolucionDotacion = (d: { armaId: number; puestoId: number; filaId: number | null }): Promise<DotacionContrato> => api.post(`${BASE}/dotacion/deshacer-devolucion`, d).then((r) => r.data);
+export const getHistorialDotacion = (contratoId: number): Promise<MovimientoDotacion[]> => api.get(`${BASE}/dotacion/historial`, { params: { contratoId } }).then((r) => r.data);
 /** Armas libres en el rastrillo (solo lectura; lo ven Operaciones y Contratación Pública). */
 export const getRastrilloCP = (): Promise<ArmaRastrillo[]> => api.get(`${BASE}/rastrillo`).then((r) => r.data);
+export const getMaterialRastrillo = (): Promise<MaterialRastrillo> => api.get(`${BASE}/rastrillo/material`).then((r) => r.data);

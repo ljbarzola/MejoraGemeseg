@@ -722,6 +722,9 @@ export class VentasOportunidadesService {
     id: number,
     dto: ChangeOpportunityStageDto,
     userId: number,
+    // Solo la etapa: sin Google Ads, aviso a Custodias ni borrador de factura (cotización aceptada en el
+    // Cotizador, decisión del 2026-12-28). No viene del cuerpo de la petición.
+    { soloEtapa = false } = {},
   ) {
     const cid = this.requireCompany(companyId);
     const opp = await this.prisma.salesOpportunity.findFirst({
@@ -882,7 +885,7 @@ export class VentasOportunidadesService {
     // Si el lead vino de un anuncio de Google, se deja registrado que cotizó o
     // contrató para avisárselo a Google. Nunca falla el cambio de etapa.
     const montoFinal = quotedAmount !== undefined ? quotedAmount : opp.quotedAmount;
-    await this.conversiones.registrarPorEtapa({
+    if (!soloEtapa) await this.conversiones.registrarPorEtapa({
       companyId: cid,
       opportunityId: id,
       leadId: opp.leadId,
@@ -893,7 +896,7 @@ export class VentasOportunidadesService {
 
     // Oportunidad ganada con el servicio de custodia: el cliente llega a Custodias › Clientes (y se avisa a Custodias).
     // Ya con la oportunidad guardada; el servicio atrapa sus propios errores, y esto también por si acaso.
-    if (outcome === 'GANADA') {
+    if (outcome === 'GANADA' && !soloEtapa) {
       try {
         await this.custodiasClientes?.alGanarOportunidad(cid, id, userId);
       } catch (err) {
@@ -902,7 +905,7 @@ export class VentasOportunidadesService {
     }
 
     // Oportunidad ganada: se deja listo el borrador de factura con su cotización aceptada. Nunca falla el cambio de etapa.
-    if (outcome === 'GANADA') {
+    if (outcome === 'GANADA' && !soloEtapa) {
       try {
         await this.facturacion?.crearBorradorDesdeOportunidad(cid, id, userId);
       } catch (err) {

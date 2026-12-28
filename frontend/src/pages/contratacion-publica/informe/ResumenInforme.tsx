@@ -3,7 +3,7 @@ import { AlertTriangle, CheckCircle2, Clock } from 'lucide-react';
 import { KpiFila, Tarjeta, dinero } from '../../../components/ventas/dashboard/DashboardBits';
 import { ColumnasMes, RankingCP, compactoUsd } from '../../../components/contratacion-publica/GraficosCP';
 import { getCobrosDetenidos, type CobrosPendientes, type InformeEconomista, type RegionEco } from '../../../services/contratacion-publica.service';
-import { fraseTop3, BotonIr, COLOR_REGION, Variacion, diaMes, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
+import { fraseTop3, BotonIr, COLOR_REGION, Variacion, diaMes, mesActual, mesAbrev, mesEje, plural, queFiltros, soloMes, sumarMes, type NavCP } from './informeComun';
 import './informePortada.css';
 
 // Portada del informe (pestaña «Resumen», v3.1 2026-12-16): lo básico del mes, siempre al día. Cada cifra y cada tarjeta lleva a su
@@ -14,9 +14,11 @@ import './informePortada.css';
 /** Las columnas de «Facturación mes a mes»: las comparten el Resumen y el PDF. */
 export function columnasFacturacion(inf: InformeEconomista) {
   const anio = inf.mes.slice(0, 4);
+  // Con dos proyecciones seguidas (mes en curso y siguiente) la palabra entera se encima: se abrevia.
+  const rotulo = inf.ventasMes.filter((v) => v.origen === 'estimado').length > 1 ? 'proy.' : 'proyección';
   return inf.ventasMes.map((v) => ({
     clave: v.mes, etiqueta: mesEje(v.mes, anio), valor: v.valor ?? 0, sinDato: v.valor == null, estimado: v.origen === 'estimado',
-    nota: v.origen === 'estimado' ? 'proyección' : undefined,
+    nota: v.origen === 'estimado' ? rotulo : undefined,
     detalle: v.origen === 'estimado' ? `${NOTA_PROYECCION}, con las órdenes al ${diaMes(inf.corte)}` : v.origen === 'sin_dato' ? 'sin dato de facturación cargado' : 'clic para ver ese mes',
   }));
 }
@@ -49,6 +51,8 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
   const vence = inf.vencimientos;
   const df = inf.datosFaltantes;
   const r = inf.resumenMes;
+  // «diciembre y enero»: los meses que salen como proyección en las columnas.
+  const proyectados = inf.ventasMes.filter((v) => v.origen === 'estimado').map((v) => soloMes(v.mes).toLowerCase()).join(' y ').replace(/^./, (c) => c.toUpperCase());
   const rango = va.desde && va.hasta ? `${mesAbrev(va.desde).replace('.', '')}–${mesAbrev(va.hasta)}` : '';
   const idsMes = r.activos.map((a) => a.id);
 
@@ -109,18 +113,18 @@ export default function ResumenInforme({ inf, nav }: { inf: InformeEconomista; n
       <div className="cp3-grid cp3-grid--portada">
         <Tarjeta
           titulo={`Facturación mes a mes · ${inf.mes.slice(0, 4)}`}
-          hint={`${va.estimado ? `${soloMes(va.estimado.mes)}: proyección ${NOTA_PROYECCION}. ` : ''}${va.sinDato.length ? `Sin dato: ${va.sinDato.map((m) => soloMes(m).toLowerCase()).join(', ')}. ` : ''}${!va.real && va.meses > 0 ? 'Con filtros, los meses se calculan con las órdenes. ' : ''}Clic en un mes para verlo.`}
+          hint={`${va.estimado ? `${proyectados}: proyección ${NOTA_PROYECCION}. ` : ''}${va.sinDato.length ? `Sin dato: ${va.sinDato.map((m) => soloMes(m).toLowerCase()).join(', ')}. ` : ''}${!va.real && va.meses > 0 ? 'Con filtros, los meses se calculan con las órdenes. ' : ''}Clic en un mes para verlo.`}
           accion={<BotonIr onClick={() => nav.tab('facturacion')}>Ver detalle</BotonIr>}
         >
           <ColumnasMes
             columnas={columnasFacturacion(inf)} aria={`Facturación de ${inf.mes.slice(0, 4)} mes a mes`} alto={232} resaltar={inf.mes}
             promedio={va.meses > 1 ? { valor: va.promedio, texto: 'Promedio' } : null}
-            onClick={(c) => nav.tab('facturacion', { mes: c.clave })}
+            onClick={(c) => nav.tab('facturacion', c.clave > mesActual() ? undefined : { mes: c.clave })}
           />
         </Tarjeta>
         <Tarjeta
           titulo="Órdenes que vencen"
-          hint={`Valor mensual que se deja de facturar, desde el ${corte}.`}
+          hint="Valor mensual que se deja de facturar en cada mes (mes completo)."
           accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'vencen-pronto' })}>Ver detalle</BotonIr>}
         >
           <ColumnasMes

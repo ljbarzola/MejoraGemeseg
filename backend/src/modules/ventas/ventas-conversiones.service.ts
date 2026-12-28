@@ -29,6 +29,8 @@ export interface CambioDeEtapa {
 // Guarda, para un lead que vino de un anuncio de Google (trae gclid), cada
 // hecho que Google quiere saber. El envío es otro paso (se sacan los PENDIENTES);
 // aquí solo se registra, y registrar NUNCA debe romper el cambio de etapa.
+import { ETAPA_ACEPTADA, NOTA_AUTOMATICA } from './cotizacion-avance.util';
+
 @Injectable()
 export class VentasConversionesService {
   private readonly logger = new Logger(VentasConversionesService.name);
@@ -125,7 +127,7 @@ export class VentasConversionesService {
             quotedAmount: true,
             quotedAt: true,
             closedAt: true,
-            stageChanges: { select: { toStatus: true, createdAt: true }, orderBy: { createdAt: 'asc' } },
+            stageChanges: { select: { toStatus: true, createdAt: true, notes: true }, orderBy: { createdAt: 'asc' } },
           },
         }),
         this.prisma.salesConversionEvent.findMany({
@@ -149,7 +151,13 @@ export class VentasConversionesService {
           ...(o.quotedAt ? ['COTIZADO'] : []),
         ];
         const cualificadas = cualificadasDe(l.companyId);
+        // Aceptada sola por una cotización aceptada en el Cotizador: no se informa como venta a Google Ads.
+        const aceptadaPorCotizacion = !!o.stageChanges
+          .filter((c) => c.toStatus === ETAPA_ACEPTADA)
+          .at(-1)
+          ?.notes?.startsWith(NOTA_AUTOMATICA);
         for (const kind of hechosAcumulados(etapas, outcome, cualificadas)) {
+          if (kind === 'CONVERTIDO' && aceptadaPorCotizacion) continue;
           if (yaRegistrado.has(`${o.id}:${kind}`)) continue;
           // La fecha del hecho es la del cambio real (el cierre para «convertido»); sin ella, ahora.
           const cuando =

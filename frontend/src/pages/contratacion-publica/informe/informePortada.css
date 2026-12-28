@@ -118,6 +118,8 @@
 .cp3-resumen-linea { margin: 0; font-size: 0.88rem; color: var(--v-tinta); }
 .cp3-resumen-linea b { font-variant-numeric: tabular-nums; }
 .cp3-parcial { font-style: italic; }
+/* Mes que aún no cierra: cifra atenuada (su columna dice «proy.»). */
+.cp3-proy { color: var(--v-suave); opacity: .8; }
 .cp3-parcial::after { content: '*'; color: var(--v-suave); }
 .cp3-lienzo { width: 100%; min-width: 0; }
 .cp3-tabla td.cp3-pct { white-space: nowrap; }

@@ -142,7 +142,10 @@ export class DatosPendientesService implements OnModuleInit {
                  (SELECT g."id" FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND d."cedula" IS NOT NULL
                    AND (g."cedula" = d."cedula" OR g."claveRrhh" = d."cedula") ORDER BY g."id" LIMIT 1),
                  (SELECT g."id" FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND d."datos"->>'personaId' ~ '^[0-9]+$'
-                   AND g."id" = (CASE WHEN d."datos"->>'personaId' ~ '^[0-9]+$' THEN (d."datos"->>'personaId')::int END))) AS "personaId"
+                   AND g."id" = (CASE WHEN d."datos"->>'personaId' ~ '^[0-9]+$' THEN (d."datos"->>'personaId')::int END)),
+                 -- Avisos sin cédula de estos dos tipos: guardan el id de la persona en «datos.id».
+                 (SELECT g."id" FROM "OpGuardia" g WHERE g."companyId" = d."companyId" AND d."tipo" IN ('ACTIVO_SIN_LISTADO', 'SALIDA_ACTIVO')
+                   AND g."id" = (CASE WHEN d."datos"->>'id' ~ '^[0-9]+$' THEN (d."datos"->>'id')::int END))) AS "personaId"
           FROM "DatoPendiente" d
          WHERE d."companyId" = ${companyId} AND d."area" = ${area} AND (${incluirResueltos} OR d."resuelto" = false)
          ORDER BY d."resuelto", d."tipo", d."nombre", d."id"`;

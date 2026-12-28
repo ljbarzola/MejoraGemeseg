@@ -62,21 +62,79 @@ body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6
 .vig-fila { display: grid; grid-template-columns: minmax(170px, 230px) minmax(0, 1fr); gap: 6px 18px; align-items: start; padding: 12px 0; border-top: 1px solid #edf2f7; }
 @media (max-width: 640px) { .vig-fila { grid-template-columns: minmax(0, 1fr); } }
 .cand-btn-chico { padding: 7px 14px; font-size: 0.82rem; display: inline-flex; align-items: center; justify-content: center; gap: 5px; }
-.cand-carpeta { display: contents; }
+
+/* Expediente del candidato (2026-12-28, pedido de Leidy): ventana ancha, datos del postulante fijos a la izquierda
+   mientras se bajan los documentos, y un pie de UNA línea con botones de alto normal (antes 5 botones de 88px de alto
+   con el texto partido en tres líneas). Izquierda: enlaces a la carpeta. Derecha: Cerrar, Descartar y la acción principal. */
+.modal.cand-expediente { max-width: 1100px; width: 96vw; }
+.page-container .cand-expediente .candidate-modal-grid { grid-template-columns: 280px minmax(0, 1fr); gap: 24px; align-items: start; }
+.cand-expediente .cand-ficha { position: sticky; top: 0; }
+.cand-pie { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.cand-pie .cand-pie-btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  height: 40px; padding: 0 16px; border-radius: 10px; box-sizing: border-box;
+  font-family: inherit; font-size: 0.875rem; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+.cand-pie .cand-pie-btn svg { width: 16px; height: 16px; flex-shrink: 0; }
+.cand-pie .cand-pie-btn:disabled { opacity: 0.6; cursor: not-allowed; }
+.cand-pie .cand-pie-enlace { background: #fff; border: 1px solid #d5dbe3; color: var(--azul-oscuro); }
+.cand-pie .cand-pie-enlace:hover { background: #f5f7fa; }
+.cand-pie .cand-pie-enlace svg { color: #5a6577; }
+.cand-pie .cand-pie-sec { background: var(--gris-claro); border: 1px solid transparent; color: var(--azul-oscuro); }
+.cand-pie .cand-pie-sec:hover { background: #dadada; }
+.cand-pie .cand-pie-peligro { background: #fff; border: 1px solid #f1c4c4; color: #c53030; }
+.cand-pie .cand-pie-peligro:hover { background: #fff5f5; }
+.cand-pie .cand-pie-prim { background: linear-gradient(90deg, var(--azul-oscuro) 0%, var(--azul-claro) 100%); border: 1px solid transparent; color: #fff; }
+.cand-pie .cand-pie-prim:hover:not(:disabled) { opacity: 0.92; }
+.cand-pie .cand-pie-peligro-lleno { background: #c53030; border: 1px solid transparent; color: #fff; }
+.cand-pie .cand-pie-peligro-lleno:hover:not(:disabled) { background: #b02a2a; }
+.cand-pie .cand-pie-cerrar { margin-left: auto; }
+.cand-pie .cand-pie-resumen { flex: 1 1 260px; min-width: 0; font-size: 0.85rem; color: var(--azul-oscuro); line-height: 1.35; }
+.cand-pie .cand-pie-resumen-aviso { color: #b7791f; font-weight: 600; }
+.cand-pie .cand-pie-resumen + .cand-pie-cerrar { margin-left: 0; }
+.cand-pie .cand-pie-copiado { background: #f0fff4; border-color: #9ae6b4; color: #276749; }
+.cand-pie .cand-pie-copiado svg { color: #276749; }
+
+/* Botones pequeños dentro del expediente (Validar, Rechazar, IA, Asignar): mismo alto, letra e ícono. */
+.cand-mini {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  height: 30px; padding: 0 11px; border-radius: 8px; box-sizing: border-box;
+  font-family: inherit; font-size: 0.78rem; font-weight: 600; line-height: 1; white-space: nowrap; cursor: pointer;
+}
+.cand-mini svg { width: 14px; height: 14px; flex-shrink: 0; }
+.cand-mini:disabled { opacity: 0.55; cursor: default; }
+.cand-mini--validar { background: #f0fff4; border: 1px solid #9ae6b4; color: #276749; }
+.cand-mini--validar:hover:not(:disabled) { background: #e3f9e9; }
+.cand-mini--rechazar { background: #fff; border: 1px solid #f1c4c4; color: #c53030; }
+.cand-mini--rechazar:hover:not(:disabled) { background: #fff5f5; }
+.cand-mini--ia { background: #faf5ff; border: 1px solid #d6bcfa; color: #6b46c1; }
+.cand-mini--ia:hover:not(:disabled) { background: #f3ebff; }
+.cand-mini--prim { background: var(--azul-oscuro); border: 1px solid transparent; color: #fff; }
+.modal-body select.cand-mini-select { height: 30px; padding: 0 28px 0 10px; font-size: 0.78rem; border: 1px solid #d5dbe3; border-radius: 8px; min-width: 0; max-width: 100%; width: 260px; }
+.cand-doc-fila { display: grid; grid-template-columns: minmax(0, 1fr) 92px 110px 184px; gap: 12px; align-items: center; }
+.cand-doc-fila--sin-acciones { grid-template-columns: minmax(0, 1fr) 92px 110px; }
+.cand-doc-acciones { display: flex; gap: 6px; justify-content: flex-end; }
 .vac-dos { display: flex; gap: 12px; flex-wrap: wrap; }
 .vac-estado { width: 160px; }
 .vac-fila { display: grid; grid-template-columns: 18px 1fr 165px 96px 28px; align-items: center; gap: 10px; padding: 9px 12px; font-size: 0.85rem; }
 @media (max-width: 640px) {
-  /* Acciones del expediente en el celular: botones compactos de dos en dos, para que no ocupen media pantalla. */
-  .modal-actions.cand-acciones { flex-direction: row; flex-wrap: wrap; align-items: stretch; gap: 6px; }
-  .modal-actions.cand-acciones > * { margin: 0 !important; justify-content: center; flex: 1 1 calc(50% - 6px); min-width: 0; }
-  .modal-actions.cand-acciones button { padding: 7px 8px; font-size: 0.8rem; gap: 4px; }
-  .modal-actions.cand-acciones .cand-contratar { order: 1; }
-  .modal-actions.cand-acciones .cand-descartar { order: 2; }
-  .modal-actions.cand-acciones .cand-carpeta { order: 3; display: flex; gap: 6px; align-items: stretch; flex: 1 1 100%; }
-  .modal-actions.cand-acciones .cand-carpeta > .auth-btn { flex: 1 1 auto; }
-  .modal-actions.cand-acciones .cand-carpeta > button:not(.auth-btn) { flex: 0 0 auto; white-space: nowrap; }
-  .modal-actions.cand-acciones > button.btn-secondary:not(.cand-contratar):not(.cand-descartar) { order: 4; }
+  /* Expediente en el celular: la ficha deja de ser fija, y el pie pasa a dos filas (enlaces y Cerrar arriba,
+     Descartar y la acción principal abajo) con textos algo más cortos para que nada se parta ni desborde. */
+  .page-container .cand-expediente .candidate-modal-grid { grid-template-columns: minmax(0, 1fr); }
+  .cand-expediente .cand-ficha { position: static; }
+  .modal-actions.cand-pie { padding: 12px; gap: 6px; }
+  .cand-pie .cand-pie-btn { flex: 1 1 auto; height: 38px; padding: 0 9px; font-size: 0.8rem; gap: 5px; }
+  .cand-pie .cand-pie-cerrar { margin-left: 0; }
+  .cand-pie .cand-pie-largo { display: none; }
+  .cand-doc-fila, .cand-doc-fila--sin-acciones { grid-template-columns: auto minmax(0, 1fr); }
+  .cand-doc-fila > .cand-doc-nombre, .cand-doc-fila > .cand-doc-acciones { grid-column: 1 / -1; }
+  .cand-doc-acciones { justify-content: flex-start; }
+  .modal-body select.cand-mini-select { width: auto; flex: 1 1 auto; }
+  /* «Revisar documentos» en el celular: título más chico y «Analizar de nuevo» solo con su ícono, para que la X no se salga. */
+  .cand-analisis .modal-header { gap: 8px; padding: 14px 16px; align-items: flex-start; }
+  .cand-analisis .modal-header h3 { font-size: 1rem; }
+  .cand-analisis .cand-solo-ancho { display: none; }
+  .cand-analisis .modal-body { padding: 14px 16px 18px; }
   .vac-estado { width: 100%; flex: 1 1 100%; }
   .vac-dos > .form-group { flex: 1 1 100% !important; }
   .vac-fila { grid-template-columns: 18px 1fr 28px; grid-template-areas: "asa nom quitar" ". tipo tipo" ". obl obl"; row-gap: 8px; }

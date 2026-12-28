@@ -149,6 +149,7 @@ export interface ResponsableDocumento {
 }
 
 export interface EntidadOpcion {
+  soloHistorica?: boolean;
   id: number;
   nombre: string;
   ruc: string | null;

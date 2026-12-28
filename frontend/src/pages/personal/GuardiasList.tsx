@@ -771,14 +771,12 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
     {
       label: 'Volver a leer todas las carpetas',
       icon: <RefreshCw size={14} />,
-      hint: 'Lee de nuevo todas las carpetas, no solo las que cambiaron. Solo lectura: no escribe en Drive.',
       disabled: leyendo || syncing,
       onClick: () => lectura.iniciar(true),
     },
     {
       label: 'Actualizar entidades y documentos de cumplimiento',
       icon: <FolderSync size={14} />,
-      hint: 'Revisa los documentos de cada carpeta y actualiza entidades y asignaciones. Tarda más que volver a leer las carpetas.',
       disabled: leyendo || syncing,
       onClick: handleSync,
     },
@@ -805,14 +803,14 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   // Criterio de los encabezados de RRHH: una sola acción principal («Nueva persona»), lo de uso diario con texto (Sincronizar) y todo
   // lo demás en un solo menú «Más acciones», en bloques. Ningún botón suelto solo con icono.
   const accionesMas: RowAction[] = [
-    { grupo: 'Personas', label: 'Importar desde Excel', icon: <FileSpreadsheet size={14} />, hint: 'Sube un Excel con guardias; se revisa antes de crear nada', onClick: () => setImportando(true) },
-    { grupo: 'Drive', label: 'Volver a leer todas las carpetas', icon: <RefreshCw size={14} />, hint: accionesSync[0].hint, disabled: leyendo || syncing, onClick: () => lectura.iniciar(true) },
-    { label: accionesSync[1].label, icon: <FolderSync size={14} />, hint: accionesSync[1].hint, disabled: leyendo || syncing, onClick: handleSync },
+    { grupo: 'Personas', label: 'Importar desde Excel', icon: <FileSpreadsheet size={14} />, onClick: () => setImportando(true) },
+    { grupo: 'Drive', label: 'Volver a leer todas las carpetas', icon: <RefreshCw size={14} />, disabled: leyendo || syncing, onClick: () => lectura.iniciar(true) },
+    { label: accionesSync[1].label, icon: <FolderSync size={14} />, disabled: leyendo || syncing, onClick: handleSync },
     { grupo: 'Configuración', label: 'Campos de la ficha personal', icon: <Settings2 size={14} />, onClick: () => setShowFieldsConfig(true) },
     { label: 'Carpeta de Drive', icon: <Settings size={14} />, onClick: openConfigModal },
   ];
   const accionesCabeceraMovil: RowAction[] = [
-    { grupo: 'Drive', label: textoBotonSync, icon: <RefreshCw size={14} />, hint: 'Lee Drive (solo lectura) para saber quién tiene carpeta y qué documentos hay', disabled: leyendo || syncing, onClick: () => lectura.iniciar(false) },
+    { grupo: 'Drive', label: textoBotonSync, icon: <RefreshCw size={14} />, disabled: leyendo || syncing, onClick: () => lectura.iniciar(false) },
     ...accionesMas,
   ];
 

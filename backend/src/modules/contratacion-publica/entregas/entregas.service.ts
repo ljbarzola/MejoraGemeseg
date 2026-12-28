@@ -70,6 +70,7 @@ import {
   MENSAJE_SIN_DRIVE,
 } from './entregas.util';
 import { cicloDelMes, cicloTextoCorto, corteDeEntidad, type CicloMensual } from '../shared/ciclo.util';
+import { correosPruebaPermitidos, filtrarCorreosPorEntorno } from '../../custodias/custodias-documentos.util';
 
 /**
  * Remitente de los correos de Contratación Pública (2026-12-09): la casilla que la empresa configuró en Contratación
@@ -2044,10 +2045,18 @@ export class EntregasService {
         AVISOS_CLAVES.CONTRATACION_PUBLICA,
       );
       if (quieren.size === 0) return;
-      const usuarios = await this.prisma.user.findMany({
+      const candidatos = await this.prisma.user.findMany({
         where: { id: { in: [...quieren] }, companyId, isActive: true },
         select: { email: true, fullName: true },
       });
+      // Fuera de producción el correo solo sale a las cuentas de prueba (CORREO_PRUEBA_PERMITIDOS).
+      const { enviar, omitidos } = filtrarCorreosPorEntorno(candidatos.map((u) => u.email), {
+        produccion: process.env.NODE_ENV === 'production',
+        permitidos: correosPruebaPermitidos(process.env.CORREO_PRUEBA_PERMITIDOS),
+      });
+      if (omitidos.length > 0) this.logger.log(`Fuera de producción: ${omitidos.length} correo(s) omitido(s) por no ser cuentas de prueba.`);
+      const permitidos = new Set(enviar);
+      const usuarios = candidatos.filter((u) => permitidos.has(u.email));
       const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
       for (const u of usuarios) {
         try {

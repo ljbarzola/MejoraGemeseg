@@ -50,6 +50,8 @@ export class EntidadCatalogoService implements OnModuleInit {
         SELECT "id", "nombre", "cpEntidadId" FROM "Entidad" WHERE "companyId" = ${companyId} ORDER BY "id"`;
       const enlazadas = new Set(ents.filter((e) => e.cpEntidadId != null).map((e) => e.cpEntidadId as number));
       const libres = ents.filter((e) => e.cpEntidadId == null);
+      // Las que solo tienen órdenes terminadas no crean fila en RRHH (ver entidad-historica.util).
+      const historicas = await this.historicas(companyId);
       for (const cp of cps) {
         if (enlazadas.has(cp.id)) continue;
         const k = EntidadCatalogoService.clave(cp.nombre);
@@ -57,7 +59,7 @@ export class EntidadCatalogoService implements OnModuleInit {
         if (idx >= 0) {
           const [e] = libres.splice(idx, 1);
           await this.prisma.$executeRaw`UPDATE "Entidad" SET "cpEntidadId" = ${cp.id} WHERE "id" = ${e.id} AND "companyId" = ${companyId} AND "cpEntidadId" IS NULL`;
-        } else if (!cp.archivada) {
+        } else if (!cp.archivada && !historicas.has(cp.id)) {
           await this.prisma.$executeRaw`
             INSERT INTO "Entidad" ("nombre", "tipo", "activo", "companyId", "cpEntidadId", "updatedAt")
             VALUES (${cp.nombre}, ${cp.tipo}, true, ${companyId}, ${cp.id}, now())
@@ -121,7 +123,8 @@ export class EntidadCatalogoService implements OnModuleInit {
   /** Entidades de Contratación Pública a las que se puede enlazar una entidad vieja de RRHH. */
   async opcionesParaEnlazar(companyId: number) {
     await this.sincronizar(companyId);
-    return this.prisma.$queryRaw<{ id: number; nombre: string; tipo: string; archivada: boolean; libre: boolean }[]>`
+    const historicas = await this.historicas(companyId);
+    const opciones = await this.prisma.$queryRaw<{ id: number; nombre: string; tipo: string; archivada: boolean; libre: boolean }[]>`
       SELECT c."id", c."nombre", c."tipo", c."archivada",
              COALESCE(NOT EXISTS (
                SELECT 1 FROM "Entidad" e
@@ -133,6 +136,24 @@ export class EntidadCatalogoService implements OnModuleInit {
         FROM "CPEntidadPublica" c
        WHERE c."companyId" = ${companyId}
        ORDER BY c."nombre"`;
+    return opciones.filter((o) => !historicas.has(o.id));
+  }
+
+  /** Vigencias de los contratos de la entidad enlazada (solo lectura para RRHH: sin montos). */
+  async contratos(id: number, companyId: number) {
+    const cpId = await this.cpIdDe(id, companyId);
+    if (cpId == null) return [];
+    return this.prisma.$queryRaw<{ id: number; numero: string; objeto: string | null; estado: string; fechaInicio: Date; fechaFin: Date }[]>`
+      SELECT "id", "numero", "objeto", "estado"::text AS "estado", "fechaInicio", "fechaFin"
+        FROM "CPContrato" WHERE "entidadId" = ${cpId} AND "companyId" = ${companyId}
+       ORDER BY "fechaFin" DESC`;
+  }
+
+  private async historicas(companyId: number): Promise<Set<number>> {
+    const filas = await this.prisma.$queryRaw<{ id: number }[]>`
+      SELECT "entidadId" AS "id" FROM "CPContrato" WHERE "companyId" = ${companyId}
+       GROUP BY "entidadId" HAVING bool_and("estado" = 'FINALIZADO')`;
+    return new Set((filas ?? []).map((f) => f.id));
   }
 
   /**

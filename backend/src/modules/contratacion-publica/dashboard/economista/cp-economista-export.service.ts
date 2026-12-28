@@ -10,7 +10,7 @@ import { mesCorto, nombreMes } from './cp-economista.util';
  *    detalle de datos por completar, Entregas, la Tabla dinámica, el inventario de armas y las líneas de evolución (van al Excel o
  *    se quedan en pantalla).
  *  - Excel con una hoja por tema (nombres de las pestañas) y una tabla por hoja, más la conciliación con el área y el listado.
- * Meses cerrados = lo facturado de verdad («sin dato» si no está cargado; con filtros, el cálculo con las órdenes). El mes en curso
+ * Meses cerrados = lo facturado de verdad («sin dato» si no está cargado; con filtros (salvo «solo públicas»), el cálculo con las órdenes). El mes en curso
  * es una PROYECCIÓN con las órdenes: se rotula así y no se suma al acumulado del año (decisión de la dueña, 2026-12-16).
  */
 
@@ -95,7 +95,7 @@ export class CPEconomistaExportService {
       inf.conciliacion ? { total: ['Total', inf.conciliacion.plataforma, inf.conciliacion.area, inf.conciliacion.diferencia] } : {});
 
     // 4. Matriz anual
-    hoja('Matriz anual', [{ t: 'Entidad', w: 52 }, { t: 'Región', w: 12 }, ...inf.matriz.meses.map((m: string) => ({ t: mesCorto(m), w: 12, usd: true })), { t: 'Total', w: 16, usd: true }],
+    hoja('Matriz anual', [{ t: 'Entidad', w: 52 }, { t: 'Región', w: 12 }, ...inf.matriz.meses.map((m: string) => ({ t: `${mesCorto(m)}${m >= new Date(Date.now() - 5 * 3_600_000).toISOString().slice(0, 7) ? ' (proy.)' : ''}`, w: 12, usd: true })), { t: 'Total', w: 16, usd: true }],
       inf.matriz.filas.map((f: any) => [f.entidad, etiquetaRegion(f.region), ...inf.matriz.meses.map((m: string) => f.celdas[m]?.monto ?? null), f.total]));
 
     // 5. Órdenes del mes
@@ -303,8 +303,8 @@ export class CPEconomistaExportService {
       avisos.forEach((a, i) => { doc.circle(X0 + 4, y + 4 + i * 12, 2.2).fill(AMBAR); txt(a, X0 + 12, y + i * 12, { w: W - 12, size: 8 }); });
       y += avisos.length * 12 + 8;
       const cw = W * 0.64;
-      tituloBloque(`Facturación mes a mes · ${anio}`, X0, y, cw, va.estimado ? `${mesMin(va.estimado.mes).replace(/^./, (c) => c.toUpperCase())}: proyección ${NOTA_PROYECCION}; no se suma al acumulado.` : undefined);
-      columnas(X0, y + 28, cw, 190, inf.ventasMes.map((v: any) => ({ e: mesEje(v.mes, anio), v: v.valor ?? 0, sinDato: v.valor == null, est: v.origen === 'estimado', nota: v.origen === 'estimado' ? 'proyección' : undefined })), AZUL, va.meses > 1 ? va.promedio : undefined);
+      tituloBloque(`Facturación mes a mes · ${anio}`, X0, y, cw, va.estimado ? `${inf.ventasMes.filter((v: any) => v.origen === 'estimado').map((v: any) => mesMin(v.mes)).join(' y ').replace(/^./, (c: string) => c.toUpperCase())}: proyección ${NOTA_PROYECCION}; no se suma al acumulado.` : undefined);
+      columnas(X0, y + 28, cw, 190, inf.ventasMes.map((v: any) => ({ e: mesEje(v.mes, anio), v: v.valor ?? 0, sinDato: v.valor == null, est: v.origen === 'estimado', nota: v.origen === 'estimado' ? (inf.ventasMes.length > 12 ? 'proy.' : 'proyección') : undefined })), AZUL, va.meses > 1 ? va.promedio : undefined);
       const rx = X0 + cw + 20, rw = W - cw - 20;
       let ry = tituloBloque(`Principales entidades de ${mesMin(inf.mes)}`, rx, y, rw, inf.concentracion.filas.length >= 3 ? `Las 3 primeras de ${mesMin(inf.mes)} suman el ${inf.entidadesMes.slice(0, 3).reduce((s: number, x: any) => s + Math.round(x.pct * 10) / 10, 0).toFixed(1)}%. En todo el año: ${inf.concentracion.top3Pct}%.` : undefined);
       ry = ranking(rx, ry + 2, rw, inf.entidadesMes.slice(0, 5).map((e: any) => ({ e: e.entidad, v: e.prorrateado, t: usd(e.prorrateado), p: `${e.pct}%` })), AZUL);
@@ -326,10 +326,12 @@ export class CPEconomistaExportService {
       txt(`Acumulado ${va.desde ? `${mesMin(va.desde)}–${mesMin(va.hasta)}` : ''}: ${usd(va.total)} · promedio ${usd(va.promedio)}${va.pico ? ` · mejor mes ${va.pico.mes} ${usd(va.pico.valor)}` : ''}${va.estimado ? ` · proyección de ${mesMin(va.estimado.mes)} ${usd(va.estimado.valor)} (no sumada)` : ''}.`, X0, y, { w: W, size: 8.5 });
       y += 18;
       const mm = inf.matriz.meses as string[];
-      y = tabla(X0, y, [{ t: 'Entidad', w: 190 }, { t: 'Región', w: 52 }, ...mm.map((m) => ({ t: mesEje(m, anio), w: 40, a: 'right' as const })), { t: 'Total', w: W - 190 - 52 - 40 * mm.length, a: 'right' as const }],
+      // Con el mes que viene de otro año (13 columnas) la entidad y los meses se angostan para que «Total» quepa.
+      const [we, wm] = mm.length > 12 ? [160, 37] : [190, 40];
+      y = tabla(X0, y, [{ t: 'Entidad', w: we }, { t: 'Región', w: 52 }, ...mm.map((m) => ({ t: mesEje(m, anio), w: wm, a: 'right' as const })), { t: 'Total', w: W - we - 52 - wm * mm.length, a: 'right' as const }],
         inf.matriz.filas.slice(0, 16).map((f: any) => [f.entidad, etiquetaRegion(f.region), ...mm.map((m) => (f.celdas[m] ? `${usdK(f.celdas[m].monto)}${f.celdas[m].parcial ? '*' : ''}` : '')), usd(f.total)]),
         { total: ['Total', '', ...mm.map((m) => usdK(inf.matriz.filas.reduce((s: number, f: any) => s + (f.celdas[m]?.monto ?? 0), 0))), usd(inf.matriz.filas.reduce((s: number, f: any) => s + f.total, 0))] });
-      txt(`Reparto calculado con las órdenes por días de servicio; * la orden empezó o terminó a mitad de mes.${inf.matriz.filas.length > 16 ? ` Se muestran las 16 entidades de mayor valor de ${inf.matriz.filas.length}; todas en la hoja de cálculo.` : ''}${inf.enCurso ? ` La columna de ${mesMin(inf.mes)} es una proyección al ${corte}.` : ''}`, X0, y, { w: W, size: 7.5, color: GRIS });
+      txt(`Reparto calculado con las órdenes por días de servicio; * la orden empezó o terminó a mitad de mes.${inf.matriz.filas.length > 16 ? ` Se muestran las 16 entidades de mayor valor de ${inf.matriz.filas.length}; todas en la hoja de cálculo.` : ''}${inf.enCurso ? ` ${mm.length > 12 ? `Las columnas de ${mesMin(inf.mes)} y ${mesMin(mm[12])} son proyecciones al ${corte}; ${mesMin(mm[12])} no suma al total.` : `La columna de ${mesMin(inf.mes)} y las siguientes son proyecciones al ${corte}.`}` : ''}`, X0, y, { w: W, size: 7.5, color: GRIS });
       y += 16;
       const regs = ['COSTA', 'SIERRA', 'AMAZONIA', 'INSULAR', 'SIN_REGION'].filter((r) => inf.serie.some((p: any) => (p.porRegion?.[r]?.prorrateado ?? 0) > 0));
       tituloBloque('$ del mes por región', X0, y, W);
@@ -347,7 +349,7 @@ export class CPEconomistaExportService {
         { t: 'Vencen en 30 días', v: String(v.vencenEn30.ordenes), d: `${usd(v.vencenEn30.mensual)}/mes · en 90 días: ${inf.vencimientos.en90.ordenes}`, color: v.vencenEn30.ordenes ? AMBAR : TINTA },
       ], y);
       const lw = W * 0.42;
-      tituloBloque('Vencimientos por mes', X0, y, lw, `Valor mensual que se deja de facturar. ${mesMin(inf.mes).replace(/^./, (q) => q.toUpperCase())}: desde el ${corte}.`);
+      tituloBloque('Vencimientos por mes', X0, y, lw, 'Valor mensual que se deja de facturar en cada mes (mes completo).');
       columnas(X0, y + 30, lw, 170, inf.vencimientos.meses.map((m: any) => ({ e: mesEje(m.mes, anio), v: m.mensual, nota: plural(m.ordenes, 'orden', 'órdenes') })), AMBAR);
       const tx = X0 + lw + 20, tw2 = W - lw - 20;
       tituloBloque(`Vencen en 90 días: ${inf.vencimientos.en90.ordenes} de ${inf.vencimientos.en90.de}`, tx, y, tw2);

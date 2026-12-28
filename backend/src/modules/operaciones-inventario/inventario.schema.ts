@@ -159,4 +159,54 @@ export const INVENTARIO_DDL: string[] = [
   `ALTER TABLE "InvArma" ADD COLUMN IF NOT EXISTS "permisoPorteNumero" TEXT`,
   `ALTER TABLE "InvArma" ADD COLUMN IF NOT EXISTS "permisoPorteVence" DATE`,
   `ALTER TABLE "InvArma" ADD COLUMN IF NOT EXISTS "origen" TEXT`,
+
+  // «Dotación del contrato»: un solo listado, una fila por artículo que exige el contrato (arma, chaleco o municiones). La completan
+  // Contratación Pública u Operaciones. `armaId` = el arma entregada en esa fila (única: una serie nunca está en dos filas).
+  // `origen`: REQUISITO (la agregó una persona) o ENTREGA (nació de algo ya entregado y se quita si vuelve al rastrillo).
+  `CREATE TABLE IF NOT EXISTS "InvDotacion" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "contratoId" INTEGER NOT NULL,
+    "puestoId" INTEGER,
+    "articulo" TEXT NOT NULL,
+    "categoria" TEXT,
+    "clase" TEXT,
+    "armaId" INTEGER,
+    "cantidad" INTEGER NOT NULL DEFAULT 1,
+    "serie" TEXT,
+    "marca" TEXT,
+    "vence" DATE,
+    "origen" TEXT NOT NULL DEFAULT 'REQUISITO',
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "InvDotacion_pkey" PRIMARY KEY ("id"),
+    CONSTRAINT "InvDotacion_armaId_fkey" FOREIGN KEY ("armaId") REFERENCES "InvArma"("id") ON DELETE SET NULL ON UPDATE CASCADE
+  )`,
+  `CREATE INDEX IF NOT EXISTS "InvDotacion_companyId_contratoId_idx" ON "InvDotacion"("companyId", "contratoId")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "InvDotacion_armaId_key" ON "InvDotacion"("armaId")`,
+  // Lo anotado en la primera versión («requerido», solo llegó a bases locales) pasa al listado: N armas o chalecos = N filas sin serie;
+  // municiones = una fila con su cantidad. Un solo bloque (todo o nada) que vacía la tabla vieja, así que repetirlo no duplica.
+  `DO $$ BEGIN
+    IF to_regclass('"InvRequerido"') IS NOT NULL THEN
+      INSERT INTO "InvDotacion" ("companyId", "contratoId", "puestoId", "articulo", "categoria", "clase", "cantidad")
+        SELECT r."companyId", r."contratoId", r."puestoId", r."tipo", r."categoria", r."clase", CASE WHEN r."tipo" = 'MUNICION' THEN r."cantidad" ELSE 1 END
+          FROM "InvRequerido" r, generate_series(1, CASE WHEN r."tipo" = 'MUNICION' THEN 1 ELSE r."cantidad" END);
+      DELETE FROM "InvRequerido";
+    END IF;
+  END $$`,
+  // 2026-12-28 · Modelo del chaleco (se completa en la fila) e historial de lo que se anota o corrige en el listado.
+  `ALTER TABLE "InvDotacion" ADD COLUMN IF NOT EXISTS "modelo" TEXT`,
+  `CREATE TABLE IF NOT EXISTS "InvDotacionEvento" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER NOT NULL,
+    "contratoId" INTEGER NOT NULL,
+    "filaId" INTEGER,
+    "tipo" TEXT NOT NULL,
+    "puestoNombre" TEXT,
+    "detalle" TEXT NOT NULL,
+    "porNombre" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "InvDotacionEvento_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE INDEX IF NOT EXISTS "InvDotacionEvento_companyId_contratoId_idx" ON "InvDotacionEvento"("companyId", "contratoId")`,
 ];

@@ -385,8 +385,10 @@ export function curAtrasados(contratos: ContratoEco[], corte: string, f: FiltroE
 export interface FilaMatriz { entidad: string; region: string | null; celdas: Record<string, { monto: number; puestos: number; parcial: boolean } | null>; total: number }
 
 /** Matriz entidad × mes (enero a diciembre del año): el valor prorrateado de cada entidad en cada mes. */
-export function matrizAnual(contratos: ContratoEco[], anio: number, f: FiltroEco = {}): { meses: string[]; filas: FilaMatriz[] } {
-  const meses = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`);
+export function matrizAnual(contratos: ContratoEco[], anio: number, f: FiltroEco = {}, mesExtra?: string): { meses: string[]; filas: FilaMatriz[] } {
+  const delAnio = Array.from({ length: 12 }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`);
+  // `mesExtra`: el mes que viene cuando cae fuera del año (diciembre → enero). Se ve, pero no suma al total del año.
+  const meses = mesExtra && !delAnio.includes(mesExtra) && mesExtra > delAnio[11] ? [...delAnio, mesExtra] : delAnio;
   const porEntidad = new Map<string, FilaMatriz>();
   const porRegion = new Map<string, Map<string, number>>(); // la región de la fila es donde la entidad factura más
   for (const m of meses) {
@@ -398,8 +400,9 @@ export function matrizAnual(contratos: ContratoEco[], anio: number, f: FiltroEco
       cel.puestos += a.puestos;
       cel.parcial = cel.parcial || a.parcial;
       fila.celdas[m] = cel;
-      fila.total = r2(fila.total + a.prorrateado);
       porEntidad.set(clave, fila);
+      if (!delAnio.includes(m)) continue;
+      fila.total = r2(fila.total + a.prorrateado);
       const rr = porRegion.get(clave) ?? new Map<string, number>();
       rr.set(a.region ?? 'SIN_REGION', (rr.get(a.region ?? 'SIN_REGION') ?? 0) + a.prorrateado);
       porRegion.set(clave, rr);
@@ -488,8 +491,11 @@ export function servicioAl(contratos: ContratoEco[], mes: string, corte: string,
 export function vencimientosPorMes(contratos: ContratoEco[], corte: string, n = 6, f: FiltroEco = {}) {
   const abiertas = contratos.filter((c) => pasaFiltro(c, f) && ['VIGENTE', 'PROXIMO_A_INICIAR'].includes(estadoDeOrden(c, corte)));
   const meses = Array.from({ length: n }, (_, i) => sumarMeses(mesDe(corte), i));
+  // Por mes, COMPLETO (2026-12-28, Leidy): el mes del corte cuenta también las que ya vencieron desde el día 1, igual que «Órdenes mes a
+  // mes» y el filtro «Este mes» de Contratos. «En 90 días» y su lista siguen mirando desde el corte.
+  const delPrimerDia = contratos.filter((c) => pasaFiltro(c, f) && ['VIGENTE', 'PROXIMO_A_INICIAR'].includes(estadoDeOrden(c, primerDia(mesDe(corte)))));
   const porMes = meses.map((m) => {
-    const g = abiertas.filter((c) => mesDe(c.fin!) === m);
+    const g = delPrimerDia.filter((c) => mesDe(c.fin!) === m);
     return { mes: m, etiqueta: mesCorto(m), ordenes: g.length, puestos: g.reduce((s, c) => s + c.puestos, 0), mensual: r2(g.reduce((s, c) => s + (valorMensual(c) ?? 0), 0)), ids: g.map((c) => c.id) };
   });
   const tope = iso(t(corte) + 90 * MS_DIA);
@@ -544,8 +550,14 @@ export function concentracionAnio(contratos: ContratoEco[], anio: number, hastaM
 }
 
 /**
+ * ¿Vale lo facturado real para estos filtros? Sin filtros y también con «Solo públicas» (2026-12-28, Leidy): lo que el área anota como
+ * facturado es solo de entidades públicas. Con privadas, región, horas o arma se calcula con las órdenes.
+ */
+export const valeLoFacturado = (f: FiltroEco) => (!f.tipo || f.tipo === 'PUBLICA') && !f.region && !f.horas && !f.armamento;
+
+/**
  * Cifra de dinero de un mes en todo el Dashboard, el PDF y la hoja de cálculo (decisión de la dueña, 2026-12-16):
- *  - mes CERRADO sin filtros → lo que el área facturó de verdad (CPFotoMensual 'FACTURADO_AREA'); si no está cargado, «sin dato»
+ *  - mes CERRADO sin filtros o solo «públicas» (`sinFiltro` = valeLoFacturado) → lo que el área facturó de verdad (CPFotoMensual 'FACTURADO_AREA'); si no está cargado, «sin dato»
  *    (valor null: no se inventa ni se rellena con el cálculo).
  *  - mes CERRADO con filtro de tipo/región/horas/armamento → el cálculo con las órdenes (lo facturado real no viene separado así).
  *  - mes EN CURSO (o futuro) → proyección: Σ(valor mensual de cada orden × días con servicio ÷ días del mes). No se suma al acumulado.

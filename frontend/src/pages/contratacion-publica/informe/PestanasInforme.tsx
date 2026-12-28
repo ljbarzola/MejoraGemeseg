@@ -1,3 +1,4 @@
+import ChipTipoEntidad from '../../../components/entidades/ChipTipoEntidad';
 import { useEffect, useMemo, useState } from 'react';
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
@@ -36,12 +37,16 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
     { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (f) => f.entidad }, celda: (f) => <span className="truncate" title={f.entidad}>{f.entidad}</span>, ancho: 170 },
     { key: 'region', etiqueta: 'Región', filtro: { tipo: 'valores', getValues: (f) => { const r = f.region ?? 'SIN_REGION'; return { valor: r, etiqueta: ETQ_REGION[r] ?? r }; } }, celda: (f) => ETQ_REGION[f.region ?? 'SIN_REGION'] },
     ...inf.matriz.meses.map((m) => ({
-      key: m, etiqueta: `${soloMes(m).slice(0, 3)}${inf.enCurso && m === inf.mes ? ' proy.' : ''}`, derecha: true,
+      // El mes en curso y los que vienen son proyección: se rotulan «proy.» y salen atenuados.
+      key: m, etiqueta: `${mesEje(m, anio)}${m >= mesActual() ? ' proy.' : ''}`, derecha: true,
       filtro: { tipo: 'numero' as const, getValue: (f: FilaM) => f.celdas[m]?.monto ?? null },
-      celda: (f: FilaM) => { const x = f.celdas[m]; return x ? <span title={`${nombreMes(m)}: ${dinero(x.monto)}${x.parcial ? ' (orden por días)' : ''}`} className={x.parcial ? 'cp3-parcial' : undefined}>{compactoUsd(x.monto)}</span> : <span style={{ color: '#cbd5e0' }}>·</span>; },
+      celda: (f: FilaM) => { const x = f.celdas[m]; return x ? <span title={`${nombreMes(m)}: ${dinero(x.monto)}${x.parcial ? ' (orden por días)' : ''}`} className={[x.parcial ? 'cp3-parcial' : '', m >= mesActual() ? 'cp3-proy' : ''].join(' ').trim() || undefined}>{compactoUsd(x.monto)}</span> : <span style={{ color: '#cbd5e0' }}>·</span>; },
     })),
     { key: 'total', etiqueta: 'Total', filtro: { tipo: 'numero', getValue: (f) => f.total }, celda: (f) => <strong>{dinero(f.total)}</strong>, derecha: true, nowrap: true, ancho: 124 },
-  ], [inf.matriz.meses, inf.enCurso, inf.mes]);
+  ], [inf.matriz.meses, anio]);
+  // El mes de otro año (enero visto desde diciembre) va después de «Total», que no lo suma, y se ve siempre.
+  const mesAparte = inf.matriz.meses.find((m) => !m.startsWith(anio));
+  const columnasEnOrden = mesAparte ? [...columnasMatriz.filter((c) => c.key !== mesAparte), columnasMatriz.find((c) => c.key === mesAparte)!] : columnasMatriz;
 
   // Línea «Valor de la contratación mes a mes» con el rango que elija la persona (pedido de Leidy, 2026-12-16).
   const [hasta, setHasta] = useState(inf.mes);
@@ -71,7 +76,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
     <div className="dash-pila">
       <Tarjeta
         titulo="Valor de la contratación mes a mes"
-        hint={`${nav.tipo || nav.region ? '$ de cada mes calculado con las órdenes (hay filtros)' : '$ facturado de cada mes'}${ultimo?.estimado ? `; ${soloMes(ultimo.clave).toLowerCase()} es una proyección ${NOTA_PROYECCION}` : ''}${sinDato ? `; ${sinDato === 1 ? '1 mes' : `${sinDato} meses`} sin dato` : ''}. Clic en un mes para verlo.`}
+        hint={`${nav.tipo === 'PRIVADA' || nav.region ? '$ de cada mes calculado con las órdenes (hay filtros)' : '$ facturado de cada mes'}${ultimo?.estimado ? `; ${puntos.filter((p) => p.estimado).map((p) => soloMes(p.clave).toLowerCase()).join(' y ')}: proyección ${NOTA_PROYECCION}` : ''}${sinDato ? `; ${sinDato === 1 ? '1 mes' : `${sinDato} meses`} sin dato` : ''}. Clic en un mes para verlo.`}
         accion={
           <div className="cp3-rango">
             <label htmlFor="cp-desde">De</label>
@@ -91,17 +96,17 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
               {va.estimado && <span>Proyección de {soloMes(va.estimado.mes).toLowerCase()}: <b>{dinero(va.estimado.valor)}</b> (no suma)</span>}
               {inf.kpis.mes.variacionAnioPct != null && <span>{mesTxt} frente a {mesAbrev(inf.mes)} {+anio - 1}: <b className={inf.kpis.mes.variacionAnioPct >= 0 ? 'cp3-sube' : 'cp3-baja'}>{inf.kpis.mes.variacionAnioPct >= 0 ? '▲' : '▼'} {Math.abs(inf.kpis.mes.variacionAnioPct).toFixed(1)}%</b></span>}
             </p>
-            <LineaValor puntos={puntos} aria="Valor de la contratación mes a mes" alto={250} resaltar={inf.mes} onClick={(p) => nav.tab('facturacion', { mes: p.clave })} />
+            <LineaValor puntos={puntos} aria="Valor de la contratación mes a mes" alto={250} resaltar={inf.mes} onClick={(p) => nav.tab('facturacion', p.clave > mesActual() ? undefined : { mes: p.clave })} />
           </>
         )}
       </Tarjeta>
 
       <Tarjeta
         titulo={`$ por entidad y mes · ${anio}`}
-        hint={`Reparto calculado con las órdenes por días de servicio. Con asterisco: la orden empezó o terminó a mitad de mes.${inf.enCurso ? ` ${soloMes(inf.mes)} es una proyección.` : ''}`}
+        hint={`Reparto calculado con las órdenes por días de servicio. Con asterisco: la orden empezó o terminó a mitad de mes.${inf.matriz.meses.some((m) => m >= mesActual()) ? ' Las columnas «proy.» son proyecciones.' : ''}${mesAparte ? ` ${soloMes(mesAparte)} no suma al total de ${anio}.` : ''}`}
         accion={<BotonIr onClick={() => nav.tab('ordenes', { ancla: 'sec-entidades' })}>Ver entidades</BotonIr>}
       >
-        <TablaFiltrableColumnas claveColumnas="cp-informe-matriz" filas={inf.matriz.filas} columnas={columnasMatriz} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
+        <TablaFiltrableColumnas claveColumnas="cp-informe-matriz" filas={inf.matriz.filas} columnas={columnasEnOrden} siempre={mesAparte} clave={(x) => x.entidad} vacio="Todavía no hay órdenes con fechas en este año." titulo="Facturación por entidad y mes" />
       </Tarjeta>
 
       <div id="entidades-activas">
@@ -153,8 +158,8 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
       </KpiFila>
 
       <div className="cp3-grid cp3-grid--12" id="vencen-pronto">
-        <Tarjeta titulo="Vencimientos por mes" hint={`Valor mensual que se deja de facturar, desde el ${corte}. Clic en un mes.`}
-          accion={<BotonIr onClick={() => nav.contratos(ve.meses.flatMap((m) => m.ids), queFiltros(nav, `Vencen en los próximos ${ve.meses.length} meses desde el ${corte}`))}>Ver en Contratos</BotonIr>}>
+        <Tarjeta titulo="Vencimientos por mes" hint="Valor mensual que se deja de facturar en cada mes (mes completo). Clic en un mes."
+          accion={<BotonIr onClick={() => nav.contratos(ve.meses.flatMap((m) => m.ids), queFiltros(nav, `Vencen en ${ve.meses.length} meses, contando el mes completo`))}>Ver en Contratos</BotonIr>}>
           <ColumnasMes
             columnas={ve.meses.map((m) => ({ clave: m.mes, etiqueta: mesEje(m.mes, anio), valor: m.mensual, nota: plural(m.ordenes, 'orden', 'órdenes'), detalle: `${plural(m.puestos, 'puesto', 'puestos')} · clic para verlas` }))}
             aria="Órdenes que vencen por mes" color={AMBAR} alto={250}
@@ -499,7 +504,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
                       return (
                         <tr key={f.entidadId}>
                           <td><span className="truncate" title={f.nombre}>{f.nombre}</span></td>
-                          <td>{f.tipo === 'PRIVADA' ? 'Privada' : 'Pública'}</td>
+                          <td><ChipTipoEntidad tipo={f.tipo} /></td>
                           <td>{f.faltan.join(', ')}</td>
                           {puedeEditar && (
                             <td className="col-acciones col-acciones--ancha">

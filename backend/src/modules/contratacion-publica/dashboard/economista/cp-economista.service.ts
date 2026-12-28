@@ -36,6 +36,7 @@ import {
   mesCorto,
   cifraDelMes,
   acumuladoAnio,
+  valeLoFacturado,
 } from './cp-economista.util';
 
 export interface ConsultaEco extends FiltroEco {
@@ -226,11 +227,13 @@ export class CPEconomistaService {
     const n = desdeOk
       ? Math.min(48, (+hasta.slice(0, 4) - +desdeOk.slice(0, 4)) * 12 + (+hasta.slice(5, 7) - +desdeOk.slice(5, 7)) + 1)
       : Math.min(Math.max(q.meses ?? 12, 3), 36);
-    const meses = mesesHasta(hasta, n);
+    // Hasta el mes en curso, la línea muestra además el mes siguiente como proyección (igual que las columnas).
+    const meses = hasta === mesDe(hoy) ? [...mesesHasta(hasta, n), sumarMeses(hasta, 1)] : mesesHasta(hasta, n);
     if (!companyId) return { hasta, meses: [], puntos: [], facturadoArea: {}, notas: [] };
     const contratos = await this.cargarContratos(companyId, hoy);
     const filtros: FiltroEco = { tipo: q.tipo, region: q.region, horas: q.horas, armamento: q.armamento };
     const sinFiltro = !q.tipo && !q.region && !q.horas && !q.armamento;
+    const conFacturado = valeLoFacturado(filtros);
     // La foto del mes en curso (sin filtros) se guarda siempre, para que la serie crezca sola.
     const mesActual = mesDe(hoy);
     await this.guardarFotoDelMes(companyId, contratos, hoy);
@@ -240,9 +243,9 @@ export class CPEconomistaService {
     const puntos = meses.map((m) => {
       const foto = sinFiltro && m < mesActual ? fotos.get(m) : undefined;
       const p = foto ?? puntoDeResumen(resumenMes(contratos, m, filtros, m === mesActual ? hoy : undefined));
-      // «valor» = la misma cifra que «Facturación mes a mes» (cifraDelMes): facturado real en meses cerrados sin filtros (null si
-      // no está cargado), cálculo con las órdenes si hay filtros, y proyección en el mes en curso.
-      const c = cifraDelMes(m, mesActual, sinFiltro, facturado, () => p.prorrateado);
+      // «valor» = la misma cifra que «Facturación mes a mes» (cifraDelMes): facturado real en meses cerrados sin filtros o solo públicas
+      // (null si no está cargado), cálculo con las órdenes con otros filtros, y proyección en el mes en curso.
+      const c = cifraDelMes(m, mesActual, conFacturado, facturado, () => p.prorrateado);
       return { ...p, etiqueta: mesCorto(m), origen: foto ? 'foto' : 'reconstruido', facturadoArea: facturado.get(m) ?? null, valor: c.valor, cifra: c.origen, estimado: m >= mesActual };
     });
     return {
@@ -277,7 +280,7 @@ export class CPEconomistaService {
 
     const actual = resumenMes(contratos, mes, filtros, corte);
     const meses12 = mesesHasta(mes, 12);
-    const sinFiltro = !filtros.tipo && !filtros.region && !filtros.horas && !filtros.armamento;
+    const conFacturado = valeLoFacturado(filtros);
     const serie = serieMensual(contratos, meses12, filtros).map((p) => ({ ...p, facturadoArea: facturado.get(p.mes) ?? null }));
 
     // Facturación del año hasta el mes elegido (decisión de la dueña, 2026-12-16; ver cifraDelMes): meses CERRADOS = lo facturado
@@ -287,8 +290,11 @@ export class CPEconomistaService {
     const enCurso = mes === mesHoy;
     const mesesAnio = Array.from({ length: +mes.slice(5, 7) }, (_, i) => `${anio}-${String(i + 1).padStart(2, '0')}`);
     const calcular = (m: string) => resumenMes(contratos, m, filtros).prorrateado;
-    const cifra = (m: string) => cifraDelMes(m, mesHoy, sinFiltro, facturado, calcular);
-    const ventasMes = mesesAnio.map((m) => ({ mes: m, etiqueta: mesCorto(m), ...cifra(m) }));
+    const cifra = (m: string) => cifraDelMes(m, mesHoy, conFacturado, facturado, calcular);
+    // Siempre un mes más que el presente (2026-12-28): con el mes en curso elegido se agrega el siguiente como proyección
+    // (en diciembre cruza a enero). Las proyecciones no suman al acumulado (ver acumuladoAnio).
+    const mesSiguiente = sumarMeses(mesHoy, 1);
+    const ventasMes = (enCurso ? [...mesesAnio, mesSiguiente] : mesesAnio).map((m) => ({ mes: m, etiqueta: mesCorto(m), ...cifra(m) }));
     const acum = acumuladoAnio(ventasMes);
     // La cifra del mes es la misma que su columna en «Facturación mes a mes».
     const delMes = cifra(mes);
@@ -296,14 +302,14 @@ export class CPEconomistaService {
     const previo = cifra(sumarMeses(mes, -1)).valor;
     const anioAntes = cifra(sumarMeses(mes, -12)).valor;
     // Conciliación: diferencia entre lo que calcula la plataforma y lo que anotó el área, en los meses del año que el área tiene.
-    const conMeses = mesesAnio.filter((m) => facturado.has(m) && m < mesHoy && sinFiltro);
+    const conMeses = mesesAnio.filter((m) => facturado.has(m) && m < mesHoy && conFacturado);
     const sumaArea = r2(conMeses.reduce((a, m) => a + (facturado.get(m) ?? 0), 0));
     const sumaPlat = r2(conMeses.reduce((a, m) => a + resumenMes(contratos, m, filtros).prorrateado, 0));
     const conciliacion = conMeses.length ? { meses: conMeses.length, desde: conMeses[0], hasta: conMeses[conMeses.length - 1], area: sumaArea, plataforma: sumaPlat, diferencia: r2(sumaPlat - sumaArea), pct: sumaArea ? Math.round(((sumaPlat - sumaArea) / sumaArea) * 1000) / 10 : 0 } : null;
 
     const vigencia = vigenciaAl(contratos, corte, filtros);
     const cobros = await this.cobrosDetenidos(companyId, filtros, hoy);
-    const matriz = matrizAnual(contratos, anio, filtros);
+    const matriz = matrizAnual(contratos, anio, filtros, anio === +mesHoy.slice(0, 4) ? sumarMeses(mesHoy, 1) : undefined);
 
     // Listado de órdenes (como la tabla «Listado maestro» del Excel)
     const ordenes = contratos

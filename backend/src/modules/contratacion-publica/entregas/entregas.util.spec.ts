@@ -9,7 +9,8 @@ import {
   fechaDesdeTexto,
   formatoFecha,
   hoyEcuador,
-  tocaRecordatorio,
+  borradorTocaRecordatorio,
+  limitesARecordar,
   trasladarFechaAMes,
   ultimoDiaDelMes,
 } from './entregas.util';
@@ -88,69 +89,24 @@ describe('entregas.util', () => {
     });
   });
 
-  describe('tocaRecordatorio', () => {
-    const hoy = f('2026-10-01');
-
-    it('recuerda a 3 días del límite y el mismo día', () => {
-      expect(tocaRecordatorio('PENDIENTE', f('2026-10-04'), null, hoy)).toBe(
-        true,
-      );
-      expect(tocaRecordatorio('PENDIENTE', f('2026-10-01'), null, hoy)).toBe(
-        true,
-      );
+  describe('recordatorios sin fines de semana', () => {
+    it('de martes a viernes: lo que vence hoy o en 3 días', () => {
+      expect(limitesARecordar(f('2026-10-01'))).toEqual([f('2026-10-01'), f('2026-10-04')]);
     });
 
-    it('no recuerda en otros días', () => {
-      expect(tocaRecordatorio('PENDIENTE', f('2026-10-02'), null, hoy)).toBe(
-        false,
-      );
-      expect(tocaRecordatorio('PENDIENTE', f('2026-10-03'), null, hoy)).toBe(
-        false,
-      );
-      expect(tocaRecordatorio('PENDIENTE', f('2026-10-05'), null, hoy)).toBe(
-        false,
-      );
-      expect(tocaRecordatorio('PENDIENTE', f('2026-09-30'), null, hoy)).toBe(
-        false,
-      );
+    it('sábado y domingo no toca nada; el lunes recoge los avisos de 3 días del fin de semana', () => {
+      expect(limitesARecordar(f('2026-10-03'))).toEqual([]);
+      expect(limitesARecordar(f('2026-10-05'))).toEqual([f('2026-10-05'), f('2026-10-08'), f('2026-10-06'), f('2026-10-07')]);
     });
 
-    it('un rechazado también se recuerda', () => {
-      expect(tocaRecordatorio('RECHAZADO', f('2026-10-04'), null, hoy)).toBe(
-        true,
-      );
-    });
-
-    it('lo entregado o aprobado no se recuerda', () => {
-      expect(tocaRecordatorio('ENTREGADO', f('2026-10-04'), null, hoy)).toBe(
-        false,
-      );
-      expect(tocaRecordatorio('APROBADO', f('2026-10-01'), null, hoy)).toBe(
-        false,
-      );
-    });
-
-    it('no repite el mismo día', () => {
-      // recordado hoy a las 10:00 en Ecuador (15:00 UTC)
-      expect(
-        tocaRecordatorio(
-          'PENDIENTE',
-          f('2026-10-01'),
-          new Date('2026-10-01T15:00:00Z'),
-          hoy,
-        ),
-      ).toBe(false);
-    });
-
-    it('un recordatorio de otro día no impide el de hoy', () => {
-      expect(
-        tocaRecordatorio(
-          'PENDIENTE',
-          f('2026-10-01'),
-          new Date('2026-09-28T15:00:00Z'),
-          hoy,
-        ),
-      ).toBe(true);
+    it('el borrador se recuerda cada 3 días hábiles y nunca en fin de semana', () => {
+      const a = (d: string) => new Date(`${d}T13:00:00Z`);
+      // Guardado un miércoles: sábado no, lunes sí (jueves, viernes y lunes).
+      expect(borradorTocaRecordatorio(a('2026-09-30'), null, a('2026-10-03'))).toBe(false);
+      expect(borradorTocaRecordatorio(a('2026-09-30'), null, a('2026-10-02'))).toBe(false);
+      expect(borradorTocaRecordatorio(a('2026-09-30'), null, a('2026-10-05'))).toBe(true);
+      expect(borradorTocaRecordatorio(a('2026-09-30'), a('2026-10-05'), a('2026-10-07'))).toBe(false);
+      expect(borradorTocaRecordatorio(a('2026-09-30'), a('2026-10-05'), a('2026-10-08'))).toBe(true);
     });
   });
 

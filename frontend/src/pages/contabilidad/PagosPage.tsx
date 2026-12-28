@@ -25,6 +25,7 @@ import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { AVISO_CONCILIADO, plural } from '../../utils/facturacion';
 import { deshacerPagos, getPagos, type Pago } from '../../services/contabilidad.service';
+import { diaDeDato } from '../../utils/rangoFechas';
 
 const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 const SIN_PAGOS: Pago[] = [];
@@ -52,8 +53,7 @@ const ANCHO: Record<string, number> = { estado: 108, empresa: 112, cedula: 115, 
 const COLUMNAS_EXPORTAR = [{ key: 'persona', label: 'Persona' }, ...COLUMNAS];
 
 const sinTildes = (s: string) => s.normalize('NFD').replace(/[̀-ͯ]/g, '').toLowerCase();
-const diaEcuador = (iso: string) => new Date(new Date(iso).getTime() - 5 * 3600 * 1000).toISOString().slice(0, 10);
-const formatoDia = (iso: string) => diaEcuador(iso).split('-').reverse().join('/');
+const formatoDia = (iso: string) => diaDeDato(iso).split('-').reverse().join('/');
 const montoTexto = (p: Pago) => (p.sinTarifa ? 'Sin tarifa' : dinero(p.monto));
 /** Por qué un pago quedó «sin tarifa», dicho en claro. */
 function causaSinTarifa(p: Pago): string {

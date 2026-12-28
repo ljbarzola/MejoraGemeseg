@@ -9,6 +9,7 @@ import {
   PermissionsService,
   esAdminDeEmpresaEnSeccionBase,
   empleadoSinFilaEnSeccionBase,
+  esAdminQueEscribeSinFila,
   esSeccionSiempreVisible,
   fijaDaAcceso,
   permiteEscribirSinFila,
@@ -31,7 +32,8 @@ import {
  *   3. Existe fila UserPermission para la sección → manda su canView/canWrite.
  *   4. No existe fila → se permite ver y escribir (el default es permisivo), salvo en las
  *      secciones cerradas por defecto (SISTEMAS…; ver permiteSinFila) y en las de «solo ver sin
- *      fila» (Contratación Pública, Operaciones, Custodias: ahí sin fila no se escribe).
+ *      fila» (Contratación Pública, Operaciones, Custodias y Recursos Humanos: ahí sin fila no se
+ *      escribe; en Recursos Humanos el administrador de la empresa sí).
  *   5. Rutas compartidas (@SectionAny): cada módulo manda con su propio permiso, según X-Modulo.
  *
  * El punto 4 es deliberado: invertirlo dejaría fuera a todos los usuarios que
@@ -114,7 +116,7 @@ export class SectionPermissionGuard implements CanActivate {
       if (
         !empleadoSinFilaEnSeccionBase(user, requirement.section) &&
         (requirement.access === 'write'
-          ? permiteEscribirSinFila(requirement.section)
+          ? permiteEscribirSinFila(requirement.section) || esAdminQueEscribeSinFila(user, requirement.section)
           : permiteSinFila(requirement.section))
       ) {
         return true;

@@ -324,7 +324,14 @@ export class CPContratosService {
       where: { contratoId: id },
       select: { filePath: true },
     });
-    const borrado = await this.prisma.cPContrato.delete({ where: { id } });
+    // Dotación del contrato (igual que al eliminar la entidad): se suelta el arma (sigue en Inventario) y solo se borran filas
+    // sin arma. El historial (InvDotacionEvento) se conserva. Todo o nada con el borrado del contrato.
+    const borrado = await this.prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`UPDATE "InvDotacion" SET "armaId" = NULL, "updatedAt" = now()
+        WHERE "companyId" = ${companyId} AND "contratoId" = ${id} AND "armaId" IS NOT NULL`;
+      await tx.$executeRaw`DELETE FROM "InvDotacion" WHERE "companyId" = ${companyId} AND "contratoId" = ${id} AND "armaId" IS NULL`;
+      return tx.cPContrato.delete({ where: { id } });
+    });
     for (const a of adjuntos) {
       const fileName = path.basename(a.filePath);
       await deleteStoredFile(

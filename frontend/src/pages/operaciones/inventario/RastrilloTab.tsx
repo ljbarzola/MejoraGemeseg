@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react';
-import { getRastrilloCP } from '../../../services/inventario.service';
-import type { ArmaRastrillo } from '../../../types/inventario';
-import { CLASE_ARMA_LABEL } from '../../../types/inventario';
+import { getMaterialRastrillo, getRastrilloCP } from '../../../services/inventario.service';
+import type { ArmaRastrillo, MaterialRastrillo } from '../../../types/inventario';
+import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_PERMISO_LABEL, SITUACION_MANTENIMIENTO_LABEL, TIPO_ARTICULO_LABEL } from '../../../types/inventario';
+import MaterialRastrilloTabla from './MaterialRastrilloTabla';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
@@ -9,39 +10,45 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { mensajeError } from './inventarioUi';
+import { InsigniaMantenimiento, InsigniaPermiso } from './EstadoArmaInsignias';
 import '../../../components/common/chevronFila.css';
 import './inventario-contratos.css';
 
-// Rastrillo (2026-12-18): las armas libres en la armería de Gemeseg, para mirar desde Contratación Pública. Solo lectura. Usa la misma
-// lectura de armas de Operaciones (endpoint `rastrillo`), así que «operativas» cuadra con «Libres en rastrillo» del Dashboard.
+// Rastrillo (2026-12-18): las armas libres y el material de la armería de Gemeseg, para mirar desde Contratación Pública. Solo lectura.
+// Usa la misma lectura de armas de Operaciones (endpoint `rastrillo`), así que «sin novedades» cuadra con «Libres en rastrillo» del Dashboard.
 
 const COLUMNAS = [
   { key: 'tipo', label: 'Tipo' },
   { key: 'marca', label: 'Marca' },
-  { key: 'modelo', label: 'Modelo' },
   { key: 'calibre', label: 'Calibre' },
-  { key: 'estado', label: 'Estado' },
+  { key: 'categoria', label: 'Categoría' },
+  { key: 'permiso', label: 'Permiso' },
+  { key: 'municiones', label: 'Municiones' },
+  { key: 'mantenimiento', label: 'Mantenimiento' },
+  { key: 'uso', label: 'Se usa para' },
+  { key: 'ciudad', label: 'Ciudad' },
+  { key: 'modelo', label: 'Modelo' },
 ];
-const VISIBLES = ['tipo', 'marca', 'calibre', 'estado'];
-const ANCHO: Record<string, string> = { tipo: '15%', marca: '20%', modelo: '20%', calibre: '15%', estado: '22%' };
+const VISIBLES = ['tipo', 'marca', 'calibre', 'categoria', 'permiso', 'municiones', 'mantenimiento'];
+const ANCHO: Record<string, number> = { tipo: 95, marca: 108, calibre: 112, categoria: 134, permiso: 120, municiones: 146, uso: 146, mantenimiento: 172, ciudad: 120, modelo: 120 };
+const NOMBRE_TIPO: Record<string, [string, string]> = { PISTOLA: ['pistola', 'pistolas'], REVOLVER: ['revólver', 'revólveres'], ESCOPETA: ['escopeta', 'escopetas'], OTRA: ['otra', 'otras'] };
 const cero = <span style={{ color: '#a0aec0' }}>—</span>;
 const inputBusca: React.CSSProperties = { flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' };
 
-const estadoDe = (a: ArmaRastrillo) => (a.operativa ? 'Operativa' : a.motivos.some((m) => /mantenim/i.test(m)) ? 'En mantenimiento' : 'No operativa');
-
 export default function RastrilloTab() {
-  const prefs = useColumnPreferences('inv-rastrillo-v1', VISIBLES);
+  const prefs = useColumnPreferences('inv-rastrillo-v6', VISIBLES);
   const visibles = prefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
-  const tablaRef = useResizableColumns('inv-rastrillo-v1', ['serie', ...visibles]);
+  const tablaRef = useResizableColumns('inv-rastrillo-v6', ['serie', ...visibles]);
   const [armas, setArmas] = useState<ArmaRastrillo[]>([]);
+  const [extra, setExtra] = useState<MaterialRastrillo | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [errorPrefs, setErrorPrefs] = useState('');
   const [search, setSearch] = useState('');
 
   useEffect(() => {
-    getRastrilloCP()
-      .then((d) => { setArmas(d ?? []); setError(''); })
+    Promise.all([getRastrilloCP(), getMaterialRastrillo()])
+      .then(([d, m]) => { setArmas(d ?? []); setExtra(m); setError(''); })
       .catch((err) => { console.error(err); setError(mensajeError(err, 'No se pudo cargar el rastrillo.')); })
       .finally(() => setLoading(false));
   }, []);
@@ -52,7 +59,12 @@ export default function RastrilloTab() {
     { key: 'marca', etiqueta: 'Marca', tipo: 'valores', vacio: 'Sin marca', getValues: (a) => (a.marca ? { valor: a.marca, etiqueta: a.marca } : null) },
     { key: 'modelo', etiqueta: 'Modelo', tipo: 'valores', vacio: 'Sin modelo', getValues: (a) => (a.modelo ? { valor: a.modelo, etiqueta: a.modelo } : null) },
     { key: 'calibre', etiqueta: 'Calibre', tipo: 'valores', vacio: 'Sin calibre', getValues: (a) => (a.calibre ? { valor: a.calibre, etiqueta: a.calibre } : null) },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', getValues: (a) => { const e = estadoDe(a); return { valor: e, etiqueta: e }; } },
+    { key: 'categoria', etiqueta: 'Categoría', tipo: 'valores', vacio: 'Sin categoría', getValues: (a) => (a.categoria ? { valor: a.categoria, etiqueta: CATEGORIA_ARMA_LABEL[a.categoria] ?? a.categoria } : null) },
+    { key: 'permiso', etiqueta: 'Permiso', tipo: 'valores', orden: ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'SIN_PERMISO'], getValues: (a) => ({ valor: a.permiso, etiqueta: ESTADO_PERMISO_LABEL[a.permiso] }) },
+    { key: 'municiones', etiqueta: 'Municiones', tipo: 'numero', getValue: (a) => a.municiones },
+    { key: 'uso', etiqueta: 'Se usa para', tipo: 'valores', vacio: 'Sin uso indicado', getValues: (a) => (a.uso ? { valor: a.uso, etiqueta: a.uso } : null) },
+    { key: 'ciudad', etiqueta: 'Ciudad', tipo: 'valores', vacio: 'Sin ciudad', getValues: (a) => (a.ciudad ? { valor: a.ciudad, etiqueta: a.ciudad } : null) },
+    { key: 'mantenimiento', etiqueta: 'Mantenimiento', tipo: 'valores', getValues: (a) => ({ valor: a.situacionMantenimiento, etiqueta: SITUACION_MANTENIMIENTO_LABEL[a.situacionMantenimiento] }) },
   ]);
 
   const q = search.trim().toLowerCase();
@@ -60,8 +72,20 @@ export default function RastrilloTab() {
   const hayFiltros = !!search || cf.hayFiltros;
   const limpiar = () => { setSearch(''); cf.limpiar(); };
   const etiqueta = (k: string) => COLUMNAS.find((c) => c.key === k)?.label ?? k;
-  const operativas = armas.filter((a) => a.operativa).length;
-  const fuera = armas.length - operativas;
+  const porTipo = (['PISTOLA', 'REVOLVER', 'ESCOPETA', 'OTRA'] as const)
+    .map((k) => ({ k, n: armas.filter((a) => a.clase === k).length }))
+    .filter((x) => x.n > 0 || x.k !== 'OTRA');
+  const vencidas = armas.filter((a) => a.permiso === 'VENCIDO').length;
+  const porVencer = armas.filter((a) => a.permiso === 'POR_VENCER').length;
+  const sinFecha = armas.filter((a) => !a.permisoVence).length;
+  const municion = (extra?.material ?? []).filter((m) => m.tipo === 'MUNICION').reduce((n, m) => n + m.cantidad, 0);
+  const tarjeta = (titulo: string, valor: number, detalle: string, color: string) => (
+    <div className="dash-kpi" style={{ ['--kpi' as string]: color }}>
+      <span className="dash-kpi-t">{titulo}</span>
+      <span className="dash-kpi-v">{valor}</span>
+      <span className="dash-kpi-d" title={detalle}>{detalle}</span>
+    </div>
+  );
 
   const celda = (k: string, a: ArmaRastrillo) => {
     switch (k) {
@@ -69,11 +93,12 @@ export default function RastrilloTab() {
       case 'marca': return a.marca ? <span style={{ fontSize: '0.85rem' }}>{a.marca}</span> : cero;
       case 'modelo': return a.modelo ? <span style={{ fontSize: '0.85rem' }}>{a.modelo}</span> : cero;
       case 'calibre': return a.calibre ? <span style={{ fontSize: '0.85rem', whiteSpace: 'nowrap' }}>{a.calibre}</span> : cero;
-      case 'estado': return (
-        <span className={`status-badge inv-vigencia ${a.operativa ? 'inv-vigencia--vigente' : 'inv-vigencia--pendiente'}`} title={a.motivos.length ? a.motivos.join(', ') : undefined}>
-          {estadoDe(a)}
-        </span>
-      );
+      case 'categoria': return a.categoria ? <span style={{ fontSize: '0.85rem' }}>{CATEGORIA_ARMA_LABEL[a.categoria] ?? a.categoria}</span> : cero;
+      case 'permiso': return <InsigniaPermiso permiso={a.permiso} dias={a.diasParaVencer} vence={a.permisoVence} />;
+      case 'municiones': return a.municiones != null ? <span style={{ fontSize: '0.85rem' }}>{a.municiones}</span> : cero;
+      case 'uso': return a.uso ? <span style={{ fontSize: '0.85rem' }}>{a.uso}</span> : cero;
+      case 'ciudad': return a.ciudad ? <span style={{ fontSize: '0.85rem' }}>{a.ciudad}</span> : cero;
+      case 'mantenimiento': return <InsigniaMantenimiento situacion={a.situacionMantenimiento} />;
       default: return null;
     }
   };
@@ -81,12 +106,15 @@ export default function RastrilloTab() {
   return (
     <>
       {(error || errorPrefs) && <div className="form-error" style={{ marginBottom: 16 }}>{error || errorPrefs}</div>}
-      <p className="inv-ayuda-pestana">
-        <span>
-          Armas libres en la armería de Gemeseg, listas para entregar a un puesto.
-          {!loading && !error && <> <strong>{operativas}</strong> {operativas === 1 ? 'operativa' : 'operativas'}{fuera > 0 ? ` y ${fuera} fuera de servicio` : ''}. Solo para ver: Operaciones las entrega.</>}
-        </span>
-      </p>
+      <p className="inv-ayuda-pestana"><span>Armas libres y material guardado en la armería de Gemeseg. Solo para ver: Operaciones los entrega.</span></p>
+      {!loading && !error && (
+        <div className="dash-kpis inv-kpis-rastrillo" style={{ marginBottom: 14 }}>
+          {tarjeta('Armas libres', armas.length, porTipo.filter((x) => x.n > 0).map((x) => `${x.n} ${NOMBRE_TIPO[x.k][x.n === 1 ? 0 : 1]}`).join(' · ') || 'Ninguna en el rastrillo', '#1e4fa3')}
+          {tarjeta('Permiso vencido', vencidas, porVencer > 0 ? `${porVencer} ${porVencer === 1 ? 'vence' : 'vencen'} en 90 días` : 'Ninguna vence en 90 días', '#c0392b')}
+          {tarjeta('Sin fecha de permiso', sinFecha, 'Armas libres sin caducidad anotada', '#a86b12')}
+          {tarjeta('Municiones', municion, 'Guardadas en la armería', '#1f7a4d')}
+        </div>
+      )}
       <div className="filter-bar">
         <div className="filter-bar-fields">
           <input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Buscar por serie, marca, modelo o calibre..." aria-label="Buscar armas del rastrillo" style={inputBusca} />
@@ -135,6 +163,8 @@ export default function RastrilloTab() {
           </div>
         )}
       </div>
+
+      {!loading && !error && <MaterialRastrilloTabla material={extra?.material ?? []} etiquetaTipo={TIPO_ARTICULO_LABEL} />}
     </>
   );
 }

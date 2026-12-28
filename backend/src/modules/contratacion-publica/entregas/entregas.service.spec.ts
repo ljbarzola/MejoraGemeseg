@@ -681,6 +681,10 @@ describe('EntregasService', () => {
   });
 
   describe('avisar', () => {
+    // Fuera de producción el correo solo sale a las cuentas de prueba: estas son las de la prueba.
+    beforeEach(() => { process.env.CORREO_PRUEBA_PERMITIDOS = 'a@x.com,b@x.com'; });
+    afterAll(() => { delete process.env.CORREO_PRUEBA_PERMITIDOS; });
+
     it('un fallo al notificar no interrumpe la acción principal', async () => {
       notifications.create.mockRejectedValue(new Error('base caída'));
       await expect(

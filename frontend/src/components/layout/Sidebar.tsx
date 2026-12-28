@@ -1052,6 +1052,12 @@ export default function Sidebar() {
             </div>
           </div>
         )}
+        {/* Menú plegado: solo el círculo con la inicial, para que el perfil siga a un clic (antes solo quedaba «Salir»). */}
+        {collapsed && user && (
+          <button type="button" className="sidebar-user sidebar-user-plegado" onClick={() => navigate('/profile')} aria-label="Mi perfil" {...pistaDe('Mi perfil')}>
+            <span className="sidebar-avatar">{user.fullName.charAt(0)}</span>
+          </button>
+        )}
         <button className="sidebar-logout" onClick={handleLogout} title={collapsed ? undefined : 'Cerrar sesión'} {...pistaDe('Cerrar sesión')}>
           <span className="sidebar-icon">⏻</span>
           {!collapsed && <span className="sidebar-label">Salir</span>}

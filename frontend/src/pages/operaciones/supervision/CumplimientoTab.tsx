@@ -171,19 +171,19 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
               <span className="dash-kpi-d">En {plural(puestosConFalta, 'puesto', 'puestos')}</span>
               <Tip titulo="Los que más faltaron" filas={peoresPuestos} vacio="Todos los días planeados tuvieron visita." />
             </button>
-            <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#2b6cb0' }} onClick={() => abrir('visitas')}>
+            <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#1e4fa3' }} onClick={() => abrir('visitas')}>
               <span className="dash-kpi-t">Visitas registradas</span>
               <span className="dash-kpi-v">{num(c.visitas.total)}</span>
               <span className="dash-kpi-d">Incluye visitas no planeadas</span>
               <Tip titulo="Quiénes registraron más" filas={topVisitantes(visitas)} vacio="Sin visitas en el periodo." />
             </button>
-            <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c53030' }} onClick={() => abrir('visitas', { ubicacion: filtroDeValores(['FUERA']) })}>
+            <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c0392b' }} onClick={() => abrir('visitas', { ubicacion: filtroDeValores(['FUERA']) })}>
               <span className="dash-kpi-t">Fuera del puesto</span>
               <span className="dash-kpi-v">{pctFuera === null ? '—' : `${pctFuera}%`}</span>
               <span className="dash-kpi-d">{num(fuera)} de {num(c.visitas.total)} visitas</span>
               <Tip titulo="Quiénes registraron fuera" filas={c.visitas.quienes.FUERA.map((q) => `${q.nombre}: ${plural(q.n, 'visita', 'visitas')}`)} vacio="Ninguna visita fuera del puesto." />
             </button>
-            <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c53030' }} onClick={() => abrir('puestos')}>
+            <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c0392b' }} onClick={() => abrir('puestos')}>
               <span className="dash-kpi-t">Puestos esperando visita</span>
               <span className="dash-kpi-v">{c.puestosSinVisita.lista.length}</span>
               <span className="dash-kpi-d">Hoy, {c.puestosSinVisita.dias} días o más sin visita</span>

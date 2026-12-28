@@ -20,6 +20,8 @@ Todo el correo sale por `GmailMailService` (`backend/src/modules/mail/`): RRHH (
 - `GmailMailService.explicarErrorGoogle` traduce los errores de Google a algo accionable (delegación no autorizada / casilla inválida / API deshabilitada).
 - La **Gmail API** debe estar habilitada en el proyecto de la cuenta de servicio de correo; si no, todo envío falla con 403 «Gmail API has not been used…».
 
+- **Enlaces en los correos (2026-12-28):** Gmail parte las líneas largas del texto plano y una URL llegaba en dos renglones, con solo el dominio como vínculo. `sendMail` pasa todo cuerpo con URL por `cuerpoConEnlaces` (`mail/correo-enlaces.util.ts`): sale además en HTML con la URL entera en `<a href>` y como texto visible la MISMA URL completa (decisión de Leidy: un texto tipo «Ver fotos» parece spam), y en texto plano cada URL va en su renglón. Quien arme su propio `bodyHtml` usa `enlaceCorreo(url)` (muestra la URL); nunca pegar una URL suelta en el HTML.
+
 ## Notificaciones (`/notifications`)
 Bandeja in-app genérica: cualquier módulo llama a `NotificationsService.create()` para avisar a un usuario concreto. Campana fija arriba a la derecha en toda pantalla protegida (`NotificationsBell.tsx`), sondea el contador cada 60 s (no hay WebSockets).
 - `GET /notifications`, `GET /notifications/unread-count`, `PATCH /notifications/:id/read`, `PATCH /notifications/read-all`: sin `@Section` (bandeja personal; cada usuario solo ve/marca las suyas).

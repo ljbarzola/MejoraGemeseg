@@ -6,6 +6,7 @@ import BuscadorSelect, { type OpcionBuscador } from '../../common/BuscadorSelect
 import {
   actualizarDocumento, crearDocumento, getArmasDocumento, getEntidadesDocumento,
 } from '../../../services/documentos.service';
+import { useSinHistoricas } from '../../entidades/useSinHistoricas';
 import type {
   AlcanceDocumento, ArmaOpcion, Documento, EntidadOpcion, ResponsableDocumento, TipoDocumento,
 } from '../../../types/documentos';
@@ -74,6 +75,7 @@ export default function DocumentoFormModal({
   const [archivo, setArchivo] = useState<File | null>(null);
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [entidades, setEntidades] = useState<EntidadOpcion[]>([]);
+  const { visibles: entidadesVisibles, casilla: casillaInactivas } = useSinHistoricas(entidades, entidadId);
   const [armas, setArmas] = useState<ArmaOpcion[]>([]);
   const [creandoTipo, setCreandoTipo] = useState(false);
   const [saving, setSaving] = useState(false);
@@ -108,8 +110,8 @@ export default function DocumentoFormModal({
   const opcionesTipo = useMemo<OpcionBuscador[]>(() => tipos.map((t) => ({ value: t.id, label: t.nombre, detalle: ALCANCE_LABEL[t.alcance] })), [tipos]);
   const opcionesProvincia = useMemo<OpcionBuscador[]>(() => PROVINCIAS.map((p) => ({ value: p, label: p })), []);
   const opcionesEntidad = useMemo<OpcionBuscador[]>(
-    () => entidades.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' })),
-    [entidades],
+    () => entidadesVisibles.map((e) => ({ value: e.id, label: e.nombre, detalle: e.ruc ? `RUC ${e.ruc}` : 'Sin RUC' })),
+    [entidadesVisibles],
   );
   const opcionesArma = useMemo<OpcionBuscador[]>(
     () => armas.map((a) => ({ value: a.id, label: `Serie ${a.serie}`, detalle: [a.clase, a.marca, a.modelo].filter(Boolean).join(' · ') || undefined })),
@@ -213,6 +215,7 @@ export default function DocumentoFormModal({
               <>
                 <label htmlFor="doc-entidad">Entidad *</label>
                 <BuscadorSelect id="doc-entidad" value={entidadId} options={opcionesEntidad} onChange={(v) => setEntidadId(v === '' ? '' : Number(v))} placeholder="Busca por nombre o RUC…" sinOpciones="No hay entidades" />
+                {casillaInactivas}
               </>
             )}
             {alcance === 'ARMA' && (

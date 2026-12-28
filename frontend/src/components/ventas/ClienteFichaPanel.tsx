@@ -2,7 +2,7 @@ import { useEffect, useState, useCallback, type ReactNode } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
   X, StickyNote, Phone, Users, Mail, Tag, ArrowRight, FileText, UserPlus, Pencil, Trash2, Check,
-  FileCheck, AlertTriangle, ShieldAlert, LogOut, Target, FileSignature, ArrowDownNarrowWide, ArrowUpNarrowWide, Bot,
+  FileCheck, AlertTriangle, ShieldAlert, LogOut, Target, FileSignature, ArrowDownNarrowWide, ArrowUpNarrowWide, Bot, Calculator,
 } from 'lucide-react';
 import { abrirChatDeVentas } from '../../services/chat.service';
 import ConfirmDialog from '../common/ConfirmDialog';
@@ -12,6 +12,8 @@ import { useToast } from '../../contexts/ToastContext';
 import { getUser } from '../../services/auth.service';
 import { useCanalesLead } from '../../hooks/useCanalesLead';
 import { diaCorto } from '../../utils/contratoComercial';
+import { money } from '../../utils/cotizador/format';
+import { COT_STATUS_LABEL } from '../../utils/cotizador/types';
 import {
   getSalesClientTimeline,
   getContratosComerciales,
@@ -261,6 +263,25 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
         <>
           <strong>Nueva oportunidad · {ev.nombre}</strong>
           <div style={tenue}>{origenTexto(ev.originType, ev.source, canales)}</div>
+        </>
+      );
+    } else if (ev.kind === 'cotizacion') {
+      icono = <Calculator size={14} />;
+      color = '#6b46c1';
+      const estado = COT_STATUS_LABEL[ev.status as keyof typeof COT_STATUS_LABEL] ?? ev.status;
+      contenido = (
+        <>
+          <strong>Cotización {ev.quoteNumber} {ev.step === 'creada' ? 'creada' : 'enviada al cliente'} · {money(ev.total)}</strong>
+          <div style={tenue}>
+            {ev.step === 'creada' ? `Estado: ${estado}` : 'Se generó el enlace para el cliente'}
+            {ev.opportunityName ? ` · Oportunidad: ${ev.opportunityName}` : ''}
+          </div>
+          {ev.puedeAbrir && (
+            <button type="button" className="btn-secondary btn-compacto" style={{ marginTop: 4 }}
+              onClick={() => navigate(`/ventas/cotizador?cotizacion=${ev.quoteId}`)}>
+              Ver cotización
+            </button>
+          )}
         </>
       );
     } else if (ev.kind === 'acuerdo') {

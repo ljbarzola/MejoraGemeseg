@@ -14,6 +14,7 @@ import { parseSiguientePaso } from './siguiente-paso.util';
 import { NotificationsService } from '../notifications/notifications.service';
 import { GmailMailService } from '../mail/gmail-mail.service';
 import { VentasOportunidadesService } from './ventas-oportunidades.service';
+import { CotizadorOportunidadService } from './cotizador-oportunidad.service';
 import { VentasSchemaService } from './ventas-schema.service';
 import { VentasCicloService } from './ventas-ciclo.service';
 import { DEFAULT_STAGES } from './ventas-etapas.const';
@@ -328,6 +329,8 @@ export class VentasClientesService {
     private readonly oportunidades: VentasOportunidadesService,
     private readonly esquema: VentasSchemaService,
     private readonly ciclos: VentasCicloService,
+    // Cotizaciones del historial (sin @Optional: la clase tiene un método `valueOf` y el decorador no compila).
+    private readonly cotizaciones?: CotizadorOportunidadService,
   ) {}
 
   // ---------- Campos personalizables ----------
@@ -1196,7 +1199,11 @@ export class VentasClientesService {
   // las OPORTUNIDADES (cada uno dice de cuál negociación y de qué servicio es);
   // la tabla vieja de cambios de etapa del cliente solo se usa si las tablas
   // nuevas no están listas. Así dejan de mezclarse dos cadenas de etapas.
-  async getTimeline(companyId: number | null, clientId: number) {
+  async getTimeline(
+    companyId: number | null,
+    clientId: number,
+    actor?: { userId: number; role: string },
+  ) {
     if (!companyId) throw new BadRequestException('Se requiere una empresa');
     const client = await this.getClient(companyId, clientId);
     const nuevo = this.esquema.isReady();
@@ -1435,6 +1442,16 @@ export class VentasClientesService {
       }
       if (k.signedAt) {
         eventos.push({ ...base, id: `contrato-${k.id}-firmado`, step: 'firmado', at: k.signedAt });
+      }
+    }
+
+    if (nuevo && this.cotizaciones) {
+      try {
+        const cotizaciones = await this.cotizaciones.eventosDeCliente(companyId, clientId, actor);
+        eventos.push(...cotizaciones.map((c) => ({ ...c })));
+      } catch (e) {
+        // El historial se muestra igual aunque falle la lectura de cotizaciones.
+        this.logger.error(`Historial: no se leyeron las cotizaciones del cliente ${clientId}: ${(e as Error).message}`);
       }
     }
 
@@ -1818,8 +1835,8 @@ export class VentasClientesService {
     // noche en Ecuador puede caer en el día siguiente.
     const enRango = clientes.filter((c) => c.createdAt >= desdeFecha && c.createdAt < hastaExclusivo);
     const semanas = new Map<string, number>();
-    for (let d = lunesDe(desde); d < hastaDiaExclusivo; d = new Date(d.getTime() + 7 * DIA_MS)) {
-      semanas.set(aDia(d), 0);
+    for (let d = lunesDe(desde); d < hastaDiaExclusivo && aDia(d) <= hoy; d = new Date(d.getTime() + 7 * DIA_MS)) {
+      semanas.set(aDia(d), 0); // sin semanas que aún no llegan («Este mes» es el mes completo)
     }
     for (const c of enRango) {
       const k = aDia(lunesDe(aDiaEcuador(c.createdAt)));

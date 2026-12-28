@@ -145,7 +145,7 @@ export class CPContratoEconomiaService {
     const valores = [
       texto(dto.lugarServicio, 80), provincia, region,
       entero(dto.puestosContratados, 'Puestos contratados', 0, 999), entero(dto.horasServicio, 'Horas del servicio', 1, 24), armamento,
-      texto(dto.supervisor, 80), entero(dto.duracionMeses, 'Duración (meses)', 1, 120), entero(dto.curDevengado, 'CUR devengados', 0, 120),
+      texto(dto.supervisor, 200), entero(dto.duracionMeses, 'Duración (meses)', 1, 120), entero(dto.curDevengado, 'CUR devengados', 0, 120),
       texto(dto.observacion, 500), !!dto.baja,
     ];
     await this.prisma.$executeRawUnsafe(

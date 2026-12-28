@@ -160,7 +160,9 @@ export default function CompanyAdminPermissions() {
     const fila = u.permissions.find(p => p.section === s.key);
     if (fila) return { canView: fila.canView, canWrite: fila.canWrite };
     const abierta = !s.cerradaPorDefecto;
-    return { canView: abierta, canWrite: abierta && !s.soloVerPorDefecto };
+    // El administrador de la empresa escribe en Recursos Humanos aunque no tenga fila (igual que el servidor).
+    const adminEnRrhh = u.role === 'ADMIN' && s.key === 'RRHH';
+    return { canView: abierta, canWrite: abierta && (!s.soloVerPorDefecto || adminEnRrhh) };
   };
 
   const selectUser = (u: UserWithPermissions) => {

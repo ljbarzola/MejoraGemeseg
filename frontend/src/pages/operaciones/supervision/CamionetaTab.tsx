@@ -335,7 +335,7 @@ function ResumenDia({ dia, onFiltrar }: { dia: RecorridosDelDia; onFiltrar: (f: 
   );
   return (
     <div className="dash-kpis" style={{ marginBottom: 14, borderRadius: 14, overflow: 'visible' }}>
-      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#2b6cb0' }} onClick={() => onFiltrar({})}>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#1e4fa3' }} onClick={() => onFiltrar({})}>
         <span className="dash-kpi-t">Recorridos</span>
         <span className="dash-kpi-v">{r.length}</span>
         <span className="dash-kpi-d">{personas} {personas === 1 ? 'supervisor' : 'supervisores'}</span>
@@ -347,13 +347,13 @@ function ResumenDia({ dia, onFiltrar }: { dia: RecorridosDelDia; onFiltrar: (f: 
         <span className="dash-kpi-d">De los recorridos terminados</span>
         {tip('Quiénes recorrieron más', masKm.map((x) => `${x.supervisorNombre}: ${x.kmRecorridos} km`), 'Ningún recorrido terminado.')}
       </button>
-      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#b7791f' }} onClick={() => onFiltrar({ estado: filtroDeValores(['ABIERTO']) })}>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#a86b12' }} onClick={() => onFiltrar({ estado: filtroDeValores(['ABIERTO']) })}>
         <span className="dash-kpi-t">En ruta</span>
         <span className="dash-kpi-v">{enRuta.length}</span>
         <span className="dash-kpi-d">Sin llegada registrada</span>
         {tip('Aún sin llegada', enRuta.map((x) => `${x.supervisorNombre}: salió ${x.salida.hora}`), 'Todos registraron su llegada.')}
       </button>
-      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c53030' }} onClick={() => onFiltrar({ indebido: filtroDeValores(['SI']) })}>
+      <button type="button" className="dash-kpi sv-con-tip" style={{ ['--kpi' as string]: '#c0392b' }} onClick={() => onFiltrar({ indebido: filtroDeValores(['SI']) })}>
         <span className="dash-kpi-t">Uso indebido</span>
         <span className="dash-kpi-v">{indebido.length}</span>
         <span className="dash-kpi-d">Marcados por Operaciones</span>

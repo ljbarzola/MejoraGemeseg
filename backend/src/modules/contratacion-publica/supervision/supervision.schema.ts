@@ -77,7 +77,7 @@ export const CP_SUPERVISION_DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS "CPSupervisorPerfil_company_idx" ON "CPSupervisorPerfil"("companyId")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "CPSupervisorPerfil_company_user_key" ON "CPSupervisorPerfil"("companyId", "userId") WHERE "userId" IS NOT NULL`,
-  // Asignación fija: qué puestos atiende cada supervisor (TITULAR o SUPLENTE). Un puesto tiene un solo titular.
+  // Asignación fija: qué puestos atiende cada supervisor. Un puesto tiene 1 o 2, iguales (`rol` quedó sin uso desde 2026-12-28).
   `CREATE TABLE IF NOT EXISTS "CPSupervisorPuesto" (
     "id" SERIAL NOT NULL,
     "companyId" INTEGER NOT NULL,
@@ -88,7 +88,15 @@ export const CP_SUPERVISION_DDL: string[] = [
     CONSTRAINT "CPSupervisorPuesto_pkey" PRIMARY KEY ("id")
   )`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "CPSupervisorPuesto_puesto_guardia_key" ON "CPSupervisorPuesto"("puestoId", "opGuardiaId")`,
-  `CREATE UNIQUE INDEX IF NOT EXISTS "CPSupervisorPuesto_un_titular_key" ON "CPSupervisorPuesto"("puestoId") WHERE "rol" = 'TITULAR'`,
+  // Nombre que trae el Excel de CP y que no corresponde a nadie conocido: se guarda tal cual hasta que alguien elija a la persona.
+  `CREATE TABLE IF NOT EXISTS "CPSupervisorPuestoTexto" (
+    "companyId" INTEGER NOT NULL,
+    "puestoId" INTEGER NOT NULL,
+    "nombre" TEXT NOT NULL,
+    CONSTRAINT "CPSupervisorPuestoTexto_pkey" PRIMARY KEY ("puestoId", "nombre")
+  )`,
+  // Se quita la regla vieja de «un solo titular»: con ella no se podían guardar dos supervisores.
+  `DROP INDEX IF EXISTS "CPSupervisorPuesto_un_titular_key"`,
   `CREATE INDEX IF NOT EXISTS "CPSupervisorPuesto_company_idx" ON "CPSupervisorPuesto"("companyId", "opGuardiaId")`,
   // Del punto de un cronograma: qué persona del padrón lo supervisa (el usuario y el nombre siguen guardándose aparte).
   `ALTER TABLE "CPSupervisionPunto" ADD COLUMN IF NOT EXISTS "supervisorGuardiaId" INTEGER`,

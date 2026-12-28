@@ -1,6 +1,7 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Eye, Pencil, Trash2, FileSpreadsheet, CheckCircle2, RotateCcw } from 'lucide-react';
+import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
 import ContratoFormModal from './ContratoFormModal';
 import ImportarContratoModal from './ImportarContratoModal';
 import { fechaCorta } from '../../../utils/bitacoras';
@@ -19,6 +20,7 @@ import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import FiltroTipoEntidad from '../../../components/common/FiltroTipoEntidad';
 import { useFiltroEntidad } from '../../../hooks/useTipoEntidad';
 import { filtrosDeEnlace, idsDeEnlace } from '../../../utils/enlacesDashboardCP';
+import { filtroDeValores } from '../../../utils/columnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
@@ -46,6 +48,14 @@ const COLUMNAS_ELEGIBLES = [
 ];
 // Al abrir se ven pocas, para que las acciones y el estado siempre se vean completos en pantallas de 1440 px; «Objeto», «Tipo» y «Provincia» se agregan desde «Columnas».
 const COLUMNAS_POR_DEFECTO = ['entidad', 'puestos', 'fechaInicio', 'fechaFin', 'estado'];
+
+// Abre sin las órdenes terminadas ni dadas de baja (2026-12-28): se ven quitando el filtro de «Estado». Un enlace del Dashboard manda
+// tal cual, porque trae justo las filas que contó.
+const inicialDe = (p: URLSearchParams) => {
+  const delEnlace = filtrosDeEnlace(p);
+  if (idsDeEnlace(p) || Object.keys(delEnlace).length > 0) return delEnlace;
+  return { estado: filtroDeValores(['VIGENTE', 'POR_INICIAR', 'SIN_FECHAS']) };
+};
 
 export default function ContratosList() {
   const navigate = useNavigate();
@@ -109,7 +119,7 @@ export default function ContratosList() {
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo.
     { key: 'vigenteEn', etiqueta: 'Vigente en', tipo: 'fecha', getValue: (c) => (c.sinFechas ? null : c.fechaInicio), getFin: (c) => c.fechaFin },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO_CONTRATO, getValues: (c) => { const e = estadoDe(c); return { valor: e.clave, etiqueta: ETIQUETA_ESTADO_CONTRATO[e.clave] }; } },
-  ], { inicial: filtrosDeEnlace(searchParams) });
+  ], { inicial: inicialDe(searchParams) });
 
   // Columnas a la vista: las que eligió la persona, en su orden; una columna oculta que tiene un filtro puesto se muestra para que se vea qué filtra.
   const columnasVisibles = columnPrefs.visible
@@ -118,7 +128,7 @@ export default function ContratosList() {
   for (const c of COLUMNAS_ELEGIBLES) {
     if (cf.filtro(c.key) && !columnasVisibles.some((v) => v.key === c.key)) columnasVisibles.push(c);
   }
-  const tablaRef = useResizableColumns(enCP ? 'cp-contratos-v5' : 'op-contratos-v5', ['numero', ...columnasVisibles.map((c) => c.key), 'acciones']);
+  const tablaRef = useResizableColumns(enCP ? 'cp-contratos-v6' : 'op-contratos-v6', ['numero', ...columnasVisibles.map((c) => c.key), 'acciones']);
 
   const quitarDelDashboard = () => {
     setDelDashboard(null);
@@ -154,6 +164,24 @@ export default function ContratosList() {
     'fechaFin',
     'desc',
   );
+
+  // Menú «…» de cada fila (antes tres iconos sueltos, 2026-12-28).
+  const accionesDe = (c: CPContrato): RowAction[] => {
+    const acciones: RowAction[] = [{ label: 'Ver detalle', icon: <Eye size={15} />, onClick: () => navigate(`${base}/${c.id}`) }];
+    if (!canEdit) return acciones;
+    acciones.push({ label: 'Editar', icon: <Pencil size={15} />, onClick: () => setEditando(c) });
+    // Un contrato FINALIZADO se puede reactivar.
+    if (c.estado === 'FINALIZADO') {
+      acciones.push({ label: 'Reactivar contrato', icon: <RotateCcw size={15} />, onClick: () => setCambiandoEstado({ contrato: c, accion: 'reactivar' }) });
+    }
+    // Eliminar solo si el contrato está vacío; con puestos, horarios, informes o renovaciones se ofrece Finalizar.
+    if (c.puedeEliminar) {
+      acciones.push({ label: 'Eliminar', icon: <Trash2 size={15} />, danger: true, separadorAntes: true, onClick: () => setPendingDeleteId(c.id) });
+    } else if (c.estado === 'ACTIVO') {
+      acciones.push({ label: 'Finalizar contrato', icon: <CheckCircle2 size={15} />, separadorAntes: true, onClick: () => setCambiandoEstado({ contrato: c, accion: 'finalizar' }) });
+    }
+    return acciones;
+  };
 
   const hayFiltros = !!search || cf.hayFiltros || !!delDashboard;
   const limpiarTodo = () => { setSearch(''); cf.limpiar(); if (delDashboard) quitarDelDashboard(); };
@@ -233,7 +261,7 @@ export default function ContratosList() {
                   {columnasVisibles.map((c) => (
                     <th key={c.key} {...thProps(c.key)}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
                   ))}
-                  <th className="col-acciones col-acciones--ancha" title="Acciones"><span className="visually-hidden">Acciones</span></th>
+                  <th className="col-acciones" title="Acciones"><span className="visually-hidden">Acciones</span></th>
                 </tr>
               </thead>
               <tbody>
@@ -270,35 +298,8 @@ export default function ContratosList() {
                         default: return null;
                       }
                     })}
-                    <td className="col-acciones col-acciones--ancha" onClick={(e) => e.stopPropagation()}>
-                      <div className="acciones-iconos">
-                        <button type="button" className="btn-secondary icon-btn" title="Ver detalle" aria-label="Ver detalle" onClick={() => navigate(`${base}/${c.id}`)}>
-                          <Eye size={16} />
-                        </button>
-                        {canEdit && (
-                          <>
-                            <button type="button" className="btn-secondary icon-btn" title="Editar" aria-label="Editar" onClick={() => setEditando(c)}>
-                              <Pencil size={16} />
-                            </button>
-                            {/* Un contrato FINALIZADO se puede reactivar. */}
-                            {c.estado === 'FINALIZADO' && (
-                              <button type="button" className="btn-secondary icon-btn" title="Reactivar contrato" aria-label="Reactivar contrato" onClick={() => setCambiandoEstado({ contrato: c, accion: 'reactivar' })}>
-                                <RotateCcw size={16} />
-                              </button>
-                            )}
-                            {/* Papelera solo si el contrato está vacío; con puestos, horarios, informes o renovaciones se ofrece Finalizar. */}
-                            {c.puedeEliminar ? (
-                              <button type="button" className="btn-secondary icon-btn" style={{ color: '#c53030' }} title="Eliminar" aria-label="Eliminar" onClick={() => setPendingDeleteId(c.id)}>
-                                <Trash2 size={16} />
-                              </button>
-                            ) : c.estado === 'ACTIVO' ? (
-                              <button type="button" className="btn-secondary icon-btn" title="Finalizar contrato" aria-label="Finalizar contrato" onClick={() => setCambiandoEstado({ contrato: c, accion: 'finalizar' })}>
-                                <CheckCircle2 size={16} />
-                              </button>
-                            ) : null}
-                          </>
-                        )}
-                      </div>
+                    <td className="col-acciones" onClick={(e) => e.stopPropagation()}>
+                      <RowActionsMenu actions={accionesDe(c)} label={`Acciones del contrato ${c.numero}`} />
                     </td>
                   </tr>
                 ))}

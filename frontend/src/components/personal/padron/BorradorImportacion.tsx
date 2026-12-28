@@ -1,5 +1,5 @@
 import { Fragment, useMemo, useState } from 'react';
-import { Search } from 'lucide-react';
+import { AlertTriangle, Plus, Search } from 'lucide-react';
 import type { AccionExiste, CampoImportacion, EstadoFilaImportacion, FilaImportacionRevisada } from '../../../services/padron.service';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
@@ -18,19 +18,24 @@ const ESTADO: Record<EstadoFilaImportacion, { texto: string; plural: string; bg:
 const ESTADOS = Object.keys(ESTADO) as EstadoFilaImportacion[];
 
 const ACCIONES: { valor: AccionExiste; texto: string }[] = [
-  { valor: 'ACTUALIZAR_VACIOS', texto: 'Actualizar datos vacíos' },
-  { valor: 'SALTAR', texto: 'Saltar' },
-  { valor: 'ACTUALIZAR_TODO', texto: 'Actualizar todo' },
+  { valor: 'ACTUALIZAR_VACIOS', texto: 'Solo completar lo que falta' },
+  { valor: 'ACTUALIZAR_TODO', texto: 'Reemplazar con lo del archivo' },
+  { valor: 'SALTAR', texto: 'No cambiar' },
 ];
 
 /** Las tres de identidad siempre se ven; el resto se elige en «Columnas». */
 const FIJAS = ['cedula', 'apellidos', 'nombres'];
-const ANCHO: Record<string, number> = { cedula: 124, apellidos: 180, nombres: 160, grupo: 210, cargo: 152, bachiller: 92, nivelI: 92, nivelII: 92, nivelIFecha: 120, nivelIIFecha: 120, ultimoEntrenamiento: 132, fechaIngreso: 120, sexo: 112, estadoCivil: 132, telefono: 124, correo: 190, lugarResidencia: 140 };
+const ANCHO: Record<string, number> = { cedula: 124, apellidos: 180, nombres: 160, grupo: 240, cargo: 152, bachiller: 92, nivelI: 92, nivelII: 92, nivelIFecha: 120, nivelIIFecha: 120, ultimoEntrenamiento: 132, fechaIngreso: 120, sexo: 112, estadoCivil: 132, telefono: 124, correo: 190, lugarResidencia: 140 };
 const DE_LISTA = ['sino', 'sexo', 'estadoCivil', 'lista', 'cargo'];
 
 const esIso = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
 const mostrar = (v: string, tipo: string) => (tipo === 'fecha' && esIso(v) ? diaLegible(v) : v);
 /** Una fila con errores o repetida no se puede cargar mientras siga así. */
+/** La entidad se muestra con el nombre del sistema cuando se encontró; si no, como viene. */
+const valorDe = (f: FilaImportacionRevisada, k: string) => (k === 'grupo' ? f.entidad ?? f.valores.grupo ?? '' : f.valores[k] ?? '');
+const noEncontrada = (f: FilaImportacionRevisada) => !!f.valores.grupo && !f.entidad;
+/** Mismo nombre sin importar mayúsculas, tildes ni espacios. */
+export const claveEntidad = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/\s+/g, ' ').trim();
 const bloqueaCasilla = (f: FilaImportacionRevisada) => f.estado === 'ERROR' || f.estado === 'DUPLICADO_ARCHIVO';
 const marcada = (f: FilaImportacionRevisada) => f.incluir && !bloqueaCasilla(f);
 
@@ -58,8 +63,10 @@ interface Props {
   campos: Map<string, CampoImportacion>;
   cargos: string[];
   variasHojas: boolean;
-  guardarGrupo: boolean;
-  onGuardarGrupo: (v: boolean) => void;
+  /** Entidades del sistema, para elegir o corregir la de cada persona. */
+  entidades: string[];
+  /** Sin permiso para crear entidades no llega, y el botón no se muestra. */
+  onCrearEntidad?: (texto: string) => void;
   onEditar: (n: number, clave: string, valor: string) => void;
   onConfirmar: () => void;
   onElegir: (n: number, clave: string, valor: string) => void;
@@ -77,7 +84,7 @@ function listaDe(f: FilaImportacionRevisada): string {
 }
 
 export default function BorradorImportacion({
-  filas, columnas, campos, cargos, variasHojas, guardarGrupo, onGuardarGrupo, onEditar, onConfirmar, onElegir, onIncluir, onAccion, onAccionTodas,
+  filas, columnas, campos, cargos, variasHojas, entidades, onCrearEntidad, onEditar, onConfirmar, onElegir, onIncluir, onAccion, onAccionTodas,
 }: Props) {
   const [busca, setBusca] = useState('');
   const [orden, setOrden] = useState<string[] | null>(null);
@@ -85,7 +92,7 @@ export default function BorradorImportacion({
   const ocultas = useColumnPreferences('rrhh-importar-guardias-ocultas', []);
 
   const etiqueta = (k: string) =>
-    k === 'grupo' ? 'Grupo en el archivo' : campos.get(k)?.etiqueta.replace(' (Sí/No)', '').replace('Reentrenamiento: última fecha', 'Reentrenamiento') ?? k;
+    k === 'grupo' ? 'Entidad' : campos.get(k)?.etiqueta.replace(' (Sí/No)', '').replace('Reentrenamiento: última fecha', 'Reentrenamiento') ?? k;
 
   const opcionales = columnas.filter((k) => !FIJAS.includes(k));
   const enOrden = orden ? [...orden.filter((k) => opcionales.includes(k)), ...opcionales.filter((k) => !orden.includes(k))] : opcionales;
@@ -94,7 +101,7 @@ export default function BorradorImportacion({
 
   const buscadas = useMemo(() => {
     const q = busca.trim().toLowerCase();
-    return q ? filas.filter((f) => Object.values(f.valores).some((v) => v.toLowerCase().includes(q))) : filas;
+    return q ? filas.filter((f) => [...Object.values(f.valores), f.entidad ?? ''].some((v) => v.toLowerCase().includes(q))) : filas;
   }, [filas, busca]);
 
   const cf = useColumnFilters<FilaImportacionRevisada>(buscadas, [
@@ -102,7 +109,7 @@ export default function BorradorImportacion({
     { key: 'lista', etiqueta: 'Quedará en', tipo: 'valores', getValues: (f) => listaDe(f) },
     ...columnas.map((k) =>
       k === 'grupo' || DE_LISTA.includes(campos.get(k)?.tipo ?? '')
-        ? { key: k, etiqueta: etiqueta(k), tipo: 'valores' as const, vacio: 'Vacío', getValues: (f: FilaImportacionRevisada) => f.valores[k] ?? '' }
+        ? { key: k, etiqueta: etiqueta(k), tipo: 'valores' as const, vacio: 'Vacío', getValues: (f: FilaImportacionRevisada) => valorDe(f, k) }
         : { key: k, etiqueta: etiqueta(k), tipo: 'texto' as const, getValue: (f: FilaImportacionRevisada) => mostrar(f.valores[k] ?? '', campos.get(k)?.tipo ?? '') },
     ),
   ]);
@@ -118,13 +125,35 @@ export default function BorradorImportacion({
   // Con grupos en el archivo y sin un orden elegido, las filas se muestran bajo el nombre de su grupo.
   const ordenado = ['estado', 'lista', ...columnas].some((k) => !!cf.ordenDe(k).activo);
   const porGrupo = !ordenado && filas.some((f) => f.valores.grupo);
+  const tituloDe = (f: FilaImportacionRevisada) => (noEncontrada(f) ? `${f.valores.grupo} (no encontrada)` : valorDe(f, 'grupo'));
   const tramos: { grupo: string | null; filas: FilaImportacionRevisada[] }[] = [];
   for (const f of cf.filas) {
-    const g = porGrupo ? f.valores.grupo ?? '' : null;
+    const g = porGrupo ? tituloDe(f) : null;
     const ultimo = tramos[tramos.length - 1];
     if (ultimo && ultimo.grupo === g) ultimo.filas.push(f);
     else tramos.push({ grupo: g, filas: [f] });
   }
+
+  // «Crear entidad» sale una sola vez por nombre no encontrado: en la cabecera de su bloque o, sin bloques, en su primera fila.
+  const conBoton = new Set<string>();
+  const filaConBoton = new Set<number>();
+  const tramoConBoton = new Map<number, string>();
+  if (onCrearEntidad) {
+    tramos.forEach((t, i) => {
+      for (const f of t.filas) {
+        const k = noEncontrada(f) ? claveEntidad(f.valores.grupo) : '';
+        if (!k || conBoton.has(k)) continue;
+        conBoton.add(k);
+        if (porGrupo) tramoConBoton.set(i, f.valores.grupo);
+        else filaConBoton.add(f.n);
+      }
+    });
+  }
+  const botonCrear = (texto: string) => (
+    <button type="button" className="btn-secondary imp-crear-entidad" onClick={() => onCrearEntidad?.(texto)} aria-label={`Crear entidad ${texto}`}>
+      <Plus size={13} aria-hidden /> Crear entidad
+    </button>
+  );
 
   // Si el archivo no trae fecha de ingreso, el aviso sería el mismo en cada fila: se dice una sola vez arriba.
   const sinIngreso = !columnas.includes('fechaIngreso');
@@ -143,6 +172,22 @@ export default function BorradorImportacion({
       'aria-label': `${etiqueta(clave)}, fila ${f.fila}`,
       'aria-invalid': !!err,
     } as const;
+    if (clave === 'grupo') {
+      const actual = valorDe(f, clave);
+      const sin = noEncontrada(f);
+      return (
+        <>
+          <select {...comun} className={`imp-celda${sin ? ' imp-celda--aviso' : ''}`} value={actual}
+            title={f.valores.grupo ? `En el archivo: ${f.valores.grupo}` : comun.title} onChange={(e) => onElegir(f.n, clave, e.target.value)}>
+            <option value="">—</option>
+            {sin && <option value={actual}>{actual}</option>}
+            {entidades.map((o) => <option key={o} value={o}>{o}</option>)}
+          </select>
+          {sin && <small className="imp-repetido">No encontrada</small>}
+          {filaConBoton.has(f.n) && botonCrear(f.valores.grupo)}
+        </>
+      );
+    }
     if (DE_LISTA.includes(tipo)) {
       const opciones = tipo === 'sino' ? ['Sí', 'No'] : tipo === 'sexo' ? ['Masculino', 'Femenino'] : tipo === 'estadoCivil' ? ['Soltero/a', 'Casado/a', 'Unión de hecho', 'Divorciado/a', 'Viudo/a']
         : tipo === 'cargo' ? cargos : (def?.opciones ?? []);
@@ -174,6 +219,7 @@ export default function BorradorImportacion({
     <>
       <p className="imp-guia">
         Marca o desmarca las personas que quieres cargar. Puedes corregir cualquier dato haciendo clic en la celda.
+        {filas.some((f) => f.valores.grupo) && <> La entidad queda anotada en la ficha; el puesto se asigna después desde la ficha.</>}
         {conteo.ERROR > 0 && <> Las filas con errores no se cargan: corrige la celda en rojo y la fila queda marcada sola.</>}
         {sinIngreso && conteo.NUEVO > 0 && <> El archivo no trae fecha de ingreso: las fichas se crean sin ella y la completas después.</>}
       </p>
@@ -194,21 +240,15 @@ export default function BorradorImportacion({
       <div className="imp-barra">
         <label className="imp-buscar">
           <Search size={14} aria-hidden />
-          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nombre, cédula o grupo…" aria-label="Buscar en el borrador" />
+          <input type="search" value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nombre, cédula o entidad…" aria-label="Buscar en el borrador" />
         </label>
         {conteo.EXISTE > 0 && (
           <label className="imp-masiva">
-            Las que ya existen:
-            <select value="" onChange={(e) => { if (e.target.value) onAccionTodas(e.target.value as AccionExiste); }} aria-label="Acción para todas las que ya existen">
+            Para las ya registradas:
+            <select value="" onChange={(e) => { if (e.target.value) onAccionTodas(e.target.value as AccionExiste); }} aria-label="Qué hacer con todas las que ya están registradas">
               <option value="">Elegir para todas…</option>
               {ACCIONES.map((a) => <option key={a.valor} value={a.valor}>{a.texto}</option>)}
             </select>
-          </label>
-        )}
-        {filas.some((f) => f.valores.grupo) && (
-          <label className="imp-opcion" title="Queda como dato informativo en las notas de la ficha; no asigna ningún puesto. No pisa notas que ya existan.">
-            <input type="checkbox" checked={guardarGrupo} onChange={(e) => onGuardarGrupo(e.target.checked)} />
-            Guardar el grupo en las notas de la ficha
           </label>
         )}
         <span className="imp-barra-fin">
@@ -242,10 +282,13 @@ export default function BorradorImportacion({
             {tramos.map((t, i) => (
               <Fragment key={`${t.grupo}-${i}`}>
                 {t.grupo !== null && (
-                  <tr className="imp-grupo">
-                    <td className="imp-c-inc"><CasillaGrupo filas={t.filas} onCambiar={onIncluir} etiqueta={`Marcar o desmarcar el grupo ${t.grupo || 'sin grupo'}`} /></td>
+                  <tr className={`imp-grupo${noEncontrada(t.filas[0]) ? ' imp-grupo--sin' : ''}`}>
+                    <td className="imp-c-inc"><CasillaGrupo filas={t.filas} onCambiar={onIncluir} etiqueta={`Marcar o desmarcar la entidad ${t.grupo || 'sin entidad'}`} /></td>
                     <td colSpan={nAncho - 1}>
-                      <span className="imp-grupo-nombre">{t.grupo || 'Sin grupo'} <small>{t.filas.filter(marcada).length} de {t.filas.length} marcadas</small></span>
+                      <span className="imp-grupo-nombre">{(noEncontrada(t.filas[0]) ? t.filas[0].valores.grupo : t.grupo) || 'Sin entidad'} <small>{t.filas.filter(marcada).length} de {t.filas.length} marcadas</small>
+                        {noEncontrada(t.filas[0]) && <span className="imp-grupo-aviso"><AlertTriangle size={13} aria-hidden /> No existe en el sistema</span>}
+                        {tramoConBoton.has(i) && botonCrear(tramoConBoton.get(i)!)}
+                      </span>
                     </td>
                   </tr>
                 )}
@@ -274,7 +317,7 @@ export default function BorradorImportacion({
                               {avisosDe(f).map((a, j) => <span key={`a${j}`} className="imp-av">{a.mensaje}</span>)}
                               {f.estado === 'EXISTE' && f.existe && (
                                 <span className="imp-existe">
-                                  Ya está en el listado como <b title={f.existe.nombre}>{f.existe.nombre}</b>:
+                                  Ya está registrado como <b title={f.existe.nombre}>{f.existe.nombre}</b>:
                                   <select value={f.accion ?? 'ACTUALIZAR_VACIOS'} onChange={(e) => onAccion(f.n, e.target.value as AccionExiste)} disabled={!f.incluir} aria-label={`Qué hacer con ${f.existe.nombre}`}>
                                     {ACCIONES.map((a) => <option key={a.valor} value={a.valor}>{a.texto}</option>)}
                                   </select>

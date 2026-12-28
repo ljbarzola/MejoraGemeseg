@@ -8,6 +8,7 @@ import type { Task } from '../../types/task';
 import { responsablesDe } from '../../types/task';
 import { STATUS_LABELS, STATUS_COLORS, PRIORITY_LABELS, PRIORITY_COLORS } from '../../types/task';
 import TaskDetailModal from '../../components/tasks/TaskDetailModal';
+import { CeldaPersonasTarea } from '../../components/tasks/TareaCeldas';
 import CreateTaskModal from '../../components/tasks/CreateTaskModal';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import PageHeader from '../../components/common/PageHeader';
@@ -15,7 +16,6 @@ import {
   UserCheck,
   ChevronLeft,
   ChevronRight,
-  Bot,
   Plus,
 } from 'lucide-react';
 import { useToast } from '../../contexts/ToastContext';
@@ -194,20 +194,8 @@ export default function MiTableroPage() {
                 {fechaCorta(task.endDate)}
               </span>
             )}
-            {responsablesDe(task).length > 0 ? (
-              <span className="tg-avatares">
-                {responsablesDe(task).slice(0, 3).map((a) => (
-                  <span key={a.user.id} className="tg-avatar" title={a.user.fullName}>
-                    {a.user.fullName.charAt(0)}
-                  </span>
-                ))}
-                {responsablesDe(task).length > 3 && <span className="tg-avatares-mas">+{responsablesDe(task).length - 3}</span>}
-              </span>
-            ) : (
-              <span className="tg-claude" title="Sin responsable: la trabaja Claude">
-                <Bot size={13} aria-hidden /> Claude
-              </span>
-            )}
+            {/* Las mismas personas que la tabla: responsables, quien la creó y en copia; «+N» si son muchas y lista al pasar el mouse. */}
+            <CeldaPersonasTarea task={task} />
             </span>
             {(prev || next) && (
               <span className="tg-acciones">
@@ -222,7 +210,7 @@ export default function MiTableroPage() {
                       mover(task, prev);
                     }}
                   >
-                    <ChevronLeft size={15} aria-hidden />
+                    <ChevronLeft size={13} aria-hidden />
                   </button>
                 )}
                 {next && (
@@ -236,7 +224,7 @@ export default function MiTableroPage() {
                       mover(task, next);
                     }}
                   >
-                    <ChevronRight size={15} aria-hidden />
+                    <ChevronRight size={13} aria-hidden />
                   </button>
                 )}
               </span>

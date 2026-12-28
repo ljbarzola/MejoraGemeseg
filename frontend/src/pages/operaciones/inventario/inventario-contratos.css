@@ -49,3 +49,8 @@
 .tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-puesto:hover > td:nth-child(1) { background: #f0f2f6; }
 /* El primer campo fijo conserva su barra de contrato abierto. */
 .tabla-viva .inv-tabla.tasks-table[data-fijas] tbody tr.inv-contrato--abierto > td:nth-child(1) { box-shadow: inset 3px 0 0 #1a2340; }
+
+/* Rastrillo: «Armas libres» más ancha para que su desglose por tipo quepa en una línea. */
+@media (min-width: 1100px) {
+  .dash-kpis.dash-kpis.inv-kpis-rastrillo { grid-template-columns: 1.4fr 1fr 1fr 1fr; }
+}

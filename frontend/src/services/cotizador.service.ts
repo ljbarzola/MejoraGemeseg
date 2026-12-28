@@ -317,6 +317,8 @@ export interface CotOportunidadOpcion {
   titulo: string;
   etapa: string;
   abierta: boolean;
+  /** Renueva un contrato: esa no se acepta sola. */
+  renovacion?: boolean;
   monto: number | null;
   llegada: string;
   responsable: string;

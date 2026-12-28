@@ -18,6 +18,7 @@ import DocumentosTab from '../../components/documentos/biblioteca/DocumentosTab'
 import PorProvinciaTab from '../../components/documentos/biblioteca/PorProvinciaTab';
 import NuevoDocumentoModal from '../../components/documentos/NuevoDocumentoModal';
 import BorradoresPorEnviar from '../../components/documentos/BorradoresPorEnviar';
+import AvisoBorrador from '../../components/documentos/AvisoBorrador';
 import type { Documento, TipoDocumento } from '../../types/documentos';
 import { mensajeError } from '../../utils/entregasCp';
 import { avisarCambioDocumentos } from '../../utils/documentosEvento';
@@ -65,6 +66,7 @@ export default function DocumentosPage({ enCP = false }: {
   const [cargandoCP, setCargandoCP] = useState(esCP);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
+  const [borradorRecien, setBorradorRecien] = useState<number | null>(null);
   const [nuevo, setNuevo] = useState<'guardo' | 'pido' | null>(null);
   const [tipos, setTipos] = useState<TipoDocumento[]>([]);
   const [renovando, setRenovando] = useState<Documento | null>(null);
@@ -165,6 +167,13 @@ export default function DocumentosPage({ enCP = false }: {
       )}
 
       {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
+      {borradorRecien !== null && (
+        <AvisoBorrador
+          solicitudId={borradorRecien}
+          onCerrar={() => setBorradorRecien(null)}
+          onEnviado={(t) => { setBorradorRecien(null); setAviso(t); cargarPedidos(true); cargarCP(true); cargarEntregar(true); }}
+        />
+      )}
       {(pestana === 'entregar' || pestana === 'por-aprobar') && <ErrorBanner mensaje={error} />}
       {pestana !== 'por-aprobar' && borradores > 0 && (
         <div className="doc-aviso-borrador">
@@ -181,7 +190,7 @@ export default function DocumentosPage({ enCP = false }: {
         <BorradoresPorEnviar
           filas={todosPedidos}
           onAbrir={esCP ? (f) => navigate(f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`) : undefined}
-          onEnviado={(t) => { setAviso(t); cargarPedidos(true); cargarCP(true); cargarEntregar(true); }}
+          onEnviado={(t) => { setBorradorRecien(null); setAviso(t); cargarPedidos(true); cargarCP(true); cargarEntregar(true); }}
         />
       )}
       {pestana === 'por-aprobar' && (
@@ -226,7 +235,8 @@ export default function DocumentosPage({ enCP = false }: {
           onTipoCreado={(t) => setTipos((l) => [...l.filter((x) => x.id !== t.id), t])}
           onCreado={(r) => {
             setNuevo(null);
-            setAviso(r.aviso);
+            setBorradorRecien(r.borradorSolicitudId ?? null);
+            setAviso(r.borradorSolicitudId ? '' : r.aviso);
             setRecargarLista((n) => n + 1);
             cargarPedidos(true);
             cargarCP(true);
@@ -254,7 +264,7 @@ export default function DocumentosPage({ enCP = false }: {
           }}
           onClose={() => setRenovando(null)}
           onTipoCreado={(t) => setTipos((l) => [...l.filter((x) => x.id !== t.id), t])}
-          onCreado={(r) => { setRenovando(null); setAviso(r.aviso); setRecargarLista((n) => n + 1); cargarPedidos(true); cargarCP(true); irA('por-aprobar'); }}
+          onCreado={(r) => { setRenovando(null); setBorradorRecien(r.borradorSolicitudId ?? null); setAviso(r.borradorSolicitudId ? '' : r.aviso); setRecargarLista((n) => n + 1); cargarPedidos(true); cargarCP(true); irA('por-aprobar'); }}
         />
       )}
     </div>

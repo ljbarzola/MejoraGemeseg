@@ -7,6 +7,7 @@ import { normalizar, numeroDeTexto, type OpcionValor, type TipoFiltroColumna } f
 import {
   ATAJOS_FECHA,
   FILTRO_FECHA_VACIO,
+  etiquetaAtajo,
   rangoDeAtajo,
   type AtajoFecha,
   type FiltroFechaValor,
@@ -433,7 +434,7 @@ export function PanelFecha({ cf, col, etiqueta }: { cf: ControlFiltros; col: str
             aria-pressed={valor.atajo === a.value}
             onClick={() => elegirAtajo(a.value)}
           >
-            {a.label}
+            {etiquetaAtajo(a.value)}
           </button>
         ))}
         {sinFecha && (

@@ -30,6 +30,7 @@ import { PersonalFieldDefinitionService } from './services/personal-field-defini
 import { AdministrativeStaffFichaService } from './services/administrative-staff-ficha.service';
 import type { UpdateAdministrativeStaffFichaInput } from './services/administrative-staff-ficha.service';
 import { EntidadCatalogoService } from './services/entidad-catalogo.service';
+import { EntidadSugerenciaService } from './services/entidad-sugerencia.service';
 import { GuardiasExportService } from './services/guardias-export.service';
 import { ExportGuardiasPdfDto } from './dto/export-guardias-pdf.dto';
 import { GuardiaFechaIngresoDto } from './dto/guardia-fecha-ingreso.dto';
@@ -74,6 +75,7 @@ export class EntidadController {
   constructor(
     private readonly entidadService: EntidadService,
     private readonly entidadCatalogo: EntidadCatalogoService,
+    private readonly entidadSugerencia: EntidadSugerenciaService,
     private readonly requisitoDocumentoService: RequisitoDocumentoService,
     private readonly asignacionGuardiaService: AsignacionGuardiaService,
     private readonly cumplimientoEntidadService: CumplimientoEntidadService,
@@ -103,6 +105,20 @@ export class EntidadController {
   @Section('RRHH', 'view')
   entidadesParaEnlazar(@Req() req: any) {
     return this.entidadCatalogo.opcionesParaEnlazar(req.user.companyId);
+  }
+
+  // Vigencia de los contratos de la entidad enlazada, solo lectura (sin montos): se muestra al editarla desde RRHH.
+  @Get('entidades/:id/contratos')
+  @Section('RRHH', 'view')
+  contratosDeEntidad(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.entidadCatalogo.contratos(id, req.user.companyId);
+  }
+
+  // A qué entidad de Contratación Pública se parece una sin enlazar. Puede consultar a la IA; nunca enlaza.
+  @Get('entidades/:id/sugerencias')
+  @Section('RRHH', 'write')
+  sugerenciasDeEnlace(@Param('id', ParseIntPipe) id: number, @Req() req: any) {
+    return this.entidadSugerencia.sugerir(id, req.user.companyId, req.user.userId);
   }
 
   @Post('entidades/:id/enlazar')

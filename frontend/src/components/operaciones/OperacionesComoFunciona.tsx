@@ -57,7 +57,7 @@ const AYUDA: AyudaContenido = {
       pantalla: 'Inventario',
       menu: 'Operaciones → Inventario',
       accion: 'Arriba siempre ves cuánto hay en el rastrillo. Lo que se manda a un puesto o se le retira se hace en la pestaña «Por contrato» («Enviar» y «Retirar todo»). La dotación (uniformes, chalecos, radios y munición) se registra por cantidad en «Dotación»; las armas entran con «Nueva arma» y se mueven por serie. A los chalecos les pones vida útil para controlar su caducidad.',
-      resultado: 'El saldo se calcula solo, llega un aviso cuando un artículo está por agotarse y el Resumen muestra las armas operativas, las inspecciones pendientes y lo que toca reponer.',
+      resultado: 'El saldo se calcula solo, llega un aviso cuando un artículo está por agotarse y el Resumen muestra los permisos vencidos o por vencer, las inspecciones pendientes y lo que toca reponer.',
     },
   ],
   tambien: {
@@ -75,13 +75,13 @@ const AYUDA_INVENTARIO: AyudaContenido = {
     {
       pantalla: 'Resumen',
       menu: 'Inventario → Resumen',
-      accion: 'Miras las cifras de hoy (armas operativas, entregadas, inspecciones y permisos pendientes, dotación por reponer o vencida) y debajo una tarjeta por cada cosa que pide atención. Cada cifra abre su lista.',
+      accion: 'Miras las cifras de hoy (armas en mantenimiento, inspecciones, permisos vencidos o por vencer, dotación por reponer o vencida) y debajo una tarjeta por cada cosa que pide atención. Cada cifra abre su lista.',
       resultado: 'Sabes qué arma inspeccionar, qué permiso renovar, qué puesto vaciar y qué dotación reponer.',
     },
     {
       pantalla: 'Por contrato',
       menu: 'Inventario → Por contrato',
-      accion: 'Cada contrato con sus puestos y lo que tiene cada uno. En un contrato vigente, «Enviar» le manda armas operativas y dotación del rastrillo. En uno terminado solo sale «Retirar todo»: revisas cada arma al recibirla y todo vuelve al rastrillo. Al abrir un puesto puedes mover un arma a otro guardia o puesto, o devolver parte de la dotación.',
+      accion: 'Cada contrato con sus puestos y lo que tiene cada uno. En un contrato vigente, «Enviar» le manda armas en condiciones y dotación del rastrillo. En uno terminado solo sale «Retirar todo»: revisas cada arma al recibirla y todo vuelve al rastrillo. Al abrir un puesto puedes mover un arma a otro guardia o puesto, o devolver parte de la dotación.',
       resultado: 'Todo queda en el historial de cada arma y en los movimientos de la dotación.',
     },
     {

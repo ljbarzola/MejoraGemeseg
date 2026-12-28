@@ -103,8 +103,8 @@ describe('permiso del arma', () => {
     expect(estadoPermiso(null, '2026-11-06')).toBe('SIN_PERMISO');
     expect(estadoPermiso('2026-11-05', '2026-11-06')).toBe('VENCIDO');
     expect(estadoPermiso('2026-11-06', '2026-11-06')).toBe('POR_VENCER');
-    expect(estadoPermiso('2026-12-06', '2026-11-06')).toBe('POR_VENCER');
-    expect(estadoPermiso('2026-12-07', '2026-11-06')).toBe('VIGENTE');
+    expect(estadoPermiso('2027-02-04', '2026-11-06')).toBe('POR_VENCER');
+    expect(estadoPermiso('2027-02-05', '2026-11-06')).toBe('VIGENTE');
   });
 });
 

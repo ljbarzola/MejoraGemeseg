@@ -549,3 +549,13 @@ export const saveVigilanteConfig = (data: Partial<VigilanteConfig>): Promise<Vig
 
 export const probarVigilante = (): Promise<VigilantePrueba> =>
   api.post('/personal/vigilante-vencimientos/probar').then((r) => r.data);
+
+export interface ContratoVigencia { id: number; numero: string; objeto: string | null; estado: string; fechaInicio: string; fechaFin: string }
+/** Vigencias de los contratos de la entidad enlazada (solo lectura). */
+export const getContratosDeEntidad = (id: number): Promise<ContratoVigencia[]> =>
+  api.get(`/personal/entidades/${id}/contratos`).then((r) => r.data);
+
+export interface SugerenciaEnlace { id: number; nombre: string; motivo: string; libre: boolean }
+/** A qué entidad de Contratación Pública se parece una sin enlazar. Solo sugiere. */
+export const getSugerenciasEnlace = (id: number): Promise<{ sugerencias: SugerenciaEnlace[]; noParece: string | null }> =>
+  api.get(`/personal/entidades/${id}/sugerencias`).then((r) => r.data);

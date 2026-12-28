@@ -184,7 +184,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
               <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>La tenencia vence</label>
                 <DateInput value={permisoVence} onChange={setPermisoVence} />
-                <small style={{ color: '#718096' }}>Se avisa 30 días antes; con la tenencia vencida el arma no se puede asignar.</small>
+                <small style={{ color: '#718096' }}>Se avisa 90 días antes; con la tenencia vencida el arma no se puede asignar.</small>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
@@ -195,7 +195,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
               <div className="form-group" style={{ flex: '1 1 200px' }}>
                 <label>El porte vence</label>
                 <DateInput value={porteVence} onChange={setPorteVence} />
-                <small style={{ color: '#718096' }}>Opcional. Si está vencido, el arma no cuenta como operativa.</small>
+                <small style={{ color: '#718096' }}>Opcional. Si está vencido, el arma no se puede entregar.</small>
               </div>
             </div>
             <div style={{ display: 'flex', gap: 16, flexWrap: 'wrap' }}>
@@ -314,7 +314,7 @@ export function AsignarArmaModal({
 
   const guardar = async (ev: React.FormEvent) => {
     ev.preventDefault();
-    if (noOperativa) return setError(`Esta arma no está operativa (${arma.motivosNoOperativa.join(', ').toLowerCase()}): no se puede asignar.`);
+    if (noOperativa) return setError(`Esta arma no se puede entregar (${arma.motivosNoOperativa.join(', ').toLowerCase()}).`);
     if (!eligio) return setError('Elige un guardia, un puesto o ambos para poder asignar el arma.');
     const falta = faltaEnInspeccion(inspeccion);
     if (falta) return setError(falta);
@@ -358,7 +358,7 @@ export function AsignarArmaModal({
               </div>
             ) : noOperativa ? (
               <div className="form-error">
-                Esta arma no está operativa ({arma.motivosNoOperativa.join(', ').toLowerCase()}), por eso no se puede asignar. Regístrale un mantenimiento
+                Esta arma no se puede entregar ({arma.motivosNoOperativa.join(', ').toLowerCase()}). Regístrale un mantenimiento
                 o una inspección apta desde el menú ⋯ de la fila.
               </div>
             ) : (
@@ -394,7 +394,7 @@ export function AsignarArmaModal({
                   type="submit"
                   className="auth-btn"
                   disabled={saving || noOperativa || !eligio}
-                  title={noOperativa ? 'El arma no está operativa' : !eligio ? 'Elige un guardia, un puesto o ambos' : undefined}
+                  title={noOperativa ? 'El arma no se puede entregar' : !eligio ? 'Elige un guardia, un puesto o ambos' : undefined}
                 >
                   {saving ? 'Asignando...' : inspeccion.noApta ? 'Anotar inspección' : 'Asignar'}
                 </button>
@@ -459,7 +459,7 @@ export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma
       onSaved(
         devolver
           ? inspeccion.noApta
-            ? `Devuelta: ${arma.serie}. Quedó NO operativa porque la revisión salió «No apta».`
+            ? `Devuelta: ${arma.serie}. No se podrá entregar porque la revisión salió «No apta».`
             : `Devuelta: ${arma.serie} (disponible).`
           : accion === 'MANTENIMIENTO'
             ? `Enviada a mantenimiento: ${arma.serie}.`

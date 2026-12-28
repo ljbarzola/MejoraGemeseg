@@ -1,6 +1,9 @@
 import AyudaTermino from '../../../components/common/AyudaTermino';
 import { useEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
+import SelectorSupervisores from '../../../components/operaciones/SelectorSupervisores';
+import { getPersonasSupervisor } from '../../../services/supervision.service';
+import type { PersonaSupervisor } from '../../../types/supervision';
 import { getEconomiaContrato, guardarEconomiaContrato, type ArmasAsignadas } from '../../../services/contratacion-publica.service';
 import { PROVINCIAS } from '../../../utils/entidadClasificacion';
 import './contratoEconomia.css';
@@ -56,6 +59,20 @@ export default function ContratoEconomiaModal({ contratoId, numero, onClose, onS
   const [duracion, setDuracion] = useState('');
   const [cur, setCur] = useState('');
   const [supervisor, setSupervisor] = useState('');
+  // El supervisor se elige del padrón (uno o dos). Lo que venía escrito del Excel se muestra aparte y se conserva si no se elige a nadie.
+  const [personas, setPersonas] = useState<PersonaSupervisor[]>([]);
+  const [elegidos, setElegidos] = useState<number[] | null>(null);
+  useEffect(() => {
+    getPersonasSupervisor().then(setPersonas).catch((err) => { console.error(err); setPersonas([]); });
+  }, []);
+  const partes = supervisor.split(' - ').map((p) => p.trim()).filter(Boolean);
+  const reconocidos = partes.map((p) => personas.find((x) => x.nombre === p)?.id).filter((x): x is number => x != null);
+  const ids = elegidos ?? (reconocidos.length === partes.length ? reconocidos : []);
+  const anotado = elegidos === null && partes.length > reconocidos.length ? supervisor : '';
+  const elegirSupervisores = (nuevos: number[]) => {
+    setElegidos(nuevos);
+    setSupervisor(nuevos.map((i) => personas.find((x) => x.id === i)?.nombre).filter(Boolean).join(' - '));
+  };
   const [observacion, setObservacion] = useState('');
   const [baja, setBaja] = useState(false);
   // Armas de la orden: solo lectura, salen del inventario de Operaciones (2026-12-18). Ya no se escriben a mano.
@@ -179,8 +196,9 @@ export default function ContratoEconomiaModal({ contratoId, numero, onClose, onS
                     <small style={{ color: '#718096' }}>Dato anterior. El CUR de cada mes se registra en la pestaña «Cobros» de la orden.</small>
                   </div>
                   <div className="form-group" style={{ flex: '1 1 200px' }}>
-                    <label>Supervisor</label>
-                    <input type="text" value={supervisor} onChange={(e) => setSupervisor(e.target.value)} maxLength={80} />
+                    <label htmlFor="orden-supervisor">Supervisor</label>
+                    <SelectorSupervisores id="orden-supervisor" value={ids} onChange={elegirSupervisores} personas={personas} provincia={provincia || undefined} />
+                    {anotado && <small style={{ color: '#718096' }}>Anotado en el Excel: {anotado}</small>}
                   </div>
                 </div>
                 <ArmasDeLaOrden a={asignadas} />

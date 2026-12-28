@@ -154,14 +154,17 @@ export default function KanbanPage() {
                   <div className="kanban-card-footer">
                     {responsablesDe(task).length > 0 ? (
                       <span className="kanban-assignees">
-                        {responsablesDe(task).map((a) => (
-                          <span key={a.user.id} className="kanban-assignee">
-                            <span className="kanban-avatar">
-                              {a.user.fullName.charAt(0)}
+                        {responsablesDe(task).map((a) => {
+                          const soyYo = a.user.id === currentUser?.id;
+                          return (
+                            <span key={a.user.id} className="kanban-assignee" title={soyYo ? `Tú — ${a.user.fullName}` : a.user.fullName}>
+                              <span className={`kanban-avatar${soyYo ? ' kanban-avatar--yo' : ''}`}>
+                                {a.user.fullName.charAt(0)}
+                              </span>
+                              {a.user.fullName}
                             </span>
-                            {a.user.fullName}
-                          </span>
-                        ))}
+                          );
+                        })}
                       </span>
                     ) : (
                       <span className="kanban-unassigned">Sin responsable</span>

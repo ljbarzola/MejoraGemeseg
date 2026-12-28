@@ -14,17 +14,16 @@ import {
   quitarPuestoSupervisor,
   quitarUbicacionPuesto,
 } from '../../../services/supervision.service';
-import type { DetalleSupervisor, PuestoFijo, RolSupervisor, UsuarioEnlazable } from '../../../types/supervision';
+import type { DetalleSupervisor, PuestoFijo, UsuarioEnlazable } from '../../../types/supervision';
 import { fechaLarga, mensajeErrorSupervision } from './supervisionUi';
 
 const TIPO_TEXTO = { PUBLICA: 'Pública', PRIVADA: 'Privada' } as const;
-const ROL_TEXTO: Record<RolSupervisor, string> = { TITULAR: 'Titular', SUPLENTE: 'Suplente' };
 
 type PuestoDelSupervisor = DetalleSupervisor['puestosFijos'][number];
 
 /**
- * Un supervisor: su zona, el usuario de la app enlazado (necesario para registrar visitas) y sus puestos fijos (titular o
- * suplente), agrupados por entidad. Desde aquí se agregan y se quitan puestos y se fija la ubicación de cada puesto.
+ * Un supervisor: su zona, el usuario de la app enlazado (necesario para registrar visitas) y sus puestos fijos, agrupados
+ * por entidad. Desde aquí se agregan y se quitan puestos y se fija la ubicación de cada puesto.
  */
 export default function SupervisorDetalleModal({
   supervisorId,
@@ -86,7 +85,10 @@ export default function SupervisorDetalleModal({
     const p = quitando;
     setQuitando(null);
     try {
-      aplicar(await quitarPuestoSupervisor(d.id, p.puestoId));
+      const det = await quitarPuestoSupervisor(d.id, p.puestoId);
+      // Un guardia sin más puestos deja de salir como supervisor: la ventana se cierra.
+      if (!det) return onClose();
+      aplicar(det);
       avisar(`«${p.puesto}» ya no es de este supervisor.`);
     } catch (err) {
       setError(mensajeErrorSupervision(err, 'No se pudo quitar el puesto.'));
@@ -160,11 +162,11 @@ export default function SupervisorDetalleModal({
                   <div className="tasks-table-wrapper">
                     <table className="tasks-table">
                       <thead>
-                        <tr><th>Puesto</th><th>Contrato</th><th>Rol</th><th>Última visita</th><th>Ubicación</th>{puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}</tr>
+                        <tr><th>Puesto</th><th>Contrato</th><th>Comparte con</th><th>Última visita</th><th>Ubicación</th>{puedeEditar && <th className="col-acciones"><span className="visually-hidden">Acciones</span></th>}</tr>
                       </thead>
                       <tbody>
                         {porEntidad.map((g) => (
-                          <PuestosDeEntidad key={g.id} g={g} puedeEditar={puedeEditar} onUbicar={setUbicando} onQuitar={setQuitando} />
+                          <PuestosDeEntidad key={g.id} supervisorId={supervisorId} g={g} puedeEditar={puedeEditar} onUbicar={setUbicando} onQuitar={setQuitando} />
                         ))}
                       </tbody>
                     </table>
@@ -208,11 +210,13 @@ export default function SupervisorDetalleModal({
 }
 
 function PuestosDeEntidad({
+  supervisorId,
   g,
   puedeEditar,
   onUbicar,
   onQuitar,
 }: {
+  supervisorId: number;
   g: { entidad: string; tipo: PuestoDelSupervisor['tipo']; provincia: string; puestos: PuestoDelSupervisor[] };
   puedeEditar: boolean;
   onUbicar: (p: PuestoDelSupervisor) => void;
@@ -229,9 +233,7 @@ function PuestosDeEntidad({
         <tr key={p.puestoId}>
           <td style={{ fontWeight: 600, paddingLeft: 22 }}>{p.puesto}</td>
           <td>{p.contrato}</td>
-          <td>
-            <span className="status-badge" style={{ background: p.rol === 'TITULAR' ? '#bee3f8' : '#edf2f7', color: p.rol === 'TITULAR' ? '#2b6cb0' : '#4a5568' }}>{ROL_TEXTO[p.rol]}</span>
-          </td>
+          <td>{p.asignados.filter((a) => a.guardiaId !== supervisorId).map((a) => a.nombre).join(', ') || <span style={{ color: '#a0aec0' }}>Nadie</span>}</td>
           <td>{p.ultimaVisita ? fechaLarga(p.ultimaVisita) : <span style={{ color: '#a0aec0' }}>Sin visitas</span>}</td>
           <td>
             {puedeEditar ? (
@@ -263,7 +265,6 @@ function AgregarPuestosModal({
 }) {
   const errorRef = useRef<HTMLDivElement>(null);
   const [puestos, setPuestos] = useState<PuestoFijo[]>([]);
-  const [rol, setRol] = useState<RolSupervisor>('TITULAR');
   const [tipo, setTipo] = useState('');
   const [soloZona, setSoloZona] = useState(!!supervisor.provincia);
   const [soloLibres, setSoloLibres] = useState(true);
@@ -284,9 +285,9 @@ function AgregarPuestosModal({
     if (propios.has(p.puestoId)) return false;
     if (tipo && p.tipo !== tipo) return false;
     if (soloZona && supervisor.provincia && p.provincia !== supervisor.provincia) return false;
-    // Titular: solo puestos sin titular. Suplente: cualquiera.
-    if (rol === 'TITULAR' && p.asignados.some((a) => a.rol === 'TITULAR')) return false;
-    if (soloLibres && rol === 'SUPLENTE' && p.asignados.length > 0) return false;
+    // Cada puesto admite hasta dos supervisores.
+    if (p.asignados.length >= 2) return false;
+    if (soloLibres && p.asignados.length > 0) return false;
     const t = q.trim().toLowerCase();
     return !t || p.puesto.toLowerCase().includes(t) || p.entidad.toLowerCase().includes(t) || p.contrato.toLowerCase().includes(t);
   });
@@ -310,7 +311,7 @@ function AgregarPuestosModal({
     setGuardando(true);
     setError('');
     try {
-      const det = await asignarPuestos(supervisor.id, ids, rol);
+      const det = await asignarPuestos(supervisor.id, ids);
       onAgregados(det, `${ids.length} ${ids.length === 1 ? 'puesto agregado' : 'puestos agregados'} a ${supervisor.nombre}.`);
     } catch (err) {
       setError(mensajeErrorSupervision(err, 'No se pudieron agregar los puestos.'));
@@ -329,10 +330,6 @@ function AgregarPuestosModal({
           {error && <div ref={errorRef} className="form-error">{error}</div>}
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
             <div className="form-group" style={{ flex: '1 1 130px', margin: 0 }}>
-              <label>Como</label>
-              <SelectorPropio value={rol} onChange={(v) => { setRol(v as RolSupervisor); setMarcados(new Set()); }} options={[{ value: 'TITULAR', label: 'Titular' }, { value: 'SUPLENTE', label: 'Suplente' }]} />
-            </div>
-            <div className="form-group" style={{ flex: '1 1 130px', margin: 0 }}>
               <label>Tipo</label>
               <SelectorPropio value={tipo} onChange={setTipo} vacio="Públicos y privados" placeholder="Públicos y privados" options={[{ value: 'PUBLICA', label: 'Públicos' }, { value: 'PRIVADA', label: 'Privados' }]} />
             </div>
@@ -347,13 +344,10 @@ function AgregarPuestosModal({
                 <input type="checkbox" checked={soloZona} onChange={(e) => setSoloZona(e.target.checked)} /> Solo de su zona ({supervisor.provincia})
               </label>
             )}
-            {rol === 'SUPLENTE' && (
-              <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
-                <input type="checkbox" checked={soloLibres} onChange={(e) => setSoloLibres(e.target.checked)} /> Solo puestos sin supervisor
-              </label>
-            )}
+            <label style={{ display: 'flex', gap: 6, alignItems: 'center' }}>
+              <input type="checkbox" checked={soloLibres} onChange={(e) => setSoloLibres(e.target.checked)} /> Solo puestos sin supervisor
+            </label>
           </div>
-          {rol === 'TITULAR' && <small style={{ color: '#718096', display: 'block', marginBottom: 8 }}>Solo se ofrecen puestos que todavía no tienen titular.</small>}
           <div style={{ maxHeight: 320, overflow: 'auto', border: '1px solid #e2e8f0', borderRadius: 8 }}>
             {porEntidad.length === 0 && <div className="empty-state" style={{ padding: 14 }}>No hay puestos con esos filtros.</div>}
             {porEntidad.map((g) => {
@@ -368,7 +362,7 @@ function AgregarPuestosModal({
                     <label key={p.puestoId} style={{ display: 'flex', gap: 8, alignItems: 'center', padding: '6px 12px 6px 30px', cursor: 'pointer', borderTop: '1px solid #edf2f7' }}>
                       <input type="checkbox" checked={marcados.has(p.puestoId)} onChange={() => alternar(p.puestoId)} />
                       <span style={{ flex: 1 }}>{p.puesto} <span style={{ color: '#a0aec0', fontSize: '0.8rem' }}>· {p.contrato}</span></span>
-                      {p.asignados.length > 0 && <span style={{ fontSize: '0.78rem', color: '#718096' }}>{p.asignados.map((a) => `${ROL_TEXTO[a.rol]}: ${a.nombre}`).join(', ')}</span>}
+                      {p.asignados.length > 0 && <span style={{ fontSize: '0.78rem', color: '#718096' }}>{`Ya está: ${p.asignados.map((a) => a.nombre).join(', ')}`}</span>}
                     </label>
                   ))}
                 </div>

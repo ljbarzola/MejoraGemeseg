@@ -26,6 +26,8 @@ export interface ColumnaTabla<T> {
   nowrap?: boolean;
   /** El título puede partirse en dos líneas (por sus espacios) en vez de cortarse con «…»: para títulos largos de columnas angostas. */
   envolverTitulo?: boolean;
+  /** Columna de acciones: sin botón de filtro y con el título solo para lectores de pantalla. */
+  sinFiltro?: boolean;
 }
 
 /** Fila que cuelga de otra (p. ej. una ciudad bajo su provincia): una celda por columna, con la misma alineación que la tabla. */
@@ -130,7 +132,7 @@ export default function TablaFiltrable<T>({
               {detalle && <th className="col-flecha" style={{ width: 48 }} aria-label="Abrir o cerrar" />}
               {cols.map((c) => (
                 <th key={c.key} className={`${c.total ? 'col-total' : ''}${c.envolverTitulo ? ' th-envolver' : ''}`.trim() || undefined} title={c.etiqueta} style={{ textAlign: c.derecha ? 'right' : undefined, width: anchoInicial(c) + (margenFlotante && c === cols[cols.length - 1] ? 80 : 0) }}>
-                  {c.etiqueta} <ColumnFilter cf={cf} col={c.key} orden={cf.ordenDe(c.key)} />
+                  {c.sinFiltro ? <span className="visually-hidden">{c.etiqueta}</span> : <>{c.etiqueta} <ColumnFilter cf={cf} col={c.key} orden={cf.ordenDe(c.key)} /></>}
                 </th>
               ))}
             </tr>

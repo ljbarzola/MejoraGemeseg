@@ -171,9 +171,26 @@ describe('PermissionsService', () => {
         { section: 'OPERACIONES', canView: true, canWrite: false },
         // Custodias es sección propia desde 2026-12-08 y también es «solo ver» sin fila.
         { section: 'CUSTODIAS', canView: true, canWrite: false },
+        // RRHH (2026-12-28): sin fila se ve, pero no se escribe (salvo el administrador de la empresa).
+        { section: 'RRHH', canView: true, canWrite: false },
       ]);
     });
   });
+  describe('getMyPermissions · RRHH sin fila', () => {
+    const filaRrhh = async (role: string) => {
+      prisma.companySection.findMany.mockResolvedValue([{ section: 'RRHH' }]);
+      prisma.userPermission.findMany.mockResolvedValue([]);
+      return (await service.getMyPermissions(5, 1, role)).permissions.find((p) => p.section === 'RRHH');
+    };
+
+    it('gerente y empleado ven pero no escriben; al administrador de la empresa no se le recorta', async () => {
+      for (const role of ['MANAGER', 'EMPLOYEE']) {
+        expect(await filaRrhh(role)).toEqual({ section: 'RRHH', canView: true, canWrite: false });
+      }
+      expect(await filaRrhh('ADMIN')).toBeUndefined();
+    });
+  });
+
   describe('getUsersWithExplicitSectionWrite', () => {
     const usuario = (id: number, companyId: number | null, permissions: { canWrite: boolean }[] = []) => ({
       id,

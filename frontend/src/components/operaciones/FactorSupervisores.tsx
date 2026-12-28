@@ -55,16 +55,17 @@ interface FilaSupervisor {
 function agruparPorSupervisor(puestos: PuestoFactor[], umbral: number): FilaSupervisor[] {
   const m = new Map<string, FilaSupervisor>();
   for (const p of puestos) {
-    if (!p.supervisorClave) continue;
-    let f = m.get(p.supervisorClave);
-    if (!f) {
-      f = { clave: p.supervisorClave, nombre: p.supervisorNombre || 'Sin nombre', puestos: [], publicos: 0, privados: 0, provincias: [], semaforo: 'VERDE' };
-      m.set(p.supervisorClave, f);
+    for (const s of p.supervisores) {
+      let f = m.get(s.clave);
+      if (!f) {
+        f = { clave: s.clave, nombre: s.nombre || 'Sin nombre', puestos: [], publicos: 0, privados: 0, provincias: [], semaforo: 'VERDE' };
+        m.set(s.clave, f);
+      }
+      f.puestos.push(p);
+      if (p.tipo === 'PUBLICA') f.publicos += 1;
+      else f.privados += 1;
+      if (!f.provincias.includes(p.provincia)) f.provincias.push(p.provincia);
     }
-    f.puestos.push(p);
-    if (p.tipo === 'PUBLICA') f.publicos += 1;
-    else f.privados += 1;
-    if (!f.provincias.includes(p.provincia)) f.provincias.push(p.provincia);
   }
   return [...m.values()]
     .map((f) => ({ ...f, provincias: f.provincias.sort((a, b) => a.localeCompare(b, 'es')), semaforo: semaforoDe(f.puestos.length, umbral) }))
@@ -128,7 +129,7 @@ type Lista = { quien: 'supervisor'; clave: string } | { quien: 'sinSupervisor' }
 function ListaModal({ lista, puestos, filas, onClose }: { lista: Lista; puestos: PuestoFactor[]; filas: FilaSupervisor[]; onClose: () => void }) {
   const esSin = lista.quien === 'sinSupervisor';
   const sup = esSin ? null : filas.find((f) => f.clave === lista.clave);
-  const items = esSin ? puestos.filter((p) => !p.supervisorClave) : sup?.puestos ?? [];
+  const items = esSin ? puestos.filter((p) => p.supervisores.length === 0) : sup?.puestos ?? [];
   const titulo = esSin ? `Puestos sin supervisor asignado (${items.length})` : `Puestos de ${sup?.nombre ?? 'este supervisor'} (${items.length})`;
   return (
     <FormModal
@@ -228,17 +229,17 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
   if (!datos) return compacto ? null : <Cargando error={error} onReintentar={cargar} />;
 
   const total = puestos.length;
-  const sinSupervisor = puestos.filter((p) => !p.supervisorClave).length;
-  const conSupervisor = total - sinSupervisor;
-  const promedio = filas.length > 0 ? conSupervisor / filas.length : 0;
+  const sinSupervisor = puestos.filter((p) => p.supervisores.length === 0).length;
+  // Un puesto compartido cuenta para cada uno de sus dos supervisores.
+  const promedio = filas.length > 0 ? filas.reduce((n, f) => n + f.puestos.length, 0) / filas.length : 0;
   const necesarios = Math.ceil(total / datos.umbral);
 
   if (compacto) {
     const todos = datos.puestos;
     if (todos.length === 0) return null;
-    const conSup = todos.filter((p) => p.supervisorClave);
-    const sup = new Set(conSup.map((p) => p.supervisorClave)).size;
-    const prom = sup > 0 ? conSup.length / sup : 0;
+    const conSup = todos.filter((p) => p.supervisores.length > 0);
+    const sup = new Set(conSup.flatMap((p) => p.supervisores.map((x) => x.clave))).size;
+    const prom = sup > 0 ? conSup.reduce((n, p) => n + p.supervisores.length, 0) / sup : 0;
     const sin = todos.length - conSup.length;
     const s = sup === 0 ? 'ROJO' : semaforoDe(prom, datos.umbral);
     // Con puestos sin supervisor la caja nunca es verde: es amarilla si el promedio entra en el máximo y roja si faltan más de la mitad.
@@ -275,7 +276,7 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
       }
     >
       <div data-testid="factor-explicacion" style={{ padding: '10px 14px', borderRadius: 10, background: '#ebf8ff', border: '1px solid #bee3f8', color: '#2a4365', fontSize: 13, lineHeight: 1.5, marginBottom: 12 }}>
-        Los supervisores salen de <Link to="/operaciones/supervision">Operaciones → Supervisión → Supervisores</Link>: cada puesto tiene su supervisor fijo (titular o suplente). Son las mismas cifras de esa pestaña.
+        Los supervisores salen de <Link to="/operaciones/supervision">Operaciones → Supervisión → Supervisores</Link>: cada puesto tiene uno o dos supervisores fijos. Son las mismas cifras de esa pestaña.
         Para asignar o cambiar supervisor, hazlo allí; un puesto sin supervisor fijo cuenta como «sin supervisor».
       </div>
 

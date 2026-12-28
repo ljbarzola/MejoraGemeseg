@@ -1,3 +1,4 @@
+import ChipNoEnviado from '../documentos/ChipNoEnviado';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { BellRing, Pencil, Plus, Search, Send, Trash2, Upload, Users, X } from 'lucide-react';
 import {
@@ -145,7 +146,7 @@ export default function SolicitudSinRegistrarModal({
           <h3 style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
             {esBorrador ? 'Borrador del pedido' : solicitud?.tipoPedido === 'GENERAL' ? 'Documentos generales de la empresa' : (solicitud?.entidadNombre ?? 'Pedido')}
             <TipoPedidoTag tipo={solicitud?.tipoPedido} />
-            {esBorrador && <span className="status-badge" style={{ background: '#edf2f7', color: '#4a5568' }}>Borrador</span>}
+            {esBorrador && <ChipNoEnviado />}
           </h3>
           <button className="modal-close" onClick={onClose} aria-label="Cerrar"><X size={16} /></button>
         </div>
@@ -155,7 +156,7 @@ export default function SolicitudSinRegistrarModal({
           {solicitud && (
             <>
               <p style={{ margin: '0 0 10px', fontSize: '0.85rem', color: '#718096' }}>
-                {periodo}{esBorrador && ' · Todavía no le llega a nadie: agrega, cambia o quita documentos y pulsa «Enviar».'}
+                {periodo}{esBorrador && ' · Todavía no le llega a nadie: agrega, cambia o quita documentos y pulsa «Enviar ahora».'}
               </p>
 
               {canEdit && solicitud.entidadSugerida && (
@@ -182,7 +183,7 @@ export default function SolicitudSinRegistrarModal({
                         <button type="button" className="btn-secondary" onClick={() => setAQuien(true)} title="Cambiar las personas de todos los documentos"><Users size={14} aria-hidden /> A quién</button>
                       )}
                       {esBorrador && (
-                        <button type="button" className="auth-btn" onClick={() => setConfirmarEnviar(true)} disabled={enviando || entregas.length === 0}><Send size={14} aria-hidden /> {enviando ? 'Enviando…' : 'Enviar'}</button>
+                        <button type="button" className="auth-btn" onClick={() => setConfirmarEnviar(true)} disabled={enviando || entregas.length === 0}><Send size={14} aria-hidden /> {enviando ? 'Enviando…' : 'Enviar ahora'}</button>
                       )}
                       <button type="button" className="btn-secondary icon-btn" style={{ color: "#c53030" }} title="Eliminar pedido" aria-label="Eliminar pedido" onClick={() => setConfirmarEliminar(true)}>
                         <Trash2 size={16} />

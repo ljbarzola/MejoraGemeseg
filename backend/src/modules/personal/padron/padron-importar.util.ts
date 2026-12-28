@@ -5,6 +5,7 @@
  * NADA de aquí toca Drive.
  */
 import { cedulaPersonaValida } from '../utils/identidad-persona.util';
+import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
 
 // ───────────────────────────── Campos que se pueden llenar ─────────────────────────────
 
@@ -25,7 +26,7 @@ export const CAMPOS_FIJOS_IMPORT: CampoImport[] = [
   { clave: 'cedula', etiqueta: 'Cédula', tipo: 'cedula' },
   { clave: 'apellidos', etiqueta: 'Apellidos', tipo: 'texto' },
   { clave: 'nombres', etiqueta: 'Nombres', tipo: 'texto' },
-  { clave: 'grupo', etiqueta: 'Grupo en el archivo (entidad)', tipo: 'texto' },
+  { clave: 'grupo', etiqueta: 'Entidad', tipo: 'texto' },
   { clave: 'telefono', etiqueta: 'Teléfono', tipo: 'telefono' },
   { clave: 'correo', etiqueta: 'Correo', tipo: 'correo' },
   { clave: 'cargo', etiqueta: 'Cargo', tipo: 'cargo' },
@@ -230,25 +231,20 @@ export interface CedulaLeida {
   aviso?: string;
 }
 
-/** Cédula ecuatoriana (10 dígitos con dígito verificador) u otro documento de 5 a 20 caracteres. Un cero perdido por Excel (9 dígitos) se repone. */
+/**
+ * Cédula ecuatoriana (10 dígitos con dígito verificador) u otro documento de 5 a 20 caracteres. Un cero perdido por Excel (9 dígitos) se repone.
+ * Un número que no pasa como cédula es un AVISO (se puede cargar igual). Solo es error lo que no sirve como documento
+ * (claves internas ID/TEMP/SC, símbolos o un largo fuera de 5 a 20).
+ */
 export function leerCedula(valor: unknown): CedulaLeida {
+  const invalida = 'Cédula inválida';
   let t = String(valor ?? '').replace(/[\s.\-]/g, '').toUpperCase();
   if (/^\d+E\+\d+$/.test(t)) t = String(Math.round(Number(t)));
   if (!t) return { valor: '' };
-  if (/^(ID|TEMP|SC)/.test(t)) return { valor: t, error: 'No es una cédula: no puede empezar con ID, TEMP ni SC.' };
-  let aviso: string | undefined;
-  if (/^\d{9}$/.test(t) && cedulaPersonaValida(`0${t}`)) {
-    t = `0${t}`;
-    aviso = 'Excel había quitado el cero inicial; se repuso.';
-  }
-  if (/^\d{10}$/.test(t)) {
-    return cedulaPersonaValida(t) ? { valor: t, aviso } : { valor: t, error: 'Cédula inválida: el dígito verificador no cuadra.' };
-  }
-  if (/^\d+$/.test(t) && t.length >= 5 && t.length <= 20) {
-    return { valor: t, error: 'Cédula inválida: debe tener 10 dígitos.' };
-  }
-  if (!/^[A-Z0-9]{5,20}$/.test(t)) return { valor: t, error: 'Cédula inválida: usa 10 dígitos (o un documento de 5 a 20 letras y números).' };
-  return { valor: t, aviso: aviso ?? (/[A-Z]/.test(t) ? 'Tiene letras: se tomó como pasaporte u otro documento, no como cédula.' : undefined) };
+  if (/^(ID|TEMP|SC)/.test(t) || !/^[A-Z0-9]{5,20}$/.test(t)) return { valor: t, error: invalida };
+  if (/[A-Z]/.test(t)) return { valor: t, aviso: 'Tiene letras: se tomó como pasaporte u otro documento, no como cédula.' };
+  if (/^\d{9}$/.test(t) && cedulaPersonaValida(`0${t}`)) return { valor: `0${t}`, aviso: 'Excel había quitado el cero inicial; se repuso.' };
+  return t.length === 10 && cedulaPersonaValida(t) ? { valor: t } : { valor: t, aviso: invalida };
 }
 
 /** Teléfono: solo dígitos y +; repone el 0 que Excel quita a los celulares de 9 dígitos. */
@@ -279,6 +275,51 @@ export function leerEstadoCivil(valor: unknown): string | null | 'ambiguo' {
   if (/^divorciad/.test(t) || t === 'd') return 'Divorciado/a';
   if (/^viud/.test(t) || t === 'v') return 'Viudo/a';
   return 'ambiguo';
+}
+
+// ───────────────────────────── Entidad ─────────────────────────────
+
+/** Palabras que no distinguen a una entidad de otra. */
+const RELLENO_ENTIDAD = new Set(['de', 'del', 'la', 'el', 'los', 'las', 'y', 'e', 'ejemplo', 's', 'a', 'sa', 'cia', 'ltda', 'sas', 'ep']);
+/** Una sola de estas palabras no alcanza para saber de qué entidad se habla. */
+export const GENERICAS_ENTIDAD = new Set(['hospital', 'clinica', 'colegio', 'escuela', 'unidad', 'educativa', 'universidad', 'instituto', 'ministerio', 'gad', 'municipio', 'agencia', 'centro', 'banco', 'empresa', 'cooperativa', 'fundacion', 'corporacion', 'edificio', 'conjunto', 'general']);
+
+export function palabrasEntidad(nombre: string): string[] {
+  const n = String(nombre ?? '').trim();
+  const sinProvincia = provinciaDeNombreEntidad(n) ? n.split('-').slice(1).join('-') : n;
+  return normalizar(sinProvincia).split(' ').filter((p) => p && !RELLENO_ENTIDAD.has(p));
+}
+
+/** Iguales, o con una sola letra distinta en palabras largas (una errata o el plural). */
+export function mismaPalabra(a: string, b: string): boolean {
+  if (a === b) return true;
+  if (Math.min(a.length, b.length) < 5 || Math.abs(a.length - b.length) > 1 || /\d/.test(a + b)) return false;
+  let i = 0;
+  while (i < a.length && a[i] === b[i]) i++;
+  return a.slice(i + 1) === b.slice(i + 1) || a.slice(i) === b.slice(i + 1) || a.slice(i + 1) === b.slice(i);
+}
+
+/**
+ * La entidad del sistema a la que se refiere un texto del archivo, o null. Tolera mayúsculas, tildes, «S.A.», «EJEMPLO»,
+ * el «Provincia - » del nombre oficial, una errata y nombres abreviados. Si dos entidades sirven por igual, no adivina.
+ */
+export function emparejarEntidad(texto: string, entidades: readonly string[]): string | null {
+  const candidatas = entidades.map((nombre) => ({ nombre, p: palabrasEntidad(nombre) })).filter((c) => c.p.length);
+  // Dos títulos seguidos llegan juntos («Entidad · Puesto»): se prueba el conjunto y luego cada parte.
+  const partes = String(texto ?? '').split(' · ');
+  for (const parte of partes.length > 1 ? [String(texto), ...partes] : partes) {
+    const t = palabrasEntidad(parte);
+    if (!t.length) continue;
+    const exacta = candidatas.find((c) => c.p.join(' ') === t.join(' '));
+    if (exacta) return exacta.nombre;
+    const parecidas = candidatas.filter((c) => {
+      const [corta, larga] = t.length <= c.p.length ? [t, c.p] : [c.p, t];
+      if (corta.length === 1 && (corta[0].length < 3 || GENERICAS_ENTIDAD.has(corta[0]))) return false;
+      return corta.every((a) => larga.some((b) => mismaPalabra(a, b)));
+    });
+    if (parecidas.length === 1) return parecidas[0].nombre;
+  }
+  return null;
 }
 
 // ───────────────────────────── Emparejar columnas ─────────────────────────────

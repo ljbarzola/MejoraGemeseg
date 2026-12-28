@@ -17,6 +17,8 @@ import ConfirmDialog from '../../components/common/ConfirmDialog';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import AccionesLoteFacturas from '../../components/contabilidad/AccionesLoteFacturas';
+import { getSugerenciasOrdenCP } from '../../services/contabilidad.service';
+import type { ItemCobro } from '../../services/contratacion-publica.service';
 import FacturaFormModal from '../../components/contabilidad/FacturaFormModal';
 import FacturarMesModal from '../../components/contabilidad/FacturarMesModal';
 import FacturaDetalleModal from '../../components/contabilidad/FacturaDetalleModal';
@@ -142,6 +144,8 @@ export default function FacturasPage() {
 
   const [nueva, setNueva] = useState(false);
   const [facturandoMes, setFacturandoMes] = useState(false);
+  // «Facturar este mes» desde una entidad pública: «Nueva factura» con la orden y el mes ya puestos.
+  const [mesOrden, setMesOrden] = useState<ItemCobro | null>(null);
   const [detalleId, setDetalleId] = useState<number | null>(null);
   const [cobrando, setCobrando] = useState<Factura | null>(null);
   const [eliminando, setEliminando] = useState<Factura | null>(null);
@@ -162,6 +166,17 @@ export default function FacturasPage() {
   useEffect(cargar, [cargar]);
 
   const cambio = useCallback(() => { cargar(); setVersion((v) => v + 1); }, [cargar]);
+
+  // Un borrador no cambia el estado del mes: antes de abrir otra factura se avisa, para no hacerla dos veces.
+  const facturarMesOrden = useCallback((i: ItemCobro) => {
+    getSugerenciasOrdenCP({ salesClientId: null, identificacion: '', nombre: i.entidad, facturaId: null })
+      .then((r) => {
+        const previa = r.ordenes.find((o) => o.contratoId === i.contratoId)?.meses.find((m) => m.mes === i.mes)?.facturaNumero;
+        if (previa) showToast(previa === 'borrador' ? `Ya hay un borrador de ${i.etiquetaMes} para esta orden. Ábrelo en la pestaña Facturas.` : `${i.etiquetaMes} ya tiene la factura ${previa}.`, 'error');
+        else setMesOrden(i);
+      })
+      .catch(() => setMesOrden(i));
+  }, [showToast]);
 
   const columnPrefs = useColumnPreferences('contabilidad-facturas', COLUMNAS_POR_DEFECTO);
   // Con más de una empresa marcada cada factura dice de cuál es: la columna «Empresa» sale sola (con una sola se pide en «Columnas»).
@@ -431,13 +446,14 @@ export default function FacturasPage() {
       {pestana === 'contratos' && (
         <ContratosMesTab puedeEscribir={puedeEscribir} version={version} onAbrir={(id) => setDetalleId(id)} onCambio={cambio} />
       )}
-      {pestana === 'entidades' && <PorCobrarEntidadesTab version={version} />}
+      {pestana === 'entidades' && <PorCobrarEntidadesTab version={version} puedeEscribir={puedeEscribir} onFacturar={facturarMesOrden} />}
       {pestana === 'viajes' && (
         <ViajesFacturarTab puedeEscribir={puedeEscribir} version={version} onAbrir={(id) => setDetalleId(id)} onCambio={cambio} />
       )}
 
       {facturandoMes && <FacturarMesModal onClose={() => setFacturandoMes(false)} onCreado={() => { cambio(); irA('facturas'); }} />}
       {nueva && <FacturaFormModal onClose={() => setNueva(false)} onGuardado={(d) => { setNueva(false); cambio(); setDetalleId(d.id); irA('facturas'); }} />}
+      {mesOrden && <FacturaFormModal desdeOrden={mesOrden} onClose={() => setMesOrden(null)} onGuardado={(d) => { setMesOrden(null); cambio(); setDetalleId(d.id); irA('facturas'); }} />}
       {detalleId !== null && (
         <FacturaDetalleModal facturaId={detalleId} puedeEscribir={puedeEscribir} abrir={abrirPaso ?? undefined} onClose={() => { setDetalleId(null); setAbrirPaso(null); }} onCambio={cambio} />
       )}

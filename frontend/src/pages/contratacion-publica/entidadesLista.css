@@ -1,7 +1,5 @@
 /* Lista de Entidades (2026-12-17, ronda 5). Pastillas neutras: el color solo significa algo (verde = activa, gris = inactiva o neutro). */
 .ent-pastilla { display: inline-block; padding: 3px 10px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; letter-spacing: 0.02em; white-space: nowrap; }
-.ent-pastilla--publica { background: #eef1f6; color: #1a2340; }
-.ent-pastilla--privada { background: #f3f4f6; color: #4a5568; }
 .ent-pastilla--activa { background: #dcf3e4; color: #1f6b3b; }
 .ent-pastilla--inactiva { background: #eef0f3; color: #4a5568; }
 .ent-celda-nowrap { white-space: nowrap; }
@@ -9,6 +7,10 @@
 /* Papelera en gris; roja solo al pasar el ratón. */
 .btn-secondary.icon-btn.icon-btn--eliminar { color: #6b7280; }
 .btn-secondary.icon-btn.icon-btn--eliminar:hover:not(:disabled) { color: #c53030; background: #fff5f5; }
-.ent-sync { display: flex; flex-direction: column; align-items: center; gap: 3px; }
-.ent-sync small { font-size: 0.7rem; color: #6b7280; white-space: nowrap; }
+/* La fecha corta de la última sincronización va debajo del botón sin cambiar su alto en la fila: el margen negativo
+   compensa la línea de la fecha, así el botón queda alineado con los demás de la cabecera. */
+.ent-sync { display: flex; flex-direction: column; align-items: center; gap: 2px; margin-bottom: -15px; }
+.ent-sync small { font-size: 0.66rem; line-height: 13px; color: #6b7280; white-space: nowrap; }
 .ent-aviso-drive { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+/* Con la fecha de sincronización debajo del botón, la cabecera deja un poco más de aire para que no toque el aviso de abajo. */
+.page-title-row:has(.ent-sync small) { margin-bottom: 20px; }

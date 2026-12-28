@@ -119,24 +119,24 @@ export default function ResultadosVisitas() {
 
       {/* EXECUTIVE SUMMARY */}
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: '12px', marginTop: '16px' }}>
-        <div className="admin-section" style={{ padding: '14px', background: '#ebf8ff' }}>
-          <div style={{ fontSize: '0.78rem', color: '#2b6cb0', fontWeight: 700 }}>VISITAS REALIZADAS</div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#2b6cb0' }}>{completedVisits.length}</div>
-          <div style={{ fontSize: '0.72rem', color: '#718096' }}>de {visits.length} totales agendadas</div>
+        <div className="admin-section ventas-cifra" style={{ background: '#ebf8ff' }}>
+          <div style={{ fontSize: 14, color: '#1a202c', fontWeight: 600 }}>Visitas realizadas</div>
+          <div className="ventas-cifra-n" style={{ ['--kpi' as string]: '#1e4fa3' }}>{completedVisits.length}</div>
+          <div style={{ fontSize: 13, color: '#4a5568' }}>de {visits.length} totales agendadas</div>
         </div>
 
-        <div className="admin-section" style={{ padding: '14px', background: '#f0fff4' }}>
-          <div style={{ fontSize: '0.78rem', color: '#276749', fontWeight: 700 }}>CHECK-INS EN EL SITIO</div>
-          <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#276749' }}>{verifiedVisits.length}</div>
-          <div style={{ fontSize: '0.72rem', color: '#718096' }}>A menos de 500 m del lugar de la visita</div>
+        <div className="admin-section ventas-cifra" style={{ background: '#f0fff4' }}>
+          <div style={{ fontSize: 14, color: '#1a202c', fontWeight: 600 }}>Check-ins en el sitio</div>
+          <div className="ventas-cifra-n" style={{ ['--kpi' as string]: '#1f7a4d' }}>{verifiedVisits.length}</div>
+          <div style={{ fontSize: 13, color: '#4a5568' }}>A menos de 500 m del lugar de la visita</div>
         </div>
 
-        <div className="admin-section" style={{ padding: '14px', background: '#fefcbf' }}>
-          <div style={{ fontSize: '0.78rem', color: '#744210', fontWeight: 700 }}>MONTO TOTAL COTIZADO</div>
+        <div className="admin-section ventas-cifra" style={{ background: '#fefcbf' }}>
+          <div style={{ fontSize: 14, color: '#1a202c', fontWeight: 600 }}>Monto total cotizado</div>
           <div style={{ fontSize: '1.6rem', fontWeight: 800, color: '#744210' }}>
             ${totalQuoted.toLocaleString('es-EC', { minimumFractionDigits: 2 })}
           </div>
-          <div style={{ fontSize: '0.72rem', color: '#718096' }}>en ofertas comerciales</div>
+          <div style={{ fontSize: 13, color: '#4a5568' }}>en ofertas comerciales</div>
         </div>
 
       </div>

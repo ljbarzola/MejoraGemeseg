@@ -192,7 +192,7 @@ export default function HorarioMensualList() {
                 value={contratoElegido}
                 onChange={setContratoElegido}
                 placeholder="Elige un contrato…"
-                options={contratos.map((c) => ({ value: String(c.id), label: c.numero, detalle: c.entidad?.nombre }))}
+                options={contratos.filter((c) => c.estado !== 'FINALIZADO' || (c._count?.puestos ?? 0) > 0).map((c) => ({ value: String(c.id), label: c.numero, detalle: c.entidad?.nombre }))}
               />
             </div>
           )}

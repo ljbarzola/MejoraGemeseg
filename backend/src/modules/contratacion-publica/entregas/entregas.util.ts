@@ -88,28 +88,6 @@ export function estaVencida(
   return diasEntre(hoy, fechaLimite) < 0;
 }
 
-/**
- * ¿Toca recordar hoy? Solo cuando faltan DIAS_AVISO_PREVIO días o es el día
- * del vencimiento, y nunca dos veces en el mismo día.
- */
-export function tocaRecordatorio(
-  estado: string,
-  fechaLimite: Date,
-  ultimoRecordatorioAt: Date | null,
-  hoy: Date = hoyEcuador(),
-): boolean {
-  if (estado !== 'PENDIENTE' && estado !== 'RECHAZADO') return false;
-  const dias = diasEntre(hoy, fechaLimite);
-  if (dias !== DIAS_AVISO_PREVIO && dias !== 0) return false;
-  if (
-    ultimoRecordatorioAt &&
-    hoyEcuador(ultimoRecordatorioAt).getTime() === hoy.getTime()
-  ) {
-    return false;
-  }
-  return true;
-}
-
 /** '25/09/2026' para mostrarle una fecha a una persona. */
 export function formatoFecha(fecha: Date): string {
   const [y, m, d] = textoDesdeFecha(fecha).split('-');
@@ -194,17 +172,45 @@ export function textoPara(s: { entidad?: { nombre: string } | null; entidadNombr
   return s.entidad?.nombre ?? (s.entidadNombre?.trim() || 'la empresa');
 }
 
-/** Días que un pedido puede estar en borrador antes de que la campana le recuerde a quien lo creó que falta enviarlo. */
-export const DIAS_BORRADOR_SIN_ENVIAR = 2;
+/** Sábado o domingo (la fecha viene como medianoche UTC del día de Ecuador, ver hoyEcuador). Sin feriados. */
+export function esFinDeSemana(dia: Date): boolean {
+  return dia.getUTCDay() === 0 || dia.getUTCDay() === 6;
+}
+
+/** Días hábiles (lunes a viernes) después de `desde` y hasta `hasta` inclusive. */
+export function diasHabilesEntre(desde: Date, hasta: Date): number {
+  let n = 0;
+  for (let t = desde.getTime() + MS_DIA; t <= hasta.getTime(); t += MS_DIA) {
+    if (!esFinDeSemana(new Date(t))) n++;
+  }
+  return n;
+}
 
 /**
- * ¿Toca recordar un pedido en borrador? Cuando lleva `DIAS_BORRADOR_SIN_ENVIAR` días o más desde que se creó y no se le
- * avisó en los últimos `DIAS_BORRADOR_SIN_ENVIAR` días (así se repite cada 2 días hasta que se envíe o se borre).
+ * Fechas límite cuyo recordatorio toca HOY. Los avisos no salen sábado ni domingo: lo de «faltan 3 días» que caía en fin de
+ * semana pasa al lunes. Lo que vencía el fin de semana lo cubre el aviso de «Se atrasó» del lunes.
+ */
+export function limitesARecordar(hoy: Date): Date[] {
+  if (esFinDeSemana(hoy)) return [];
+  const limites = [hoy, new Date(hoy.getTime() + DIAS_AVISO_PREVIO * MS_DIA)];
+  if (hoy.getUTCDay() === 1) {
+    for (const atras of [2, 1]) limites.push(new Date(hoy.getTime() + (DIAS_AVISO_PREVIO - atras) * MS_DIA));
+  }
+  return limites;
+}
+
+/** Cada cuántos días hábiles la app le recuerda a quien armó un pedido que sigue en borrador, sin enviar (2026-12-28: cada 3 días). */
+export const DIAS_BORRADOR_SIN_ENVIAR = 3;
+
+/**
+ * ¿Toca recordar un pedido en borrador? Cuando pasaron `DIAS_BORRADOR_SIN_ENVIAR` días hábiles desde que se guardó y otros
+ * tantos desde el último aviso; nunca en fin de semana (si cae ahí, sale el lunes). Cuenta días en Ecuador, no horas: con una tarea diaria, unos segundos de diferencia
+ * en la hora de ejecución no deben correr el aviso un día.
  */
 export function borradorTocaRecordatorio(creadaAt: Date, ultimoAvisoAt: Date | null, ahora: Date = new Date()): boolean {
-  const limite = DIAS_BORRADOR_SIN_ENVIAR * MS_DIA;
-  if (ahora.getTime() - creadaAt.getTime() < limite) return false;
-  return !ultimoAvisoAt || ahora.getTime() - ultimoAvisoAt.getTime() >= limite;
+  const hoy = hoyEcuador(ahora);
+  if (esFinDeSemana(hoy) || diasHabilesEntre(hoyEcuador(creadaAt), hoy) < DIAS_BORRADOR_SIN_ENVIAR) return false;
+  return !ultimoAvisoAt || diasHabilesEntre(hoyEcuador(ultimoAvisoAt), hoy) >= DIAS_BORRADOR_SIN_ENVIAR;
 }
 
 /** Dónde entrega quien recibe un pedido: la página «Documentos», que no pide permiso de Contratación Pública. */

@@ -118,6 +118,9 @@ export function avisoRuc(valor: string): string | null {
 export function avisoTelefono(valor: string): string | null {
   const bruto = valor.trim();
   if (!bruto) return null;
+  // Las cargas traen a veces dos números en la misma casilla («099… / 098…»): se revisa cada uno.
+  const varios = bruto.split(/[/;,]/).map((x) => x.trim()).filter(Boolean);
+  if (varios.length > 1) return varios.map(avisoTelefono).find(Boolean) ?? null;
   const conMas = bruto.startsWith('+');
   let n = bruto.replace(/[^\d]/g, '');
   if (conMas) {
@@ -139,4 +142,20 @@ export function avisoCorreo(valor: string): string | null {
   return /^[^\s@,;<>()]+@[^\s@,;<>()]+\.[^\s@,;<>()]{2,}$/.test(c)
     ? null
     : 'El correo no parece válido: debe tener @ y un dominio, por ejemplo nombre@empresa.com.';
+}
+
+/** Dominios que casi siempre son un error al escribir → el que se quiso poner (misma lista que la carga del Excel de RRHH). */
+const DOMINIOS_MAL_ESCRITOS: Record<string, string> = {
+  'gmil.com': 'gmail.com', 'gmai.com': 'gmail.com', 'gmial.com': 'gmail.com', 'gamil.com': 'gmail.com', 'gmail.co': 'gmail.com',
+  'gmail.con': 'gmail.com', 'gmail.cm': 'gmail.com', 'hotmai.com': 'hotmail.com', 'hotmal.com': 'hotmail.com', 'hotmial.com': 'hotmail.com',
+  'hotmail.con': 'hotmail.com', 'outlok.com': 'outlook.com', 'outlook.con': 'outlook.com', 'yaho.com': 'yahoo.com', 'yahoo.con': 'yahoo.com',
+};
+
+/** El correo corregido si el dominio está mal escrito («…@gmil.com» → «…@gmail.com»); null si no hay nada que sugerir. */
+export function sugerirCorreo(valor: string): string | null {
+  const c = valor.trim();
+  const arroba = c.lastIndexOf('@');
+  if (arroba < 1) return null;
+  const bueno = DOMINIOS_MAL_ESCRITOS[c.slice(arroba + 1).toLowerCase()];
+  return bueno ? `${c.slice(0, arroba + 1)}${bueno}` : null;
 }

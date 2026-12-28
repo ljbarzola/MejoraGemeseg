@@ -18,6 +18,7 @@ import {
 } from './entidad-folder.util';
 import { normalizarCamposExtra } from './entidad-campos.util';
 import { normalizarClasificacion, sectoresDe } from './entidad-clasificacion.util';
+import { idsSoloHistoricas } from './entidad-historica.util';
 
 export interface SyncEntidadesDriveResult {
   /** false = todavía no hay carpeta raíz elegida. */
@@ -83,14 +84,15 @@ export class CPEntidadesService {
 
   /** Las archivadas solo salen si se piden (checkbox "Mostrar archivadas"). */
   async findAll(companyId: number, incluirArchivadas = false) {
-    const [entidades, vigentes] = await Promise.all([
+    const [entidades, vigentes, historicas] = await Promise.all([
       this.prisma.cPEntidadPublica.findMany({
         where: incluirArchivadas ? { companyId } : { companyId, archivada: false },
         orderBy: { nombre: 'asc' },
       }),
       this.entidadesVigentes(companyId),
+      idsSoloHistoricas(this.prisma, companyId),
     ]);
-    return entidades.map((e) => ({ ...e, estadoCalculado: vigentes.has(e.id) ? 'ACTIVA' : 'INACTIVA' }));
+    return entidades.map((e) => ({ ...e, estadoCalculado: vigentes.has(e.id) ? 'ACTIVA' : 'INACTIVA', soloHistorica: historicas.has(e.id) }));
   }
 
   async findOne(id: number, companyId: number) {
@@ -517,9 +519,10 @@ export class CPEntidadesService {
       }
     }
 
-    // Entidades que siguen sin carpeta: se ofrece crearla (no se crea sola).
+    // Entidades que siguen sin carpeta: se ofrece crearla (no se crea sola). Las que solo tienen órdenes terminadas no avisan.
+    const historicas = await idsSoloHistoricas(this.prisma, companyId);
     for (const e of sinCarpeta) {
-      if (!e.archivada) {
+      if (!e.archivada && !historicas.has(e.id)) {
         resultado.entidadesSinCarpeta.push({ entidadId: e.id, nombre: e.nombre });
       }
     }

@@ -116,9 +116,19 @@ export class AsignarPuestosDto {
   @ArrayMaxSize(200)
   @IsInt({ each: true })
   puestoIds: number[];
+}
 
-  @IsIn(['TITULAR', 'SUPLENTE'])
-  rol: string;
+export class SupervisoresPuestoDto {
+  @IsArray()
+  @ArrayMaxSize(2, { message: 'Un puesto puede tener hasta dos supervisores.' })
+  @IsInt({ each: true })
+  guardiaIds: number[];
+
+  /** De lo escrito en el Excel sin enlazar, lo que se conserva. */
+  @IsArray()
+  @ArrayMaxSize(10)
+  @IsString({ each: true })
+  sinEnlazar: string[];
 }
 
 export class UbicacionPuestoDto {

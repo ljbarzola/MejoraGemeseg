@@ -55,3 +55,8 @@ Un solo módulo para los **documentos con vigencia** de la empresa y para **pedi
 - Documentos: eliminar = archivar (con sus reglas de repetición), con «Deshacer».
 - Pedidos: se eliminan los no aprobados; opción «También dejar de repetirlo». El documento vacío que quedaba huérfano se archiva.
 - Los borradores de CP los ve todo el que puede escribir en CP (no solo quien los creó), con contador en «Por aprobar» y aviso de falta de responsable. No se envían solos.
+
+## Borrador a la vista (2026-12-28)
+- Un pedido en borrador se llama «No enviado» (chip ámbar, `ChipNoEnviado`) en la lista, la franja de «Por aprobar», la ficha de la entidad y el detalle, con «Enviar ahora».
+- Al «Guardar como borrador», `AvisoBorrador` dice que aún no le llega a nadie y ofrece «Enviar ahora» (con confirmación; mismo `enviarSolicitud`).
+- Recordatorio al creador cada 3 días hábiles, sin fines de semana (ver `contratacion-publica.md`).

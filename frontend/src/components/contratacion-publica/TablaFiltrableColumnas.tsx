@@ -7,11 +7,11 @@ import TablaFiltrable from './TablaFiltrable';
  * TablaFiltrable con el botón «Columnas» (2026-12-22): cada persona elige qué columnas ve y en qué orden, y se le recuerda en su cuenta.
  * La primera columna (o la que diga `fija`) va siempre; las demás son elegibles. `claveColumnas` identifica la tabla en las preferencias.
  */
-export default function TablaFiltrableColumnas<T>({ claveColumnas, fija, ...props }: ComponentProps<typeof TablaFiltrable<T>> & { claveColumnas: string; fija?: string }) {
+export default function TablaFiltrableColumnas<T>({ claveColumnas, fija, siempre, ocultas, ...props }: ComponentProps<typeof TablaFiltrable<T>> & { claveColumnas: string; fija?: string; /** Columna que va siempre, al final, sin pasar por «Columnas». */ siempre?: string; /** Columnas que empiezan ocultas (se encienden en «Columnas»). */ ocultas?: string[] }) {
   const fijaKey = fija ?? props.columnas[0]?.key;
-  const elegibles = props.columnas.filter((c) => c.key !== fijaKey);
-  const prefs = useColumnPreferences(claveColumnas, elegibles.map((c) => c.key));
-  const visibles = [...(fijaKey ? [fijaKey] : []), ...prefs.visible.filter((k) => elegibles.some((c) => c.key === k))];
+  const elegibles = props.columnas.filter((c) => c.key !== fijaKey && c.key !== siempre);
+  const prefs = useColumnPreferences(claveColumnas, elegibles.filter((c) => !ocultas?.includes(c.key)).map((c) => c.key));
+  const visibles = [...(fijaKey ? [fijaKey] : []), ...prefs.visible.filter((k) => elegibles.some((c) => c.key === k)), ...(siempre ? [siempre] : [])];
   const selector = elegibles.length > 1 ? (
     <ColumnPickerMenu
       columns={elegibles.map((c) => ({ key: c.key, label: c.etiqueta }))}

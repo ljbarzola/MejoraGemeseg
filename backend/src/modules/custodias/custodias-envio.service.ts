@@ -298,7 +298,7 @@ export class CustodiasEnvioService {
       const enlace = await this.enlaces.crear(custodiaId, cfg.diasEnlaceFotos);
       if (enlace) {
         const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
-        return `${texto}\n\nFotos del recorrido: ${base}/guia-fotos/${enlace.token} (disponible hasta ${fechaEcuador(enlace.expiraEn)})`;
+        return `${texto}\n\nFotos del recorrido (disponible hasta ${fechaEcuador(enlace.expiraEn)}):\n${base}/guia-fotos/${enlace.token}`;
       }
     } catch (err) {
       // Sin el enlace el correo sale igual: la guía en PDF ya lleva las fotos principales.

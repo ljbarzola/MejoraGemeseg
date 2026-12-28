@@ -721,6 +721,10 @@ export type TimelineEvent =
       opportunityId?: number; opportunityName?: string;
     }
   | {
+      kind: 'cotizacion'; id: string; at: string; authorName: string | null; quoteId: number; quoteNumber: string;
+      total: number; status: string; step: 'creada' | 'enviada'; opportunityName: string; puedeAbrir: boolean;
+    }
+  | {
       kind: 'oportunidad'; id: string; at: string; authorName: string | null; opportunityId: number; nombre: string;
       servicios: string[]; originType: string; source: string | null;
     }

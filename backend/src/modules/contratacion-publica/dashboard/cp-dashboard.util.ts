@@ -6,6 +6,8 @@ import { PROVINCIAS_EC } from '../../ventas/ubicacion.util';
 export type TipoEntidad = 'PUBLICA' | 'PRIVADA';
 
 export interface EntidadFila {
+  /** Solo tiene órdenes terminadas: no se cuenta como entidad. */
+  historica?: boolean;
   id: number;
   nombre: string;
   tipo: string;
@@ -191,6 +193,8 @@ export function armarDashboard(d: EntradaDashboard) {
   }
   const entidadDe = new Map(d.entidades.map((e) => [e.id, e]));
   const contratoDe = new Map(d.contratos.map((c) => [c.id, c]));
+  // Las que solo tienen órdenes terminadas no cuentan como entidades (registradas, datos por completar, mapa, sector); sus órdenes sí.
+  const registradas = d.entidades.filter((e) => !e.historica);
   const vigentes = d.contratos.filter((c) => entidadDe.has(c.entidadId) && esVigente(c, hoy));
 
   // ---------------------------------------------------------------- cifras de arriba
@@ -198,9 +202,9 @@ export function armarDashboard(d: EntradaDashboard) {
     .map((c) => ({ c, dias: diasEntre(hoy, c.fechaFin) }))
     .filter((x) => x.dias >= 0 && x.dias <= DIAS_POR_VENCER);
   const kpis = {
-    entidades: d.entidades.length,
-    publicas: d.entidades.filter((e) => e.tipo !== 'PRIVADA').length,
-    privadas: d.entidades.filter((e) => e.tipo === 'PRIVADA').length,
+    entidades: registradas.length,
+    publicas: registradas.filter((e) => e.tipo !== 'PRIVADA').length,
+    privadas: registradas.filter((e) => e.tipo === 'PRIVADA').length,
     conContratoVigente: new Set(vigentes.map((c) => c.entidadId)).size,
     contratosVigentes: vigentes.length,
     contratosPorCompletar: d.contratos.filter((c) => entidadDe.has(c.entidadId) && cajaDeContrato(c, hoy) === 'porCompletar').length,
@@ -212,7 +216,7 @@ export function armarDashboard(d: EntradaDashboard) {
   };
 
   // ---------------------------------------------------------------- datos por completar
-  const datosPorCompletar = d.entidades
+  const datosPorCompletar = registradas
     .map((e) => {
       const contratos = porEntidad.get(e.id) ?? [];
       const activo = contratoPendienteDe(contratos);
@@ -286,7 +290,7 @@ export function armarDashboard(d: EntradaDashboard) {
   // Por provincia: entidades (públicas y privadas), puestos de contratos activos y valor de los vigentes.
   const provincias = new Map<string, { entidades: number; publicas: number; privadas: number; puestos: number; valor: number }>();
   let sinProvincia = 0;
-  for (const e of d.entidades) {
+  for (const e of registradas) {
     if (!e.provincia) { sinProvincia++; continue; }
     const p = provincias.get(e.provincia) ?? { entidades: 0, publicas: 0, privadas: 0, puestos: 0, valor: 0 };
     p.entidades++;
@@ -305,7 +309,7 @@ export function armarDashboard(d: EntradaDashboard) {
   // ---------------------------------------------------------------- por sector y puestos por tipo de turno (2026-12-09)
   // Sector: entidades, contratos vigentes y su valor. Turnos: puestos y guardias que requieren, de contratos ACTIVOS (como el mapa).
   const sectores = new Map<string, { sector: string; entidades: number; contratosVigentes: number; valor: number }>();
-  for (const e of d.entidades) {
+  for (const e of registradas) {
     const nombre = e.sector?.trim() || 'Sin sector';
     const s = sectores.get(nombre) ?? { sector: nombre, entidades: 0, contratosVigentes: 0, valor: 0 };
     s.entidades++;

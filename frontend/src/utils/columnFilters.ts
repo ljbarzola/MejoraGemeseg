@@ -12,6 +12,7 @@
 import {
   ATAJOS_FECHA,
   diaEcuador,
+  etiquetaAtajo,
   fechaEnRango,
   hayFiltroFecha,
   type FiltroFechaValor,
@@ -239,7 +240,7 @@ const diaCorto = (iso: string, anio: string) => {
 /** Cómo se lee un filtro de fecha en un chip: «Este mes» si es un atajo, o «01/10–28/10». */
 export function textoFecha(f: FiltroFechaValor, anio: string = diaEcuador().slice(0, 4)): string {
   const atajo = ATAJOS_FECHA.find((a) => a.value === f.atajo);
-  if (atajo) return atajo.label;
+  if (atajo) return etiquetaAtajo(atajo.value);
   if (f.desde && f.hasta) return f.desde === f.hasta ? diaCorto(f.desde, anio) : `${diaCorto(f.desde, anio)}–${diaCorto(f.hasta, anio)}`;
   if (f.desde) return `desde ${diaCorto(f.desde, anio)}`;
   if (f.hasta) return `hasta ${diaCorto(f.hasta, anio)}`;
