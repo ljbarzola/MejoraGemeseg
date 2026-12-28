@@ -467,13 +467,14 @@ export class PadronService implements OnModuleInit {
 
   async editar(actor: ActorPadron, id: number, b: Record<string, unknown>) {
     try {
-      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; fechaIngreso: string | null; ultimoEntrenamiento: string | null; entrenamientoVence: string | null }[]>`
-        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso",
+      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; correo: string | null; fechaIngreso: string | null; ultimoEntrenamiento: string | null; entrenamientoVence: string | null }[]>`
+        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", "correo", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso",
                to_char("ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char("entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence"
           FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
       if (!actual) throw new NotFoundException('No se encontró a esa persona.');
       const nombre = 'nombre' in b ? validarNombre(b.nombre) : actual.nombre;
-      const correo = 'correo' in b ? validarCorreo(b.correo) : undefined;
+      // El formato se exige al cambiar el correo; uno viejo mal escrito ya guardado no impide corregir otros datos.
+      const correo = 'correo' in b ? (actual.correo && texto(b.correo, 120) === actual.correo ? actual.correo : validarCorreo(b.correo)) : undefined;
       let fechaIngreso: string | null | undefined = 'fechaIngreso' in b ? validarFecha(b.fechaIngreso) : undefined;
       // El rango (1950 a hoy) se exige al cambiar la fecha; una fecha vieja ya guardada no impide corregir otros datos.
       if (fechaIngreso && fechaIngreso !== actual.fechaIngreso) fechaIngreso = validarFechaIngreso(fechaIngreso);
