@@ -19,6 +19,7 @@ import ConfirmDialog from '../common/ConfirmDialog';
 import ChatMarkdown from './ChatMarkdown';
 import { useCompany } from '../../contexts/ThemeContext';
 import ChatEsperando from './ChatEsperando';
+import { Plus } from 'lucide-react';
 
 interface ChatDrawerProps {
   isOpen: boolean;
@@ -485,7 +486,7 @@ export default function ChatDrawer({ isOpen, onClose }: ChatDrawerProps) {
           <div className="chat-conversations">
             <div className="chat-conversations-header">
               <span className="chat-conversations-title">Conversaciones</span>
-              <button className="chat-new-conv-btn" onClick={handleNewConversation}>+ Nueva</button>
+              <button className="chat-new-conv-btn" onClick={handleNewConversation}><Plus size={14} aria-hidden="true" /> Nueva</button>
             </div>
             {conSugerencias && <div style={{ padding: '0 16px' }}>{sugerencias}</div>}
             {loadingConversations ? (

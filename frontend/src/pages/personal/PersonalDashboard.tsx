@@ -162,7 +162,7 @@ export default function PersonalDashboard() {
           perfil={perfil} valor={filtros} onChange={cambiarFiltros} conEstado={pestana === 'perfil'} conAnio={pestana === 'movimientos'}
           nota={pestana === 'perfil'
             ? 'Cifras de hoy. Cada número abre la lista de personas.'
-            : 'Cuenta los periodos laborales: un reingreso es una alta nueva. Filtra por la entidad y provincia actuales.'}
+            : 'Un reingreso es una alta nueva. Al filtrar por entidad, las salidas antiguas pueden faltar: no todas tienen su entidad guardada.'}
         />
       )}
       {(pestana === 'mes' || pestana === 'reparto') && (

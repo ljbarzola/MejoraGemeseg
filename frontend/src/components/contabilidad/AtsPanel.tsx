@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import AyudaTermino from './AyudaTermino';
 import SelectPropio from './SelectPropio';
 import { useNavigate } from 'react-router-dom';
@@ -53,7 +54,7 @@ async function mensajeDeBlob(e: any, porDefecto: string): Promise<string> {
 export default function AtsPanel() {
   const navigate = useNavigate();
   const meses = useMemo(ultimosMeses, []);
-  const [mes, setMes] = useState(mesActual());
+  const [mes, setMes] = useEstadoRecordado('mes', mesActual());
   // El ATS se presenta por RUC: se elige UNA empresa (la única marcada en el filtro de arriba o, si hay varias, la principal).
   const { emisores, ids, cargado } = useEmpresasContab();
   const [emisorId, setEmisorId] = useState<number | null>(null);

@@ -1,6 +1,7 @@
 // OCULTO por decisión de Leidy 2026-12-08: sin ruta ni menú (se cruza con el Directorio de Ventas y el CRM de Planificación y Campo).
 // El código se conserva intacto; «Definir cliente ideal» de abajo apuntaría hoy a Configuración → Cliente ideal.
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import { Sparkles, Target } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -31,6 +32,7 @@ import {
 } from '../../services/marketing.service';
 import type { MarketingProspecto, MarketingProspectosRespuesta } from '../../types/marketing';
 import '../../styles/marketing.css';
+import { usePuedeIr } from '../../hooks/usePuedeIr';
 
 const ESTADOS: Record<string, { texto: string; clase: string }> = {
   PROPUESTO: { texto: 'Por revisar', clase: 'pendiente' },
@@ -67,6 +69,7 @@ const plural = (n: number, uno: string, varios: string) => `${n} ${n === 1 ? uno
 const FORM_VACIO: ProspectoManual = { empresa: '', contacto: '', cargo: '', email: '', telefono: '', ciudad: '', segmento: '', nota: '' };
 
 export default function MarketingProspectosPage() {
+  const puedeIr = usePuedeIr();
   const navigate = useNavigate();
   const [datos, setDatos] = useState<MarketingProspectosRespuesta | null>(null);
   const [icpDefinido, setIcpDefinido] = useState(true);
@@ -80,7 +83,7 @@ export default function MarketingProspectosPage() {
   const [form, setForm] = useState<ProspectoManual | null>(null);
   const [errorForm, setErrorForm] = useState('');
   const [guardandoForm, setGuardandoForm] = useState(false);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
 
   const prospectos = useMemo(() => datos?.prospectos ?? [], [datos]);
   const segmentos = datos?.analisis?.segmentos ?? [];
@@ -98,7 +101,7 @@ export default function MarketingProspectosPage() {
     prospectosBuscados,
     [
       { key: 'empresa', etiqueta: 'Empresa', tipo: 'texto', getValue: (p) => `${p.empresa} ${p.contacto || ''}` },
-      { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADOS, getValues: (p) => ({ valor: p.estado, etiqueta: estadoDe(p.estado).texto }) },
+      { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADOS, etiquetasConocidas: Object.fromEntries(Object.entries(ESTADOS).map(([k, v]) => [k, v.texto])), getValues: (p) => ({ valor: p.estado, etiqueta: estadoDe(p.estado).texto }) },
       { key: 'segmento', etiqueta: 'Segmento', tipo: 'valores', getValues: (p) => ({ valor: p.segmento || '', etiqueta: p.segmento || 'Sin segmento' }) },
       { key: 'encaje', etiqueta: 'Encaje', tipo: 'numero', getValue: (p) => p.encaje, formato: (n) => `${n}%` },
       { key: 'motivo', etiqueta: 'Por qué encaja', tipo: 'texto', getValue: (p) => p.motivo || p.nota || '' },
@@ -400,12 +403,12 @@ export default function MarketingProspectosPage() {
                               disabled: p.estado !== 'DESCARTADO',
                               onClick: () => accion(() => recuperarProspecto(p.id), 'No se pudo recuperar el prospecto.'),
                             },
-                            {
+                            ...(puedeIr('/ventas/leads') ? [{
                               label: 'Ver en Posibles clientes',
                               hint: 'Abre la bandeja de Ventas.',
                               disabled: !p.leadId,
                               onClick: () => navigate('/ventas/leads'),
-                            },
+                            }] : []),
                           ]}
                         />
                       </td>

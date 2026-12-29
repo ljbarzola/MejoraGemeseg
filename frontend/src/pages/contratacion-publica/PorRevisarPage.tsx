@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Navigate } from 'react-router-dom';
 import { Search } from 'lucide-react';
 import {
@@ -55,7 +56,7 @@ export default function PorRevisarPage() {
   const [filas, setFilas] = useState<CPDocumentoBandeja[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [panel, setPanel] = useState<{ items: DocumentoRevisable[]; inicioId: number } | null>(null);
   // Lo que dijo el agente revisor de cada documento (etiqueta junto al nombre; es solo una sugerencia).
   const [notasIA, setNotasIA] = useState<Record<number, CPEstadoRevisionIA>>({});

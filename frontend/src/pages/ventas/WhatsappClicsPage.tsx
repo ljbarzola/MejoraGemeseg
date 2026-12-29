@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import { ArrowRight, MessageCircle } from 'lucide-react';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -76,7 +77,7 @@ export default function WhatsappClicsPage({ version, onEscribio }: { version: nu
   const { showToast } = useToast();
   const [clics, setClics] = useState<ClicWhatsapp[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [bandeja, setBandeja] = useState<Bandeja>('ESPERANDO');
 
   const cf = useColumnFilters<ClicWhatsapp>(clics, [

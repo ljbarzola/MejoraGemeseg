@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { getMovimientos } from '../../../services/inventario.service';
 import type { MovimientoInventario } from '../../../types/inventario';
 import { TIPO_MOVIMIENTO_LABEL } from '../../../types/inventario';
@@ -32,7 +33,7 @@ export default function MovimientosTab({ recarga }: { recarga: number }) {
   const [filas, setFilas] = useState<MovimientoInventario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
 
   useEffect(() => {
     setLoading(true);

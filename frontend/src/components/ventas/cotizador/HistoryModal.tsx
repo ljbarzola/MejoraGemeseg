@@ -35,7 +35,7 @@ const ANCHO: Record<string, number> = {
   cliente: 190,
   vendedor: 193,
   estado: 115,
-  total: 95,
+  total: 112,
   acciones: 64,
 };
 
@@ -63,6 +63,8 @@ interface Props {
   onDelete: (q: CotQuote) => Promise<void>;
   onShare: (q: CotQuote) => void;
   onCopy: (q: CotQuote) => void;
+  /** Con qué abre el buscador (p. ej. el nombre del cliente, al llegar desde su ficha). */
+  busquedaInicial?: string;
 }
 
 export default function HistoryModal({
@@ -76,8 +78,9 @@ export default function HistoryModal({
   onDelete,
   onShare,
   onCopy,
+  busquedaInicial = '',
 }: Props) {
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useState(busquedaInicial);
   const [aEliminar, setAEliminar] = useState<CotQuote | null>(null);
   const [errorLocal, setErrorLocal] = useState('');
 
@@ -108,7 +111,7 @@ export default function HistoryModal({
       getValues: (r) => ({ valor: r.q.status, etiqueta: COT_STATUS_LABEL[r.q.status] }),
     },
     { key: 'total', etiqueta: 'Total', tipo: 'numero', getValue: (r) => r.total, formato: money },
-  ]);
+  ], { recordar: false });
 
   const columnPrefs = useColumnPreferences('cotizador-historial', POR_DEFECTO);
   // Una columna oculta con filtro activo se muestra igual, para que se vea qué está filtrando.
@@ -142,7 +145,7 @@ export default function HistoryModal({
     }),
     [],
   );
-  const { filas, thProps, ordenDe } = useSortableTable(filtradas, campos, 'creada', 'desc');
+  const { filas, thProps, ordenDe } = useSortableTable(filtradas, campos, 'creada', 'desc', { recordar: false });
 
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => {

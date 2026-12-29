@@ -25,14 +25,15 @@ const PESTANAS = [
  * vivía en la Configuración de Contratación Pública (2026-10-30); con el módulo propio se separó.
  */
 export default function ConfiguracionOperacionesPage() {
-  const { canWrite } = usePerm();
+  const { canView, canWrite } = usePerm();
   const puedeEditar = canWrite('OPERACIONES');
   const [params, setParams] = useSearchParams();
   const pedida = params.get('pestana');
   const pestana: Pestana = PESTANAS.some((p) => p.key === pedida) ? (pedida as Pestana) : 'codigos';
 
   // Enlace viejo: la plantilla del informe mensual es de Contratación Pública (se movió allá el 2026-11-25).
-  if (pedida === 'informe') return <Navigate to="/contratacion-publica/configuracion?pestana=informe" replace />;
+  // Solo a quien tiene Contratación Pública; los demás se quedan en la configuración de Operaciones.
+  if (pedida === 'informe' && canView('CONTRATACION_PUBLICA')) return <Navigate to="/contratacion-publica/configuracion?pestana=informe" replace />;
   // Enlace viejo: la configuración de los viajes se movió al menú Custodias (conserva la sub-pestaña).
   if (pedida === 'custodias') {
     const sub = params.get('sub');

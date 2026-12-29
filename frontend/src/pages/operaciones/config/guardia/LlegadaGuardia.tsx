@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../../hooks/useEstadoRecordado';
 import { MapPin, Pencil, Trash2, Power } from 'lucide-react';
 import {
   activarControlPuesto,
@@ -28,7 +29,7 @@ export default function LlegadaGuardia({ puedeEscribir }: { puedeEscribir: boole
   const [okTol, setOkTol] = useState('');
   const [puestos, setPuestos] = useState<PuestoConUbicacion[] | null>(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [editando, setEditando] = useState<PuestoConUbicacion | null>(null);
   const [quitando, setQuitando] = useState<PuestoConUbicacion | null>(null);
 

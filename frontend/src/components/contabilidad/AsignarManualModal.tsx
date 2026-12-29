@@ -38,7 +38,7 @@ export default function AsignarManualModal({ mov, onClose, onHecho }: { mov: Mov
     { key: 'detalle', etiqueta: 'Detalle', tipo: 'texto', getValue: (c) => `${c.etiqueta} ${c.referencia}` },
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (c) => c.fecha.slice(0, 10) },
     { key: 'monto', etiqueta: 'Monto', tipo: 'numero', getValue: (c) => c.monto, formato: (n) => dinero(n) },
-  ]);
+  ], { recordar: false });
 
   // Lo elegido puede haber quedado fuera de la lista tras una búsqueda: se recuerda por clave con su monto.
   const [montos, setMontos] = useState<Record<string, { monto: number; tipo: CandidatoPareja['tipo']; ids: number[] }>>({});

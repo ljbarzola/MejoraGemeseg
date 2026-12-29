@@ -131,6 +131,9 @@ model User {
   activeAgentId                      Int?
   companyId                          Int?
   locationId                         Int?
+  /// Usuario eliminado que tenía historial (2026-12-29): sin acceso, oculto de las listas y con el correo liberado.
+  /// Se crea al arrancar (src/prisma/user-eliminado.schema.ts); los deploys no corren migraciones.
+  eliminadoEn                        DateTime?
   aiLogs                             AiLog[]
   conversations                      Conversation[]
   createdProjects                    Project[]

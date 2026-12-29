@@ -1,5 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
+import { usePerm } from '../../../contexts/PermissionsContext';
 import { ArrowLeft, Plus, Trash2, Download } from 'lucide-react';
 import {
   getInformesByContrato,
@@ -17,6 +18,9 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 
 export default function InformesList() {
   const navigate = useNavigate();
+  const { canView } = usePerm();
+  // Quien no entra a Operaciones ve los mismos contratos desde Contratación Pública (nunca un enlace a un módulo sin permiso).
+  const baseContratos = canView('OPERACIONES') ? '/operaciones/contratos' : '/contratacion-publica/contratos';
   const [searchParams] = useSearchParams();
   const contratoId = Number(searchParams.get('contratoId'));
 
@@ -68,7 +72,7 @@ export default function InformesList() {
   return (
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-        <button className="cacao-back-btn" onClick={() => navigate(`/operaciones/contratos/${contratoId}`)} style={{ alignSelf: 'flex-start' }}>
+        <button className="cacao-back-btn" onClick={() => navigate(`${baseContratos}/${contratoId}`)} style={{ alignSelf: 'flex-start' }}>
           <ArrowLeft size={16} strokeWidth={2.4} /> Volver al contrato
         </button>
         <div className="page-title-row">

@@ -8,6 +8,7 @@ import { mensajeDeError } from '../custodias/ClienteSelect';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useToast } from '../../contexts/ToastContext';
 import { getDatosPendientes, marcarDatoPendiente, type AreaPendiente, type DatoPendiente } from '../../services/datos-pendientes.service';
+import { usePuedeIr } from '../../hooks/usePuedeIr';
 
 /**
  * Aviso de datos pendientes del área (2026-12-16): cosas que SOLO puede completar el área (Operaciones: el puesto de una persona;
@@ -115,6 +116,7 @@ export function inicialDesdeDatos(d: DatoPendiente): InicialPersona {
 const botonEnlace = { background: 'none', border: 'none', padding: 0, color: '#9c4221', fontWeight: 700, cursor: 'pointer', textDecoration: 'underline', fontSize: 'inherit' } as const;
 
 export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) {
+  const puedeIr = usePuedeIr();
   const navigate = useNavigate();
   const { canWrite } = usePerm();
   const { showToast } = useToast();
@@ -179,7 +181,9 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
   if (items.length === 0) return null;
 
   const acciones = (d: DatoPendiente) => {
-    const hayAcceso = !!d.destino || !!d.personaId || !!d.cedula;
+    // Si el aviso apunta a un módulo que no puede ver, se trata como si no tuviera destino.
+    const destino = d.destino && puedeIr(d.destino) ? d.destino : null;
+    const hayAcceso = !!destino || !!d.personaId || !!d.cedula;
     return (
       <>
         {hayAcceso && (
@@ -187,10 +191,10 @@ export default function AvisoDatosPendientes({ area }: { area: AreaPendiente }) 
             type="button"
             style={botonEnlace}
             onClick={() => {
-              if (d.destino) { setLista(false); navigate(d.destino); } else setFicha(d);
+              if (destino) { setLista(false); navigate(destino); } else setFicha(d);
             }}
           >
-            {d.destino ? (ES_CONTRATO(d.tipo) ? 'Abrir contrato →' : 'Abrir →') : d.personaId ? 'Abrir ficha →' : 'Dar de alta →'}
+            {destino ? (ES_CONTRATO(d.tipo) ? 'Abrir contrato →' : 'Abrir →') : d.personaId ? 'Abrir ficha →' : 'Dar de alta →'}
           </button>
         )}
         {puedeEscribir && (

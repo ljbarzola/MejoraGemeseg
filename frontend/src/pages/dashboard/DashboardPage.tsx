@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useLocation, useSearchParams } from 'react-router-dom';
 import { getUser } from '../../services/auth.service';
 import { getMyTasks, updateTask } from '../../services/task.service';
@@ -128,7 +129,7 @@ export default function DashboardPage() {
 
   const [tasks, setTasks] = useState<Task[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   // Si la persona salió con el formulario abierto (p. ej. al Perfil a configurar sus avisos), al volver se reabre con su borrador.
   const [showCreateTask, setShowCreateTask] = useState(() => formularioEstabaAbierto());
   const [tareaAbierta, setTareaAbierta] = useState<number | null>(null);

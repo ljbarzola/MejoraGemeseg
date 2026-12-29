@@ -7,7 +7,7 @@
  *  - DocTipo: catálogo reutilizable por empresa; cualquiera que pida documentos puede crear un tipo.
  *  - DocDocumento: un documento vivo (tipo + a qué aplica: empresa, provincia, entidad o arma).
  *  - DocVersion: una fila por archivo, enlace o nota entregados. La vigente es la `esActual`; las demás son «Versiones anteriores».
- *  - DocConfig: el umbral de puestos de «Por provincia».
+ *  - DocConfig: el límite de puestos antiguo de «Por provincia»; desde 2026-12-29 es un dato de cada tipo (`desdePuestos`).
  */
 export const DOCUMENTOS_DDL: string[] = [
   `CREATE TABLE IF NOT EXISTS "DocTipo" (
@@ -91,4 +91,22 @@ export const DOCUMENTOS_DDL: string[] = [
   )`,
   // «Renovar desde» propio del documento (2026-12-18, Nuevo unificado): si está vacío se usa el del tipo (días antes de vencer).
   'ALTER TABLE "DocDocumento" ADD COLUMN IF NOT EXISTS "renovarDesde" DATE',
+  // «Se exige desde N puestos» (2026-12-29): vacío = siempre. El relleno corre una sola vez, al crear la columna (así lo
+  // que después se deje vacío no se vuelve a pisar): la sucursal hereda el límite que la empresa tenía (10 si no lo cambió).
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'DocTipo' AND column_name = 'desdePuestos') THEN
+      ALTER TABLE "DocTipo" ADD COLUMN "desdePuestos" INTEGER;
+      UPDATE "DocTipo" t SET "desdePuestos" = COALESCE((SELECT c."umbralPuestos" FROM "DocConfig" c WHERE c."companyId" = t."companyId"), 10)
+      WHERE t."codigo" = 'SUCURSAL';
+    END IF;
+  END $$`,
+  // «También cubre a» (2026-12-29): tener vigente este tipo de provincia evita que falte el otro. Igual que arriba, el valor
+  // por defecto (la sucursal cubre a la agencia) se pone una sola vez, al crear la columna.
+  `DO $$ BEGIN
+    IF NOT EXISTS (SELECT 1 FROM information_schema.columns WHERE table_schema = current_schema() AND table_name = 'DocTipo' AND column_name = 'cubreATipoId') THEN
+      ALTER TABLE "DocTipo" ADD COLUMN "cubreATipoId" INTEGER;
+      UPDATE "DocTipo" s SET "cubreATipoId" = a."id" FROM "DocTipo" a
+      WHERE s."codigo" = 'SUCURSAL' AND a."codigo" = 'AGENCIA' AND a."companyId" = s."companyId";
+    END IF;
+  END $$`,
 ];

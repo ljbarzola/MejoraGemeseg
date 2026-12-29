@@ -8,6 +8,7 @@ import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { usePerm } from '../../contexts/PermissionsContext';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import type { ColumnaFiltro } from '../../utils/columnFilters';
 import { exportarExcel, type CeldaExcel, type TipoColumnaExcel } from './exportarExcel';
@@ -177,7 +178,10 @@ export function useTablaCacao<T>({
   idFila,
   estiloFila,
   pie,
+  recordar = true,
 }: {
+  /** `false` en tablas dentro de una ventana: no se recuerdan búsqueda, filtros ni orden. */
+  recordar?: boolean;
   /** Nombre único de la tabla: guarda por persona qué columnas ve (`columnas:cacao-<clave>`). */
   clave: string;
   filas: T[];
@@ -230,7 +234,7 @@ export function useTablaCacao<T>({
   );
 
   // ─── Búsqueda: texto en cualquier columna (visible o no) cuyo valor sea texto o número ───
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado(`busqueda:cacao-${clave}`, '', { recordar });
   const consulta = normalizar(busqueda.trim());
   const todas = useMemo(() => [principal, ...columnas], [principal, columnas]);
   const filasBuscadas = useMemo(() => {
@@ -248,6 +252,7 @@ export function useTablaCacao<T>({
   const cf = useColumnFilters<T>(
     filasBuscadas,
     todas.filter((c) => c.filtro).map((c) => ({ key: c.key, etiqueta: c.label, ...c.filtro! }) as ColumnaFiltro<T>),
+    { clave: `cacao-${clave}`, recordar },
   );
 
   const campos: Record<string, (f: T) => string | number | null | undefined> = {};
@@ -259,6 +264,7 @@ export function useTablaCacao<T>({
     campos,
     ordenInicial,
     direccionInicial,
+    { clave: `cacao-${clave}`, recordar },
   );
 
   // ─── Exportar a Excel: lo que se ve (columnas elegidas, filtro y orden actuales) ───

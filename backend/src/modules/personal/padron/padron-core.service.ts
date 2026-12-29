@@ -1,3 +1,4 @@
+import { PeriodoEnPuesto, PuestoSalida, puestosAlSalir, sinRepetir } from './padron-puestos-salida.util';
 import { BadRequestException, ConflictException, Injectable, InternalServerErrorException, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { AREAS_ORG, AreaOrg, CARGOS_BASE, MOTIVOS_BASE, cuentaEntrenamientoPorDefecto, hoyEcuadorDia } from './padron.util';
@@ -259,6 +260,8 @@ export class PadronCoreService {
       }
       const notas = txt(b.notas, 250);
       const texto = notas ? `${motivo.nombre}: ${notas}` : motivo.nombre;
+      // Se lee ANTES de cambiar nada: es el puesto que tenía al salir (rotación por entidad).
+      const puestos = JSON.stringify(await this.puestosAlRegistrarSalida(companyId, persona, fecha));
       await this.prisma.$transaction(async (tx) => {
         await tx.$executeRaw`
           UPDATE "OpGuardia" SET "activo" = false, "fechaSalida" = ${fecha}::date, "bajaEn" = (${fecha}::date + time '12:00') AT TIME ZONE 'America/Guayaquil',
@@ -266,13 +269,14 @@ export class PadronCoreService {
            WHERE "id" = ${personaId} AND "companyId" = ${companyId}`;
         // Cierra el periodo laboral abierto con esta salida (si la persona aún no tenía periodos, crea el suyo ya cerrado).
         const cerrados = await tx.$executeRaw`
-          UPDATE "PersonaPeriodoLaboral" SET "fechaSalida" = ${fecha}::date, "motivoSalidaId" = ${motivoId}, "notas" = ${notas || null}
+          UPDATE "PersonaPeriodoLaboral" SET "fechaSalida" = ${fecha}::date, "motivoSalidaId" = ${motivoId}, "notas" = ${notas || null},
+                 "puestosSalida" = ${puestos}::jsonb
            WHERE "id" = (SELECT "id" FROM "PersonaPeriodoLaboral" WHERE "personaId" = ${personaId} AND "companyId" = ${companyId} AND "fechaSalida" IS NULL
                           ORDER BY "fechaIngreso" DESC NULLS LAST, "id" DESC LIMIT 1)`;
         if (!cerrados) {
           await tx.$executeRaw`
-            INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "fechaSalida", "motivoSalidaId", "cargo", "notas")
-            SELECT "companyId", "id", "fechaIngreso", ${fecha}::date, ${motivoId}, "cargo", ${notas || null} FROM "OpGuardia" WHERE "id" = ${personaId}`;
+            INSERT INTO "PersonaPeriodoLaboral" ("companyId", "personaId", "fechaIngreso", "fechaSalida", "motivoSalidaId", "cargo", "notas", "puestosSalida")
+            SELECT "companyId", "id", "fechaIngreso", ${fecha}::date, ${motivoId}, "cargo", ${notas || null}, ${puestos}::jsonb FROM "OpGuardia" WHERE "id" = ${personaId}`;
         }
       });
       const claveApp = persona.cedula;
@@ -283,6 +287,41 @@ export class PadronCoreService {
       return { ok: true, persona: { id: persona.id, nombre: persona.nombre, cedula: persona.cedula, claveRrhh: persona.claveRrhh }, motivo: motivo.nombre, fecha };
     } catch (err) {
       return this.falla(err, 'registrar la salida');
+    }
+  }
+
+  /**
+   * Entidad y puesto que tenía al salir: el historial de puestos; si no alcanza, sus puestos actuales y, por último, su asignación
+   * de RRHH. Si no se puede leer, la salida se registra igual (queda sin entidad).
+   */
+  private async puestosAlRegistrarSalida(
+    companyId: number, persona: { id: number; cedula: string | null; claveRrhh: string | null }, fecha: string,
+  ): Promise<PuestoSalida[]> {
+    try {
+      const claves = [...new Set([persona.claveRrhh, persona.cedula].filter((c): c is string => !!c))];
+      const historial = await this.prisma.$queryRaw<PeriodoEnPuesto[]>`
+        SELECT "entidad", "contrato", "puesto", to_char("desde", 'YYYY-MM-DD') AS "desde", to_char("hasta", 'YYYY-MM-DD') AS "hasta"
+          FROM "PersonaPuestoHistorial"
+         WHERE "companyId" = ${companyId} AND ("opGuardiaId" = ${persona.id} OR "clave" = ANY(${claves}::text[]))`;
+      const delHistorial = puestosAlSalir(historial, fecha);
+      if (delHistorial.length) return delHistorial;
+      const actuales = await this.prisma.$queryRaw<PuestoSalida[]>`
+        SELECT e."nombre" AS "entidad", ct."numero" AS "contrato", ps."nombre" AS "puesto"
+          FROM "CPPuestoGuardia" pg
+          JOIN "CPPuestoServicio" ps ON ps."id" = pg."puestoId"
+          JOIN "CPContrato" ct ON ct."id" = ps."contratoId"
+          JOIN "CPEntidadPublica" e ON e."id" = ct."entidadId"
+         WHERE ps."companyId" = ${companyId} AND ct."estado" = 'ACTIVO' AND pg."cedula" = ANY(${claves}::text[])`;
+      if (actuales.length) return sinRepetir(actuales);
+      const asignadas = await this.prisma.$queryRaw<PeriodoEnPuesto[]>`
+        SELECT e."nombre" AS "entidad", '' AS "contrato", '' AS "puesto",
+               to_char(a."fechaInicio", 'YYYY-MM-DD') AS "desde", to_char(a."fechaFin", 'YYYY-MM-DD') AS "hasta"
+          FROM "AsignacionGuardia" a JOIN "Entidad" e ON e."id" = a."entidadId"
+         WHERE a."companyId" = ${companyId} AND a."cedula" = ANY(${claves}::text[]) AND a."fechaFin" IS NULL`;
+      return sinRepetir(asignadas);
+    } catch (err) {
+      this.logger.warn(`puesto al registrar la salida: ${(err as Error).message}`);
+      return [];
     }
   }
 

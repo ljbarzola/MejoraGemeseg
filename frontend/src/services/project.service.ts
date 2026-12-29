@@ -1,6 +1,23 @@
 import { api } from './auth.service';
 import type { PaginatedProjects } from '../types/project';
 
+/** Cifras de la cabecera de «Proyectos»: mismos proyectos que ve la lista (GET /projects/stats). */
+export interface ResumenProyectosData {
+  totalProjects: number;
+  byStatus: { status: string; count: number }[];
+  tasks: {
+    total: number;
+    completed: number;
+    completionRate: number;
+    byStatus: { status: string; count: number }[];
+  };
+}
+
+export async function getResumenProyectos(): Promise<ResumenProyectosData> {
+  const res = await api.get('/projects/stats');
+  return res.data;
+}
+
 export async function createProject(data: {
   name: string;
   description?: string;

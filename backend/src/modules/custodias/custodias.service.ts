@@ -819,8 +819,8 @@ export class CustodiasService {
       por_mes: porMes,
       por_cliente: [...clientes.entries()]
         .map(([cliente, n]) => ({ cliente, viajes: n }))
-        .sort((a, b) => b.viajes - a.viajes)
-        .slice(0, 6),
+        // Todos: la pantalla muestra los 6 primeros y deja ver el resto.
+        .sort((a, b) => b.viajes - a.viajes),
       por_persona: [...personas.values()].sort((a, b) => b.viajes - a.viajes).slice(0, 6),
     };
   }

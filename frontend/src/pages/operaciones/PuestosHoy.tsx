@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import {
   BookOpen, Camera, CalendarClock, CalendarDays, CalendarOff, CircleCheck, Clock, Hourglass, MapPin, RefreshCw,
   Minus, ShieldAlert, Siren, Undo2, UserCheck, UserX, Users, ClipboardList, type LucideIcon,
 } from 'lucide-react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { getPuestosHoy } from '../../services/bitacoras.service';
 import { getGuardiaHoy } from '../../services/guardiaOficina.service';
 import type { GuardiaEnPuestoHoy, PuestoAppHoy } from '../../types/guardia';
@@ -186,7 +187,7 @@ function QuienEsta({ f, esHoy, onRegistrar, onBuscar }: { f: FilaPuesto; esHoy: 
       {p.cobertura === 'SIN_HORARIO' ? (
         <span className="ph-sin-dato">No hay horario que cubra {esHoy ? 'hoy' : 'este día'}</span>
       ) : p.trabajando.length === 0 ? (
-        <span className="ph-sin-dato ph-sin-dato--rojo">Nadie programado</span>
+        <span className="ph-sin-dato ph-sin-dato--rojo">Nadie programado{p.horarioEstado && p.horarioEstado !== 'APROBADO' ? ' · el horario está sin aprobar' : ''}</span>
       ) : (
         <div className="ph-guardias">
           {p.trabajando.map((g) => {
@@ -366,7 +367,9 @@ export default function PuestosHoy() {
   const nColsHoy = 2 + prefsHoy.visible.filter((k) => columnasHoy.some((c) => c.key === k)).length;
   const tablaRef = useResizableColumns('op-hoy-v1');
   const [datos, setDatos] = useState<PuestosDelDia | null>(null);
-  const [fecha, setFecha] = useState(() => hoyEcuador());
+  // El día elegido vive en la dirección (?dia=): al ir a Horarios o al contrato y volver, sigue puesto.
+  const [params, setParams] = useSearchParams();
+  const [fecha, setFecha] = useState(() => { const d = params.get('dia'); return d && /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : hoyEcuador(); });
   // Públicos, privados o todos. Se filtra aquí con lo que ya llegó: las cifras de arriba se recalculan con lo que se ve.
   // El mismo «Tipo» de CP y Operaciones: se recuerda en la cuenta de cada persona.
   const [tipo, setTipo] = useTipoEntidad();
@@ -379,8 +382,14 @@ export default function PuestosHoy() {
   // Puestos que usan la app del guardia: llegada/salida, última novedad y rondas. Si falla, la tabla sigue sin esa parte.
   const [app, setApp] = useState<Map<number, PuestoAppHoy>>(new Map());
   const [bitacoraDe, setBitacoraDe] = useState<PuestoDelDia | null>(null);
-  const [chip, setChip] = useState<ChipClave>('todos');
-  const [buscar, setBuscar] = useState('');
+  // La casilla se recuerda al volver; un enlace «?ver=bitacoras» la abre ya elegida.
+  const [chip, setChip] = useEstadoRecordado<ChipClave>('chip', () => CHIPS.find((c) => c.clave === params.get('ver'))?.clave ?? 'todos');
+  useEffect(() => {
+    const next = new URLSearchParams(params);
+    if (fecha === hoyEcuador()) next.delete('dia'); else next.set('dia', fecha);
+    if (next.toString() !== params.toString()) setParams(next, { replace: true });
+  }, [fecha, params, setParams]);
+  const [buscar, setBuscar] = useEstadoRecordado('buscar', '');
   // Panel lateral de libres: sin `falta` solo consulta («Libres hoy»); con `falta` busca reemplazo y deja asignar la cobertura.
   const [panelLibres, setPanelLibres] = useState<{ falta?: FaltaParaReemplazo } | null>(null);
   const [nLibres, setNLibres] = useState<number | null>(null);
@@ -737,6 +746,10 @@ export default function PuestosHoy() {
                         {ver('estado') && (
                           <td className={`ph-estado-td ph-fila--${estado.tono}`}>
                             <Insignia tono={estado.tono} Icon={estado.Icon} texto={estado.texto} grande />
+                            {/* Qué días faltan se ve en la fila, no solo dentro del globo de «Novedad». */}
+                            {p.bitacorasSinSubir.length > 0 && (estado.clave === 'bitacoras' || chip === 'bitacoras') && (
+                              <div className="ph-puesto-sub">Sin subir: {diasFaltantes(p.bitacorasSinSubir)}</div>
+                            )}
                           </td>
                         )}
                         <td className={ver('estado') ? undefined : `ph-estado-td ph-fila--${estado.tono}`}>

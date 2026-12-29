@@ -28,6 +28,7 @@ import {
   normalizarPropuesta,
   semanaEcuador,
 } from './mejora-continua.util';
+import { urlFrontend } from '../../../common/utils/frontend-url.util';
 
 export const NOMBRE_AGENTE_MEJORA = 'Agente de Mejora Continua';
 export const SCOPE_MEJORA = 'MEJORA_CONTINUA';
@@ -718,7 +719,7 @@ export class MejoraContinuaService implements OnModuleInit {
       .split(',')
       .map((d) => d.trim())
       .filter(Boolean);
-    const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    const base = urlFrontend();
     for (const to of destinos) {
       try {
         await this.mail.sendMail({

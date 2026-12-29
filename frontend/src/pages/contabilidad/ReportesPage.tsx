@@ -2,6 +2,7 @@ import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import './gastos.css';
 import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { BarChart3, Download, FileCode2, FileMinus, Hourglass, Percent, ScrollText, UserRound } from 'lucide-react';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
@@ -133,7 +134,7 @@ function Descargar({ titulo, tablas, tipo, params, nombre }: {
 
 // ───────────── Ventas ─────────────
 function VentasTab() {
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', PERIODO_INICIAL);
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
   const { datos, error } = useCarga<ReporteVentas | null>(
     () => (valido ? getReporteVentas({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve(null)),
@@ -142,7 +143,7 @@ function VentasTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
+        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['quincena', 'mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de las facturas y de las notas de crédito" />
         <Descargar titulo="Ventas" tipo="ventas" params={{ desde: periodo.desde, hasta: periodo.hasta }} nombre={`ventas_${periodo.desde}_${periodo.hasta}`}
           tablas={[
             tablaExportar('Por mes', datos?.meses ?? [], [
@@ -320,7 +321,7 @@ function EstadoCuentaTab() {
 
 // ───────────── Notas de crédito ─────────────
 function NotasTab() {
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo2', PERIODO_INICIAL);
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
   const { datos, error, setError } = useCarga<NotaCreditoFila[]>(
     () => (valido ? getNotasCredito({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve([])),
@@ -336,7 +337,7 @@ function NotasTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha propio label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <FiltroFecha propio label="Fecha" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['quincena', 'mes', 'mes_pasado', '90', 'anio']} />
         <Descargar titulo="Notas de crédito" tipo="notas-credito" params={{ desde: periodo.desde, hasta: periodo.hasta }} nombre={`notas_credito_${periodo.desde}_${periodo.hasta}`}
           tablas={[tablaExportar('Notas de crédito', datos ?? [], [
             ['Fecha', (n) => textoDia(n.fecha)], ['Número', (n) => n.numero], ['Empresa', (n) => empresaCorta(n.emisorNombre)], ['Cliente', (n) => n.clienteNombre],
@@ -371,7 +372,7 @@ function NotasTab() {
 
 // ───────────── Retenciones ─────────────
 function RetencionesTab() {
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo3', PERIODO_INICIAL);
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
   const { datos, error } = useCarga<RetencionFila[]>(
     () => (valido ? getRetenciones({ desde: periodo.desde, hasta: periodo.hasta }) : Promise.resolve([])),
@@ -383,7 +384,7 @@ function RetencionesTab() {
   return (
     <div className="dash-pila">
       <div className="dash-barra">
-        <FiltroFecha propio label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} />
+        <FiltroFecha propio label="Fecha del comprobante" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['quincena', 'mes', 'mes_pasado', '90', 'anio']} />
         <Descargar titulo="Retenciones recibidas" tipo="retenciones" params={{ desde: periodo.desde, hasta: periodo.hasta }} nombre={`retenciones_${periodo.desde}_${periodo.hasta}`}
           tablas={[tablaExportar('Retenciones', datos ?? [], [
             ['Fecha', (r) => textoDia(r.fecha)], ['Comprobante', (r) => r.numeroComprobante], ['Empresa', (r) => empresaCorta(r.emisorNombre)],
@@ -423,7 +424,7 @@ function RetencionesTab() {
 // ───────────── Anexo SRI ─────────────
 function AnexoTab() {
   const meses = useMemo(ultimosMeses, []);
-  const [mes, setMes] = useState(mesActual());
+  const [mes, setMes] = useEstadoRecordado('mes', mesActual());
   const { datos, error } = useCarga<AnexoMensual>(() => getAnexoMensual(mes), [mes]);
   const x = datos?.resumen;
   const fila = (etiqueta: string, valor: number, fuerte = false) => (

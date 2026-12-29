@@ -52,8 +52,8 @@ export default function CamionetaTab({ puedeEditar, onAviso }: { puedeEditar: bo
     { key: 'supervisor', etiqueta: 'Supervisor', tipo: 'valores', getValues: (r) => ({ valor: r.supervisorNombre, etiqueta: r.supervisorNombre }) },
     { key: 'vehiculo', etiqueta: 'Vehículo', tipo: 'valores', vacio: 'Sin dato', getValues: (r) => (r.vehiculo ? { valor: r.vehiculo, etiqueta: r.vehiculo } : null) },
     { key: 'km', etiqueta: 'Km recorridos', tipo: 'numero', getValue: (r) => r.kmRecorridos ?? 0 },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ABIERTO', 'CERRADO'], getValues: (r) => ({ valor: r.abierto ? 'ABIERTO' : 'CERRADO', etiqueta: r.abierto ? 'En ruta' : 'Terminado' }) },
-    { key: 'indebido', etiqueta: 'Uso indebido', tipo: 'valores', orden: ['SI', 'NO'], getValues: (r) => ({ valor: r.usoIndebido ? 'SI' : 'NO', etiqueta: r.usoIndebido ? 'Marcado' : 'Sin marca' }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ABIERTO', 'CERRADO'], etiquetasConocidas: { ABIERTO: 'En ruta', CERRADO: 'Terminado' }, getValues: (r) => ({ valor: r.abierto ? 'ABIERTO' : 'CERRADO', etiqueta: r.abierto ? 'En ruta' : 'Terminado' }) },
+    { key: 'indebido', etiqueta: 'Uso indebido', tipo: 'valores', orden: ['SI', 'NO'], etiquetasConocidas: { SI: 'Marcado', NO: 'Sin marca' }, getValues: (r) => ({ valor: r.usoIndebido ? 'SI' : 'NO', etiqueta: r.usoIndebido ? 'Marcado' : 'Sin marca' }) },
   ]);
 
   return (

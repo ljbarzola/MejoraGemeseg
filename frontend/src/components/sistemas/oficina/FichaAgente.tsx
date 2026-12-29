@@ -1,6 +1,8 @@
 import { Link } from 'react-router-dom';
+import EnlaceModulo from '../../common/EnlaceModulo';
 import type { AgenteOficina } from '../../../types/agent';
 import { ESTADOS } from './Personita';
+import { usePuedeIr } from '../../../hooks/usePuedeIr';
 
 const numero = (n: number) => n.toLocaleString('es-EC');
 
@@ -31,6 +33,7 @@ const duracion = (ms: number | null) => (ms === null ? '—' : ms < 1000 ? `${ms
  * las cifras de uso y el costo estimado. El enlace al historial solo viene si la persona puede ver contenido.
  */
 export default function FichaAgente({ agente }: { agente: AgenteOficina | null }) {
+  const puedeIr = usePuedeIr();
   if (!agente) {
     return (
       <aside className="of-ficha" aria-live="polite">
@@ -92,11 +95,11 @@ export default function FichaAgente({ agente }: { agente: AgenteOficina | null }
         <div className="of-ficha-espera">
           <p className="of-ficha-sub" style={{ margin: 0 }}>Te espera</p>
           <p style={{ margin: '4px 0 6px' }}>{agente.esperando.texto}</p>
-          <Link to={agente.esperando.enlace} className="enlace-tabla">Abrir</Link>
+          <EnlaceModulo to={agente.esperando.enlace} className="enlace-tabla">Abrir</EnlaceModulo>
         </div>
       )}
 
-      {agente.enlaceDetalle && (
+      {agente.enlaceDetalle && puedeIr(agente.enlaceDetalle) && (
         <div className="of-ficha-pie">
           <Link to={agente.enlaceDetalle} className="btn-secondary of-ficha-enlace">Ver historial</Link>
         </div>

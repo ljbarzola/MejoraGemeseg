@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import SelectPropio from './SelectPropio';
 import { Link } from 'react-router-dom';
 import { BellRing } from 'lucide-react';
@@ -54,7 +55,7 @@ export function PorCobrarTab({ puedeEscribir, version, onCambio }: { puedeEscrib
   const [ventana, setVentana] = useState(15);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [elegidas, setElegidas] = useState<Set<number>>(new Set());
   const [enviando, setEnviando] = useState<FacturaPorCobrar[] | null>(null);
   // Todo lo que se debe hoy, venza cuando venza: es la MISMA cifra «Por cobrar» del Dashboard (esta lista solo trae lo vencido o próximo a vencer).
@@ -353,7 +354,7 @@ export function RecordatoriosEnviadosTab({ version }: { version: number }) {
   const [filas, setFilas] = useState<RecordatorioHistorial[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda2', '');
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   useEffect(() => {

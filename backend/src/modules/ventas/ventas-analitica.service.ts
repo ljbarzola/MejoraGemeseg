@@ -782,20 +782,21 @@ export class VentasAnaliticaService {
     });
     const nombreUsuario = new Map(usuarios.map((u) => [u.id, u.fullName]));
 
-    type Grupo = { ganadas: number; perdidas: number };
-    const agrupar = (clavesDe: (o: (typeof cerradas)[number]) => string[]) => {
-      const m = new Map<string, Grupo>();
+    // Cada grupo lleva su identificador (`id`), con el que la pantalla abre esas mismas oportunidades. `id` null = sin dato.
+    type Clave = { id: string | null; nombre: string };
+    type Grupo = Clave & { ganadas: number; perdidas: number };
+    const agrupar = (clavesDe: (o: (typeof cerradas)[number]) => Clave[]) => {
+      const m = new Map<string | null, Grupo>();
       for (const o of cerradas) {
         for (const k of clavesDe(o)) {
-          const g = m.get(k) ?? { ganadas: 0, perdidas: 0 };
+          const g = m.get(k.id) ?? { ...k, ganadas: 0, perdidas: 0 };
           if (o.outcome === 'GANADA') g.ganadas++;
           else g.perdidas++;
-          m.set(k, g);
+          m.set(k.id, g);
         }
       }
-      return [...m.entries()]
-        .map(([nombre, g]) => ({
-          nombre,
+      return [...m.values()]
+        .map((g) => ({
           ...g,
           n: g.ganadas + g.perdidas,
           tasa: Math.round((g.ganadas / (g.ganadas + g.perdidas)) * 1000) / 10,
@@ -805,18 +806,24 @@ export class VentasAnaliticaService {
         .slice(0, 10);
     };
 
+    const persona = (id: number | null, sinDato: string): Clave => ({
+      id: id === null ? null : String(id),
+      nombre: id === null ? sinDato : (nombreUsuario.get(id) ?? sinDato),
+    });
     const privilegiado = a.role === 'ADMIN' || a.role === 'MANAGER';
     return {
       periodo: { desde: r.desdeStr, hasta: r.hastaStr },
       cerradas: cerradas.length,
-      porFuente: agrupar((o) => [o.source || 'Sin fuente']),
-      porServicio: agrupar((o) => (o.services.length ? o.services.map((s) => s.service.name) : ['Sin servicio'])),
+      porFuente: agrupar((o) => [{ id: o.source || null, nombre: o.source || 'Sin fuente' }]),
+      porServicio: agrupar((o) =>
+        o.services.length
+          ? o.services.map((s) => ({ id: String(s.serviceId), nombre: s.service.name }))
+          : [{ id: null, nombre: 'Sin servicio' }],
+      ),
       // Ver a todos los vendedores y referidores es solo para ADMIN/MANAGER.
-      porResponsable: privilegiado
-        ? agrupar((o) => [o.assignedUserId ? (nombreUsuario.get(o.assignedUserId) ?? 'Sin responsable') : 'Sin responsable'])
-        : [],
+      porResponsable: privilegiado ? agrupar((o) => [persona(o.assignedUserId, 'Sin responsable')]) : [],
       porReferidor: privilegiado
-        ? agrupar((o) => (o.referredByUserId ? [nombreUsuario.get(o.referredByUserId) ?? 'Referidor'] : []))
+        ? agrupar((o) => (o.referredByUserId ? [persona(o.referredByUserId, 'Referidor')] : []))
         : [],
     };
   }

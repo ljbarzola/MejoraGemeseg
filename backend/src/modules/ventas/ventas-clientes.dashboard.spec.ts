@@ -38,6 +38,7 @@ describe('VentasClientesService.getDashboard — por responsable de la oportunid
       },
       salesOpportunity: { findMany: jest.fn().mockResolvedValue([]), groupBy: jest.fn().mockResolvedValue([]) },
       salesClientStageChange: { findMany: jest.fn().mockResolvedValue([]) },
+      salesOpportunityStageChange: { findMany: jest.fn().mockResolvedValue([]) },
       salesContract: { groupBy: jest.fn().mockResolvedValue([]), count: jest.fn().mockResolvedValue(0) },
       user: { findMany: jest.fn().mockResolvedValue([{ id: 7, fullName: 'Ana' }, { id: 8, fullName: 'Beto' }]) },
     };
@@ -52,6 +53,8 @@ describe('VentasClientesService.getDashboard — por responsable de la oportunid
   });
 
   const opp = (clienteId: number, asignado: number | null, over: Record<string, unknown> = {}) => ({
+    id: clienteId,
+    receivedAt: new Date(),
     salesClientId: clienteId,
     status: 'RECIBIDO',
     closedAt: null,

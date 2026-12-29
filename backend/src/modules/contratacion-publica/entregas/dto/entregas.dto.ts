@@ -305,3 +305,16 @@ export class VincularSolicitudDto {
   @IsInt()
   entidadId: number;
 }
+
+/** Lo atrasado de todos los pedidos: los mismos filtros del Dashboard. */
+export class AtrasadosQueryDto {
+  @Matches(FECHA, { message: MSG_FECHA })
+  desde: string;
+
+  @Matches(FECHA, { message: MSG_FECHA })
+  hasta: string;
+
+  @IsOptional()
+  @IsIn(['PUBLICA', 'PRIVADA'])
+  tipo?: 'PUBLICA' | 'PRIVADA';
+}

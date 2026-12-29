@@ -6,6 +6,6 @@
   "scripts": {
     "start": "node server.mjs",
     "ejemplo": "node simular-ejemplo.mjs",
-    "test": "node --test lib/estado.test.mjs"
+    "test": "node --test lib/estado.test.mjs lib/caminata.test.mjs"
   }
 }

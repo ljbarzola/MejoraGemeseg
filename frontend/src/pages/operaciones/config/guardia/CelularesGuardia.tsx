@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../../../hooks/useEstadoRecordado';
 import { Link2Off, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import {
   crearCodigoCelularGuardia,
@@ -24,7 +25,7 @@ export default function CelularesGuardia({ puedeEscribir }: { puedeEscribir: boo
   const [celulares, setCelulares] = useState<CelularGuardia[] | null>(null);
   const [puestos, setPuestos] = useState<PuestoApp[]>([]);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [nuevo, setNuevo] = useState(false);
   const [codigo, setCodigo] = useState<{ nombre: string; codigo: string; expiraEn: string } | null>(null);
   const [desvinculando, setDesvinculando] = useState<CelularGuardia | null>(null);

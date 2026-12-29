@@ -1,9 +1,10 @@
-import { useState, useEffect, useCallback, useRef, lazy, Suspense } from 'react';
+import { useState, useEffect, useLayoutEffect, useCallback, useRef, lazy, Suspense } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { getDashboardClientes, getSalesClient, getSalesClientFields, setFiltrosDashboard, type DashboardClientes, type FiltrosDashboard, type SalesClient, type SalesClientField } from '../../services/ventas.service';
 import FiltrosSegmentoBar from '../../components/ventas/dashboard/FiltrosSegmentoBar';
 import DashboardImpactados from '../../components/ventas/dashboard/DashboardImpactados';
 import { useToast } from '../../contexts/ToastContext';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { getUser } from '../../services/auth.service';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
@@ -55,6 +56,7 @@ const PERIODO_INICIAL: FiltroFechaValor = { atajo: 'mes', ...rangoDeAtajo('mes')
 
 const COLOR_VENCIDO = '#c53030';
 const COLOR_HOY = '#b7791f';
+const dinero = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 export default function VentasDashboard() {
   const navigate = useNavigate();
@@ -64,9 +66,15 @@ export default function VentasDashboard() {
   const [data, setData] = useState<DashboardClientes | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(false);
-  // 'mine' | 'all' | id de un vendedor (solo Admin/Manager)
-  const [responsable, setResponsable] = useState('mine');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
+  // 'mine' | 'all' | id de un vendedor (solo Admin/Manager). Gerencia y administradores abren en toda la empresa; los
+  // vendedores, en lo suyo. Si la persona cambia el alcance, se recuerda (en este navegador, por usuario).
+  const claveAlcance = `ventas.dashboard.alcance.${currentUser?.id}`;
+  const [responsable, setAlcance] = useEstadoRecordado('alcance', () => localStorage.getItem(claveAlcance) ?? (esGerencia ? 'all' : 'mine'));
+  const setResponsable = (v: string) => {
+    setAlcance(v);
+    try { localStorage.setItem(claveAlcance, v); } catch { /* sin almacenamiento: vale solo en esta visita */ }
+  };
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', PERIODO_INICIAL);
   // Mientras se editan las fechas sueltas puede faltar una o quedar al revés: se sigue usando el último periodo válido.
   const ultimoValido = useRef({ desde: PERIODO_INICIAL.desde, hasta: PERIODO_INICIAL.hasta });
   if (periodo.desde && periodo.hasta && periodo.desde <= periodo.hasta) {
@@ -76,10 +84,11 @@ export default function VentasDashboard() {
   const rango = { desde, hasta };
   // Filtros del Dashboard (2026-11-17): se dejan puestos en el servicio ANTES de que las pestañas pidan sus cifras
   // (por eso aquí, en el render) y se quitan al salir. `filtrosClave` hace que las pestañas se recarguen al cambiarlos.
-  const [filtros, setFiltros] = useState<FiltrosDashboard>({});
+  const [filtros, setFiltros] = useEstadoRecordado<FiltrosDashboard>('filtros', {});
   setFiltrosDashboard(filtros);
   const filtrosClave = JSON.stringify(filtros);
-  useEffect(() => () => setFiltrosDashboard({}), []);
+  // De layout: se repone antes de que las pestañas pidan sus cifras (al volver a la pantalla salían sin los filtros).
+  useLayoutEffect(() => { setFiltrosDashboard(filtros); return () => setFiltrosDashboard({}); }, [filtros]);
   // La ficha de un cliente se abre AQUÍ, a la derecha, sin cambiar de pestaña ni de pantalla.
   const [fichaCliente, setFichaCliente] = useState<SalesClient | null>(null);
   const [editarCliente, setEditarCliente] = useState<SalesClient | null>(null);
@@ -113,30 +122,23 @@ export default function VentasDashboard() {
   // son de las oportunidades, no del Directorio (2026-10-16).
   // El alcance que se está mirando viaja con el filtro («mine» = quien tiene la sesión, «all» = toda la empresa,
   // o el id de otro vendedor): si el tablero cuenta «lo mío», Oportunidades llega filtrado por lo mío.
-  const irAOportunidades = (filtros: Record<string, string>) => {
-    const params = new URLSearchParams({ ...filtros, responsable });
-    navigate(`/ventas/oportunidades${params.toString() ? `?${params.toString()}` : ''}`);
+  // Los filtros de segmento puestos viajan también, para que la lista cuadre con la cifra.
+  const segmento = Object.fromEntries(Object.entries(filtros).filter(([, v]) => v)) as Record<string, string>;
+  const irAOportunidades = (extra: Record<string, string>) => {
+    const params = new URLSearchParams({ ...(extra.vista === 'hoy' ? {} : segmento), ...extra, responsable });
+    navigate(`/ventas/oportunidades?${params.toString()}`);
   };
   // Las tarjetas que cuentan por periodo («Nuevos», «Referidos») abren la lista con ESE periodo ya puesto (el
   // filtro «Fecha» de la lista lo muestra y se puede quitar), para que el número y la lista coincidan.
-  const irConPeriodo = (ruta: string, filtros: Record<string, string> = {}) => {
-    const params = new URLSearchParams({ ...filtros, ...rango, responsable });
+  const irConPeriodo = (ruta: string, extra: Record<string, string> = {}) => {
+    const params = new URLSearchParams({ ...(ruta === '/ventas/oportunidades' ? segmento : {}), ...extra, ...rango, responsable });
     navigate(`${ruta}?${params.toString()}`);
   };
 
   // El embudo y la aceptación cuentan las oportunidades que llegaron en el periodo: su botón abre la lista con ese mismo periodo.
-  const irAOportunidadesDelPeriodo = (filtros: Record<string, string>) => irAOportunidades({ ...filtros, ...rango });
+  const irAOportunidadesDelPeriodo = (extra: Record<string, string>) => irAOportunidades({ ...extra, ...rango });
 
-  const [pestana, setPestana] = useState<Pestana>('resumen');
-  // Si la persona nunca tocó el alcance, al pasar a una pestaña nueva un gerente ve
-  // a toda la empresa (la cartera «solo mía» casi nunca es lo que busca).
-  const [alcanceTocado, setAlcanceTocado] = useState(false);
-  const cambiarPestana = (p: Pestana) => {
-    setPestana(p);
-    if (p !== 'resumen' && !alcanceTocado && (currentUser?.role === 'ADMIN' || currentUser?.role === 'MANAGER')) {
-      setResponsable('all');
-    }
-  };
+  const [pestana, setPestana] = useEstadoRecordado<Pestana>('pestana', 'resumen');
 
   const filasResp = data?.porResponsable ?? [];
   const { filas: respOrdenadas, thProps, SortIcon } = useSortableTable(
@@ -146,9 +148,17 @@ export default function VentasDashboard() {
       activos: (r) => r.activos,
       vencidos: (r) => r.vencidos,
       aceptados: (r) => r.aceptados,
+      vendido: (r) => r.vendido,
     },
   );
-  const tablaRespRef = useResizableColumns('ventas-dashboard-responsables', ['nombre', 'activos', 'vencidos', 'aceptados']);
+  const tablaRespRef = useResizableColumns('ventas-dashboard-responsables', ['nombre', 'activos', 'vencidos', 'aceptados', 'vendido']);
+  // El número de cada responsable abre sus oportunidades del periodo (ahí están los montos).
+  const enlaceResp = (n: number, userId: number | null, extra: Record<string, string>, titulo: string, texto: string | number = n) => (n === 0 ? texto : (
+    <button type="button" className="enlace-tabla" title={titulo} style={{ border: 'none', background: 'none', padding: '0 6px 0 0', cursor: 'pointer', font: 'inherit', fontWeight: 700 }}
+      onClick={() => navigate(`/ventas/oportunidades?${new URLSearchParams({ ...segmento, ...extra, ...rango, responsable: userId === null ? 'none' : String(userId) })}`)}>
+      {texto}
+    </button>
+  ));
 
   const esManager = !!data?.alcance.esManager;
   // «Mis clientes» sin nada a mi nombre: en vez de mostrar todo en 0 sin explicación, se dice por qué y se ofrece
@@ -175,7 +185,7 @@ export default function VentasDashboard() {
       />
 
       <PageTabs
-        label="Secciones del dashboard" value={pestana} onChange={cambiarPestana}
+        label="Secciones del dashboard" value={pestana} onChange={setPestana}
         tabs={PESTANAS.filter((p) => !p.soloGerencia || esGerencia).map((p) => ({ key: p.value, label: p.label }))}
       />
 
@@ -183,7 +193,7 @@ export default function VentasDashboard() {
         <FilterField label="Cifras de">
           <select
             className="filter-select" value={responsable}
-            onChange={(e) => { setAlcanceTocado(true); setResponsable(e.target.value); }}
+            onChange={(e) => setResponsable(e.target.value)}
             title={esManager ? 'Elige de quién se miran las cifras: tuyas, de toda la empresa o de una persona con acceso a Ventas y CRM' : 'Aquí ves las cifras de tus propios clientes y oportunidades'}
           >
             <option value="mine">Mis clientes y prospectos</option>
@@ -217,7 +227,7 @@ export default function VentasDashboard() {
             <strong>No llevas oportunidades a tu nombre</strong>, por eso las cifras de «Mis clientes y prospectos» están en 0.
             Mira cómo va toda la empresa para ver datos.
           </span>
-          <button type="button" className="btn-secondary" onClick={() => { setAlcanceTocado(true); setResponsable('all'); }}>
+          <button type="button" className="btn-secondary" onClick={() => setResponsable('all')}>
             Ver toda la empresa
           </button>
         </div>
@@ -230,7 +240,7 @@ export default function VentasDashboard() {
       ) : pestana === 'cartera' ? (
         <DashboardCartera key={filtrosClave} alcance={responsable} desde={desde} hasta={hasta} />
       ) : pestana === 'embudo' ? (
-        <DashboardEmbudo key={filtrosClave} alcance={responsable} desde={desde} hasta={hasta} />
+        <DashboardEmbudo key={filtrosClave} alcance={responsable} desde={desde} hasta={hasta} segmento={segmento} />
       ) : pestana === 'motivos' ? (
         <DashboardMotivos key={filtrosClave} alcance={responsable} desde={desde} hasta={hasta} />
       ) : pestana === 'equipo' ? (
@@ -289,7 +299,7 @@ export default function VentasDashboard() {
           </div>
 
           {/* Clientes nuevos, impactados y recurrentes (2026-11-17, asesor comercial) */}
-          <DashboardImpactados key={filtrosClave} alcance={responsable} desde={desde} hasta={hasta} onFicha={(id) => void abrirFicha(id)} />
+          <DashboardImpactados key={filtrosClave} alcance={responsable} desde={desde} hasta={hasta} onFicha={(id) => void abrirFicha(id)} fichaAbierta={!!fichaCliente || !!editarCliente} />
 
           {/* Fila 2: el embudo y lo que se está quedando atrás */}
           <div className="dash-grid dash-grid--3">
@@ -315,11 +325,17 @@ export default function VentasDashboard() {
 
             <Tarjeta
               hoy
-              titulo="Estancados"
-              hint={`Más de ${data.estancados.dias} días en la misma etapa (aproximado: el historial de etapas se guarda desde el 30/09/2026)`}
+              titulo="Estancadas"
+              hint={`Oportunidades abiertas con ${data.estancados.dias} días o más en la misma etapa (aproximado: el historial de etapas se guarda desde el 30/09/2026)`}
+              accion={data.estancados.total > 0 && (
+                <button type="button" className="btn-secondary" style={{ padding: '4px 10px', fontSize: '0.78rem', whiteSpace: 'nowrap' }} title="Verlas todas en Oportunidades"
+                  onClick={() => irAOportunidades({ diasEtapa: String(data.estancados.dias), estado: 'abiertas' })}>
+                  Ver {data.estancados.total} →
+                </button>
+              )}
             >
               {data.estancados.lista.length === 0 ? (
-                <p style={{ margin: 0, color: '#718096', fontSize: '0.88rem' }}>Ninguno lleva tanto tiempo en la misma etapa.</p>
+                <p style={{ margin: 0, color: '#718096', fontSize: '0.88rem' }}>Ninguna lleva tanto tiempo en la misma etapa.</p>
               ) : (
                 <>
                   <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>
@@ -327,7 +343,7 @@ export default function VentasDashboard() {
                       <li key={c.id} style={{ borderBottom: '1px solid #edf2f7' }}>
                         <button
                           type="button"
-                          onClick={() => abrirFicha(c.id)}
+                          onClick={() => abrirFicha(c.salesClientId)}
                           title="Abrir la ficha"
                           style={{ width: '100%', display: 'flex', alignItems: 'center', gap: 10, padding: '8px 0', background: 'none', border: 'none', cursor: 'pointer', font: 'inherit', textAlign: 'left' }}
                         >
@@ -343,7 +359,7 @@ export default function VentasDashboard() {
                   </ul>
                   {data.estancados.total > 5 && (
                     <p style={{ margin: '8px 0 0', fontSize: '0.78rem', color: '#a0aec0' }}>
-                      Se muestran los 5 más antiguos de {data.estancados.total}.
+                      Se muestran las 5 más antiguas de {data.estancados.total}.
                     </p>
                   )}
                 </>
@@ -408,7 +424,7 @@ export default function VentasDashboard() {
 
           {/* Por responsable (solo cuando se mira más de uno) */}
           {alcanceTodos && (
-            <Tarjeta titulo="Oportunidades por responsable" hint="De las oportunidades que llegaron en el periodo: quién lleva cuántas abiertas (Activos), a cuántas se les venció el seguimiento (Vencidos, un estado de hoy) y cuántas ganó (Aceptados). Las que no tienen responsable están en la primera fila">
+            <Tarjeta titulo="Oportunidades por responsable" hint="De las oportunidades que llegaron en el periodo: quién lleva cuántas abiertas (Activos), a cuántas se les venció el seguimiento (Vencidos, un estado de hoy) y cuántas ganó (Aceptados) y por cuánto (Vendido). Las que no tienen responsable están en la primera fila">
               <div className="tasks-table-wrapper">
                 <table className="tasks-table resizable-table" ref={tablaRespRef}>
                   <thead>
@@ -417,6 +433,7 @@ export default function VentasDashboard() {
                       <th {...thProps('activos')}>Activos <SortIcon campo="activos" /></th>
                       <th {...thProps('vencidos')}>Vencidos <SortIcon campo="vencidos" /></th>
                       <th {...thProps('aceptados')}>Aceptados <SortIcon campo="aceptados" /></th>
+                      <th {...thProps('vendido')}>Vendido <SortIcon campo="vendido" /></th>
                     </tr>
                   </thead>
                   <tbody>
@@ -425,9 +442,10 @@ export default function VentasDashboard() {
                         <td style={{ fontWeight: 600 }}>
                           {r.userId === null ? <span style={{ color: COLOR_HOY }}>Sin responsable</span> : r.nombre}
                         </td>
-                        <td>{r.activos}</td>
+                        <td>{enlaceResp(r.activos, r.userId, { estado: 'abiertas' }, 'Ver sus oportunidades abiertas')}</td>
                         <td style={{ color: r.vencidos ? COLOR_VENCIDO : undefined, fontWeight: r.vencidos ? 700 : undefined }}>{r.vencidos}</td>
-                        <td>{r.aceptados}</td>
+                        <td>{enlaceResp(r.aceptados, r.userId, { estado: 'aceptadas' }, 'Ver las que ganó, con su monto')}</td>
+                        <td>{enlaceResp(r.aceptados, r.userId, { estado: 'aceptadas' }, 'Ver las que ganó, con su monto', dinero(r.vendido))}</td>
                       </tr>
                     ))}
                   </tbody>

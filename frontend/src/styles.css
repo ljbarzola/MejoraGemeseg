@@ -2495,6 +2495,14 @@ select.campo-tabla {
   border-top: 2px solid var(--gris-claro);
 }
 
+.admin-kpis { margin-bottom: 20px; }
+/* Cabecera de «Proyectos» (2026-12-29): las dos donas en una fila, con la leyenda al lado (la regla general las
+   apila en tarjetas angostas). */
+.resumen-proyectos { margin-bottom: 18px; }
+.resumen-proyectos.dash-grid .dash-card .dash-dona { flex-direction: row; align-items: center; gap: 36px; }
+.resumen-proyectos.dash-grid .dash-card .dash-dona-aro { margin: 0 0 0 12px; }
+.resumen-proyectos.dash-grid .dash-leyenda { max-width: 360px; }
+
 .admin-project-health h3 {
   margin: 0 0 16px;
   color: var(--azul-claro);
@@ -3700,6 +3708,15 @@ textarea.chat-input {
   margin-top: 24px;
 }
 
+/* Mi perfil a ancho completo (2026-12-29): dos columnas que empiezan arriba, cada una con su alto. */
+.dash-grid.perfil-rejilla { align-items: start; }
+.perfil-col { padding: 24px 28px; }
+.perfil-col .profile-header { margin-bottom: 22px; padding-bottom: 20px; }
+.perfil-col .profile-info-grid { margin-bottom: 22px; }
+.perfil-cifras { margin-bottom: 24px; }
+@media (min-width: 769px) { .dash-kpis.dash-kpis.perfil-cifras { grid-template-columns: repeat(3, minmax(0, 1fr)); border-radius: 12px; } .perfil-cifras .dash-kpi { padding: 12px 14px; column-gap: 12px; } }
+.perfil-bloque-avisos .tasks-table-wrapper { margin-bottom: 0; }
+
 .profile-option-hint {
   margin: 0 0 14px;
   font-size: 0.85rem;
@@ -4091,6 +4108,9 @@ textarea.chat-input {
 }
 
 .chat-new-conv-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
   background: linear-gradient(135deg, var(--azul-oscuro), var(--azul-claro));
   color: white;
   border: none;
@@ -6672,7 +6692,33 @@ textarea.chat-input {
 .pt-av.pt-av--yo,
 .pt-punto.pt-punto--yo,
 .kanban-avatar.kanban-avatar--yo { box-shadow: 0 0 0 1.5px #fff, 0 0 0 2.5px #94a3b8; }
+
+/* Los círculos de personas son siempre círculos: ni el texto los estira ni un contenedor flex los aplasta.
+   El tamaño lo pone cada clase (ancho = alto); aquí solo se protege la forma. */
+.member-avatar,
+.kanban-avatar,
+.assignee-chip-avatar,
+.chat-msg-avatar,
+.profile-avatar,
+.sidebar-avatar,
+.pt-av,
+.ficha-avatar,
+.cp-avatar,
+.marketing-preview-avatar {
+  aspect-ratio: 1;
+  flex-shrink: 0;
+  box-sizing: border-box;
+  padding-left: 0;
+  padding-right: 0;
+  border-radius: 50%;
+}
+.member-avatar { min-width: 34px; }
 .pt-punto.pt-punto--yo { background: #fff; box-shadow: 0 0 0 1.5px #94a3b8; }
 
 .admin-stat-card { gap: 14px; }
 .admin-stat-card > .admin-stat-label { font-size: 14px; font-weight: 600; color: #1a202c; text-transform: none; letter-spacing: 0; }
+
+/* Cuadros de texto (2026-12-29, pedido de Leidy): toda caja de varias líneas se puede estirar o achicar en alto.
+   Solo vertical para no romper el ancho de modales y formularios. Las entradas de chat (crecen solas) siguen fijas. */
+textarea { resize: vertical; min-height: 2.75em; }
+textarea.chat-input, .conv-redactar-fila textarea { resize: none; }

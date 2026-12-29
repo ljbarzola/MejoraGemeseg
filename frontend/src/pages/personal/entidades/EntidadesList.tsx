@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { Plus, Pencil, Trash2, X, Building2, Check, GitMerge, AlertTriangle, Link2, ExternalLink } from 'lucide-react';
 import RowActionsMenu, { type RowAction } from '../../../components/common/RowActionsMenu';
@@ -18,6 +19,7 @@ import RrhhPageHeader from '../../../components/personal/RrhhPageHeader';
 import { DuracionRequisitoField, RequisitoRow } from '../../../components/personal/RequisitosGenerales';
 import {
   getEntidades,
+  getAsignaciones,
   enlazarEntidad,
   getEntidadesCpParaEnlazar,
   updateEntidad,
@@ -35,6 +37,7 @@ import {
   type DuracionUnidad,
 } from '../../../services/entidades.service';
 import { usePerm } from '../../../contexts/PermissionsContext';
+import { getPadron, getRepartoPuestos } from '../../../services/padron.service';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import FiltrarOrdenarMovil from '../../../components/common/FiltrarOrdenarMovil';
@@ -45,16 +48,22 @@ import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useEsCelular } from '../../../hooks/useEsCelular';
 import '../../../styles/lista-tarjetas.css';
+import '../../../components/personal/rrhh-pantallas.css';
 import { filtroDeValores } from '../../../utils/columnFilters';
 
-const CLAVE_TABLA = 'rrhh-entidades';
+// v2: se sumaron «Guardias» y «Por cubrir»; con la preferencia guardada anterior no aparecerían.
+const CLAVE_TABLA = 'rrhh-entidades-v2';
 const COLUMNAS = [
   { key: 'tipo', label: 'Tipo' },
   { key: 'estado', label: 'Estado' },
+  { key: 'guardias', label: 'Guardias' },
+  { key: 'porCubrir', label: 'Por cubrir' },
   { key: 'requisitos', label: 'Requisitos específicos' },
 ];
-const COLUMNAS_POR_DEFECTO = ['tipo', 'estado', 'requisitos'];
-const ANCHO_COLUMNA: Record<string, number> = { tipo: 110, estado: 120, requisitos: 225 };
+const COLUMNAS_POR_DEFECTO = ['tipo', 'estado', 'guardias', 'porCubrir', 'requisitos'];
+const ANCHO_COLUMNA: Record<string, number> = { tipo: 110, estado: 120, guardias: 130, porCubrir: 140, requisitos: 225 };
+/** La misma clave que usa la columna «Entidad actual» de Guardias, para que la cifra abra exactamente esas personas. */
+const claveGuardias = (e: Entidad): string => (e.cpEntidadId != null ? `op-${e.cpEntidadId}` : `rrhh-${e.id}`);
 const AVISO_SIN_ENLAZAR = 'Leída de la carpeta de Drive; no está enlazada con una entidad de Contratación Pública.';
 const COMO_ENLAZAR = 'Usa «Enlazar» en el menú «…».';
 
@@ -149,6 +158,45 @@ export default function EntidadesList() {
 
   useEffect(load, []);
 
+  // Cuántos guardias tiene cada entidad y cuántos faltan. Es un apoyo: si falla, el catálogo se ve igual y las celdas quedan en «—».
+  const [guardiasPorClave, setGuardiasPorClave] = useState<Map<string, number> | null>(null);
+  const [cobertura, setCobertura] = useState<Map<number, { faltan: number; puestos: string[] }> | null>(null);
+  useEffect(() => {
+    let vivo = true;
+    Promise.all([getPadron(), getAsignaciones({ activasOnly: true }), getEntidades()])
+      .then(([p, asignaciones, lista]) => {
+        if (!vivo) return;
+        const porId = new Map((lista || []).map((e) => [e.id, e]));
+        const asignada = new Map((asignaciones || []).map((a) => [a.cedula, a]));
+        const mapa = new Map<string, number>();
+        // La misma regla que Guardias: personal de seguridad en servicio; manda el puesto de Operaciones y, sin puesto, la asignación de RRHH.
+        for (const x of p.personas) {
+          if (x.areaOrg !== 'SEGURIDAD' || !x.activo) continue;
+          const a = asignada.get(x.clave);
+          const e = a ? porId.get(a.entidadId) || a.entidad : null;
+          const clave = x.asignacion ? `op-${x.asignacion.entidadId}` : a ? (e?.cpEntidadId != null ? `op-${e.cpEntidadId}` : `rrhh-${a.entidadId}`) : null;
+          if (clave) mapa.set(clave, (mapa.get(clave) ?? 0) + 1);
+        }
+        setGuardiasPorClave(mapa);
+      })
+      .catch((err) => console.error(err));
+    getRepartoPuestos()
+      .then((d) => {
+        if (!vivo) return;
+        setCobertura(new Map(d.porEntidad.map((x) => [x.entidadId, {
+          faltan: x.faltan,
+          puestos: d.detalle.filter((y) => y.entidad === x.entidad && y.faltan > 0).map((y) => `${y.puesto}: faltan ${y.faltan}`),
+        }])));
+      })
+      .catch((err) => console.error(err));
+    return () => { vivo = false; };
+  }, []);
+  const guardiasDe = (e: Entidad) => (guardiasPorClave ? guardiasPorClave.get(claveGuardias(e)) ?? 0 : null);
+  const faltanDe = (e: Entidad) => (cobertura && e.cpEntidadId != null ? cobertura.get(e.cpEntidadId)?.faltan ?? null : null);
+  const verGuardias = (e: Entidad) => navigate('/rrhh/guardias', {
+    state: { filtrosGuardias: { entidad: filtroDeValores([claveGuardias(e)]), situacion: filtroDeValores(['EN_SERVICIO']) } },
+  });
+
   const requisitosPorEntidad = useMemo(() => {
     const map = new Map<number, RequisitoDocumento[]>();
     requisitos
@@ -171,19 +219,21 @@ export default function EntidadesList() {
     },
     { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: ['PUBLICA', 'PRIVADA'], getValues: (e) => ({ valor: e.tipo, etiqueta: TIPO_LABEL[e.tipo] }) },
     {
-      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA'],
+      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA'], etiquetasConocidas: { ACTIVA: 'Activa', INACTIVA: 'Inactiva' },
       getValues: (e) => (e.activo ? { valor: 'ACTIVA', etiqueta: 'Activa' } : { valor: 'INACTIVA', etiqueta: 'Inactiva' }),
     },
+    { key: 'guardias', etiqueta: 'Guardias', tipo: 'numero', getValue: guardiasDe, formato: (n) => String(n) },
+    { key: 'porCubrir', etiqueta: 'Por cubrir', tipo: 'numero', getValue: faltanDe, formato: (n) => String(n) },
     { key: 'requisitos', etiqueta: 'Requisitos específicos', tipo: 'numero', getValue: (e) => requisitosPorEntidad.get(e.id)?.length || 0, formato: (n) => String(n) },
   ], { inicial: { estado: filtroDeValores(['ACTIVA']) } });
   // Columnas a gusto de cada persona: «Entidad» va primero y las acciones al final.
   const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const textoBusqueda = busqueda.trim().toLowerCase();
   // En el celular las 80 tarjetas hacían una página de ~19.000 px: se muestran de 15 en 15.
-  const [verHasta, setVerHasta] = useState(15);
+  const [verHasta, setVerHasta] = useEstadoRecordado('verHasta', 15);
   useEffect(() => { setVerHasta(15); }, [busqueda]);
   const visibleEntidades = textoBusqueda ? cf.filas.filter((e) => e.nombre.toLowerCase().includes(textoBusqueda)) : cf.filas;
   const limpiarTodo = () => { cf.limpiar(); setBusqueda(''); };
@@ -475,6 +525,7 @@ export default function EntidadesList() {
                   </div>
                   <dl className="lista-tarjeta-datos">
                     <div className="lista-tarjeta-par"><dt>Tipo</dt><dd><ChipTipoEntidad tipo={e.tipo} /></dd></div>
+                    <div className="lista-tarjeta-par"><dt>Guardias</dt><dd>{guardiasDe(e) ? <button type="button" className="rrhh-cifra-enlace" onClick={() => verGuardias(e)}>{guardiasDe(e)}</button> : guardiasDe(e) ?? '—'}{(faltanDe(e) ?? 0) > 0 ? ` · faltan ${faltanDe(e)}` : ''}</dd></div>
                     <div className="lista-tarjeta-par"><dt>Requisitos</dt><dd>{reqCount} requisito{reqCount === 1 ? '' : 's'}</dd></div>
                   </dl>
                   <div className="lista-tarjeta-acciones">
@@ -496,7 +547,7 @@ export default function EntidadesList() {
               className="tasks-table resizable-table"
               ref={tablaRef}
               data-fijas={columnPrefs.fijas}
-              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 90}px` }}
+              style={{ minWidth: `${240 + visibles.reduce((t, k) => t + (ANCHO_COLUMNA[k] ?? 140), 0) + 112}px` }}
             >
               <thead>
                 <tr>
@@ -506,7 +557,7 @@ export default function EntidadesList() {
                       {COLUMNAS.find((c) => c.key === k)!.label}<ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
-                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '90px' }}>Acciones</th>
+                  <th className="col-acc-fija" style={{ textAlign: 'right', width: '112px' }}>Acciones</th>
                 </tr>
               </thead>
               <tbody>
@@ -551,6 +602,23 @@ export default function EntidadesList() {
                               </button>
                             </td>
                           );
+                          case 'guardias': {
+                            const n = guardiasDe(e);
+                            return (
+                              <td key={k}>
+                                {!n ? <span style={{ color: '#a0aec0' }}>{n === 0 ? '0' : '—'}</span>
+                                  : <button type="button" className="rrhh-cifra-enlace" title={`Ver en Guardias quiénes están en ${e.nombre}`} onClick={() => verGuardias(e)}>{n} guardia{n === 1 ? '' : 's'}</button>}
+                              </td>
+                            );
+                          }
+                          case 'porCubrir': {
+                            const n = faltanDe(e);
+                            return (
+                              <td key={k} title={n ? cobertura!.get(e.cpEntidadId!)!.puestos.join('\n') : n === null ? 'Sin puestos en contratos activos' : 'Puestos completos'}>
+                                {n === null ? <span style={{ color: '#a0aec0' }}>—</span> : <span style={n > 0 ? { color: '#c53030', fontWeight: 700 } : { color: '#276749' }}>{n > 0 ? `Faltan ${n}` : 'Completo'}</span>}
+                              </td>
+                            );
+                          }
                           case 'requisitos': return (
                             <td key={k}>
                               <button

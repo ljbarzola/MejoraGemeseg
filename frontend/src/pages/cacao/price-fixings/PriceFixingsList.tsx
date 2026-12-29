@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useIrAlPrimerError } from '../irAlPrimerError';
 import PageHeader from '../../../components/common/PageHeader';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
@@ -116,7 +117,7 @@ export default function PriceFixingsList() {
   // Lotes que no se pueden fijar, con el motivo: se explican al buscarlos en «Nueva fijación».
   const [noFijables, setNoFijables] = useState<{ id: number; code: string; motivo: string }[]>([]);
   const [loading, setLoading] = useState(true);
-  const [vista, setVista] = useState<Vista>('POR_FIJAR');
+  const [vista, setVista] = useEstadoRecordado<Vista>('vista', 'POR_FIJAR');
   const { unidad: unidadLista } = useUnidadPrecio();
   const sufLista = unidadLista === 'QQ' ? '/qq' : '/kg';
 

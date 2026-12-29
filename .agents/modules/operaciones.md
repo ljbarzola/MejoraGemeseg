@@ -368,3 +368,17 @@ Reemplaza lo dicho antes sobre «operativa» (rondas anteriores) y sobre supervi
   - `origen`: REQUISITO (la agregó una persona; al devolver queda sin serie) o ENTREGA (nació de algo ya entregado; al devolver se quita). Las filas se ponen al día en cada lectura (`planDotacion`, con candado por empresa): Operaciones sigue entregando y devolviendo igual, sin código extra, y lo ya entregado aparece solo (no hace falta script de migración). Una entrega completa primero una fila vacía compatible.
   - API: `GET/POST operaciones/inventario/dotacion`, `PATCH|DELETE dotacion/:id` (DELETE de una fila con arma: solo Operaciones), `POST dotacion/:id/arma`, `POST dotacion/:id/arma-nueva`, `PATCH dotacion/:id/arma` (corregir datos), `DELETE dotacion/:id/arma` (solo Operaciones), `POST dotacion/:id/deshacer-asignacion`, `POST dotacion/deshacer-devolucion`, `GET dotacion/historial`. Los totales por contrato de CP (`por-contrato-cp`) cuentan filas de armas, tengan o no serie.
   - La tabla anterior `InvRequerido` (solo llegó a bases locales) se pasa a filas y se vacía al arrancar.
+
+## Flujos «pregunta → respuesta» (2026-12-29, local)
+- La casilla de «Hoy» y los filtros de Resumen › Bitácoras se recuerdan al volver (`useEstadoRecordado`); el día vive en `?dia=` y `?ver=bitacoras` abre la casilla.
+- La fila de «Hoy» dice qué días de bitácora faltan; Bitácoras enlaza a «Puestos con bitácoras por subir».
+- Contratos (solo Operaciones): columna opcional «Faltas (30 días)» (`GET ausencias`, tope 300 registros).
+- Inventario › Resumen: «Permisos que vencen» dice quién/dónde tiene cada arma (`permisos[].tiene`), la serie abre Armas y «Ver armas» filtra (`permisoEnRiesgo`; solo si no hay permisos de porte en la lista).
+
+## Flujos, ronda 2 (2026-12-29)
+
+- Resumen tiene la pestaña «Faltas» (`?vista=faltas`, `FaltasVista.tsx`): todo el historial de `CPAusencia` sin anuladas; admite `contrato`, `desde`, `hasta` en la URL. La cifra «Faltas (30 días)» de Contratos enlaza ahí.
+- `/operaciones/bitacoras` acepta `desde`, `hasta`, `puesto`, `hallazgos=abiertos`; lo usan las tarjetas de Resumen > Bitácoras.
+- Resumen > Puestos: `?jornada=8H|12H|24H|OTRO` abre la lista (`lista` de `/puestos/por-turno`).
+- Custodias > Resumen: sexta cifra «Alertas abiertas» (mismo agrupado que Monitoreo).
+- Decisión de Leidy: desde Operaciones y Custodias ningún enlace lleva a un módulo sin permiso, y el nombre de la entidad NO saca a Contratación Pública: `EnlaceEntidad` en rutas `/operaciones` abre `/operaciones/contratos?entidad=ID`.

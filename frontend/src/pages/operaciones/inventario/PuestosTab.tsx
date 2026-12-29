@@ -1,4 +1,5 @@
 import { Fragment, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import { ChevronDown, ChevronRight, ExternalLink, Eye, PackageMinus, Send } from 'lucide-react';
 import { getInventarioPuestos } from '../../../services/inventario.service';
@@ -94,7 +95,7 @@ export default function PuestosTab({
   const [puestos, setPuestos] = useState<PuestoInventario[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState(buscarInicial ?? '');
+  const [search, setSearch] = useEstadoRecordado('search', buscarInicial ?? '');
   // Los contratos empiezan plegados (Leidy, 2026-12-15): se ve la lista de contratos y se abre el que interesa.
   // Al buscar o filtrar se abren solos, para ver qué puesto coincidió; ahí 'cambiados' guarda los que se plegaron a mano.
   const [cambiados, setCambiados] = useState<Set<string>>(new Set());
@@ -118,7 +119,7 @@ export default function PuestosTab({
   const cf = useColumnFilters<PuestoInventario>(puestos.filter((p) => porTipo.coincide({ nombre: p.entidad })), [
     { key: 'puesto', etiqueta: 'Contrato y puesto', tipo: 'texto', getValue: (p) => `${p.nombre} ${p.contratoNumero ?? ''} ${p.entidad}` },
     {
-      key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'POR_INICIAR', 'SINFECHAS', 'SIN'],
+      key: 'contrato', etiqueta: 'Vigencia', tipo: 'valores', orden: ['TERMINADO', 'ACTIVO', 'POR_INICIAR', 'SINFECHAS', 'SIN'], etiquetasConocidas: { TERMINADO: 'Terminado', ACTIVO: 'Vigente', POR_INICIAR: 'Por iniciar', SINFECHAS: 'Sin fechas, por completar', SIN: 'Sin contrato en la aplicación' },
       getValues: (p) => (p.contratoId == null ? { valor: 'SIN', etiqueta: 'Sin contrato en la aplicación' } : p.contratoSinFechas ? { valor: 'SINFECHAS', etiqueta: 'Sin fechas, por completar' } : p.contratoTerminado ? { valor: 'TERMINADO', etiqueta: 'Terminado' } : p.contratoPorIniciar ? { valor: 'POR_INICIAR', etiqueta: 'Por iniciar' } : { valor: 'ACTIVO', etiqueta: 'Vigente' }),
     },
     { key: 'armas', etiqueta: 'Armas', tipo: 'numero', getValue: (p) => p.totalArmas },

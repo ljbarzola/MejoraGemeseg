@@ -1,12 +1,29 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import './porCobrarEntidades.css';
 import { KpiFila, dinero } from '../ventas/dashboard/DashboardBits';
+import ExportTableButton from '../common/ExportTableButton';
 import TablaFiltrable, { type ColumnaTabla } from '../contratacion-publica/TablaFiltrable';
 import { COLOR_ESTADO, ETIQUETA_ESTADO, diasTxt } from '../contratacion-publica/cobros/cobrosComun';
 import { getPorCobrarEntidades, type ItemCobro, type PasoDinero, type PorCobrarEntidades } from '../../services/contratacion-publica.service';
 
 type Entidad = PorCobrarEntidades['entidades'][number];
 const PASOS: PasoDinero[] = ['SIN_FACTURA', 'SIN_CUR', 'SIN_PAGO'];
+
+const COLUMNAS_EXPORTAR = [
+  { key: 'entidad', label: 'Entidad' }, { key: 'ordenes', label: 'Órdenes' }, { key: 'sinFactura', label: 'Por facturar' },
+  { key: 'sinCur', label: 'Esperando CUR' }, { key: 'sinPago', label: 'Por cobrar' }, { key: 'detenidos', label: 'Detenidos' }, { key: 'total', label: 'Total pendiente' },
+];
+const valorExportar = (e: Entidad, key: string): string | number => {
+  switch (key) {
+    case 'entidad': return e.entidad;
+    case 'ordenes': return e.ordenes;
+    case 'sinFactura': return e.sinFactura.valor;
+    case 'sinCur': return e.sinCur.valor;
+    case 'sinPago': return e.sinPago.valor;
+    case 'detenidos': return e.detenidos;
+    default: return e.total;
+  }
+};
 
 /**
  * «Entidades públicas» (Facturas): lo que falta cobrar a cada entidad pública, mes a mes de sus órdenes. Contabilidad emite la
@@ -37,8 +54,8 @@ export default function PorCobrarEntidadesTab({ version, puedeEscribir, onFactur
 
   const columnas: ColumnaTabla<Entidad>[] = useMemo(() => [
     { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (e) => e.entidad }, celda: (e) => (
-      <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left', fontWeight: 600 }}
-        onClick={() => setAbierta(abierta === e.entidadId ? null : e.entidadId)} title="Ver sus meses">{e.entidad}</button>
+      <a href="#" className="enlace-tabla" title="Ver sus meses"
+        onClick={(ev) => { ev.preventDefault(); setAbierta(abierta === e.entidadId ? null : e.entidadId); }}>{e.entidad}</a>
     ), ancho: 330 },
     { key: 'ordenes', etiqueta: 'Órdenes', filtro: { tipo: 'numero', getValue: (e) => e.ordenes }, celda: (e) => e.ordenes, derecha: true },
     { key: 'sinFactura', etiqueta: 'Por facturar', filtro: { tipo: 'numero', getValue: (e) => e.sinFactura.valor, formato: dinero }, derecha: true,
@@ -88,11 +105,12 @@ export default function PorCobrarEntidadesTab({ version, puedeEscribir, onFactur
         <span><strong>Por cobrar:</strong> con CUR y saldo; el cobro se registra en «Cobros».</span>
         <span className="pce-aviso-nota">«Detenido» = pasó su plazo ({datos.config.diasSinFactura} / {datos.config.diasSinCur} / {datos.config.diasSinPago} días, se cambian en Contratación Pública → Configuración).</span>
       </div>
-      <TablaFiltrable filas={datos.entidades} columnas={columnas} clave={(e) => e.entidadId} vacio="Ninguna entidad pública tiene meses pendientes." titulo="Por cobrar a entidades públicas" altoMax="300px" margenFlotante />
+      <TablaFiltrable filas={datos.entidades} columnas={columnas} clave={(e) => e.entidadId} vacio="Ninguna entidad pública tiene meses pendientes." titulo="Por cobrar a entidades públicas" altoMax="300px" margenFlotante
+        acciones={<ExportTableButton titulo="Por cobrar a entidades públicas" columns={COLUMNAS_EXPORTAR} defaultKeys={COLUMNAS_EXPORTAR.map((c) => c.key)} rows={datos.entidades} getValue={valorExportar} />} />
       {detalle && (
         <div className="admin-section pce-detalle" ref={detalleRef} style={{ marginTop: 16 }}>
           <h4 style={{ margin: '0 0 8px' }}>{detalle.entidad}</h4>
-          <TablaFiltrable filas={detalle.items} columnas={columnasMeses} clave={(i) => `${i.contratoId}|${i.mes}`} vacio="Sin meses pendientes." titulo={`Meses de ${detalle.entidad}`} claveAncho="Meses de entidad" altoMax="260px" margenFlotante />
+          <TablaFiltrable filas={detalle.items} columnas={columnasMeses} clave={(i) => `${i.contratoId}|${i.mes}`} vacio="Sin meses pendientes." titulo={`Meses de ${detalle.entidad}`} claveAncho="Meses de entidad" recordar={false} altoMax="260px" margenFlotante />
         </div>
       )}
     </div>

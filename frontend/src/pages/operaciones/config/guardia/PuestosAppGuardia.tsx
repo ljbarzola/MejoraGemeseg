@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../../hooks/useEstadoRecordado';
 import { Link } from 'react-router-dom';
 import { MapPin, ScrollText } from 'lucide-react';
 import { getPuestosApp, guardarModulosPuesto } from '../../../../services/guardiaOficina.service';
@@ -20,7 +21,7 @@ const AJUSTES_PUNTUALIDAD = '/operaciones/configuracion?pestana=guardia&sub=lleg
 export default function PuestosAppGuardia({ puedeEscribir, onVerConsignas }: { puedeEscribir: boolean; onVerConsignas: (puestoId: number) => void }) {
   const [puestos, setPuestos] = useState<PuestoApp[] | null>(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [guardando, setGuardando] = useState<number | null>(null);
   // Lo escrito en «Ronda cada N min» antes de guardarlo (se guarda al salir del campo o con Enter).
   const [borradorRonda, setBorradorRonda] = useState<Record<number, string>>({});

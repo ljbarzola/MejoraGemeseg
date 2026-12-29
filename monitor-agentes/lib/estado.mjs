@@ -12,6 +12,9 @@ export const EQUIPO = [
   { tipo: 'gemeseg-cacao', nombre: 'Base Cacao', area: 'Cacao' },
   { tipo: 'gemeseg-contabilidad', nombre: 'Base Contabilidad', area: 'Contabilidad' },
   { tipo: 'gemeseg-marketing', nombre: 'Base Marketing', area: 'Marketing' },
+  { tipo: 'gemeseg-contratacion-publica', nombre: 'Base Contratación Pública', area: 'Contratación pública' },
+  { tipo: 'gemeseg-rrhh', nombre: 'Base RRHH', area: 'RRHH' },
+  { tipo: 'gemeseg-ventas', nombre: 'Base Ventas', area: 'Ventas' },
   { tipo: 'gemeseg-verificador', nombre: 'Verificador', area: 'Sistemas' },
 ];
 const BASE_POR_TIPO = new Map(EQUIPO.map((b) => [b.tipo, b]));
@@ -21,6 +24,8 @@ const tipoDe = (a) => a?.agenteTipo ?? a?.tipo?.match?.(/^Subagente \((.+)\)$/)?
 // Carpeta del repositorio → área de la oficina (mismas áreas que la app).
 const AREA_POR_CARPETA = {
   ventas: 'Ventas',
+  'ventas-contratos': 'Ventas',
+  'ventas-cotizador': 'Ventas',
   'whatsapp-bot': 'Ventas',
   cotizador: 'Ventas',
   operaciones: 'Operaciones',
@@ -40,6 +45,7 @@ const AREA_POR_CARPETA = {
   contabilidad: 'Contabilidad',
   'contabilidad-facturacion': 'Contabilidad',
   'contratacion-publica': 'Contratación pública',
+  documentos: 'Contratación pública',
   marketing: 'Marketing',
   sistemas: 'Sistemas',
   agents: 'Sistemas',
@@ -146,9 +152,12 @@ function asegurarSubagente(est, ev, ahora) {
   return est.agentes[id];
 }
 
+// El último archivo con área manda: el agente se sienta donde está trabajando ahora. Los que no
+// tienen área (reglas generales, comandos) no lo mueven. El conteo queda para registros viejos.
 function sumarArea(ag, area) {
   if (!area) return;
   ag.areas[area] = (ag.areas[area] || 0) + 1;
+  ag.areaActual = area;
 }
 
 // Devuelve true si cambió algo que haya que mostrar.
@@ -318,9 +327,10 @@ function areaPrincipal(ag, est) {
   const base = BASE_POR_TIPO.get(tipoDe(ag)) || BASE_POR_TIPO.get(tipoDe(padre));
   if (base) return base.area;
   return (
+    ag.areaActual ||
     masUsada(ag.areas) ||
     // Un subagente sin archivos aún se sienta en el área de su líder.
-    (padre && masUsada(padre.areas)) ||
+    (padre && (padre.areaActual || masUsada(padre.areas))) ||
     areaDeRama(ag.rama, ag.carpeta) ||
     'Coordinación'
   );

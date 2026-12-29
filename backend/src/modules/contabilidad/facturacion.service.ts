@@ -10,6 +10,7 @@ import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
 import { empresaHeredada, empresaSugerida, proximoNumero } from './emisores.util';
 import { validarLigaOrden } from '../contratacion-publica/cobros/cp-cobros.liga';
+import { cobradoDeCustodias, ViajesDeFactura } from './cobrado-custodias.util';
 
 // ───────────────────────────── Tipos y constantes ─────────────────────────────
 
@@ -1025,6 +1026,12 @@ export class FacturacionService implements OnModuleInit {
       WHERE n."companyId" = ${companyId} AND f."estado" = 'EMITIDA' AND n."fecha" >= ${primerDia}::date AND n."fecha" <= ${hasta}::date`)
       .filter((n) => idsEmitidas.has(n.facturaId));
     const facturaDe = new Map(emitidas.map((e) => [e.f.id, e.f]));
+    // Viajes de custodia de cada factura, con el precio que Contabilidad les puso (para separar lo cobrado por custodias).
+    const viajesFacturados = await this.prisma.$queryRaw<ViajesDeFactura[]>`
+      SELECT fv."facturaId", SUM(COALESCE(p."precioBase", 0) + COALESCE(p."precioExtras", 0))::float8 AS "valor",
+        COUNT(*) FILTER (WHERE p."precioBase" IS NULL)::int AS "sinPrecio"
+      FROM "ContabFacturaViaje" fv LEFT JOIN "ContabCobroViaje" p ON p."custodiaId" = fv."custodiaId"
+      WHERE fv."companyId" = ${companyId} GROUP BY fv."facturaId"`;
     const [{ n: nBorradores }] = await this.prisma.$queryRaw<{ n: number }[]>`
       SELECT COUNT(*)::int AS "n" FROM "ContabFactura" WHERE "companyId" = ${companyId} AND "estado" = 'BORRADOR'
         AND (${emisorIds ?? null}::int[] IS NULL OR "emisorId" = ANY(${emisorIds ?? null}::int[]))`;
@@ -1120,6 +1127,11 @@ export class FacturacionService implements OnModuleInit {
       facturadoMes: r2(delMes.reduce((s, e) => s + e.f.total, 0) - totalCreditos(creditosPeriodo)),
       notasCreditoMes: r2(totalCreditos(creditosPeriodo)),
       cobradoMes: r2(cobros.filter((c) => c.fecha.slice(0, 10) >= desde && c.fecha.slice(0, 10) <= hasta).reduce((s, c) => s + c.monto, 0)),
+      // La parte de «cobradoMes» que viene de viajes de custodia (mismo periodo, empresas y filtros).
+      cobradoCustodiasMes: cobradoDeCustodias(
+        cobros.filter((c) => c.fecha.slice(0, 10) >= desde && c.fecha.slice(0, 10) <= hasta),
+        viajesFacturados, (id) => facturaDe.get(id)?.subtotalBruto,
+      ),
       porCobrar: r2(conSaldo.reduce((s, e) => s + e.saldo, 0)),
       vencido: r2(conSaldo.filter((e) => e.estadoCobro === 'VENCIDA').reduce((s, e) => s + e.saldo, 0)),
       nFacturasMes: delMes.length,

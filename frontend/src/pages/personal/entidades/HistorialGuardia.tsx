@@ -3,6 +3,7 @@ import { useNavigate, useLocation } from 'react-router-dom';
 import {
   
   RefreshCw,
+  BarChart3,
   Settings,
   Trash2,
   Building2,
@@ -244,6 +245,9 @@ export default function HistorialGuardia() {
         description="Cumplimiento: consulta las asignaciones de puesto y las entradas o salidas de cada guardia."
         actions={
           <>
+            <button type="button" className="btn-secondary" onClick={() => navigate('/rrhh?tab=movimientos')} title="Altas y salidas mes a mes, con el motivo de cada salida">
+              <BarChart3 size={16} /> Ver por mes y motivo
+            </button>
             <button type="button" className="btn-secondary" onClick={() => setShowConfigSistemas(true)} title="Los sistemas por donde se registran las entradas y salidas">
               <Settings size={16} /> Sistemas de ingreso y salida
             </button>

@@ -3,6 +3,7 @@ import { HelpCircle } from 'lucide-react';
 import type { EstadoPerfil, PerfilPersona, PerfilRrhh } from '../../../services/padron.service';
 import { Contador, KpiFila, Tarjeta } from '../../ventas/dashboard/DashboardBits';
 import { BarraApilada, Dona } from '../../ventas/dashboard/DashboardGraficos';
+import CompararEntidades from './CompararEntidades';
 import CruceDatos from './CruceDatos';
 import {
   Alternar, HistogramaAntiguedad, PiramideEdad, ProporcionSexo, Ranking, RepartoDos, SeccionRd, SemaforoEntrenamiento, TextoVariacion, textoBonito, variacionRotacion,
@@ -140,6 +141,8 @@ export default function PerfilTab({ perfil, estado, onAbrir }: { perfil: PerfilR
           </Tarjeta>
         </div>
       </SeccionRd>
+
+      <CompararEntidades personas={base} onAbrir={abrirFiltradas} />
 
       <div className="rd-sec">
         <CruceDatos personas={perfil.personas} estado={estado} onAbrir={onAbrir} />

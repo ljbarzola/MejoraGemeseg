@@ -1,8 +1,9 @@
 import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
-import { Pencil, Trash2 } from 'lucide-react';
+import { Pencil, Plus, Trash2 } from 'lucide-react';
 import RowActionsMenu from '../../components/common/RowActionsMenu';
 import PageHeader from '../../components/common/PageHeader';
 import FormModal, { type FaltaFormulario } from '../../components/common/FormModal';
@@ -65,7 +66,7 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
   const [data, setData] = useState<TarifasRespuesta | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
 
   const [abierto, setAbierto] = useState(false);
   const [tipo, setTipo] = useState<string>('HACIENDA');
@@ -208,7 +209,7 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
   const afectaPendientes = !!editando && (editando.rige || retroactiva);
   const vigenteTipo = abierto ? vigenteDe(tipo) : null;
 
-  const botonNueva = puedeEscribir ? <button className="auth-btn" onClick={() => prepararFormulario(null, 'HACIENDA', hoy)}>+ Nueva tarifa</button> : undefined;
+  const botonNueva = puedeEscribir ? <button className="auth-btn" onClick={() => prepararFormulario(null, 'HACIENDA', hoy)}><Plus size={16} aria-hidden="true" /> Nueva tarifa</button> : undefined;
   const descripcion = 'Lo que se paga a cada persona del viaje (chofer y custodios) según el tipo de custodia.';
 
   return (

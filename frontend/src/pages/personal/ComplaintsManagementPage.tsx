@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { X, Settings2, ListOrdered, Trash2, QrCode } from 'lucide-react';
 import Selector from '../../components/common/Selector';
 import { limpiarCambiosEn } from '../../utils/cierreDeModales';
@@ -71,7 +72,7 @@ export default function ComplaintsManagementPage() {
   const [showFieldsConfig, setShowFieldsConfig] = useState(false);
   const [showStagesConfig, setShowStagesConfig] = useState(false);
   const [showPublicConfig, setShowPublicConfig] = useState(false);
-  const [filtroOrigen, setFiltroOrigen] = useState<'TODAS' | 'INTERNA' | 'EXTERNA'>('TODAS');
+  const [filtroOrigen, setFiltroOrigen] = useEstadoRecordado<'TODAS' | 'INTERNA' | 'EXTERNA'>('filtroOrigen', 'TODAS');
   const [moverQuejaError, setMoverQuejaError] = useState('');
   const moverQuejaErrorRef = useRef<HTMLDivElement>(null);
   const [avanzarEtapaError, setAvanzarEtapaError] = useState('');

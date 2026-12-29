@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { AlertTriangle, ArrowRightLeft, Ban, ClipboardCheck, Hammer, History, Pencil, ShieldCheck, Wrench } from 'lucide-react';
@@ -88,7 +89,7 @@ export default function ArmasTab({
   const [armas, setArmas] = useState<Arma[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [editando, setEditando] = useState<Arma | null>(null);
   const [asignando, setAsignando] = useState<Arma | null>(null);
   const [accion, setAccion] = useState<{ arma: Arma; tipo: AccionArma } | null>(null);
@@ -113,7 +114,7 @@ export default function ArmasTab({
     { key: 'serie', etiqueta: 'Serie', tipo: 'texto', getValue: (a) => `${a.serie} ${a.marca ?? ''} ${a.modelo ?? ''}` },
     { key: 'clase', etiqueta: 'Clase', tipo: 'valores', getValues: (a) => ({ valor: a.clase, etiqueta: CLASE_ARMA_LABEL[a.clase] }) },
     {
-      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO,
+      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO, etiquetasConocidas: { ...ESTADO_ARMA_LABEL, NO_OPERATIVA: 'No se puede entregar' },
       getValues: (a) => (disponibleNoOperativa(a) ? { valor: 'NO_OPERATIVA', etiqueta: 'No se puede entregar' } : { valor: a.estado, etiqueta: ESTADO_ARMA_LABEL[a.estado] }),
     },
     {
@@ -122,11 +123,11 @@ export default function ArmasTab({
     },
     { key: 'uso', etiqueta: 'Se usa para', tipo: 'valores', vacio: 'Sin uso indicado', getValues: (a) => (a.uso ? { valor: a.uso, etiqueta: a.uso } : null) },
     { key: 'tiene', etiqueta: 'La tiene', tipo: 'texto', getValue: (a) => `${a.guardiaNombre ?? ''} ${a.puestoNombre ?? ''}` },
-    { key: 'situacion', etiqueta: 'Mantenimiento', tipo: 'valores', orden: ORDEN_SITUACION, getValues: (a) => ({ valor: a.situacionMantenimiento, etiqueta: SITUACION_MANTENIMIENTO_LABEL[a.situacionMantenimiento] }) },
-    { key: 'permiso', etiqueta: 'Permiso', tipo: 'valores', orden: ORDEN_PERMISO, getValues: (a) => ({ valor: a.permiso, etiqueta: ESTADO_PERMISO_LABEL[a.permiso] }) },
+    { key: 'situacion', etiqueta: 'Mantenimiento', tipo: 'valores', orden: ORDEN_SITUACION, etiquetasConocidas: SITUACION_MANTENIMIENTO_LABEL, getValues: (a) => ({ valor: a.situacionMantenimiento, etiqueta: SITUACION_MANTENIMIENTO_LABEL[a.situacionMantenimiento] }) },
+    { key: 'permiso', etiqueta: 'Permiso', tipo: 'valores', orden: ORDEN_PERMISO, etiquetasConocidas: ESTADO_PERMISO_LABEL, getValues: (a) => ({ valor: a.permiso, etiqueta: ESTADO_PERMISO_LABEL[a.permiso] }) },
     { key: 'porte', etiqueta: 'Porte', tipo: 'valores', orden: ORDEN_PERMISO, getValues: (a) => ({ valor: a.permisoPorte, etiqueta: ESTADO_PERMISO_LABEL[a.permisoPorte] }) },
     {
-      key: 'inspeccion', etiqueta: 'Inspección', tipo: 'valores', orden: ORDEN_INSPECCION,
+      key: 'inspeccion', etiqueta: 'Inspección', tipo: 'valores', orden: ORDEN_INSPECCION, etiquetasConocidas: { ...ETIQUETA_INSPECCION, SIN_REGISTRO: 'Nunca inspeccionada' },
       getValues: (a) => (a.estado === 'BAJA' ? null : { valor: a.inspeccion, etiqueta: a.inspeccion === 'SIN_REGISTRO' ? 'Nunca inspeccionada' : ETIQUETA_INSPECCION[a.inspeccion] }),
       vacio: 'De baja',
     },
@@ -153,6 +154,7 @@ export default function ArmasTab({
       inspeccionPendiente: { inspeccion: ['SIN_REGISTRO', 'VENCIDO'] },
       permisoVencido: { permiso: ['VENCIDO'] },
       permisoPorVencer: { permiso: ['POR_VENCER'] },
+      permisoEnRiesgo: { permiso: ['VENCIDO', 'POR_VENCER'] },
       enMantenimiento: { situacion: ['EN_MANTENIMIENTO'] },
     };
     const f = filtros[searchParams.get('filtro') ?? ''];

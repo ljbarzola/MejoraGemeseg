@@ -13,6 +13,7 @@ import CorreoEnvioPanel, { type ControlCorreoEnvio } from '../../components/pers
 import { useToast } from '../../contexts/ToastContext';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import SelectorColor from '../../components/common/SelectorColor';
+import PageHeader from '../../components/common/PageHeader';
 
 export default function CompanySettingsPage() {
   const navigate = useNavigate();
@@ -219,23 +220,21 @@ export default function CompanySettingsPage() {
 
   return (
     <div className="page-container">
-      <div className="page-card">
-        <div className="page-header">
-          <div>
-            <p className="page-eyebrow">CONFIGURACIÓN</p>
-            <h1 className="page-title">Identidad de {company.name}</h1>
-            <p className="page-subtitle">
-              {soloLectura
-                ? 'Así se ve la identidad de tu empresa. Solo un administrador puede cambiarla: contacta a uno de tu empresa si necesitas un cambio.'
-                : 'Personaliza la apariencia de tu empresa'}
-            </p>
-          </div>
-        </div>
+      {/* Ancho completo con la cabecera estándar (2026-12-29): antes era una tarjeta centrada de 900 px con el
+          título centrado y bloques de 800 px, con espacio vacío a los lados. */}
+      <PageHeader
+        eyebrow="Configuración"
+        title={`Identidad de ${company.name}`}
+        description={soloLectura
+          ? 'Así se ve la identidad de tu empresa. Solo un administrador puede cambiarla: contacta a uno de tu empresa si necesitas un cambio.'
+          : 'Personaliza la apariencia de tu empresa'}
+      />
+      <div className="admin-section">
 
         {error && <div className="auth-error-banner" ref={errorBannerRef}>{error}</div>}
         {success && <div style={{ padding: '12px 16px', background: '#dcfce7', color: '#166534', borderRadius: 8, marginBottom: 16 }}>{success}</div>}
 
-        <div className="mi-empresa-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32, maxWidth: 800 }}>
+        <div className="mi-empresa-cols" style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 32 }}>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 20, minWidth: 0 }}>
             <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: 0 }}>Logo</h3>
             <input
@@ -341,7 +340,7 @@ export default function CompanySettingsPage() {
           </div>
         </div>
 
-        <div className="admin-section" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
+        <div className="admin-section" style={{ marginTop: 32, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 4px' }}>Datos legales</h3>
           <p style={{ fontSize: '0.8rem', color: '#64748b', margin: '0 0 16px' }}>
             Se usan para llenar solos los documentos de Recursos Humanos (contratos y otros) en los espacios de «RUC de la empresa» y «Representante legal».
@@ -384,7 +383,7 @@ export default function CompanySettingsPage() {
           </div>
         </div>
 
-        <div className="admin-section" id="correo-envio" style={{ marginTop: 32, maxWidth: 800, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
+        <div className="admin-section" id="correo-envio" style={{ marginTop: 32, border: '1px solid #e2e8f0', boxShadow: 'none' }}>
           <h3 style={{ fontSize: '1rem', fontWeight: 600, margin: '0 0 8px' }}>Correo de la empresa</h3>
           {/* Se guarda con el mismo «Guardar cambios» de la página; al guardar se comprueba la conexión. */}
           <CorreoEnvioPanel sinMarco controlRef={correoRef} />

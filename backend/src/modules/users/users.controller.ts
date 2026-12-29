@@ -146,7 +146,7 @@ export class UsersController {
       );
     }
     this.soloAdminToca(req.user, undefined, user.role);
-    return this.usersService.remove(id);
+    return this.usersService.remove(id, req.user.userId);
   }
 
   /** Un no-administrador no crea administradores ni edita o borra a uno (evita subirse el rol a sí mismo). */

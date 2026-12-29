@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import EnlaceEntidad from '../../components/contratacion-publica/EnlaceEntidad';
 import {
@@ -16,6 +17,7 @@ import {
   usarNombreDeDrive,
   usarNombreDelSistema,
   recrearCarpetaEntidad,
+  getInformeEconomista,
 } from '../../services/contratacion-publica.service';
 import type {
   CPEntidadPublica,
@@ -42,6 +44,7 @@ import EntidadFormModal from '../../components/entidades/EntidadFormModal';
 import ChipTipoEntidad from '../../components/entidades/ChipTipoEntidad';
 import EliminarEntidadModal from './entidades/EliminarEntidadModal';
 import './entidadesLista.css';
+import { dinero } from '../../components/ventas/dashboard/DashboardBits';
 import { filtrosDeEnlace, idsDeEnlace } from '../../utils/enlacesDashboardCP';
 
 // La revisión de Drive es una sola consulta, pero no hace falta repetirla si la
@@ -92,6 +95,12 @@ const COL_TIPO = 'tipo';
 // «Dirección» se elige en «Columnas»; no viene a la vista por defecto (ronda 5).
 const DEFAULT_VISIBLE = [COL_ESTADO, COL_TIPO, COL_SECTOR, COL_PROVINCIA, COL_RUC];
 const claveColumnaCampo = (id: number) => `campo:${id}`;
+// Dinero y puestos del mes (2026-12-29): las mismas cuentas del Dashboard (informe del mes). Solo en Contratación Pública.
+const COL_VALOR_MES = 'valorMes';
+const COL_PUESTOS = 'puestosMes';
+const mesValido = (m: string | null): m is string => !!m && /^\d{4}-(0[1-9]|1[0-2])$/.test(m);
+const mesDeHoy = () => new Date().toLocaleDateString('en-CA', { timeZone: 'America/Guayaquil' }).slice(0, 7);
+const textoMes = (m: string) => new Date(Number(m.slice(0, 4)), Number(m.slice(5, 7)) - 1, 1).toLocaleDateString('es-EC', { month: 'short', year: 'numeric' }).replace('.', '');
 
 /** Un valor guardado de un campo configurable, listo para mostrar (fechas en DD/MM/AAAA). */
 function textoValor(campo: CPEntidadCampo, valor: string | number | null | undefined): string {
@@ -124,7 +133,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   const [campos, setCampos] = useState<CPEntidadCampo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
 
   // «Eliminar» (2026-12-16) es el único punto de entrada: abre la ventana con el impacto y las dos salidas (Archivar / Eliminar definitivamente).
   const [eliminando, setEliminando] = useState<CPEntidadPublica | null>(null);
@@ -146,6 +155,38 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
 
   const camposActivos = campos.filter((c) => c.activo);
 
+  const [params, setParams] = useSearchParams();
+  const mesUrl = params.get('mes');
+  // Se recuerda junto con el chip «Del Dashboard»: al volver por el menú la dirección ya no trae el mes.
+  const [mesDelEnlace, setMesDelEnlace] = useEstadoRecordado<string | null>('mes', () => (mesValido(mesUrl) ? mesUrl : null));
+  const mes = mesValido(mesUrl) ? mesUrl : mesDelEnlace ?? mesDeHoy();
+  // Enlace desde el Dashboard con las entidades exactas que cuenta una cifra (?ids=…&que=…), p. ej. las de una provincia del mapa.
+  const [delDashboard, setDelDashboard] = useEstadoRecordado('delDashboard', () => idsDeEnlace(params));
+  const [delMes, setDelMes] = useState<{ mes: string; porEntidad: Map<number, { valor: number; puestos: number }> } | null>(null);
+  const [falloCifras, setFalloCifras] = useState(false);
+  const quiereCifras = !enOperaciones && (!!delDashboard || columnPrefs.visible.includes(COL_VALOR_MES) || columnPrefs.visible.includes(COL_PUESTOS));
+  useEffect(() => {
+    if (!quiereCifras) return;
+    let vivo = true;
+    setFalloCifras(false);
+    getInformeEconomista({ mes, tipo: '' })
+      .then((inf) => {
+        if (!vivo) return;
+        const porEntidad = new Map<number, { valor: number; puestos: number }>();
+        for (const a of inf.resumenMes.activos) {
+          const x = porEntidad.get(a.entidadId) ?? { valor: 0, puestos: 0 };
+          porEntidad.set(a.entidadId, { valor: Math.round((x.valor + a.prorrateado) * 100) / 100, puestos: x.puestos + a.puestos });
+        }
+        setDelMes({ mes, porEntidad });
+      })
+      .catch(() => { if (vivo) setFalloCifras(true); });
+    return () => { vivo = false; };
+  }, [mes, quiereCifras]);
+  const cifraDe = (e: CPEntidadPublica, key: string): number | null => {
+    const x = delMes?.mes === mes ? delMes.porEntidad.get(e.id) : undefined;
+    return x ? (key === COL_VALOR_MES ? x.valor : x.puestos) : null;
+  };
+
   // `silencioso`: recarga sin el "Cargando..." (para no parpadear tras sincronizar).
   const load = (silencioso = false) => {
     if (!silencioso) setLoading(true);
@@ -161,7 +202,6 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
   useEffect(() => load(), []);
 
   // «Completar» desde el Dashboard (2026-11-18) llega con ?editar=<id>: se abre su ventana de edición una vez.
-  const [params, setParams] = useSearchParams();
   const editarId = Number(params.get('editar'));
   useEffect(() => {
     if (!editarId || entidades.length === 0) return;
@@ -233,6 +273,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     { key: COL_CANTON, label: 'Cantón' },
     { key: COL_RUC, label: 'RUC' },
     { key: COL_DIRECCION, label: 'Dirección' },
+    ...(enOperaciones ? [] : [{ key: COL_VALOR_MES, label: `$ ${textoMes(mes)}` }, { key: COL_PUESTOS, label: 'Puestos' }]),
     ...camposActivos.map((c) => ({ key: claveColumnaCampo(c.id), label: c.nombre })),
   ];
   // Las keys que ya no existen (campo desactivado) se descartan al pintar.
@@ -266,7 +307,7 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     {
       // Estado CALCULADO (2026-12-17): Activa = hoy tiene una orden o contrato vigente; Inactiva = no. «Archivada» es la marca
       // manual para esconderla. Columna propia «Estado»; al abrir, filtro en Activa (pedido de Leidy, 2026-12-17).
-      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA', 'ARCHIVADA'],
+      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVA', 'INACTIVA', 'ARCHIVADA'], etiquetasConocidas: { ACTIVA: 'Activa', INACTIVA: 'Inactiva', ARCHIVADA: 'Archivada' },
       getValues: (e) => (e.archivada
         ? { valor: 'ARCHIVADA', etiqueta: 'Archivada' }
         : e.estadoCalculado === 'ACTIVA' ? { valor: 'ACTIVA', etiqueta: 'Activa' } : { valor: 'INACTIVA', etiqueta: 'Inactiva' }),
@@ -277,6 +318,9 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     { key: COL_CANTON, etiqueta: 'Cantón', tipo: 'texto', getValue: (e) => e.canton || null },
     { key: COL_RUC, etiqueta: 'RUC', tipo: 'texto', getValue: (e) => e.ruc },
     { key: COL_DIRECCION, etiqueta: 'Dirección', tipo: 'texto', getValue: (e) => e.direccion },
+    ...(enOperaciones ? [] : [COL_VALOR_MES, COL_PUESTOS].map((key): ColumnaFiltro<CPEntidadPublica> => ({
+      key, etiqueta: key === COL_VALOR_MES ? `$ ${textoMes(mes)}` : 'Puestos', tipo: 'numero', getValue: (e) => cifraDe(e, key),
+    }))),
     ...camposActivos.map((c): ColumnaFiltro<CPEntidadPublica> => {
       const key = claveColumnaCampo(c.id);
       const dato = (e: CPEntidadPublica) => e.camposExtra?.[String(c.id)];
@@ -287,15 +331,20 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
     }),
   ];
   const porTipo = useFiltroEntidad();
-  const cf = useColumnFilters<CPEntidadPublica>(entidades.filter((e) => porTipo.coincide({ tipo: e.tipo ?? 'PUBLICA' })), columnasFiltro, { inicial: { estado: filtroDeValores(['ACTIVA']), ...filtrosDeEnlace(params) } });
+  const cf = useColumnFilters<CPEntidadPublica>(entidades.filter((e) => porTipo.coincide({ tipo: e.tipo ?? 'PUBLICA' })), columnasFiltro, { inicial: { ...(idsDeEnlace(params) ? {} : { estado: filtroDeValores(['ACTIVA']) }), ...filtrosDeEnlace(params) } });
 
-  // Enlace desde el Dashboard con las entidades exactas que cuenta una cifra (?ids=…&que=…), p. ej. las de una provincia del mapa.
-  const [delDashboard, setDelDashboard] = useState(() => idsDeEnlace(params));
   const quitarDelDashboard = () => {
     setDelDashboard(null);
-    setParams((p) => { p.delete('ids'); p.delete('que'); return p; }, { replace: true });
+    setMesDelEnlace(null);
+    setParams((p) => { p.delete('ids'); p.delete('que'); p.delete('mes'); return p; }, { replace: true });
   };
 
+  // Al llegar desde el Dashboard se ven el dinero y los puestos aunque no estén elegidos en «Columnas» (no cambia la preferencia).
+  if (delDashboard && !enOperaciones) {
+    // Van primero, junto al nombre: al final de la tabla quedaban fuera de la pantalla.
+    const cifras = columnasElegibles.filter((x) => x.key === COL_VALOR_MES || x.key === COL_PUESTOS);
+    columnasVisibles.splice(0, columnasVisibles.length, ...cifras, ...columnasVisibles.filter((v) => !cifras.some((c) => c.key === v.key)));
+  }
   // Una columna oculta que tiene filtro activo se muestra, para que se vea qué está filtrando.
   for (const c of columnasElegibles) {
     if (cf.filtro(c.key) && !columnasVisibles.some((v) => v.key === c.key)) columnasVisibles.push(c);
@@ -341,6 +390,8 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
       [COL_CANTON]: (e) => e.canton,
       [COL_RUC]: (e) => e.ruc,
       [COL_DIRECCION]: (e) => e.direccion,
+      [COL_VALOR_MES]: (e) => cifraDe(e, COL_VALOR_MES),
+      [COL_PUESTOS]: (e) => cifraDe(e, COL_PUESTOS),
       ...Object.fromEntries(
         camposActivos.map((c) => [
           claveColumnaCampo(c.id),
@@ -351,8 +402,19 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
         ]),
       ),
     },
-    'nombre',
+    delDashboard && !enOperaciones ? COL_VALOR_MES : 'nombre',
+    delDashboard && !enOperaciones ? 'desc' : 'asc',
   );
+  const conDinero = columnasVisibles.some((c) => c.key === COL_VALOR_MES);
+  // Con las cifras del mes la tabla no cabe: se fija el ancho del nombre y se desliza de lado, en vez de aplastarlo.
+  const conCifras = columnasVisibles.some((c) => c.key === COL_VALOR_MES || c.key === COL_PUESTOS);
+  const anchoDe = (key: string): number | undefined => (conCifras
+    // Con dinero y puestos a la vista, anchos justos para que entre sin deslizar de lado a 1530 px (el texto baja a 2 líneas).
+    ? ({ [COL_ESTADO]: 90, [COL_TIPO]: 114, [COL_SECTOR]: 116, [COL_PROVINCIA]: 114, [COL_RUC]: 160, [COL_VALOR_MES]: 124, [COL_PUESTOS]: 96 } as Record<string, number>)
+    : ({ [COL_ESTADO]: 120, [COL_TIPO]: 126, [COL_SECTOR]: 142, [COL_PROVINCIA]: 142, [COL_RUC]: 168 } as Record<string, number>))[key];
+  const anchoMinimo = conCifras ? 184 + 110 + columnasVisibles.reduce((s, c) => s + (anchoDe(c.key) ?? 140), 0) : undefined;
+  const sumaValor = filas.reduce((s, e) => s + (cifraDe(e, COL_VALOR_MES) ?? 0), 0);
+  const sumaPuestos = filas.reduce((s, e) => s + (cifraDe(e, COL_PUESTOS) ?? 0), 0);
 
   // Tras guardar: aviso de Drive si la carpeta no se pudo crear o renombrar, y se recarga la lista.
   const guardada = (g: CPEntidadGuardada) => {
@@ -603,6 +665,14 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
         </div>
       )}
 
+      {conDinero && !loading && (falloCifras ? (
+        <p role="alert" className="ent-total">No se pudieron calcular las cifras del mes. Recarga la página para intentar de nuevo.</p>
+      ) : delMes?.mes === mes && (
+        <p className="ent-total" data-testid="ent-total">
+          Lo que ves suma <b>{dinero(sumaValor)}</b> y <b>{sumaPuestos}</b> {sumaPuestos === 1 ? 'puesto' : 'puestos'} en {textoMes(mes)} (órdenes con servicio en el mes, igual que el Dashboard).
+        </p>
+      ))}
+
       <div className="admin-section">
         {loading ? (
           <div className="loading-state">Cargando entidades...</div>
@@ -612,12 +682,12 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
           </div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className={`tasks-table resizable-table tabla-entidades tabla-entidades--cp`} ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className={`tasks-table resizable-table tabla-entidades tabla-entidades--cp${conCifras ? ' tabla-entidades--cifras' : ''}`} ref={tablaRef} data-fijas={columnPrefs.fijas} style={anchoMinimo ? { minWidth: anchoMinimo } : undefined}>
               <thead>
                 <tr>
-                  <th {...thProps('nombre')}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
+                  <th {...thProps('nombre')} style={conCifras ? { width: 184 } : undefined}>Nombre <ColumnFilter cf={cf} col="nombre" orden={ordenDe('nombre')} /></th>
                   {columnasVisibles.map((c) => (
-                    <th key={c.key} {...thProps(c.key)} style={c.key === COL_ESTADO ? { width: 120 } : c.key === COL_TIPO ? { width: 110 } : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? { width: 142 } : c.key === COL_RUC ? { width: 168 } : undefined}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
+                    <th key={c.key} {...thProps(c.key)} style={{ width: anchoDe(c.key) }}>{c.label} <ColumnFilter cf={cf} col={c.key} orden={ordenDe(c.key)} /></th>
                   ))}
                   {(!enOperaciones || puedeEscribir) && <th className="col-acciones col-acciones--iconos"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
@@ -658,6 +728,10 @@ export default function EntidadesPublicasList({ modo = 'cp' }: { modo?: 'cp' | '
                       ) : c.key === COL_TIPO ? (
                           <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>
                             <ChipTipoEntidad tipo={e.tipo} />
+                          </td>
+                      ) : c.key === COL_VALOR_MES || c.key === COL_PUESTOS ? (
+                          <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1, fontVariantNumeric: 'tabular-nums' }}>
+                            {(() => { const v = cifraDe(e, c.key); return v === null ? <span title="Sin órdenes con servicio en el mes">—</span> : c.key === COL_VALOR_MES ? dinero(v) : v; })()}
                           </td>
                       ) : (
                         <td key={c.key} style={{ opacity: e.archivada ? 0.6 : 1 }}>{c.key === COL_RUC ? <span className="ent-celda-ruc">{problemaRuc(e) && <span title={problemaRuc(e)!} aria-label={problemaRuc(e)!} data-testid="ruc-con-problema" style={{ color: '#b7791f', marginRight: 5, verticalAlign: 'middle', display: 'inline-flex' }}><AlertTriangle size={14} /></span>}{valorDeColumna(e, c.key) || '—'}</span> : c.key === COL_SECTOR || c.key === COL_PROVINCIA ? <span className="ent-celda-nowrap">{valorDeColumna(e, c.key) || '—'}</span> : <span className="truncate">{valorDeColumna(e, c.key) || '—'}</span>}</td>

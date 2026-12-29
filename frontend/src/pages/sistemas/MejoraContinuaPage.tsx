@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { HelpCircle } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
@@ -62,8 +63,8 @@ export default function MejoraContinuaPage() {
   const puedeEscribir = canWrite('SISTEMAS');
   const [panel, setPanel] = useState<PanelMejoraContinua | null>(null);
   const [errorCarga, setErrorCarga] = useState(false);
-  const [pestana, setPestana] = useState<Pestana>('propuestas');
-  const [filtro, setFiltro] = useState('decidir');
+  const [pestana, setPestana] = useEstadoRecordado<Pestana>('pestana', 'propuestas');
+  const [filtro, setFiltro] = useEstadoRecordado('filtro', 'decidir');
   const [aviso, setAviso] = useState<{ tipo: 'ok' | 'error'; texto: string } | null>(null);
   const [trabajando, setTrabajando] = useState<number | null>(null);
   const [dialogo, setDialogo] = useState<DialogoTexto | null>(null);

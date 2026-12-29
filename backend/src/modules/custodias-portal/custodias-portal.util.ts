@@ -9,6 +9,7 @@ import {
   correosPruebaPermitidos,
   filtrarCorreosPorEntorno,
 } from '../custodias/custodias-documentos.util';
+import { limpiarUrlBase } from '../../common/utils/frontend-url.util';
 
 // ───────────────────────────── Constantes ─────────────────────────────
 
@@ -219,7 +220,7 @@ export function enlaceDefinirContrasena(
   token: string,
   empresaSlug?: string | null,
 ): string {
-  const base = (baseUrl || '').replace(/\/$/, '');
+  const base = limpiarUrlBase(baseUrl);
   const q = new URLSearchParams({ token });
   if (empresaSlug) q.set('empresa', empresaSlug);
   return `${base}/portal/definir-contrasena?${q.toString()}`;
@@ -229,7 +230,7 @@ export function enlaceIngresoPortal(
   baseUrl: string,
   empresaSlug?: string | null,
 ): string {
-  const base = (baseUrl || '').replace(/\/$/, '');
+  const base = limpiarUrlBase(baseUrl);
   return `${base}/portal/ingresar${empresaSlug ? `?empresa=${encodeURIComponent(empresaSlug)}` : ''}`;
 }
 

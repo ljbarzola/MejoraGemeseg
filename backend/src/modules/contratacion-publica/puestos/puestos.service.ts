@@ -146,14 +146,32 @@ export class CPPuestosService {
     const [contratos, porIniciar] = await Promise.all([
       this.prisma.cPContrato.findMany({
         where: { ...base, fechaInicio: { lte: hoy }, fechaFin: { gte: hoy } },
-        select: { id: true, puestos: { select: { tipoTurno: true, cantidadGuardias: true } } },
+        select: {
+          id: true,
+          numero: true,
+          entidad: { select: { nombre: true } },
+          puestos: { select: { id: true, nombre: true, tipoTurno: true, cantidadGuardias: true } },
+        },
       }),
       this.prisma.cPPuestoServicio.count({ where: { contrato: { ...base, fechaInicio: { gt: hoy } } } }),
     ]);
     const r = armarPuestosPorTurno(
       contratos.map((c) => ({ id: c.id, puestosDetalle: c.puestos.map((p) => ({ tipoTurno: p.tipoTurno, guardias: p.cantidadGuardias })) })),
     );
-    return { ...r, contratos: contratos.length, contratosConPuestos: contratos.filter((c) => c.puestos.length > 0).length, puestosPorIniciar: porIniciar };
+    // La lista que hay detrás de cada cifra: una jornada que no sea 8, 12 o 24 h cuenta como «OTRO».
+    const conocidos = new Set(r.tipos.map((t) => t.tipoTurno));
+    const lista = contratos.flatMap((c) =>
+      c.puestos.map((p) => ({
+        id: p.id,
+        nombre: p.nombre,
+        jornada: conocidos.has(p.tipoTurno) ? p.tipoTurno : 'OTRO',
+        guardias: p.cantidadGuardias,
+        contratoId: c.id,
+        contratoNumero: c.numero,
+        entidadNombre: c.entidad?.nombre ?? '',
+      })),
+    );
+    return { ...r, lista, contratos: contratos.length, contratosConPuestos: contratos.filter((c) => c.puestos.length > 0).length, puestosPorIniciar: porIniciar };
   }
 
   async findOne(id: number, companyId: number) {

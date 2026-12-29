@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, HelpCircle, Target } from 'lucide-react';
+import RowActionsMenu, { type RowAction } from '../../common/RowActionsMenu';
+import { FILTRO_GUARDIAS, estadoGuardias } from './enlacesGuardias';
 import type { DashboardRrhh } from '../../../services/padron.service';
 import { getPersonalAlerts } from '../../../services/personal.service';
 import { Contador, KpiFila, Tarjeta } from '../../ventas/dashboard/DashboardBits';
@@ -40,6 +42,8 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
   const navigate = useNavigate();
   const [ayuda, setAyuda] = useState(false);
   const [planVencidas, setPlanVencidas] = useState<number | null>(null);
+  // Pulsar «Balance» abre las dos listas de abajo (quiénes entraron y salieron) y baja hasta ellas.
+  const [verMovimientos, setVerMovimientos] = useState(0);
   const { puntos, cargando } = useHistorialMeses(data);
 
   useEffect(() => {
@@ -58,6 +62,16 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
   const cap = resumenCapacitacion(data);
   const porCompletar = c.sinFechaIngreso + c.bajasSinFechaSalida + c.salidasSinMotivo + c.sinCargo;
   const enCurso = data.mes === mesActual();
+  // Cada dato por completar lleva a Guardias con esas personas (antes abría la lista entera y había que buscarlas).
+  const datosPorCompletar: RowAction[] = ([
+    [c.sinFechaIngreso, 'sin fecha de ingreso', FILTRO_GUARDIAS.sinFechaIngreso, 'EN_SERVICIO'],
+    [c.sinCargo, 'sin cargo', FILTRO_GUARDIAS.sinCargo, 'EN_SERVICIO'],
+    [c.bajasSinFechaSalida, 'fuera sin fecha de salida', FILTRO_GUARDIAS.sinFechaSalida, 'FUERA'],
+    [c.salidasSinMotivo, 'fuera sin motivo de salida', FILTRO_GUARDIAS.sinMotivo, 'FUERA'],
+  ] as const).filter(([n]) => n > 0).map(([n, texto, filtros, situacion]) => ({
+    label: `${n} ${texto}`,
+    onClick: () => navigate('/rrhh/guardias', estadoGuardias(filtros, situacion)),
+  }));
   // Un mes en curso no se compara con uno cerrado: «la rotación bajó de 18,8% a 0%» sería falso (el mes aún no termina).
   const imp = armarLoImportante({
     data, anterior: enCurso ? null : ant,
@@ -67,21 +81,19 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
   const colorRot = r.rotacionNeta === null || !ant || ant.rotacionNeta === null || r.rotacionNeta === ant.rotacionNeta
     ? GRIS : r.rotacionNeta > ant.rotacionNeta ? ROJO : VERDE;
   const pctDoc = doc.leida ? doc.porcentajeConCarpeta : null;
-  // Mes en curso: sus cifras llegan hasta hoy y no se pueden restar a las de un mes cerrado (daría «−75 ingresos» sin ser cierto).
-  const contraAnterior = (actual: number | null, previo: number | null | undefined, unidad = '') =>
-    enCurso
-      ? (previo === null || previo === undefined ? '' : `${mesAnt} completo: ${num1(previo)}${unidad}`)
-      : vs(actual, previo, mesAnt, unidad);
+  // Balance reúne ingresos y salidas (máximo 4 cifras, 2026-12-29); debajo, los del mes anterior como «ingresos / salidas».
+  const detalleBalance = [
+    `${plural(r.ingresos, 'ingreso', 'ingresos')} · ${plural(r.salidas, 'salida', 'salidas')}`,
+    unir(`${r.salidasQueCuentan} ${r.salidasQueCuentan === 1 ? 'cuenta' : 'cuentan'}`, ant ? `${mesAnt}: ${ant.ingresos} / ${ant.salidas}` : ''),
+  ].join('\n');
 
   return (
     <div className="dash-pila rd">
-      <KpiFila className="rd-kpis6">
-        <Contador titulo={enCurso ? 'Activos hoy' : 'Activos al cierre'} valor={r.activosCierre} color={AZUL} detalle={unir(`Al inicio del mes eran ${r.activosInicio}`, enCurso && doc.activos > 0 && doc.activos < r.activosCierre ? `${doc.activos} guardias y ${r.activosCierre - doc.activos} administrativos` : '')} />
-        <Contador titulo="Ingresos" valor={r.ingresos} color={r.ingresos > 0 ? VERDE : GRIS} detalle={unir(enCurso ? 'Hasta hoy' : '', contraAnterior(r.ingresos, ant?.ingresos)) || 'Personas que entraron'} />
-        <Contador titulo="Salidas" valor={r.salidas} color={r.salidas > 0 ? ROJO : GRIS} detalle={unir(`${r.salidasQueCuentan} cuentan`, contraAnterior(r.salidas, ant?.salidas))} />
-        <Contador titulo="Balance" valor={conSigno(r.balance)} color={r.balance > 0 ? VERDE : r.balance < 0 ? ROJO : GRIS} detalle="Ingresos menos salidas" />
+      <KpiFila className="rd-kpis4">
+        <Contador titulo={enCurso ? 'Activos hoy' : 'Activos al cierre'} valor={r.activosCierre} color={AZUL} onClick={enCurso ? () => navigate('/rrhh?tab=perfil') : undefined} detalle={unir(`Al inicio del mes eran ${r.activosInicio}`, enCurso && doc.activos > 0 && doc.activos < r.activosCierre ? `${doc.activos} guardias y ${r.activosCierre - doc.activos} administrativos` : '')} />
+        <Contador titulo="Balance" valor={conSigno(r.balance)} color={r.balance > 0 ? VERDE : r.balance < 0 ? ROJO : GRIS} detalle={detalleBalance} onClick={() => setVerMovimientos((v) => v + 1)} />
         <Contador
-          titulo="Rotación neta" valor={porcentaje(r.rotacionNeta)} color={colorRot}
+          titulo="Rotación neta" valor={porcentaje(r.rotacionNeta)} color={colorRot} onClick={() => navigate('/rrhh?tab=movimientos')}
           detalle={r.rotacionNeta === null ? 'Sin activos para calcular' : unir(`Bruta ${porcentaje(r.rotacionBruta)}`, enCurso ? (ant?.rotacionNeta === null || ant?.rotacionNeta === undefined ? '' : `${mesAnt} cerró en ${porcentaje(ant.rotacionNeta)}`) : vs(r.rotacionNeta, ant?.rotacionNeta, mesAnt, ' pts'))}
         />
         <Contador
@@ -96,15 +108,7 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
         titulo="Lo importante del mes"
         hint={`Sale de las cifras de ${mes}${enCurso ? ' (mes en curso, hasta hoy)' : ''}${anterior ? `, comparadas con ${mesLegible(anterior.mes)}${enCurso ? ', que ya cerró' : ''}` : ''}.`}
         accion={porCompletar > 0 ? (
-          <button type="button" className="btn-secondary" style={botonPeq} onClick={() => navigate('/rrhh/guardias')}
-            title={[
-              c.sinFechaIngreso && `${plural(c.sinFechaIngreso, 'persona activa', 'personas activas')} sin fecha de ingreso`,
-              c.bajasSinFechaSalida && `${plural(c.bajasSinFechaSalida, 'baja', 'bajas')} sin fecha de salida`,
-              c.salidasSinMotivo && `${plural(c.salidasSinMotivo, 'salida', 'salidas')} sin motivo`,
-              c.sinCargo && `${plural(c.sinCargo, 'persona', 'personas')} sin cargo`,
-            ].filter(Boolean).join('\n')}>
-            {porCompletar} datos por completar →
-          </button>
+          <RowActionsMenu label="Datos por completar" boton={{ texto: `${porCompletar} datos por completar`, title: 'Elige cuál ver: abre Guardias con esas personas' }} actions={datosPorCompletar} />
         ) : undefined}
       >
         <ul className="rd-importante">
@@ -135,11 +139,12 @@ export default function ResumenMesTab({ data, onCambio }: { data: DashboardRrhh;
           )}
           <TendenciaMeses puntos={puntos} cargando={cargando} />
         </Tarjeta>
-        <CapacitacionCard cap={cap} planVencidas={planVencidas} enServicio={data.capacitacionPorPersona?.enServicio} />
+        <CapacitacionCard cap={cap} planVencidas={planVencidas} enServicio={data.capacitacionPorPersona?.enServicio}
+          onVer={(cual) => navigate('/rrhh/guardias', estadoGuardias(FILTRO_GUARDIAS[cual]))} />
       </div>
 
-      <TablaMovimientos tipo="ingresos" plegable filas={data.detalle.ingresos} titulo="Ingresos del mes" hint={`Personas cuya fecha de ingreso cae en ${mes}. Pulsa un nombre para editar su ficha.`} vacio="Sin ingresos este mes." onCambio={onCambio} />
-      <TablaMovimientos tipo="salidas" plegable filas={data.detalle.salidas} titulo="Salidas del mes" hint={`Personas cuya fecha de salida cae en ${mes}, con su motivo. Pulsa un nombre para editar su ficha.`} vacio="Sin salidas este mes." onCambio={onCambio} />
+      <TablaMovimientos abrir={verMovimientos} irAqui tipo="ingresos" plegable filas={data.detalle.ingresos} titulo="Ingresos del mes" hint={`Personas cuya fecha de ingreso cae en ${mes}. Pulsa un nombre para editar su ficha.`} vacio="Sin ingresos este mes." onCambio={onCambio} />
+      <TablaMovimientos abrir={verMovimientos} tipo="salidas" plegable filas={data.detalle.salidas} titulo="Salidas del mes" hint={`Personas cuya fecha de salida cae en ${mes}, con su motivo. Pulsa un nombre para editar su ficha.`} vacio="Sin salidas este mes." onCambio={onCambio} />
     </div>
   );
 }

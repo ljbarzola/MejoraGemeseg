@@ -241,6 +241,7 @@ Rama `claude/cp-dashboard-v3` (trae de `claude/cp-reporte-economista` el servici
 - **Enlaces a listas:** `utils/enlacesDashboardCP.ts` arma `/contratacion-publica/contratos?ids=…&que=…` y `/contratacion-publica/entidades?ids=…&que=…` (filas exactas, chip «Del Dashboard») más filtros de columna por URL (`provincia`, `region`, `estado`, `vigenteEn`, `inicio`, `fin`).
 - **Entidades** depende del periodo (entidades/órdenes/puestos/$ del mes vs. mes anterior, por región o, con región elegida, por provincia; quién empieza y quién deja de tener servicio; mapa). Lo único «Hoy» es «Datos por completar» (no tiene mes).
 - **Mapa** (`MapaProvinciasCP.tsx`): al pasar el ratón lista hasta 6 entidades de la provincia; clic abre Entidades con esas filas.
+- **Preguntas en pocos clics (2026-12-29):** en el mapa, la lista de la derecha muestra entidades, puestos y $ por provincia y cada una se despliega con sus entidades. Entidades (solo CP) ofrece las columnas «$ del mes» y «Puestos» (`resumenMes.activos` del informe económico, la misma cuenta del Dashboard; `?mes=` viene del enlace) y las muestra solas al llegar del Dashboard; con `?ids=` no se aplica el filtro «Activa». Contratos (solo CP) ofrece «Valor mensual» y «Valor total». «CUR y cobros» suma «Por cobrar por entidad».
 - **Facturación:** línea del $ del mes con selector «De / a» (30 meses), todos los puntos con valor y el mes en curso hueco y punteado.
 - **Contratos (lista):** columnas Provincia (del servicio: `CPContratoEconomia.provincia` o la de la entidad), Fecha de inicio y Fecha de fin (antes «Vigencia»), con filtro y orden en la cabecera. Anchos en `styles.css` (`.contratos-tabla`); clave de anchos `cp-contratos-v2`.
 - Textos visibles: nunca «Excel» ni el origen de los datos; frase ≤ 8 palabras arriba de cada pestaña.
@@ -359,3 +360,10 @@ Cada mes de una orden pasa por **Factura (Contabilidad) → CUR (Contratación P
 
 ## Inventario de CP (2026-12-28)
 Dos pestañas: «Armas por clase y tipo» (con dotación, permiso, mantenimiento, requerido y municiones por contrato) y «Rastrillo» (armas y material de la armería). Las entregas son de solo lectura; CP sí anota la dotación que exige cada contrato. Regla de Leidy: lo que el área tenía en su Excel lo debe poder ver en la app. Detalle en `operaciones.md`.
+
+## Flujos del Dashboard a las listas, ronda 2 (2026-12-29)
+- **Atrasados:** `GET contratacion-publica/entregas/pedidos/atrasados?desde=&hasta=&tipo=` (escritura CP) usa la misma regla del tablero (`cajaDeEntrega`), así cifra y lista cuadran. Incluye lo que llegó tarde. Vista: la misma pestaña «Por aprobar» filtrada con un chip (`?pestana=por-aprobar&atrasados=AAAA-MM&de=ID`; `de=0` = generales y procesos). Leidy no quiere pestañas de más.
+- **Sin enlaces a módulos ajenos:** todo botón de CP hacia Operaciones u otro módulo se muestra solo con `canView` de esa sección (Leidy). «Volver» a un contrato desde CP usa la ruta de CP si no hay Operaciones.
+- **«Faltas por entidad»** abre `/operaciones/contratos?ids=…&col=faltas` (`col` muestra esa columna sin cambiar la preferencia). La cifra es del mes; la columna, de los últimos 30 días.
+- **Puestos:** Dashboard = órdenes en servicio; Documentos por provincia = «puestos registrados» (contratos sin finalizar, incluye sin fechas). Ambos llevan «?».
+- **Ficha de entidad:** muestra «$ del mes» (cálculo del Dashboard). `EnlaceEntidad` pasa `state.volverA` y «Volver» regresa a la pantalla de origen; las pestañas de la ficha no apilan historial en ese caso.

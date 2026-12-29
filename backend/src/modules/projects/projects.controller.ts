@@ -51,11 +51,11 @@ export class ProjectsController {
     );
   }
 
-  @Get('admin/stats')
-  @UseGuards(AuthGuard('jwt'), RolesGuard)
-  @Roles(UserRole.ADMIN)
-  getAdminStats(@Req() req: any) {
-    return this.projectsService.getAdminStats(req.user.companyId);
+  /** Cifras de la cabecera de «Proyectos»: misma visibilidad que GET /projects (reemplaza a admin/stats). */
+  @Get('stats')
+  @UseGuards(AuthGuard('jwt'))
+  getStats(@Req() req: any) {
+    return this.projectsService.getStats(req.user.userId, req.user.role, req.user.companyId);
   }
 
   @Get(':id')

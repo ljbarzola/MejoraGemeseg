@@ -619,6 +619,17 @@ export default function CotizadorPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [searchParams, cargando]);
 
+  // «Cotizaciones → Ver» de la ficha de un cliente (/ventas/cotizador?historial=<nombre>): abre el historial ya buscado.
+  const [historialDe, setHistorialDe] = useState('');
+  useEffect(() => {
+    const nombre = searchParams.get('historial');
+    if (!nombre) return;
+    setSearchParams({}, { replace: true });
+    setHistorialDe(nombre);
+    void abrirHistorial();
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [searchParams]);
+
   const cargarPlantilla = (t: CotTemplate) => {
     setDraft({
       ...emptyDraft(),
@@ -1422,7 +1433,8 @@ export default function CotizadorPage() {
           loading={quotesCargando}
           error={quotesError}
           byCode={byCode}
-          onClose={() => setVerHistorial(false)}
+          onClose={() => { setVerHistorial(false); setHistorialDe(''); }}
+          busquedaInicial={historialDe}
           onLoad={(q) => cargarCotizacion(q)}
           onStatus={cambiarEstado}
           onDelete={eliminarCotizacion}

@@ -258,10 +258,10 @@ export function EnviarAPuestoModal({ puesto, onClose, onSaved }: { puesto: Puest
   const cfA = useColumnFilters<Arma>(operativas, [
     { key: 'serie', etiqueta: 'Serie', tipo: 'texto', getValue: (a) => `${a.serie} ${a.marca ?? ''} ${a.modelo ?? ''}` },
     { key: 'clase', etiqueta: 'Clase', tipo: 'valores', getValues: (a) => ({ valor: a.clase, etiqueta: CLASE_ARMA_LABEL[a.clase] }) },
-  ]);
+  ], { recordar: false });
   const cfM = useColumnFilters<Articulo>(articulos, [
     { key: 'articulo', etiqueta: 'Dotación', tipo: 'texto', getValue: (a) => nombreArticulo(a.nombre, a.variante) },
-  ]);
+  ], { recordar: false });
 
   const alternar = (id: number) => setSel((s) => { const n = new Set(s); if (n.has(id)) n.delete(id); else n.add(id); return n; });
   const material = articulos

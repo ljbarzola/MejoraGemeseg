@@ -12,6 +12,7 @@ import { getUser } from '../../services/auth.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PasswordInput from '../../components/common/PasswordInput';
 import { resolveLogoUrl } from '../../contexts/ThemeContext';
+import { Plus } from 'lucide-react';
 
 const EMPTY_FORM = {
   name: '',
@@ -163,7 +164,7 @@ export default function CompaniesPage() {
             <h1 className="page-title">Empresas</h1>
             <p className="page-subtitle">Gestiona la identidad visual de cada empresa del sistema</p>
           </div>
-          <button className="auth-btn" onClick={openCreate}>+ Nueva empresa</button>
+          <button className="auth-btn" onClick={openCreate}><Plus size={16} aria-hidden="true" /> Nueva empresa</button>
         </div>
 
         <div style={{ overflowX: 'auto', marginTop: 16 }}>

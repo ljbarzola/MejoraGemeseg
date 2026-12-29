@@ -101,7 +101,6 @@ export default function AvanceTarea({ taskId, progress, puedeComentar, onPublica
             onChange={(e) => setTexto(e.target.value)}
             placeholder="¿Cómo va? Escribe un comentario para quienes están en la tarea…"
             aria-label="Comentario de avance"
-            style={{ resize: 'none' }}
           />
           <div className="avance-form-fila">
             <label htmlFor={`avance-pct-${taskId}`}>Avance (%)</label>

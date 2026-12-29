@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Ban, Eye, FileDown, Receipt } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -60,8 +61,8 @@ export default function RetencionesEmitidasTab({
   const [lista, setLista] = useState<RetencionResumen[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', { atajo: '90', ...rangoDeAtajo('90') });
   const [viendo, setViendo] = useState<number | null>(null);
   useEffect(() => { if (abrirRetencion) setViendo(abrirRetencion); }, [abrirRetencion]);
   const [anulando, setAnulando] = useState<RetencionResumen | null>(null);

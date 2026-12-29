@@ -1,6 +1,8 @@
 import { useState, useEffect, useRef } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
-import { ArrowLeft, ChevronRight, Settings2 } from 'lucide-react';
+import { ArrowLeft, ChevronRight, MousePointerClick, Settings2 } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import { useToast } from '../../contexts/ToastContext';
 import { useEsMovil } from '../../hooks/useEsMovil';
@@ -74,7 +76,7 @@ export default function CompanyAdminPermissions() {
   const [loading, setLoading] = useState(true);
   const [saving, setSaving] = useState(false);
   const [success, setSuccess] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const { showToast } = useToast();
   const esMovil = useEsMovil();
   const [moduloAbierto, setModuloAbierto] = useState<string | null>(null);
@@ -243,14 +245,11 @@ export default function CompanyAdminPermissions() {
 
   return (
     <div className="page-container">
-      <div className="page-header-row">
-        <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
-          <div>
-            <p className="page-eyebrow">ADMINISTRACIÓN</p>
-            <h1>Permisos de Usuarios</h1>
-          </div>
-        </div>
-        <div className="header-actions">
+      {/* Cabecera estándar (2026-12-29): el botón va al pie del título, no arriba junto a la campana. */}
+      <PageHeader
+        eyebrow="Administración"
+        title="Permisos de Usuarios"
+        actions={
           <button
             type="button"
             className="btn-secondary"
@@ -262,8 +261,8 @@ export default function CompanyAdminPermissions() {
           >
             <Settings2 size={16} /> Módulos visibles para todos
           </button>
-        </div>
-      </div>
+        }
+      />
 
       {soloLectura && (
         <div className="auth-info-banner" style={{ marginBottom: 16 }}>
@@ -343,9 +342,9 @@ export default function CompanyAdminPermissions() {
         <div style={esMovil && !selectedUser ? { display: 'none' } : undefined}>
           {!selectedUser ? (
             <div className="admin-section" style={{ textAlign: 'center', padding: '80px 40px' }}>
-              <div style={{ fontSize: '48px', marginBottom: '16px', opacity: 0.4 }}>👈</div>
-              <div style={{ fontSize: '16px', color: '#a0aec0', fontWeight: 500 }}>Selecciona un usuario de la izquierda</div>
-              <div style={{ fontSize: '13px', color: '#cbd5e0', marginTop: '4px' }}>para configurar sus permisos de acceso</div>
+              <MousePointerClick size={40} color="#94a3b8" aria-hidden="true" style={{ marginBottom: 14 }} />
+              <div style={{ fontSize: '16px', color: '#4a5568', fontWeight: 500 }}>Selecciona un usuario de la izquierda</div>
+              <div style={{ fontSize: '13px', color: '#718096', marginTop: '4px' }}>para configurar sus permisos de acceso</div>
             </div>
           ) : (
             <div className="admin-section permisos-panel">

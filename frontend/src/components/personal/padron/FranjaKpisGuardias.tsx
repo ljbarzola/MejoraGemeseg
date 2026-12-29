@@ -1,3 +1,4 @@
+import { Filter } from 'lucide-react';
 import './franja-guardias.css';
 
 export interface CifraFranja {
@@ -14,7 +15,7 @@ export default function FranjaKpisGuardias({ cifras }: { cifras: CifraFranja[] }
         const contenido = (<><span className="franja-guardias-v">{c.valor}</span><span className="franja-guardias-t">{c.etiqueta}</span></>);
         const estilo = { ['--kpi' as string]: c.color };
         return c.onClick ? (
-          <button key={c.etiqueta} type="button" className={`franja-guardias-item franja-guardias-item--boton${c.activa ? ' activa' : ''}`} style={estilo} title={c.titulo} aria-pressed={!!c.activa} onClick={c.onClick}>{contenido}</button>
+          <button key={c.etiqueta} type="button" className={`franja-guardias-item franja-guardias-item--boton${c.activa ? ' activa' : ''}`} style={estilo} title={c.titulo} aria-pressed={!!c.activa} onClick={c.onClick}>{contenido}<Filter className="franja-guardias-embudo" size={13} aria-hidden fill={c.activa ? 'currentColor' : 'none'} /></button>
         ) : (
           <div key={c.etiqueta} className="franja-guardias-item" style={estilo} title={c.titulo}>{contenido}</div>
         );

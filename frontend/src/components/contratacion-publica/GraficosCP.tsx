@@ -46,7 +46,7 @@ function escala(max: number, partes = 4) {
 }
 
 /** Sección del tablero: título y una línea corta (mismo formato que el Dashboard de Personal). */
-export function SeccionCP({ titulo, texto, accion, children }: { titulo: string; texto?: string; accion?: ReactNode; children: ReactNode }) {
+export function SeccionCP({ titulo, texto, accion, children }: { titulo: string; texto?: ReactNode; accion?: ReactNode; children: ReactNode }) {
   return (
     <section className="cp3-sec">
       <header className="cp3-sec-cab">
@@ -193,8 +193,10 @@ export function ColumnasApiladas({ etiquetas, series, estimado, alto = 250, aria
 export function EvolucionCartera({ meses }: { meses: { clave: string; etiqueta: string; vigentes: number; inician: number; terminan: number; estimado?: boolean }[] }) {
   const [foco, setFoco] = useState<number | null>(null);
   const n = meses.length;
-  const { ref, W } = useAncho(600);
-  const H = 262, pl = 64, pr = 20;
+  const { ref, W } = useAncho(280);
+  // En celular no caben los rótulos de la izquierda (la leyenda ya los dice) ni todos los meses.
+  const chico = W < 600;
+  const H = 262, pl = chico ? 6 : 64, pr = chico ? 6 : 20;
   const banda = (W - pl - pr) / Math.max(1, n);
   const cx = (i: number) => pl + banda * (i + 0.5);
   const t0 = 26, t1 = 104;
@@ -209,17 +211,17 @@ export function EvolucionCartera({ meses }: { meses: { clave: string; etiqueta: 
   return (
     <div className="cp3-graf" ref={ref}>
       <ul className="dash-lineas-leyenda">
-        <li><i style={{ background: TINTA }} />Órdenes vigentes al cierre del mes</li>
-        <li><i style={{ background: '#2f855a', height: 10, width: 10, borderRadius: 3 }} />Inician</li>
-        <li><i style={{ background: '#c53030', height: 10, width: 10, borderRadius: 3 }} />Terminan</li>
+        <li><i style={{ background: TINTA }} />Órdenes vigentes al cierre</li>
+        <li><i style={{ background: '#2f855a', height: 10, width: 10, borderRadius: 3 }} />Órdenes que inician</li>
+        <li><i style={{ background: '#c53030', height: 10, width: 10, borderRadius: 3 }} />Órdenes que terminan</li>
       </ul>
       <svg viewBox={`0 0 ${W} ${H}`} width={W} height={H} role="img" aria-label="Órdenes vigentes, que inician y que terminan por mes" className="cp3-svg" onMouseLeave={() => setFoco(null)}>
         {meses.map((m, i) => (
           <rect key={`b${m.clave}`} x={pl + banda * i + 2} y={6} width={banda - 4} height={H - 26} rx={8} fill={foco === i ? 'rgba(16,15,49,0.045)' : 'transparent'} onMouseEnter={() => setFoco(i)}>
-            <title>{`${m.etiqueta}: ${m.vigentes} vigentes al cierre${m.estimado ? ' (al día de hoy)' : ''} · ${m.inician} inician · ${m.terminan} terminan`}</title>
+            <title>{`${m.etiqueta}\nÓrdenes vigentes al cierre${m.estimado ? ' (al día de hoy)' : ''}: ${m.vigentes}\nÓrdenes que inician: ${m.inician}\nÓrdenes que terminan: ${m.terminan}`}</title>
           </rect>
         ))}
-        <text x={pl - 10} y={(t0 + t1) / 2 + 4} textAnchor="end" fontSize="11.5" fill={SUAVE}>Vigentes</text>
+        {!chico && <text x={pl - 10} y={(t0 + t1) / 2 + 4} textAnchor="end" fontSize="11.5" fill={SUAVE}>Vigentes</text>}
         {n > 1 && <path d={linea} fill="none" stroke={TINTA} strokeWidth="2.4" strokeLinejoin="round" strokeLinecap="round" pointerEvents="none" />}
         {meses.map((m, i) => (
           <g key={`p${m.clave}`} pointerEvents="none">
@@ -228,8 +230,10 @@ export function EvolucionCartera({ meses }: { meses: { clave: string; etiqueta: 
           </g>
         ))}
         <line x1={pl} x2={W - pr} y1={base} y2={base} stroke="#cbd5e0" />
-        <text x={pl - 10} y={base - alto / 2 + 4} textAnchor="end" fontSize="11.5" fill={SUAVE}>Inician</text>
-        <text x={pl - 10} y={base + alto / 2 + 4} textAnchor="end" fontSize="11.5" fill={SUAVE}>Terminan</text>
+        {!chico && <>
+          <text x={pl - 10} y={base - alto / 2 + 4} textAnchor="end" fontSize="11.5" fill={SUAVE}>Inician</text>
+          <text x={pl - 10} y={base + alto / 2 + 4} textAnchor="end" fontSize="11.5" fill={SUAVE}>Terminan</text>
+        </>}
         {meses.map((m, i) => (
           <g key={`m${m.clave}`} pointerEvents="none">
             {m.inician > 0 && <>
@@ -241,7 +245,7 @@ export function EvolucionCartera({ meses }: { meses: { clave: string; etiqueta: 
               <text x={cx(i)} y={base + h(m.terminan) + 14} textAnchor="middle" fontSize="11.5" fontWeight="700" fill={TINTA}>{m.terminan}</text>
             </>}
             {m.inician === 0 && m.terminan === 0 && <text x={cx(i)} y={base + 4} textAnchor="middle" fontSize="11" fill="#cbd5e0">0</text>}
-            <text x={cx(i)} y={H - 4} textAnchor="middle" fontSize="12" fontWeight={i === n - 1 ? 800 : 500} fill={i === n - 1 ? TINTA : SUAVE}>{m.etiqueta}</text>
+            {(banda >= 34 || (n - 1 - i) % 2 === 0) && <text x={cx(i)} y={H - 4} textAnchor="middle" fontSize={chico ? 11 : 12} fontWeight={i === n - 1 ? 800 : 500} fill={i === n - 1 ? TINTA : SUAVE}>{m.etiqueta}</text>}
           </g>
         ))}
       </svg>

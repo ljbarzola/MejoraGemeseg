@@ -96,7 +96,7 @@ function TablaVendedores({ filas, total }: { filas: FilaVendedor[]; total: Tarje
     campos[`${t.key}_avance`] = (f) => f.tarjetas[t.key].avance;
     campos[`${t.key}_pct`] = (f) => f.tarjetas[t.key].pct;
   }
-  const { filas: ordenadas, thProps, SortIcon } = useSortableTable(filas, campos, 'nombre');
+  const { filas: ordenadas, thProps, SortIcon } = useSortableTable(filas, campos, 'MONTO_avance', 'desc'); // quien más vendió, primero
   return (
     <div className="tasks-table-wrapper">
       <table className="tasks-table meta-tabla">

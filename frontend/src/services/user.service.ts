@@ -35,17 +35,6 @@ export interface UserStats {
   byRole: { role: string; count: number }[];
 }
 
-export interface AdminProjectStats {
-  totalProjects: number;
-  byStatus: { status: string; count: number }[];
-  tasks: {
-    total: number;
-    completed: number;
-    completionRate: number;
-    byStatus: { status: string; count: number }[];
-  };
-}
-
 export async function getUsers(params?: {
   role?: string;
   isActive?: string;
@@ -57,11 +46,6 @@ export async function getUsers(params?: {
 
 export async function getUserStats(): Promise<UserStats> {
   const res = await api.get('/users/stats');
-  return res.data;
-}
-
-export async function getProjectStats(): Promise<AdminProjectStats> {
-  const res = await api.get('/projects/admin/stats');
   return res.data;
 }
 
@@ -100,8 +84,10 @@ export async function updateUser(
   return res.data;
 }
 
-export async function deleteUser(id: number): Promise<void> {
-  await api.delete(`/users/${id}`);
+/** Eliminar es definitivo: 'borrado' si no tenía historial; 'eliminado' si lo tenía (se conserva su nombre en él). */
+export async function deleteUser(id: number): Promise<{ modo: 'borrado' | 'eliminado'; message: string }> {
+  const res = await api.delete(`/users/${id}`);
+  return res.data;
 }
 
 export async function getCompanyLocations(): Promise<CompanyLocation[]> {

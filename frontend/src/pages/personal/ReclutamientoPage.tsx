@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode, type DragEvent as ReactDragEvent, type CSSProperties } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { buildDriveFolderLink } from '../../utils/driveLink';
 import { formatFechaHoraSync } from '../../utils/formatFechaHora';
 import { getUser } from '../../services/auth.service';
@@ -393,6 +394,15 @@ function leerUltimaSincronizacion(): string | null {
   }
 }
 
+/** El mismo siguiente paso agrupado, para filtrar la columna «Qué sigue» («¿a quién ya puedo contratar?»). */
+function grupoDePaso(c: Candidate): { valor: string; etiqueta: string } {
+  const { texto } = siguientePaso(c);
+  if (texto.endsWith('contratar')) return { valor: 'CONTRATAR', etiqueta: 'Listo para contratar' };
+  if (texto.startsWith('Revisar')) return { valor: 'REVISAR', etiqueta: 'Revisar documentos o expediente' };
+  if (texto.startsWith('Pedirle')) return { valor: 'PEDIR', etiqueta: 'Pedirle de nuevo' };
+  return { valor: 'ESPERAR', etiqueta: 'Esperar documentos' };
+}
+
 /** Siguiente paso de un candidato, en una frase corta. */
 function siguientePaso(c: Candidate): { texto: string; color: string } {
   const pedidos = c.archivosRequeridos || [];
@@ -565,17 +575,17 @@ export default function ReclutamientoPage() {
   // visita anterior) — así RRHH ve la última lista conocida de inmediato, sin
   // el placeholder de "aún no sincronizado" pidiendo un clic innecesario.
   const [hasSynced, setHasSynced] = useState(() => leerUltimaSincronizacion() !== null);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [mostrarCerradas, setMostrarCerradas] = useState(false);
   // Candidatos descartados por RRHH (por id de carpeta): solo una marca con su motivo; no toca Drive ni envía correos.
   const [descartados, setDescartados] = useState<Record<string, CandidatoDescartadoInfo>>({});
-  const [verDescartados, setVerDescartados] = useState(false);
+  const [verDescartados, setVerDescartados] = useEstadoRecordado('verDescartados', false);
   const [pidiendoMotivoDescarte, setPidiendoMotivoDescarte] = useState(false);
   const [guardandoDescarte, setGuardandoDescarte] = useState(false);
   const [errorDescarte, setErrorDescarte] = useState('');
   const [confirmandoEstadoVacante, setConfirmandoEstadoVacante] = useState<JobPosition | null>(null);
   // Pestaña activa: los candidatos son el trabajo diario, así que van primero.
-  const [vista, setVista] = useState<'candidatos' | 'vacantes'>('candidatos');
+  const [vista, setVista] = useEstadoRecordado<'candidatos' | 'vacantes'>('vista', 'candidatos');
   const esCelular = useEsCelular();
   const [confirmandoDescartarPuesto, setConfirmandoDescartarPuesto] = useState(false);
   const [confirmandoDescartarDatos, setConfirmandoDescartarDatos] = useState<'cerrar' | 'cancelar' | null>(null);
@@ -1248,6 +1258,7 @@ export default function ReclutamientoPage() {
               : { valor: 'SIN_ESTADO', etiqueta: 'Faltan documentos' }
       ),
     },
+    { key: 'siguiente', etiqueta: 'Qué sigue', tipo: 'valores', orden: ['CONTRATAR', 'REVISAR', 'PEDIR', 'ESPERAR'], getValues: grupoDePaso },
   ]);
   const filteredCandidates = cf.filas.filter(
     (c) =>
@@ -1584,7 +1595,7 @@ export default function ReclutamientoPage() {
                   {columnasCand.map((k) => (
                     <th key={k} style={{ width: `${ANCHO_COLUMNA_CANDIDATOS[k] ?? 140}px` }}>
                       {COLUMNAS_CANDIDATOS.find((c) => c.key === k)!.label}
-                      {k !== 'siguiente' && <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />}
+                      <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
                     </th>
                   ))}
                   <th className="col-acc-fija" style={{ textAlign: 'right', width: '110px' }}>Acciones</th>

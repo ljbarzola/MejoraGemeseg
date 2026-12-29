@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useRef, useState } from 'react';
+import { useCallback, useMemo, useRef } from 'react';
 import {
   aplicarFiltros,
   chipsDeFiltros,
@@ -17,6 +17,7 @@ import {
   type TipoFiltroColumna,
 } from '../utils/columnFilters';
 import type { ControlOrden, SortDirection } from './useSortableTable';
+import { useEstadoRecordado } from './useEstadoRecordado';
 
 /**
  * Lo que vale una fila para ordenar por una columna, leído como lo declaró para filtrar. `rango` sirve a las columnas de
@@ -122,10 +123,19 @@ export interface ColumnFilters<T> extends ControlFiltros {
 export function useColumnFilters<T>(
   filas: T[],
   columnas: ColumnaFiltro<T>[],
-  opciones?: { inicial?: FiltrosColumna },
+  opciones?: {
+    inicial?: FiltrosColumna;
+    /** Nombre de la tabla para recordar sus filtros (por defecto, sus primeras columnas). */
+    clave?: string;
+    /** `false` en tablas dentro de una ventana: no se recuerda nada. */
+    recordar?: boolean;
+  },
 ): ColumnFilters<T> {
-  const [filtros, setFiltros] = useState<FiltrosColumna>(opciones?.inicial ?? {});
-  const [orden, setOrden] = useState<{ campo: string; dir: SortDirection } | null>(null);
+  // Se recuerdan al volver a la pantalla (utils/memoriaVista.ts).
+  const clave = opciones?.clave ?? columnas.slice(0, 4).map((c) => c.key).join(',');
+  const recordar = { recordar: opciones?.recordar ?? true };
+  const [filtros, setFiltros] = useEstadoRecordado<FiltrosColumna>(`filtros:${clave}`, opciones?.inicial ?? {}, recordar);
+  const [orden, setOrden] = useEstadoRecordado<{ campo: string; dir: SortDirection } | null>(`orden:${clave}`, null, recordar);
   // Siempre las columnas del último render, sin obligar a la pantalla a memorizarlas.
   const columnasRef = useRef(columnas);
   columnasRef.current = columnas;
@@ -157,13 +167,13 @@ export function useColumnFilters<T>(
       else siguiente[key] = valor;
       return siguiente;
     });
-  }, []);
+  }, [setFiltros]);
 
   const quitar = useCallback((key: string) => fijar(key, null), [fijar]);
-  const limpiar = useCallback(() => setFiltros({}), []);
+  const limpiar = useCallback(() => setFiltros({}), [setFiltros]);
   const fijarVarios = useCallback((parcial: FiltrosColumna) => {
     if (Object.keys(parcial).length > 0) setFiltros((previo) => ({ ...previo, ...parcial }));
-  }, []);
+  }, [setFiltros]);
 
   const activos = columnas.filter((c) => filtroActivo(filtros[c.key]) && filtros[c.key].tipo === c.tipo);
 

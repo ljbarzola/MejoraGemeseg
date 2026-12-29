@@ -36,11 +36,11 @@ import { nombresParecidos } from './nombre-similar.util';
 import { esOrigenReferido } from './origen-referido.util';
 import { KINDS_MOTIVO_PERDIDA, motivoPorCambioDeEtapa } from './motivo-perdida.util';
 import { armarSegmento, type FiltrosSegmento } from './ventas-segmento.util';
+import { DIAS_ESTANCADO, diasEnEtapa } from './dias-etapa.util';
 
 // Dashboard: etapas "ganada"/"perdida" por clave (decisión de Ventas: en
 // producción siempre existen ACEPTADO y RECHAZADO como etapas finales) y
 // cuántos días en la misma etapa hacen a un cliente "estancado".
-const DIAS_ESTANCADO = 7;
 const MAX_ESTANCADOS_LISTADOS = 10;
 const MAX_SEMANAS_SERIE = 54; // un año y un poco más: «Este año» o un periodo largo se dibuja entero
 const DIA_MS = 24 * 60 * 60 * 1000;
@@ -965,8 +965,16 @@ export class VentasClientesService {
     const ciclos = this.esquema.isReady()
       ? await this.ciclos.calcular(companyId)
       : null;
+    // Lo vendido a cada quien (oportunidades ganadas), para la columna opcional «Total vendido» del Directorio.
+    const ventas = await this.prisma.salesOpportunity.groupBy({
+      by: ['salesClientId'],
+      where: { companyId, outcome: 'GANADA' },
+      _sum: { quotedAmount: true },
+    });
+    const vendido = new Map(ventas.map((v) => [v.salesClientId, Number(v._sum.quotedAmount ?? 0)]));
     return clients.map((c) => ({
       ...c,
+      totalVendido: vendido.get(c.id) ?? 0,
       stage: c.status ? (stageByKey.get(c.status) ?? null) : null,
       ciclo: ciclos?.get(c.id)?.ciclo ?? null,
       cicloRazones: ciclos?.get(c.id)?.razones ?? [],
@@ -1721,9 +1729,11 @@ export class VentasClientesService {
       ? await this.prisma.salesOpportunity.findMany({
           where: { AND: [seg.oportunidad], companyId, salesClientId: { in: clientes.map((c) => c.id) } },
           select: {
+            id: true,
             salesClientId: true,
             status: true,
             closedAt: true,
+            quotedAmount: true,
             outcome: true,
             assignedUserId: true,
             receivedAt: true,
@@ -1790,9 +1800,9 @@ export class VentasClientesService {
         : []
       ).map((u) => [u.id, u.fullName]),
     );
-    const resp = new Map<number | null, { nombre: string; activos: number; vencidos: number; aceptados: number }>();
+    const resp = new Map<number | null, { nombre: string; activos: number; vencidos: number; aceptados: number; vendido: number }>();
     const filaDe = (k: number | null, nombre: string) => {
-      const fila = resp.get(k) ?? { nombre, activos: 0, vencidos: 0, aceptados: 0 };
+      const fila = resp.get(k) ?? { nombre, activos: 0, vencidos: 0, aceptados: 0, vendido: 0 };
       resp.set(k, fila);
       return fila;
     };
@@ -1819,6 +1829,7 @@ export class VentasClientesService {
           if (c.nextActionDate && c.nextActionDate < hoyFecha) fila.vencidos++;
         } else if (o.outcome === 'GANADA') {
           fila.aceptados++;
+          fila.vendido += Number(o.quotedAmount ?? 0);
         }
       }
     }
@@ -1887,37 +1898,33 @@ export class VentasClientesService {
         .slice(0, 5),
     };
 
-    // Estancados: clientes activos que llevan más de DIAS_ESTANCADO días en
-    // su etapa. Desde cuándo está en ella sale de su último cambio de etapa
-    // (esa tabla solo existe desde que se empezó a guardar); sin cambios, se
-    // usa la fecha de creación. Es una aproximación honesta, no un dato exacto.
-    const activosRows = clientes.filter((c) => esActivo(c.status));
-    const ultimoCambio = activosRows.length
-      ? await this.prisma.salesClientStageChange.findMany({
-          where: { companyId, salesClientId: { in: activosRows.map((c) => c.id) } },
-          orderBy: { createdAt: 'desc' },
-          distinct: ['salesClientId'],
-          select: { salesClientId: true, createdAt: true },
-        })
-      : [];
-    const desdeCuando = new Map(ultimoCambio.map((u) => [u.salesClientId, u.createdAt]));
+    // Estancadas: oportunidades ABIERTAS del alcance que llevan DIAS_ESTANCADO días o más en su etapa (estado de hoy, no
+    // usa el periodo). Se cuentan oportunidades, con la misma regla que la columna «Días en la etapa» de la lista.
+    const delAlcance = oportunidades.filter((o) => alcanceUsuario === null || o.assignedUserId === alcanceUsuario);
+    const diasDe = await diasEnEtapa(this.prisma, companyId, delAlcance, hoy);
+    const clientePorOpp = new Map(clientes.map((c) => [c.id, c]));
     const etapaPorClave = new Map(stages.map((s) => [s.key, s]));
-    const estancadosTodos = activosRows
-      .map((c) => {
-        const entro = desdeCuando.get(c.id) ?? c.createdAt;
-        // Días calendario entre el día en que entró a la etapa y hoy.
-        const dias = Math.max(0, Math.round((hoyFecha.getTime() - diaUtc(aDia(entro)).getTime()) / DIA_MS));
-        const etapa = c.status ? etapaPorClave.get(c.status) : undefined;
+    const estancadosRows = delAlcance.filter((o) => (diasDe.get(o.id) ?? 0) >= DIAS_ESTANCADO);
+    const idsDuenos = [...new Set(estancadosRows.map((o) => o.assignedUserId).filter((x): x is number => x !== null))];
+    const duenos = new Map(
+      (idsDuenos.length
+        ? await this.prisma.user.findMany({ where: { companyId, id: { in: idsDuenos } }, select: { id: true, fullName: true } })
+        : []
+      ).map((u) => [u.id, u.fullName]),
+    );
+    const estancadosTodos = estancadosRows
+      .map((o) => {
+        const etapa = o.status ? etapaPorClave.get(o.status) : undefined;
         return {
-          id: c.id,
-          name: c.name,
+          id: o.id,
+          salesClientId: o.salesClientId,
+          name: clientePorOpp.get(o.salesClientId)?.name ?? 'Sin nombre',
           etapa: etapa?.label ?? 'Sin etapa',
           color: etapa?.color ?? '#a0aec0',
-          dias,
-          responsable: c.assignedUser?.fullName ?? null,
+          dias: diasDe.get(o.id) ?? 0,
+          responsable: o.assignedUserId === null ? null : (duenos.get(o.assignedUserId) ?? null),
         };
       })
-      .filter((c) => c.dias >= DIAS_ESTANCADO)
       .sort((a, b) => b.dias - a.dias);
 
     // Aceptación: de las oportunidades que llegaron en el periodo, en qué etapa final están hoy

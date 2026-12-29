@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import { FilePlus, FileText, FolderOpen, Settings2, Trash2 } from 'lucide-react';
 import { getContracts, getContractTemplates, deleteContractTemplate, deleteContract, resolveContractFileUrl, getDriveConfig, type ContractTemplate } from '../../../services/personal.service';
@@ -100,7 +101,7 @@ export default function ContractsList() {
   const columnPrefs = useColumnPreferences(CLAVE_TABLA, COLUMNAS_POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns(CLAVE_TABLA, ['guardia', ...visibles, 'acciones']);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const textoBusqueda = busqueda.trim().toLowerCase();
   const filas = textoBusqueda
     ? cf.filas.filter((c) => `${c.nombreGuardia || ''} ${cedulaDoc(c)} ${c.template?.name || ''}`.toLowerCase().includes(textoBusqueda))

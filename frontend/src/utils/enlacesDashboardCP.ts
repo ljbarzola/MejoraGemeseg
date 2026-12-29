@@ -41,6 +41,8 @@ export interface EnlaceLista {
   ids?: number[];
   /** Qué cuenta la cifra, para el chip («Costa · noviembre 2026»). */
   que?: string;
+  /** Mes del Dashboard ('YYYY-MM') con el que Entidades calcula «$ del mes» y «Puestos»; sin él, el mes en curso. */
+  mes?: string;
   provincia?: string;
   region?: string;
   vigenteEn?: string;
@@ -56,7 +58,7 @@ function armar(base: string, e: EnlaceLista) {
     p.set('ids', e.ids.join(','));
     if (e.que) p.set('que', e.que);
   }
-  for (const k of ['provincia', 'region', 'vigenteEn', 'fin', 'estado', 'inicio'] as const) if (e[k]) p.set(k, e[k]!);
+  for (const k of ['mes', 'provincia', 'region', 'vigenteEn', 'fin', 'estado', 'inicio'] as const) if (e[k]) p.set(k, e[k]!);
   const q = p.toString();
   return q ? `${base}?${q}` : base;
 }

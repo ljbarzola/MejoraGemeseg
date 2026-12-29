@@ -39,7 +39,7 @@ Un solo módulo para los **documentos con vigencia** de la empresa y para **pedi
 - Renovar: si el responsable del documento es quien pide, no se preselecciona (no se puede pedir a uno mismo).
 - El historial de un pedido dice «Entregó una nota» cuando se entregó sin archivo.
 - Datos EJEMPLO en `gemeseg_cp_recarga`: script `cargar-documentos-ejemplo.ts` + los que se crearon al probar (todos con prefijo EJEMPLO).
-- Ronda 2 (2026-12-18): los desplegables de las ventanas de Documentos usan `.sel-propio` (flecha propia, definida en `biblioteca/documentos.css`), las casillas usan `.cpm-check` y las opciones redondas `.doc-radio` (dentro de `.form-group` hay que devolverles el tamaño, ver el final de `documentos.css`). Las fechas ya usan `DateInput` (calendario propio de la app). «Por provincia»: una línea de contexto + «Límite: N puestos · Cambiar» (ventana chica) y la escoba en la misma fila; «Qué falta» lleva solo la pastilla (la frase va como tooltip). La ayuda de «algo parecido» del tipo nuevo ofrece «Usar «X»» (prop `onUsarExistente`).
+- Ronda 2 (2026-12-18): los desplegables de las ventanas de Documentos usan `.sel-propio` (flecha propia, definida en `biblioteca/documentos.css`), las casillas usan `.cpm-check` y las opciones redondas `.doc-radio` (dentro de `.form-group` hay que devolverles el tamaño, ver el final de `documentos.css`). Las fechas ya usan `DateInput` (calendario propio de la app). «Por provincia»: una línea de contexto + la escoba (el botón «Límite» se retiró el 2026-12-29) en la misma fila; «Qué falta» lleva solo la pastilla (la frase va como tooltip). La ayuda de «algo parecido» del tipo nuevo ofrece «Usar «X»» (prop `onUsarExistente`).
 
 ## Ronda 10 (2026-12-21, Leidy)
 - «Pedir documento»: pie con «Guardar como borrador» (solo pedido de una entidad, sin «Repetir») y «Enviar». «+ Agregar otro documento»: varios documentos en el mismo pedido (`otros` en `POST pedidos`), misma entidad/mes/a qué aplica; **responsables por petición** (los mismos para todos; cualquiera entrega cada documento). Si el mes de la entidad ya estaba en borrador, «Enviar» lo envía entero (un aviso por persona); si ya estaba enviado, no se puede guardar como borrador.
@@ -60,3 +60,11 @@ Un solo módulo para los **documentos con vigencia** de la empresa y para **pedi
 - Un pedido en borrador se llama «No enviado» (chip ámbar, `ChipNoEnviado`) en la lista, la franja de «Por aprobar», la ficha de la entidad y el detalle, con «Enviar ahora».
 - Al «Guardar como borrador», `AvisoBorrador` dice que aún no le llega a nadie y ofrece «Enviar ahora» (con confirmación; mismo `enviarSolicitud`).
 - Recordatorio al creador cada 3 días hábiles, sin fines de semana (ver `contratacion-publica.md`).
+
+## Lo que crea el usuario se comporta como lo sembrado (2026-12-29, Leidy)
+- **Regla:** ninguna pantalla ni cálculo se ata a un nombre, código o id de tipo. Lo que un tipo sembrado tiene de especial debe ser un dato del tipo, editable en su formulario, para que un tipo creado por el usuario funcione igual. Probar siempre con un tipo creado desde la pantalla, no solo con los sembrados.
+- «Por provincia»: una columna por cada tipo activo con `alcance = PROVINCIA`; tarjetas y «Qué falta» salen de `permisosDeProvincia` (`documentos.util.ts`).
+- `DocTipo.desdePuestos` («Se exige desde», vacío = siempre) reemplaza al botón «Límite» y a `DocConfig.umbralPuestos` (la tabla se conserva; su valor pasó a la sucursal al crear la columna).
+- `DocTipo.esencial` se edita como «Es obligatorio» en los tipos generales (sale en «Faltan»).
+- El enlace de verificación ya no se pide en el formulario; el que tenga un tipo se conserva.
+- Pendiente: un documento de alcance Arma, de cualquier tipo, copia número y vencimiento al permiso del arma en Inventario (`sincronizarArma`); con un segundo tipo de arma lo pisaría.

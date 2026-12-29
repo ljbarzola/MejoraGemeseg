@@ -33,6 +33,7 @@ import {
   personasConCorreo,
 } from '../../../common/utils/avisos-correo.util';
 import { PermissionsService } from '../../permissions/permissions.service';
+import { cajaDeEntrega } from '../dashboard/cp-dashboard.util';
 import { DocumentosService } from '../../documentos/documentos.service';
 import { MAX_ARCHIVO_BYTES } from '../../documentos/documentos.util';
 import {
@@ -71,6 +72,7 @@ import {
 } from './entregas.util';
 import { cicloDelMes, cicloTextoCorto, corteDeEntidad, type CicloMensual } from '../shared/ciclo.util';
 import { correosPruebaPermitidos, filtrarCorreosPorEntorno } from '../../custodias/custodias-documentos.util';
+import { urlFrontend } from '../../../common/utils/frontend-url.util';
 
 /**
  * Remitente de los correos de Contratación Pública (2026-12-09): la casilla que la empresa configuró en Contratación
@@ -1690,6 +1692,29 @@ export class EntregasService {
   }
 
   /**
+   * Lo atrasado de todos los pedidos enviados de CP en el periodo, para que la cifra del Dashboard tenga su lista. Misma
+   * regla que el tablero (`cajaDeEntrega`, cuenta también lo que se entregó tarde) y mismos pedidos (sin entidades
+   * archivadas; `tipo` filtra las entidades, no lo general).
+   */
+  async listarAtrasados(actor: Actor, q: { desde: string; hasta: string; tipo?: 'PUBLICA' | 'PRIVADA' }) {
+    const hoy = hoyEcuador().toISOString().slice(0, 10);
+    const filas = await this.filasDePedidos(actor, {
+      fechaLimite: { gte: new Date(`${q.desde}T00:00:00Z`), lte: new Date(`${q.hasta}T00:00:00Z`) },
+      solicitud: {
+        companyId: actor.companyId,
+        estado: 'ENVIADA',
+        areaPide: null,
+        OR: [{ entidadId: null }, { entidad: { archivada: false, ...(q.tipo ? { tipo: q.tipo } : {}) } }],
+      },
+    });
+    return filas.flatMap((f) => {
+      const entregadoDia = f.entregadoAt ? hoyEcuador(f.entregadoAt).toISOString().slice(0, 10) : null;
+      if (cajaDeEntrega({ entidadId: f.entidadId, estado: f.estado, fechaLimite: f.fechaLimite, entregadoDia }, hoy) !== 'atrasadas') return [];
+      return [{ ...f, llegoTarde: f.estado === 'ENTREGADO' || f.estado === 'APROBADO' }];
+    });
+  }
+
+  /**
    * Los documentos que pedí (de cualquier área): lo pendiente, lo entregado por revisar, lo rechazado y lo aprobado,
    * para aprobarlos o rechazarlos y recordar a quien debe entregarlos.
    */
@@ -2057,7 +2082,7 @@ export class EntregasService {
       if (omitidos.length > 0) this.logger.log(`Fuera de producción: ${omitidos.length} correo(s) omitido(s) por no ser cuentas de prueba.`);
       const permitidos = new Set(enviar);
       const usuarios = candidatos.filter((u) => permitidos.has(u.email));
-      const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+      const base = urlFrontend();
       for (const u of usuarios) {
         try {
           await this.mail.sendMail({

@@ -54,6 +54,18 @@
   font-size: 0.8rem; font-weight: 700; color: var(--v-tinta);
 }
 .inv-grupo-cab svg { color: var(--inv-azul); flex: none; }
+/* En PC todas las cifras de los tres grupos van en una sola fila (2026-12-29): cada grupo ancho según sus tarjetas. */
+@media (min-width: 1400px) {
+  .inv-cifras:not(.inv-cifras--dos) { display: flex; }
+  .inv-cifras:not(.inv-cifras--dos) > .inv-grupo { flex: 1 1 0; }
+  .inv-cifras:not(.inv-cifras--dos) > .inv-grupo:has(.dash-kpi:nth-child(2)) { flex-grow: 2; }
+  .inv-cifras:not(.inv-cifras--dos) > .inv-grupo:has(.dash-kpi:nth-child(3)) { flex-grow: 3; }
+  .inv .inv-grupo-celdas.dash-kpis { grid-template-columns: none; grid-auto-flow: column; grid-auto-columns: minmax(0, 1fr); }
+  .inv .inv-grupo-celdas.dash-kpis > .dash-kpi { column-gap: 8px; padding-left: 9px; padding-right: 9px; }
+  .inv .inv-grupo-celdas.dash-kpis > .dash-kpi > .dash-kpi-t { font-size: 13px; }
+  .inv .inv-grupo-celdas.dash-kpis > .dash-kpi > .dash-kpi-d { font-size: 12px; }
+  .inv .inv-grupo-celdas.dash-kpis > .dash-kpi > .dash-kpi-v { min-width: 42px; padding-inline: 5px; font-size: 19px; }
+}
 /* Las tarjetas son las comunes (`.dash-kpi`); aquí solo se acomodan dentro del grupo: dos por fila y sin marco propio. */
 .inv .inv-grupo-celdas.dash-kpis { grid-template-columns: repeat(2, minmax(0, 1fr)); flex: 1; border: 0; border-radius: 0; }
 .inv .inv-grupo-celdas--una.dash-kpis { grid-template-columns: minmax(0, 1fr); }

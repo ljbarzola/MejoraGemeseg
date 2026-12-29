@@ -1,5 +1,5 @@
 import { useState, useEffect, useMemo, useCallback, useRef } from 'react';
-import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { useLocation, useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import {
   ArrowLeft, Plus, Pencil, Trash2, X, Send, Upload, FolderOpen, Search, BellRing, Users,
 } from 'lucide-react';
@@ -78,6 +78,14 @@ export default function EntidadDetail() {
   const entidadId = Number(id);
   const navigate = useNavigate();
   const [searchParams, setSearchParams] = useSearchParams();
+  // De dónde se abrió la ficha (un contrato, la lista de Contratos…): «Volver» regresa allí con sus filtros.
+  const location = useLocation();
+  const volverA = (location.state as { volverA?: string } | null)?.volverA;
+  // Cambiar de pestaña dentro de la ficha no debe agregar pasos al historial ni olvidar el origen.
+  const cambiarUrl = useCallback(
+    (p: Record<string, string>, opciones?: { replace?: boolean }) => setSearchParams(p, volverA ? { replace: true, state: { volverA } } : opciones),
+    [setSearchParams, volverA],
+  );
   const { canWrite } = usePerm();
   const canEdit = canWrite('CONTRATACION_PUBLICA');
   const tablaMesesRef = useResizableColumns('cp-entregas-meses');
@@ -130,13 +138,13 @@ export default function EntidadDetail() {
   // Quien solo entrega y tiene una única solicitud, entra directo a ella.
   useEffect(() => {
     if (!canEdit && !solicitudId && lista?.solicitudes.length === 1) {
-      setSearchParams({ solicitud: String(lista.solicitudes[0].id) }, { replace: true });
+      cambiarUrl({ solicitud: String(lista.solicitudes[0].id) }, { replace: true });
     }
-  }, [canEdit, solicitudId, lista, setSearchParams]);
+  }, [canEdit, solicitudId, lista, cambiarUrl]);
 
   const abrirSolicitud = (sid: number | null) => {
-    if (sid) setSearchParams({ solicitud: String(sid) });
-    else setSearchParams(canEdit ? { vista: 'solicitudes' } : {});
+    if (sid) cambiarUrl({ solicitud: String(sid) });
+    else cambiarUrl(canEdit ? { vista: 'solicitudes' } : {});
   };
 
   const refrescarTodo = async (sid?: number) => {
@@ -359,7 +367,7 @@ export default function EntidadDetail() {
   return (
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-        <button className="cacao-back-btn" onClick={() => navigate('/contratacion-publica/entidades')} style={{ alignSelf: 'flex-start' }}>
+        <button className="cacao-back-btn" onClick={() => (volverA ? navigate(-1) : navigate('/contratacion-publica/entidades'))} style={{ alignSelf: 'flex-start' }}>
           <ArrowLeft size={16} strokeWidth={2.4} /> Volver
         </button>
         <CPPageHeader
@@ -402,7 +410,7 @@ export default function EntidadDetail() {
         <PageTabs
           label="Vistas de la entidad"
           value={vista}
-          onChange={(v) => setSearchParams(v === 'resumen' ? {} : { vista: 'solicitudes' })}
+          onChange={(v) => cambiarUrl(v === 'resumen' ? {} : { vista: 'solicitudes' })}
           tabs={[
             { key: 'resumen', label: 'Resumen', title: 'Datos, contratos, documentos por resolver e historial' },
             { key: 'solicitudes', label: 'Solicitudes por mes', title: 'Los documentos que se piden cada mes, con su entrega y revisión' },

@@ -202,7 +202,8 @@ function Contenido({ datos }: { datos: Datos }) {
         )}
       </KpiFila>
 
-      <div className="dash-grid">
+      {/* `--relleno` (2026-12-29): con 8 tarjetas la última fila quedaba con 2 y un tercio vacío; ahora la última se estira. */}
+      <div className="dash-grid dash-grid--3 dash-grid--relleno">
         <Tarjeta titulo="Soporte por tipo" hint="Qué piden más las personas desde la app.">
           {stats ? (
             <Dona
@@ -413,7 +414,7 @@ function Contenido({ datos }: { datos: Datos }) {
               {temas.length > 0 && (
                 <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
                   {temas.map((t) => (
-                    <span key={t} className="status-badge" style={{ background: '#edf2f7', color: '#2d3748', fontSize: '0.72rem' }}>{t}</span>
+                    <span key={t} className="status-badge" style={{ background: '#edf2f7', color: '#2d3748', fontSize: '0.72rem', maxWidth: '100%', whiteSpace: 'normal', textAlign: 'left' }}>{t}</span>
                   ))}
                 </div>
               )}

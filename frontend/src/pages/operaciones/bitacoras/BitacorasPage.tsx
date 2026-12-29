@@ -1,5 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { filtroDeFecha, filtroDeValores, type FiltrosColumna } from '../../../utils/columnFilters';
 import { Bot, Camera, Eye, Pencil, Printer, Settings, Smartphone, Trash2 } from 'lucide-react';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
 import {
@@ -59,6 +61,18 @@ const MAX_PEDIDOS = 30;
 const ORDEN_RESULTADO = ['CON_ERRORES', 'A_REVISAR', 'CONFORME', 'SIN_COMPARAR'];
 const textoLectura = (b: BitacoraResumen) => (b.origenLectura === 'APP' ? 'App del guardia' : LECTURA_LABEL[b.estadoLectura]);
 
+/** Filtros que trae un enlace (las tarjetas de Resumen › Bitácoras): período, puesto y «con hallazgos abiertos». */
+function delEnlace(p: URLSearchParams): FiltrosColumna {
+  const f: FiltrosColumna = {};
+  const desde = p.get('desde');
+  const hasta = p.get('hasta');
+  if (desde || hasta) f.hoja = filtroDeFecha({ atajo: 'personalizado', desde: desde ?? '', hasta: hasta ?? '' });
+  const puesto = p.get('puesto');
+  if (puesto) f.puesto = filtroDeValores([puesto]);
+  if (p.get('hallazgos') === 'abiertos') f.hallazgos = { tipo: 'numero', min: '1', max: '' };
+  return f;
+}
+
 /**
  * Bitácoras de guardianía: la foto de la hoja que llenan los guardias se sube
  * aquí, el agente revisor la lee y el sistema la compara con el horario del
@@ -67,14 +81,15 @@ const textoLectura = (b: BitacoraResumen) => (b.origenLectura === 'APP' ? 'App d
  */
 export default function BitacorasPage() {
   const navigate = useNavigate();
+  const [params] = useSearchParams();
   const { canWrite } = usePerm();
   const puedeEscribir = canWrite('OPERACIONES');
   const tablaRef = useResizableColumns('cp-bitacoras-v2');
   const columnPrefs = useColumnPreferences('cp-bitacoras', DEFAULT_VISIBLE);
 
   const [agente, setAgente] = useState<EstadoAgenteBitacoras | null>(null);
-  const [busqueda, setBusqueda] = useState('');
-  const [pagina, setPagina] = useState(1);
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
+  const [pagina, setPagina] = useEstadoRecordado('pagina', 1);
   const [filas, setFilas] = useState<BitacoraResumen[]>([]);
   const [total, setTotal] = useState(0);
   const [loading, setLoading] = useState(true);
@@ -145,7 +160,7 @@ export default function BitacorasPage() {
       getValues: (b) => { const r = resultadoVisible(b.resultado, b.hallazgosAbiertos, b.hallazgosAltos); return { valor: r, etiqueta: RESULTADO_LABEL[r] }; },
     },
     { key: 'hallazgos', etiqueta: 'Hallazgos', tipo: 'numero', getValue: (b) => b.hallazgosAbiertos },
-  ]);
+  ], { inicial: delEnlace(params) });
 
   const texto = busqueda.trim().toLowerCase();
   const visibles = useMemo(
@@ -156,7 +171,12 @@ export default function BitacorasPage() {
   );
   const hayFiltros = cf.hayFiltros || texto !== '';
   const limpiar = () => { cf.limpiar(); setBusqueda(''); setPagina(1); };
-  useEffect(() => { setPagina(1); }, [cf.filtros, texto]);
+  // Solo cuando cambia lo buscado o filtrado: al volver de un detalle se conserva la página.
+  const firmaFiltros = JSON.stringify([cf.filtros, texto]);
+  const firmaPrevia = useRef(firmaFiltros);
+  useEffect(() => {
+    if (firmaPrevia.current !== firmaFiltros) { firmaPrevia.current = firmaFiltros; setPagina(1); }
+  }, [firmaFiltros]);
 
   const columnasVisibles = columnPrefs.visible
     .map((key) => COLUMNAS.find((c) => c.key === key))
@@ -219,7 +239,7 @@ export default function BitacorasPage() {
           {agenteMal && agente && (!agente.activo
             ? `${agente.nombre} está desactivado (Sistemas → Agentes): las fotos se transcriben a mano. `
             : 'Lectura con IA apagada en este entorno: las fotos se transcriben a mano. ')}
-          La hora de cada turno se ajusta en{' '}
+          ¿Cuáles faltan? <Link to="/operaciones?ver=bitacoras" className="bt-aviso-enlace">Puestos con bitácoras por subir</Link>. La hora de cada turno se ajusta en{' '}
           <button type="button" className="bt-aviso-enlace" onClick={() => navigate('/operaciones/configuracion?pestana=horas')}>
             Horario de los turnos
           </button>
@@ -252,7 +272,7 @@ export default function BitacorasPage() {
           <ClearFiltersButton onClear={limpiar} disabled={!hayFiltros} />
         </div>
       </div>
-      <ChipsFiltros cf={cf} />
+      <ChipsFiltros cf={cf} visibles={visibles.length} />
 
       <div className="admin-section">
         {loading ? (

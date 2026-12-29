@@ -1,6 +1,7 @@
 import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { BellRing, History, Undo2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -25,6 +26,7 @@ import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
+import { filtroDeValores } from '../../utils/columnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { deshacerCobro, getCobros, getFacturas, type Cobro, type CobroForma, type Factura } from '../../services/contabilidad.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
@@ -86,8 +88,8 @@ export default function CobrosPage() {
   const [cobros, setCobros] = useState<Cobro[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', { atajo: '90', ...rangoDeAtajo('90') });
   const { desde, hasta } = periodo;
   const [eligiendo, setEligiendo] = useState(false);
   const [cobrando, setCobrando] = useState<Factura | null>(null);
@@ -128,6 +130,20 @@ export default function CobrosPage() {
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
+
+  // Desde la cifra «Cobrado» del Dashboard: ?desde=&hasta=&cliente= (se aplican una vez y se quitan de la URL).
+  const { fijarVarios, limpiar } = cf;
+  useEffect(() => {
+    const d = params.get('desde');
+    const h = params.get('hasta');
+    if (!d || !h) return;
+    const cliente = params.get('cliente');
+    setPeriodo({ atajo: 'personalizado', desde: d, hasta: h });
+    limpiar();
+    if (cliente) fijarVarios({ cliente: filtroDeValores([cliente]) });
+    setBusqueda('');
+    setParams({}, { replace: true });
+  }, [params, setParams, fijarVarios, limpiar, setPeriodo, setBusqueda]);
 
   const filas = useMemo(() => {
     const q = sinTildes(busqueda.trim());

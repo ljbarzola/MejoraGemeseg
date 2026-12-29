@@ -9,6 +9,7 @@ import {
   markAllNotificationsRead,
   type AppNotification,
 } from '../../services/notifications.service';
+import { usePuedeIr } from '../../hooks/usePuedeIr';
 
 const POLL_MS = 60000;
 
@@ -39,6 +40,7 @@ const POR_PAGINA = 12;
 // poll simple cada minuto, y la lista completa se pide solo al abrir el
 // desplegable (evita pedirla de más).
 export default function NotificationsBell() {
+  const puedeIr = usePuedeIr();
   const navigate = useNavigate();
   const [open, setOpen] = useState(false);
   const [unread, setUnread] = useState(0);
@@ -100,6 +102,8 @@ export default function NotificationsBell() {
         setUnread((c) => Math.max(0, c - 1));
       } catch { /* no bloquea la navegación si falla */ }
     }
+    // Un aviso de un módulo que la persona no puede ver se lee aquí y no lleva a ningún lado.
+    if (n.link && !puedeIr(n.link)) return;
     setOpen(false);
     if (n.link) navigate(n.link);
   };

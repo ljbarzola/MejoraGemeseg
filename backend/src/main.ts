@@ -11,6 +11,7 @@ import helmet from 'helmet';
 import { json } from 'express';
 import { join } from 'path';
 import { existsSync } from 'fs';
+import { urlFrontend } from './common/utils/frontend-url.util';
 
 async function bootstrap() {
   // rawBody: el aviso de WhatsApp (Meta) se valida con la firma del cuerpo EXACTO que llegó.
@@ -33,7 +34,7 @@ async function bootstrap() {
   });
 
   const allowedOrigins = [
-    process.env.FRONTEND_URL,
+    urlFrontend(),
     'https://app.gemeseg.com',
     'https://mejora-gemeseg.web.app',
     'https://mejora-gemeseg.firebaseapp.com',

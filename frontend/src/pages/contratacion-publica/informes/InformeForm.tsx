@@ -2,6 +2,7 @@ import { useState, useEffect } from 'react';
 import PersonaFichaModal from '../../../components/personal/padron/PersonaFichaModal';
 import NombreFichaEnlace from '../../../components/personal/padron/NombreFichaEnlace';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
+import { usePerm } from '../../../contexts/PermissionsContext';
 import { ArrowLeft, FileDown, FileText } from 'lucide-react';
 import {
   getInforme,
@@ -19,6 +20,9 @@ const MESES = ['Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio', 'Julio', '
 
 export default function InformeForm() {
   const navigate = useNavigate();
+  const { canView } = usePerm();
+  // Quien no entra a Operaciones ve los mismos contratos desde Contratación Pública (nunca un enlace a un módulo sin permiso).
+  const baseContratos = canView('OPERACIONES') ? '/operaciones/contratos' : '/contratacion-publica/contratos';
   const { id } = useParams();
   const [searchParams] = useSearchParams();
   const editingId = id ? Number(id) : null;
@@ -142,7 +146,7 @@ export default function InformeForm() {
     return (
       <div className="page-container">
         <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-          <button className="cacao-back-btn" onClick={() => navigate(`/operaciones/contratos/${contratoIdParam}?tab=INFORMES`)} style={{ alignSelf: 'flex-start' }}>
+          <button className="cacao-back-btn" onClick={() => navigate(`${baseContratos}/${contratoIdParam}?tab=INFORMES`)} style={{ alignSelf: 'flex-start' }}>
             <ArrowLeft size={16} strokeWidth={2.4} /> Volver al contrato
           </button>
           <div className="page-title-row">
@@ -183,7 +187,7 @@ export default function InformeForm() {
   return (
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-        <button className="cacao-back-btn" onClick={() => navigate(`/operaciones/contratos/${informe.contratoId}?tab=INFORMES`)} style={{ alignSelf: 'flex-start' }}>
+        <button className="cacao-back-btn" onClick={() => navigate(`${baseContratos}/${informe.contratoId}?tab=INFORMES`)} style={{ alignSelf: 'flex-start' }}>
           <ArrowLeft size={16} strokeWidth={2.4} /> Volver al contrato
         </button>
         <div className="page-title-row">
@@ -217,7 +221,7 @@ export default function InformeForm() {
                 {datos.faltantes.some((f) => f.startsWith('cantón')) && (
                   <li>
                     Cantón, edificio y ubicación se llenan <strong>en cada puesto</strong>: botón «Editar» de la fila del puesto, en la pestaña Puestos del contrato.{' '}
-                    <button type="button" className="enlace-tabla" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => navigate(`/operaciones/contratos/${informe.contratoId}?tab=PUESTOS`)}>
+                    <button type="button" className="enlace-tabla" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => navigate(`${baseContratos}/${informe.contratoId}?tab=PUESTOS`)}>
                       Ir a los puestos
                     </button>
                   </li>
@@ -225,7 +229,7 @@ export default function InformeForm() {
                 {datos.faltantes.some((f) => f.startsWith('administrador') || f.startsWith('tipo de compra')) && (
                   <li>
                     Administrador y tipo de compra se llenan <strong>en el contrato</strong>: botón «Editar» arriba, en el detalle del contrato.{' '}
-                    <button type="button" className="enlace-tabla" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => navigate(`/operaciones/contratos/${informe.contratoId}`)}>
+                    <button type="button" className="enlace-tabla" style={{ background: 'none', border: 'none', cursor: 'pointer', padding: 0, textDecoration: 'underline' }} onClick={() => navigate(`${baseContratos}/${informe.contratoId}`)}>
                       Ir al contrato
                     </button>
                   </li>

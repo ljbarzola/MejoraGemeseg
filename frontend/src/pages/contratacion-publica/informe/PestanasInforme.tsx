@@ -1,5 +1,6 @@
 import ChipTipoEntidad from '../../../components/entidades/ChipTipoEntidad';
 import { useEffect, useMemo, useState } from 'react';
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
 import RowActionsMenu from '../../../components/common/RowActionsMenu';
@@ -33,8 +34,12 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
   const anio = inf.mes.slice(0, 4);
   const mesTxt = soloMes(inf.mes).toLowerCase();
   type FilaM = InformeEconomista['matriz']['filas'][number];
+  // La matriz agrupa por nombre; el número de cada entidad sale de las órdenes, para que el nombre abra su ficha.
+  const idPorEntidad = useMemo(() => new Map(inf.ordenes.map((o) => [o.entidad, o.entidadId])), [inf.ordenes]);
   const columnasMatriz: ColumnaTabla<FilaM>[] = useMemo(() => [
-    { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (f) => f.entidad }, celda: (f) => <span className="truncate" title={f.entidad}>{f.entidad}</span>, ancho: 170 },
+    { key: 'entidad', etiqueta: 'Entidad', filtro: { tipo: 'texto', getValue: (f) => f.entidad }, celda: (f) => (idPorEntidad.has(f.entidad)
+      ? <button type="button" className="cp3-link truncate" style={{ maxWidth: '100%', textAlign: 'left' }} title={`Abrir ${f.entidad}`} onClick={() => nav.ruta(`/contratacion-publica/entidades/${idPorEntidad.get(f.entidad)}`)}>{f.entidad}</button>
+      : <span className="truncate" title={f.entidad}>{f.entidad}</span>), ancho: 170 },
     { key: 'region', etiqueta: 'Región', filtro: { tipo: 'valores', getValues: (f) => { const r = f.region ?? 'SIN_REGION'; return { valor: r, etiqueta: ETQ_REGION[r] ?? r }; } }, celda: (f) => ETQ_REGION[f.region ?? 'SIN_REGION'] },
     ...inf.matriz.meses.map((m) => ({
       // El mes en curso y los que vienen son proyección: se rotulan «proy.» y salen atenuados.
@@ -43,7 +48,7 @@ export function TabFacturacion({ inf, nav }: { inf: InformeEconomista; nav: NavC
       celda: (f: FilaM) => { const x = f.celdas[m]; return x ? <span title={`${nombreMes(m)}: ${dinero(x.monto)}${x.parcial ? ' (orden por días)' : ''}`} className={[x.parcial ? 'cp3-parcial' : '', m >= mesActual() ? 'cp3-proy' : ''].join(' ').trim() || undefined}>{compactoUsd(x.monto)}</span> : <span style={{ color: '#cbd5e0' }}>·</span>; },
     })),
     { key: 'total', etiqueta: 'Total', filtro: { tipo: 'numero', getValue: (f) => f.total }, celda: (f) => <strong>{dinero(f.total)}</strong>, derecha: true, nowrap: true, ancho: 124 },
-  ], [inf.matriz.meses, anio]);
+  ], [inf.matriz.meses, anio, idPorEntidad, nav]);
   // El mes de otro año (enero visto desde diciembre) va después de «Total», que no lo suma, y se ve siempre.
   const mesAparte = inf.matriz.meses.find((m) => !m.startsWith(anio));
   const columnasEnOrden = mesAparte ? [...columnasMatriz.filter((c) => c.key !== mesAparte), columnasMatriz.find((c) => c.key === mesAparte)!] : columnasMatriz;
@@ -188,7 +193,7 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
         </Tarjeta>
       </div>
 
-      <Tarjeta titulo="Órdenes mes a mes" hint={`Vigentes al cierre de cada mes (${soloMes(inf.mes).toLowerCase()}: al ${corte}), las que inician y las que terminan.`}
+      <Tarjeta titulo="Órdenes mes a mes" hint={<>Vigentes al cierre de cada mes ({soloMes(inf.mes).toLowerCase()}: al {corte}), las que inician y las que terminan.<AyudaTermino termino="Órdenes mes a mes" texto="Cuenta órdenes, no entidades: una entidad puede tener varias, y una orden que termina en el mes igual dio servicio ese mes." /></>}
         accion={<BotonIr onClick={() => nav.contratos(v.vigentes.ids, queFiltros(nav, `Vigentes al ${corte}`))}>Ver en Contratos</BotonIr>}>
         <EvolucionCartera meses={inf.serie.map((s, i) => ({ clave: s.mes, etiqueta: mesEje(s.mes, anio), vigentes: inf.serieVigentes[i]?.ordenes ?? 0, inician: s.nuevos, terminan: s.finalizan, estimado: i === inf.serie.length - 1 && inf.enCurso }))} />
       </Tarjeta>
@@ -240,8 +245,10 @@ export function TabPuestos({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
         </KpiFila>
       </SeccionCP>
 
-      <SeccionCP titulo="Dónde y cuántos" texto={`Órdenes y puestos vigentes al ${corte}.`}>
-        <div className="cp3-grid cp3-grid--12">
+      <SeccionCP titulo="Dónde y cuántos" texto={<>Órdenes vigentes al {corte} y puestos de esas órdenes.<AyudaTermino termino="Puestos de contratos vigentes" texto="Solo los puestos de órdenes que están en servicio en esa fecha. «Documentos por provincia» cuenta además los de órdenes sin fechas o por empezar, por eso allí sale un número mayor." /></>}>
+        {/* Sin huecos (2026-12-29): «Armas» tiene 2 o 3 filas y al lado de la tabla por región dejaba media tarjeta en blanco.
+            Las dos van una debajo de otra a ancho completo, cada una a su alto (mismo orden que antes). */}
+        <div className="dash-pila">
           <Tarjeta titulo="Por región" hint="Clic en una región para ver sus órdenes." accion={<BotonIr onClick={() => vig(todas, 'Todas las regiones')}>Ver en Contratos</BotonIr>}>
             {s.porRegion.length === 0 ? <SinDatos texto="Sin órdenes vigentes." /> : (
               <div className="cp3-tabla-caja">
@@ -329,8 +336,12 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
     }
     return [...m.entries()].map(([provincia, p]) => {
       const ids = [...p.ent.keys()];
+      const detalle = ids.map((id) => {
+        const suyas = activos.filter((a) => a.entidadId === id && a.provincia === provincia);
+        return { id, nombre: p.ent.get(id)!, puestos: suyas.reduce((s, a) => s + a.puestos, 0), valor: Math.round(suyas.reduce((s, a) => s + a.prorrateado, 0) * 100) / 100 };
+      });
       return {
-        provincia, entidades: ids.length, ordenes: p.ordenes, puestos: p.puestos, valor: Math.round(p.valor * 100) / 100,
+        detalle, provincia, entidades: ids.length, ordenes: p.ordenes, puestos: p.puestos, valor: Math.round(p.valor * 100) / 100,
         publicas: ids.filter((id) => info[id]?.tipo !== 'PRIVADA').length, privadas: ids.filter((id) => info[id]?.tipo === 'PRIVADA').length,
         nombres: [...p.ent.values()].sort((a, b) => a.localeCompare(b, 'es')), idsEntidades: ids,
       };
@@ -414,7 +425,9 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         </button>
       </KpiFila>
 
-      <div className="cp3-grid cp3-grid--2">
+      {/* 1 : 1,4 (2026-12-29, «sin huecos»): la tabla por región es corta y cabe angosta; las entidades, con más ancho, no parten
+          el nombre en dos líneas. Con 5 filas + «Ver todas» las dos tarjetas miden parecido. */}
+      <div className="cp3-grid cp3-grid--12">
         {nav.region ? (
           <Tarjeta titulo={`${ETQ_REGION[nav.region]} por provincia · ${mesTxt}`} hint="Clic en una provincia para ver sus órdenes."
             accion={<BotonIr onClick={() => nav.tab('ordenes', { region: '', ancla: 'sec-entidades' })}>Todas las regiones</BotonIr>}>
@@ -435,14 +448,15 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
         <Tarjeta titulo={`Principales entidades · ${mesTxt}`} hint={inf.concentracion.filas.length >= 3 ? fraseTop3(mesTxt, inf.entidadesMes, inf.concentracion.top3Pct) : undefined}
           accion={<BotonIr onClick={() => verEntidades(idsEnt, 'Con servicio')}>Ver en Entidades</BotonIr>}>
           <RankingCP filas={inf.entidadesMes.map((e) => ({ clave: e.entidadId, etiqueta: e.entidad, valor: e.prorrateado, texto: dinero(e.prorrateado), pct: e.pct, nota: e.ordenes > 1 ? `${e.ordenes} órdenes` : undefined }))}
-            limite={6} onClick={(f) => verOrdenes(activos.filter((a) => a.entidadId === Number(f.clave)).map((a) => a.id), f.etiqueta)} vacio="Sin entidades con servicio en este mes." />
+            limite={5} onClick={(f) => verOrdenes(activos.filter((a) => a.entidadId === Number(f.clave)).map((a) => a.id), f.etiqueta)} vacio="Sin entidades con servicio en este mes." />
         </Tarjeta>
       </div>
 
-      <Tarjeta titulo={`Dónde están nuestras entidades · ${mesTxt}`} hint="Pasa el ratón por una provincia para ver cuáles son; clic para abrir la lista."
+      <Tarjeta titulo={`Presencia por provincia · ${mesTxt}`} hint="Con la flecha ves qué entidades hay en cada provincia y cuánto dan; clic en la provincia para abrirlas en Entidades."
         accion={<BotonIr onClick={() => verEntidades(idsEnt, 'Con servicio')}>Ver en Entidades</BotonIr>}>
         {provincias.length === 0 ? <SinDatos texto="Ninguna orden con servicio en este mes tiene provincia." /> : (
           <MapaProvinciasCP provincias={provincias} etiquetaValor="del mes"
+            onEntidad={(id) => nav.ruta(`/contratacion-publica/entidades/${id}`)}
             onElegir={(prov) => { const p = provincias.find((x) => x.provincia === prov); if (p) verEntidades(p.idsEntidades, `${prov} · con servicio`); }} />
         )}
         {sinProvincia > 0 && <p className="cp3-pie">{plural(sinProvincia, 'entidad', 'entidades')} sin provincia no salen en el mapa.</p>}
@@ -456,7 +470,7 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
             pie={sinSector > 0 ? <button type="button" className="cp3-link" onClick={() => verEntidades(sectores.find((s) => s.sector === 'Sin sector')!.ids, 'Sin sector')}>{plural(sinSector, 'entidad', 'entidades')} sin sector</button> : undefined}
             vacio="Ninguna entidad con servicio tiene sector." />
         </Tarjeta>
-        <Tarjeta titulo={`Clientes que entran y salen · ${mesTxt}`} hint={`Frente a ${soloMes(ant.mes).toLowerCase()}. Clic para verlos.`}
+        <Tarjeta titulo={`Clientes que entran y salen · ${mesTxt}`} hint={`Entidades con servicio en ${soloMes(inf.mes).toLowerCase()} frente a ${soloMes(ant.mes).toLowerCase()}. Clic para verlas.`}
           accion={<BotonIr onClick={() => verEntidades([...nuevas, ...sinServicio].map((x) => x.id), `Entran o salen vs. ${mesAbrev(ant.mes)}`)}>Ver en Entidades</BotonIr>}>
           {pub.length > 0 && priv.length > 0 ? (
             <Reparto formato={dinero} partes={[
@@ -468,16 +482,16 @@ export function TabEntidades({ inf, data, nav }: { inf: InformeEconomista; data:
           )}
           <div className="cp3-entran">
             <div>
-              <h4 className="cp3-subtitulo"><span className="cp3-sube">▲</span> Empiezan: {nuevas.length}</h4>
+              <h4 className="cp3-subtitulo"><span className="cp3-sube">▲</span> Nuevas este mes: {nuevas.length}</h4>
               {nuevas.length === 0 ? <p className="cp3-vacio">Ninguna.</p> : (
-                <ul className="cp3-lista">{nuevas.slice(0, 5).map((x) => <li key={x.id}><button type="button" className="cp3-lista-et cp3-link" onClick={() => verOrdenes(activos.filter((a) => a.entidadId === x.id).map((a) => a.id), x.nombre)}>{x.nombre}</button></li>)}</ul>
+                <ul className="cp3-lista">{nuevas.slice(0, 5).map((x) => <li key={x.id}><button type="button" className="cp3-lista-et cp3-link" title={x.nombre} onClick={() => verOrdenes(activos.filter((a) => a.entidadId === x.id).map((a) => a.id), x.nombre)}>{x.nombre}</button></li>)}</ul>
               )}
               {nuevas.length > 5 && <button type="button" className="cp3-link" style={{ fontSize: '0.78rem' }} onClick={() => verEntidades(nuevas.map((x) => x.id), `Empiezan vs. ${mesAbrev(ant.mes)}`)}>y {nuevas.length - 5} más</button>}
             </div>
             <div>
-              <h4 className="cp3-subtitulo"><span className="cp3-baja">▼</span> Sin servicio este mes: {sinServicio.length}</h4>
+              <h4 className="cp3-subtitulo"><span className="cp3-baja">▼</span> Dejan de tener servicio: {sinServicio.length}</h4>
               {sinServicio.length === 0 ? <p className="cp3-vacio">Ninguna.</p> : (
-                <ul className="cp3-lista">{sinServicio.slice(0, 5).map((x) => <li key={x.id}><button type="button" className="cp3-lista-et cp3-link" onClick={() => nav.ruta(`/contratacion-publica/entidades/${x.id}`)}>{x.nombre}</button></li>)}</ul>
+                <ul className="cp3-lista">{sinServicio.slice(0, 5).map((x) => <li key={x.id}><button type="button" className="cp3-lista-et cp3-link" title={x.nombre} onClick={() => nav.ruta(`/contratacion-publica/entidades/${x.id}`)}>{x.nombre}</button></li>)}</ul>
               )}
               {sinServicio.length > 5 && <button type="button" className="cp3-link" style={{ fontSize: '0.78rem' }} onClick={() => verEntidades(sinServicio.map((x) => x.id), `Sin servicio vs. ${mesAbrev(ant.mes)}`)}>y {sinServicio.length - 5} más</button>}
             </div>
@@ -535,6 +549,19 @@ export function TabEntregas({ data, nav }: { data: DashboardCP; nav: NavCP }) {
   const op = data.operaciones;
   const mes = nav.mes;
   const vacio = e.total === 0 && (!op || (op.bitacoras.total === 0 && op.faltas.total === 0 && op.faltas.visitas === 0));
+  // Los enlaces solo salen si la persona puede abrir a dónde llevan.
+  const { canView, canWrite } = usePerm();
+  const verOperaciones = canView('OPERACIONES');
+  const verAtrasados = canWrite('CONTRATACION_PUBLICA') && e.atrasadas > 0
+    ? (entidadId?: number) => nav.ruta(`/contratacion-publica/documentos?pestana=por-aprobar&atrasados=${mes}${entidadId === undefined ? '' : `&de=${entidadId}`}`)
+    : null;
+  const documentos = (
+    <>
+      <span className="dash-kpi-t">Documentos del mes</span>
+      <span className="dash-kpi-v">{e.total}</span>
+      <span className="dash-kpi-d">{e.aTiempo} a tiempo · {e.atrasadas} atrasados · {e.rechazadas} rechazados · {e.pendientes} pendientes</span>
+    </>
+  );
   if (vacio) {
     return (
       <Tarjeta titulo={`Entregas de ${soloMes(mes).toLowerCase()}`} accion={<BotonIr onClick={() => nav.ruta('/contratacion-publica/entidades')}>Ver entidades</BotonIr>}>
@@ -545,32 +572,42 @@ export function TabEntregas({ data, nav }: { data: DashboardCP; nav: NavCP }) {
   return (
     <div className="dash-pila">
       <KpiFila className="cp3-kpis">
-        <div className={`dash-kpi${e.atrasadas > 0 ? ' dash-kpi--rojo' : ''}`}>
-          <span className="dash-kpi-t">Documentos del mes</span>
-          <span className="dash-kpi-v">{e.total}</span>
-          <span className="dash-kpi-d">{e.aTiempo} a tiempo · {e.atrasadas} atrasados · {e.rechazadas} rechazados · {e.pendientes} pendientes</span>
-        </div>
+        {verAtrasados ? (
+          <button type="button" className="dash-kpi dash-kpi--rojo" onClick={() => verAtrasados()} title="Ver los atrasados del mes">
+            {documentos}
+            <span className="cp3-ir">Ver atrasados</span>
+          </button>
+        ) : <div className={`dash-kpi${e.atrasadas > 0 ? ' dash-kpi--rojo' : ''}`}>{documentos}</div>}
         {op && <div className="dash-kpi"><span className="dash-kpi-t">Bitácoras</span><span className="dash-kpi-v">{op.bitacoras.total}</span><span className="dash-kpi-d">{op.bitacoras.conErrores} con errores · {op.bitacoras.hallazgosAbiertos} hallazgos abiertos</span></div>}
         {op && <div className="dash-kpi"><span className="dash-kpi-t">Faltas</span><span className="dash-kpi-v">{op.faltas.total}</span><span className="dash-kpi-d">{op.faltas.sinCubrir} sin cubrir</span></div>}
         {op && <div className="dash-kpi"><span className="dash-kpi-t">Visitas de supervisión</span><span className="dash-kpi-v">{op.faltas.visitas}</span><span className="dash-kpi-d">Del periodo elegido</span></div>}
       </KpiFila>
-      <div className="cp3-grid cp3-grid--3">
-        <Tarjeta titulo="Atrasos por entidad" accion={<BotonIr onClick={() => nav.entidades(e.porEntidad.filter((x) => x.total > 0).map((x) => x.entidadId), queFiltros(nav, 'Con documentos'))}>Ver en Entidades</BotonIr>}>
+      {/* Sin huecos (2026-12-29): tres listas cortas de largo distinto dejaban tarjetas medio vacías. Atrasos y Bitácoras se
+          apilan en la mitad izquierda y Faltas (con su texto de ayuda) va a la derecha: las dos mitades miden parecido. */}
+      <div className={op ? 'dash-cols dash-cols--mitades' : ''}>
+        <div className="dash-col">
+        <Tarjeta titulo="Atrasos por entidad" accion={verAtrasados ? <BotonIr onClick={() => verAtrasados()}>Ver atrasados</BotonIr> : <BotonIr onClick={() => nav.entidades(e.porEntidad.filter((x) => x.total > 0).map((x) => x.entidadId), queFiltros(nav, 'Con documentos'))}>Ver en Entidades</BotonIr>}>
           <RankingCP filas={[
-              ...e.porEntidad.filter((x) => x.total > 0).map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.atrasadas, texto: `${x.atrasadas} de ${x.total}`, total: x.total })),
+              ...e.porEntidad.filter((x) => x.total > 0).map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.atrasadas, texto: `${plural(x.atrasadas, 'atrasado', 'atrasados')} de ${x.total}`, total: x.total })),
               // Pedidos generales y de procesos por participar: una sola fila discreta, sin entrar a la ficha de ninguna entidad.
-              ...(e.otras ? [{ clave: 0, etiqueta: 'Otros (generales y procesos)', valor: e.otras.atrasadas, texto: `${e.otras.atrasadas} de ${e.otras.total}`, total: e.otras.total, color: '#a0aec0' }] : []),
+              ...(e.otras ? [{ clave: 0, etiqueta: 'Otros (generales y procesos)', valor: e.otras.atrasadas, texto: `${plural(e.otras.atrasadas, 'atrasado', 'atrasados')} de ${e.otras.total}`, total: e.otras.total, color: '#a0aec0' }] : []),
             ].sort((a, b) => b.valor - a.valor || b.total - a.total)} color={ROJO} vacio="Sin documentos en el mes."
-            onClick={(f) => nav.ruta(f.clave === 0 ? '/contratacion-publica/mis-documentos' : `/contratacion-publica/entidades/${f.clave}`)} />
+            onClick={(f) => (verAtrasados && f.valor > 0 ? verAtrasados(Number(f.clave)) : nav.ruta(f.clave === 0 ? '/contratacion-publica/mis-documentos' : `/contratacion-publica/entidades/${f.clave}?vista=solicitudes`))} />
         </Tarjeta>
         {op && (
-          <Tarjeta titulo="Bitácoras por entidad" accion={<BotonIr onClick={() => nav.ruta('/operaciones/bitacoras')}>Ver bitácoras</BotonIr>}>
+          <Tarjeta titulo="Bitácoras por entidad" accion={verOperaciones ? <BotonIr onClick={() => nav.ruta('/operaciones/bitacoras')}>Ver bitácoras</BotonIr> : undefined}>
             <RankingCP filas={op.bitacoras.porEntidad.map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.hojas, texto: `${x.hojas} hojas`, nota: x.hallazgosAbiertos ? `${x.hallazgosAbiertos} abiertos` : undefined }))} vacio="Sin bitácoras en el mes." />
           </Tarjeta>
         )}
+        </div>
         {op && (
-          <Tarjeta titulo="Faltas por entidad" accion={<BotonIr onClick={() => nav.ruta('/operaciones/supervision')}>Ver supervisión</BotonIr>}>
-            <RankingCP filas={op.faltas.porEntidad.map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.faltas, texto: `${x.faltas}`, nota: x.sinCubrir ? `${x.sinCubrir} sin cubrir` : undefined }))} color={AMBAR} vacio="Sin faltas en el mes." />
+          <Tarjeta titulo="Faltas por entidad" hint={verOperaciones && op.faltas.porEntidad.length ? 'Clic en una entidad para ver sus contratos y sus faltas de los últimos 30 días.' : undefined}
+            accion={verOperaciones ? <BotonIr onClick={() => nav.ruta('/operaciones/supervision')}>Ver supervisión</BotonIr> : undefined}>
+            <RankingCP filas={op.faltas.porEntidad.map((x) => ({ clave: x.entidadId, etiqueta: x.nombre, valor: x.faltas, texto: `${x.faltas}`, nota: x.sinCubrir ? `${x.sinCubrir} sin cubrir` : undefined }))} color={AMBAR} vacio="Sin faltas en el mes."
+              onClick={verOperaciones ? (f) => {
+                const x = op.faltas.porEntidad.find((p) => p.entidadId === Number(f.clave));
+                if (x?.contratoIds?.length) nav.ruta(`/operaciones/contratos?ids=${x.contratoIds.join(',')}&col=faltas&que=${encodeURIComponent(`Contratos de ${x.nombre}`)}`);
+              } : undefined} />
           </Tarjeta>
         )}
       </div>

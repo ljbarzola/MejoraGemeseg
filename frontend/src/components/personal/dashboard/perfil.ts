@@ -38,7 +38,8 @@ export function filasDeMovimientos(
   const porId = new Map(perfil.personas.map((p) => [p.id, p]));
   return eventos.flatMap((e) => {
     const p = porId.get(e.personaId);
-    return p ? [{ ...p, fechaEvento: e.fecha, motivoEvento: e.motivo, reingresoEvento: e.reingreso, cuentaEvento: e.cuentaRotacion }] : [];
+    // En una salida manda la entidad donde estaba al salir (la de hoy puede ser otra o ninguna).
+    return p ? [{ ...p, ...(e.tipo === 'salida' && e.entidades ? { entidad: e.entidades.join('; ') } : {}), fechaEvento: e.fecha, motivoEvento: e.motivo, reingresoEvento: e.reingreso, cuentaEvento: e.cuentaRotacion }] : [];
   }).sort((a, b) => (a.fechaEvento ?? '').localeCompare(b.fechaEvento ?? '') || a.nombre.localeCompare(b.nombre, 'es'));
 }
 

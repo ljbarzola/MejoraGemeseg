@@ -105,7 +105,7 @@ export default function BorradorImportacion({
   }, [filas, busca]);
 
   const cf = useColumnFilters<FilaImportacionRevisada>(buscadas, [
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', getValues: (f) => ({ valor: f.estado, etiqueta: ESTADO[f.estado].texto }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', etiquetasConocidas: Object.fromEntries(Object.entries(ESTADO).map(([k, v]) => [k, v.texto])), getValues: (f) => ({ valor: f.estado, etiqueta: ESTADO[f.estado].texto }) },
     { key: 'lista', etiqueta: 'Quedará en', tipo: 'valores', getValues: (f) => listaDe(f) },
     ...columnas.map((k) =>
       k === 'grupo' || DE_LISTA.includes(campos.get(k)?.tipo ?? '')

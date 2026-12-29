@@ -1,11 +1,10 @@
-import { useMemo, type CSSProperties } from 'react';
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties } from 'react';
 import type { AgenteOficina } from '../../../types/agent';
 import Personita, { ESTADOS } from './Personita';
-import { estiloArea, plantaSalaSvg } from './dibujo/puesto.js';
+import { decoradoSala, estiloArea } from './dibujo/puesto.js';
+import { crearCaminatas } from './dibujo/caminata.js';
 import './dibujo/oficina-dibujo.css';
 import './oficina.css';
-
-const PLANTA = plantaSalaSvg();
 
 /**
  * La planta de la oficina: una sala por área (en el orden que manda el servidor) con un puesto por agente.
@@ -35,8 +34,16 @@ export default function OficinaAgentes({
     return [...porArea.entries()].filter(([area, lista]) => area !== 'Otras' || lista.length > 0);
   }, [agentes, areas]);
 
+  // Quien cambia de sala camina hasta su puesto nuevo (se compara tras cada pintado).
+  const planta = useRef<HTMLDivElement>(null);
+  const [caminatas] = useState(crearCaminatas);
+  useLayoutEffect(() => {
+    if (planta.current) caminatas.sincronizar(planta.current);
+  });
+  useEffect(() => () => caminatas.detener(), [caminatas]);
+
   return (
-    <div className="pz-planta">
+    <div className="pz-planta" ref={planta}>
       {salas.map(([area, lista]) => {
         const visibles = ocultarLibres ? lista.filter((a) => a.estado !== 'libre') : lista;
         const trabajando = lista.filter((a) => a.estado === 'trabajando').length;
@@ -47,6 +54,8 @@ export default function OficinaAgentes({
             key={area}
             className={`pz-sala${lista.length === 0 ? ' pz-sala--vacia' : ''}`}
             data-piso={estilo.piso}
+            data-forma={estilo.forma}
+            data-area={area}
             style={{ '--area': estilo.color } as CSSProperties}
             aria-label={`Sala de ${area}`}
           >
@@ -56,7 +65,7 @@ export default function OficinaAgentes({
             <span className="pz-ocupacion">
               {lista.length === 0 ? 'Sin agentes' : `${trabajando} de ${lista.length} trabajando`}
             </span>
-            <span dangerouslySetInnerHTML={{ __html: PLANTA }} />
+            <span dangerouslySetInnerHTML={{ __html: decoradoSala(area) }} />
             {vacia ? (
               <p className="pz-vacia-texto">{lista.length === 0 ? 'Nadie trabaja en esta área' : 'Todos libres'}</p>
             ) : (
@@ -67,6 +76,7 @@ export default function OficinaAgentes({
                     <button
                       key={ag.clave}
                       type="button"
+                      data-agente={ag.clave}
                       className={`pz-puesto${ag.clave === seleccionada ? ' pz-puesto--sel' : ''}`}
                       aria-label={`${ag.nombre}: ${est.texto}`}
                       aria-pressed={ag.clave === seleccionada}

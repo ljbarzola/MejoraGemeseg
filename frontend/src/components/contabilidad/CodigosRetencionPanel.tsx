@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import SelectPropio from './SelectPropio';
 import { Pencil, Plus, Power } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -39,7 +40,7 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
   const { showToast } = useToast();
   const [config, setConfig] = useState<ConfigRetenciones | null>(null);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [editando, setEditando] = useState<CodigoRetencion | 'nuevo' | null>(null);
 
   const cargar = useCallback(() => {

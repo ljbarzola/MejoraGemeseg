@@ -326,7 +326,7 @@ export function armarDashboard(d: EntradaDashboard) {
   // ---------------------------------------------------------------- operaciones (bitácoras, faltas, visitas)
   let operaciones: null | {
     bitacoras: { total: number; conErrores: number; hallazgosAbiertos: number; porEntidad: { entidadId: number; nombre: string; hojas: number; conErrores: number; hallazgosAbiertos: number }[] };
-    faltas: { total: number; cubiertas: number; sinCubrir: number; visitas: number; porEntidad: { entidadId: number; nombre: string; faltas: number; cubiertas: number; sinCubrir: number; visitas: number }[] };
+    faltas: { total: number; cubiertas: number; sinCubrir: number; visitas: number; porEntidad: { entidadId: number; nombre: string; faltas: number; cubiertas: number; sinCubrir: number; visitas: number; contratoIds: number[] }[] };
   } = null;
   if (d.operaciones) {
     const bit = new Map<number, { hojas: number; conErrores: number; hallazgosAbiertos: number }>();
@@ -363,7 +363,8 @@ export function armarDashboard(d: EntradaDashboard) {
       if (x) x.visitas++;
     }
     const falPorEntidad = [...fal.entries()]
-      .map(([entidadId, x]) => ({ entidadId, nombre: entidadDe.get(entidadId)!.nombre, ...x }))
+      // `contratoIds`: para abrir en Contratos las órdenes de esa entidad.
+      .map(([entidadId, x]) => ({ entidadId, nombre: entidadDe.get(entidadId)!.nombre, ...x, contratoIds: (porEntidad.get(entidadId) ?? []).map((c) => c.id) }))
       .sort((a, b) => b.sinCubrir - a.sinCubrir || b.faltas - a.faltas || b.visitas - a.visitas);
     operaciones = {
       bitacoras: {

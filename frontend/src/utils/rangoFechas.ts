@@ -4,7 +4,7 @@
 // Los días son los de Ecuador (UTC-5 todo el año): un posible cliente que llega a las 20:00 de
 // Guayaquil ya es «mañana» en UTC y no debe contarse en otro día. El servidor usa la misma regla.
 
-export type AtajoFecha = '' | 'hoy' | 'semana' | 'mes' | 'mes_pasado' | '90' | 'anio' | 'personalizado';
+export type AtajoFecha = '' | 'hoy' | 'semana' | 'quincena' | 'mes' | 'mes_pasado' | '90' | 'anio' | 'personalizado';
 
 export interface FiltroFechaValor {
   atajo: AtajoFecha;
@@ -19,6 +19,7 @@ export const FILTRO_FECHA_VACIO: FiltroFechaValor = { atajo: '', desde: '', hast
 export const ATAJOS_FECHA: { value: Exclude<AtajoFecha, '' | 'personalizado'>; label: string }[] = [
   { value: 'hoy', label: 'Hoy' },
   { value: 'semana', label: 'Esta semana' },
+  { value: 'quincena', label: 'Esta quincena' },
   { value: 'mes', label: 'Este mes' },
   { value: 'mes_pasado', label: 'Mes pasado' },
   { value: '90', label: 'Últimos 90 días' },
@@ -63,6 +64,14 @@ export function rangoDeAtajo(
     const lunes = new Date(h.getTime() - ((h.getUTCDay() + 6) % 7) * DIA_MS);
     return { desde: aISO(lunes), hasta: aISO(new Date(lunes.getTime() + 6 * DIA_MS)) };
   }
+  if (atajo === 'quincena') {
+    // Del 1 al 15 o del 16 a fin de mes, la que incluye a `hoy` (completa, como «Este mes»).
+    const primera = h.getUTCDate() <= 15;
+    return {
+      desde: `${hoy.slice(0, 8)}${primera ? '01' : '16'}`,
+      hasta: primera ? `${hoy.slice(0, 8)}15` : aISO(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() + 1, 0))),
+    };
+  }
   if (atajo === 'mes_pasado') {
     return {
       desde: aISO(new Date(Date.UTC(h.getUTCFullYear(), h.getUTCMonth() - 1, 1))),
@@ -88,6 +97,7 @@ export function etiquetaAtajo(
   const dia = (s: string) => Number(s.slice(8, 10));
   const mes = (s: string) => MESES_CORTOS[Number(s.slice(5, 7)) - 1];
   if (atajo === 'mes') return `${base} · 1–${dia(hasta)} ${mes(hasta)}`;
+  if (atajo === 'quincena') return `${base} · ${dia(desde)}–${dia(hasta)} ${mes(hasta)}`;
   if (atajo === 'semana') {
     return desde.slice(5, 7) === hasta.slice(5, 7)
       ? `${base} · ${dia(desde)}–${dia(hasta)} ${mes(hasta)}`

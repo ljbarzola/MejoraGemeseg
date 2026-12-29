@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { Link } from 'react-router-dom';
 import { MapPin } from 'lucide-react';
 import { getArmasSinPuesto } from '../../../services/inventario.service';
@@ -62,7 +63,7 @@ export default function SinPuestoTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [errorPrefs, setErrorPrefs] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
 
   useEffect(() => {
     getArmasSinPuesto()

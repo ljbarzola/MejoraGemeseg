@@ -233,6 +233,7 @@ export interface ResumenBitacoras {
     cumplimiento: number | null;
     novedades: number;
     hallazgosAbiertos: number;
+    bitacorasConHallazgos?: number;
     hallazgosAltos: number;
   };
   categorias: { codigo: CategoriaNovedad; etiqueta: string; cantidad: number }[];
@@ -284,8 +285,11 @@ export const MOTIVO_AUSENCIA_LABEL: Record<MotivoAusencia, string> = {
 /** Una falta registrada con «No llegó». */
 export interface AusenciaRegistrada {
   id: number;
+  contratoId: number;
   puestoId: number;
   puestoNombre: string;
+  contratoNumero: string;
+  entidadNombre: string;
   fecha: string;
   cedula: string;
   guardiaNombre: string;

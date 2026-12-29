@@ -1,4 +1,5 @@
 import type { CSSProperties } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useEffect, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
 import { filtroDeValores } from '../../../utils/columnFilters';
@@ -63,7 +64,7 @@ export default function ExistenciasTab({
   const [articulos, setArticulos] = useState<Articulo[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [editando, setEditando] = useState<Articulo | null>(null);
   // Unidades vencidas por artículo (de los lotes con caducidad). Es un extra: si falla, la tabla sigue sin el aviso.
   const [vencidas, setVencidas] = useState<Map<number, number>>(new Map());
@@ -85,7 +86,7 @@ export default function ExistenciasTab({
     { key: 'nombre', etiqueta: 'Artículo', tipo: 'texto', getValue: (a) => `${a.nombre} ${a.variante}` },
     { key: 'existencia', etiqueta: 'Existencia', tipo: 'numero', getValue: (a) => a.total },
     { key: 'minimo', etiqueta: 'Mínimo', tipo: 'numero', getValue: (a) => a.stockMinimo },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO, getValues: (a) => ({ valor: a.activo ? a.estado : 'INACTIVO', etiqueta: a.activo ? ESTADO_STOCK_LABEL[a.estado] : 'Desactivado' }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO, etiquetasConocidas: { ...ESTADO_STOCK_LABEL, INACTIVO: 'Desactivado' }, getValues: (a) => ({ valor: a.activo ? a.estado : 'INACTIVO', etiqueta: a.activo ? ESTADO_STOCK_LABEL[a.estado] : 'Desactivado' }) },
   ]);
 
   // Enlace desde el Resumen: ?filtro=reponer deja solo los artículos agotados o por reponer.

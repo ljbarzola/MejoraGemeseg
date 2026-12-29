@@ -18,6 +18,7 @@ import {
   hashearTokenPortal,
   normalizarCorreoPortal,
 } from './custodias-portal.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 export type EstadoAccesoPortal = 'PENDIENTE' | 'ACTIVO' | 'DESACTIVADO';
 
@@ -277,7 +278,7 @@ export class CustodiasPortalAccesosService {
   ): Promise<ResultadoEnlaceAcceso> {
     const empresa = await this.empresaDe(companyId);
     const enlace = enlaceDefinirContrasena(
-      process.env.FRONTEND_URL || '',
+      urlFrontend(),
       token,
       empresa.slug,
     );

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import ResultadosVisitas from './VentasReportes';
 import { Briefcase, FileText, MapPin, Pencil, Plus, Trash2, XCircle } from 'lucide-react';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
@@ -148,7 +149,7 @@ export default function VisitasPage() {
   const columnasExportables = useMemo(() => (esGerencia ? COLUMNAS_EXPORTAR_VISITA : COLUMNAS_EXPORTAR_VISITA.filter((c) => c.key !== 'vendedor')), [esGerencia]);
   const [visits, setVisits] = useState<ClientVisit[]>([]);
   const [loading, setLoading] = useState(true);
-  const [pestana, setPestana] = useState<'visitas' | 'semana' | 'resultados'>('visitas');
+  const [pestana, setPestana] = useEstadoRecordado<'visitas' | 'semana' | 'resultados'>('pestana', 'visitas');
   // Cuadro de «Nueva visita» / «Editar visita» (VisitaModal): null = cerrado.
   const [visitaModal, setVisitaModal] = useState<{ visita: ClientVisit | null } | null>(null);
   const [showOfferModal, setShowOfferModal] = useState<ClientVisit | null>(null);
@@ -271,7 +272,7 @@ export default function VisitasPage() {
   };
 
   // ---- Lista: filtros, orden, columnas y acciones de cada visita ----
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const columnPrefs = useColumnPreferences('ventas-visitas', COLUMNAS_POR_DEFECTO);
   const columnasVisibles = columnPrefs.visible.filter((k) => columnasElegibles.some((c) => c.key === k));
   const tablaRef = useResizableColumns('ventas-visitas', ['cliente', ...columnasVisibles, 'acciones']);

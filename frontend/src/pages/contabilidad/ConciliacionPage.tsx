@@ -1,6 +1,7 @@
 import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import CargoBancoModal from '../../components/contabilidad/CargoBancoModal';
 import { CheckCheck, FileSpreadsheet, HandCoins, Trash2, Undo2, Upload, Ban, Landmark, StickyNote, Pencil } from 'lucide-react';
@@ -21,6 +22,7 @@ import { Contador, KpiFila, dinero } from '../../components/ventas/dashboard/Das
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { filtroDeValores } from '../../utils/columnFilters';
 import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
@@ -83,7 +85,7 @@ export default function ConciliacionPage() {
   const [detalle, setDetalle] = useState<ExtractoDetalle | null>(null);
   const [cargando, setCargando] = useState(false);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
   const [subiendo, setSubiendo] = useState(false);
   const [manual, setManual] = useState<MovimientoExtracto | null>(null);
@@ -147,6 +149,11 @@ export default function ConciliacionPage() {
     if (!q) return cf.filas;
     return cf.filas.filter((m) => sinTildes(`${m.descripcion} ${m.referencia} ${textoPareja(m)} ${m.notaLibre ?? ""}`).includes(q));
   }, [cf.filas, busqueda]);
+
+  // Las tarjetas «Pendiente» y «Sin pareja» dejan la lista con esos movimientos; tocar la misma otra vez la devuelve completa.
+  const filtroEstado = cf.filtro('estado');
+  const soloEstado = filtroEstado?.tipo === 'valores' && filtroEstado.incluir.length === 1 ? filtroEstado.incluir[0] : null;
+  const verSolo = (estado: EstadoMov) => { setBusqueda(''); cf.fijar('estado', soloEstado === estado ? null : filtroDeValores([estado])); };
 
   const confirmables = filas.filter((m) => m.estado === 'PENDIENTE' && m.propuesta);
   const altas = confirmables.filter((m) => m.propuesta!.confianza === 'ALTA');
@@ -318,8 +325,8 @@ export default function ConciliacionPage() {
               <KpiFila className="conc-kpis-6">
                 <Contador titulo="Entradas conciliadas" valor={dinero(r.conciliado.entro)} color="#2f855a" detalle={`${r.conciliado.cantidad} de ${r.movimientos} movimientos conciliados${r.sinPareja.cantidad > 0 ? ` · ${r.sinPareja.cantidad} sin pareja` : ''} · ${pct}% resuelto`} />
                 <Contador titulo="Salidas conciliadas" valor={dinero(r.conciliado.salio)} color="#6b46c1" detalle="Lo que salió del banco y ya tiene su pago o gasto" />
-                <Contador titulo={`Pendiente · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} />
-                <Contador titulo={`Sin pareja · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} />
+                <Contador titulo={`Pendiente · ${r.pendiente.cantidad}${r.conPropuesta ? ` (${r.conPropuesta} con propuesta)` : ''}`} valor={netoTxt(r.pendiente.neto)} color="#b7791f" detalle={flujoTxt(r.pendiente)} activo={soloEstado === 'PENDIENTE'} onClick={r.pendiente.cantidad ? () => verSolo('PENDIENTE') : undefined} />
+                <Contador titulo={`Sin pareja · ${r.sinPareja.cantidad}`} valor={netoTxt(r.sinPareja.neto)} color="#718096" detalle={flujoTxt(r.sinPareja)} activo={soloEstado === 'SIN_PAREJA'} onClick={r.sinPareja.cantidad ? () => verSolo('SIN_PAREJA') : undefined} />
                 <Contador titulo="Entró al banco" valor={dinero(r.creditos)} color="#2b6cb0" detalle="Créditos del estado de cuenta" />
                 <Contador titulo="Salió del banco" valor={dinero(r.debitos)} color="#c53030" detalle="Débitos del estado de cuenta" />
               </KpiFila>

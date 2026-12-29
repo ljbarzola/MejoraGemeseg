@@ -12,6 +12,7 @@ import {
 } from '../../services/contabilidad.service';
 import { ESTADO_FACTURA_LABEL, hoyIso, mensajeDe, plural } from '../../utils/facturacion';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
+import { usePuedeIr } from '../../hooks/usePuedeIr';
 
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
@@ -45,6 +46,7 @@ export default function FacturarMesModal({
   /** Se llama al cerrar después de haber creado borradores, para recargar las listas. */
   onCreado: () => void;
 }) {
+  const puedeIr = usePuedeIr();
   const meses = useMemo(ultimosMeses, []);
   const [mes, setMes] = useState(mesInicial && meses.includes(mesInicial) ? mesInicial : meses[0]);
   const [propuesta, setPropuesta] = useState<PropuestaMes | null>(null);
@@ -93,7 +95,7 @@ export default function FacturarMesModal({
     { key: 'contratos', etiqueta: 'Contratos', tipo: 'texto', getValue: (c) => c.contratos.map((k) => k.titulo || k.servicios.join(' ')).join(' ') },
     { key: 'subtotal', etiqueta: 'Subtotal', tipo: 'numero', getValue: (c) => subtotalDe(c), formato: (n) => dinero(n) },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', etiquetasConocidas: ESTADO_LABEL, getValues: (c) => ({ valor: estadoDe(c), etiqueta: ESTADO_LABEL[estadoDe(c)] }) },
-  ]);
+  ], { recordar: false });
 
   const aFacturar = cf.filas.filter((c) => estadoDe(c) === 'PARA_FACTURAR');
   const sinEmpresa = aFacturar.filter((c) => !empresas[c.salesClientId]);
@@ -258,8 +260,8 @@ export default function FacturarMesModal({
                         <td style={{ minWidth: 110, maxWidth: 140 }}>
                           <span className="status-badge" style={{ whiteSpace: 'normal', display: 'inline-block', lineHeight: 1.25, background: est === 'PARA_FACTURAR' ? '#2f855a1f' : est === 'SIN_IDENTIFICACION' ? '#b7791f1f' : '#71809622', color: est === 'PARA_FACTURAR' ? '#2f855a' : est === 'SIN_IDENTIFICACION' ? '#b7791f' : '#4a5568' }}>{ESTADO_LABEL[est]}</span>
                         
-                          {est === 'SIN_IDENTIFICACION' && <div style={{ fontSize: 11.5, marginTop: 4 }}><a href="/ventas/clientes" target="_blank" rel="noreferrer">Completar RUC o cédula</a></div>}
-                          {!apagado && c.contratos.length > 0 && hayValorMalo(c) && <div style={{ fontSize: 11.5, marginTop: 4, color: '#c53030' }}>Falta un valor · <a href="/ventas/contratos" target="_blank" rel="noreferrer">Completar en Contratos</a></div>}
+                          {est === 'SIN_IDENTIFICACION' && <div style={{ fontSize: 11.5, marginTop: 4 }}>{puedeIr('/ventas/clientes') ? <a href="/ventas/clientes" target="_blank" rel="noreferrer">Completar RUC o cédula</a> : 'Pide a Ventas el RUC o la cédula'}</div>}
+                          {!apagado && c.contratos.length > 0 && hayValorMalo(c) && <div style={{ fontSize: 11.5, marginTop: 4, color: '#c53030' }}>Falta un valor · {puedeIr('/ventas/contratos') ? <a href="/ventas/contratos" target="_blank" rel="noreferrer">Completar en Contratos</a> : 'pídelo a Ventas'}</div>}
                         </td>
                       </tr>
                     );

@@ -545,6 +545,8 @@ export interface MiReferidoCliente {
 }
 
 export interface SalesClient {
+  /** Solo en la lista del Directorio: suma de sus oportunidades ganadas. */
+  totalVendido?: number;
   id: number;
   companyId: number;
   name: string;
@@ -661,7 +663,7 @@ export interface DashboardClientes {
   responsables: { id: number; nombre: string }[];
   seguimientos: { vencidos: number; hoy: number; sinFecha: number; activos: number };
   embudo: { key: string | null; label: string; color: string; isFinal: boolean; count: number }[];
-  porResponsable: { userId: number | null; nombre: string; activos: number; vencidos: number; aceptados: number }[];
+  porResponsable: { userId: number | null; nombre: string; activos: number; vencidos: number; aceptados: number; vendido: number }[];
   nuevos: { total: number; referidos: number; porSemana: { inicio: string; total: number }[] };
   referidos: {
     recibidos: number; enCurso: number; aceptados: number; rechazados: number;
@@ -669,7 +671,7 @@ export interface DashboardClientes {
   };
   estancados: {
     dias: number; total: number;
-    lista: { id: number; name: string; etapa: string; color: string; dias: number; responsable: string | null }[];
+    lista: { id: number; salesClientId: number; name: string; etapa: string; color: string; dias: number; responsable: string | null }[];
   };
   aceptacion: { aceptados: number; rechazados: number; tasa: number | null };
   contratos: { borrador: number; enFirma: number; firmados: number; aceptadosSinContrato: number; sinClienteVinculado: number };
@@ -1145,6 +1147,10 @@ export interface Oportunidad {
   quotedAmount?: number | null;
   assignedUserId?: number | null;
   assignedUserName?: string | null;
+  // Solo en la lista: días en la etapa actual (null si está cerrada) y datos de la ficha que usan los filtros del Dashboard.
+  diasEtapa?: number | null;
+  tipoNegocio?: string | null;
+  sector?: string | null;
   source?: string | null;
   referredByUserId?: number | null;
   leadId?: number | null;
@@ -1257,6 +1263,12 @@ export const origenDeOportunidad = (
   const manual = canales.find((c) => c.key === 'MANUAL');
   return { clave: 'MANUAL', etiqueta: manual?.label ?? 'Ingreso manual' };
 };
+
+// La «fuente» guardada puede ser la clave de un canal o la del campo «Fuente» del cliente (REFERIDO, CAMPANA, OTRO)
+// o de datos anteriores (ORGANICO): nunca se muestra la clave. Un texto escrito a mano en «Otro» sale tal cual.
+const FUENTE_CLIENTE_LABEL: Record<string, string> = { REFERIDO: 'Referido', CAMPANA: 'Campaña', OTRO: 'Otro', ORGANICO: 'Orgánico' };
+export const etiquetaFuente = (source: string, canales: { key: string; label: string }[]): string =>
+  canales.find((c) => c.key === source)?.label ?? FUENTE_CLIENTE_LABEL[source] ?? source;
 
 export const getOportunidades = (params?: { etapa?: string; responsableId?: number; clienteId?: number; servicioId?: number; estado?: string; q?: string }): Promise<Oportunidad[]> =>
   api.get('/ventas/oportunidades', { params }).then(r => r.data);
@@ -1473,7 +1485,7 @@ export interface AnaliticaEmbudo {
   cobertura: { medidas: number; de: number; historialDesde: string };
 }
 
-export interface GrupoAceptacion { nombre: string; ganadas: number; perdidas: number; n: number; tasa: number; pocasMuestras: boolean }
+export interface GrupoAceptacion { id: string | null; nombre: string; ganadas: number; perdidas: number; n: number; tasa: number; pocasMuestras: boolean }
 export interface AnaliticaAceptacion {
   periodo: { desde: string; hasta: string };
   cerradas: number;

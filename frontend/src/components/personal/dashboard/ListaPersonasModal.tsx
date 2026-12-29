@@ -68,7 +68,7 @@ export default function ListaPersonasModal({ lista, onClose, onCambio }: { lista
     ] : [
       { key: 'estado', etiqueta: 'Estado', tipo: 'valores' as const, orden: ['SERVICIO', 'SALIO'], getValues: (f: FilaLista) => (f.activo ? { valor: 'SERVICIO', etiqueta: 'Activo (en servicio)' } : { valor: 'SALIO', etiqueta: 'Salió (inactivo)' }) },
     ]),
-  ]);
+  ], { recordar: false });
 
   const { filas: ordenadas, thProps, ordenDe } = useSortableTable(
     cf.filas,
@@ -77,7 +77,7 @@ export default function ListaPersonasModal({ lista, onClose, onCambio }: { lista
       edad: (f) => f.edad, antiguedad: (f) => f.antiguedadMeses, entidad: (f) => f.entidad, provincia: (f) => f.provincia,
       fecha: (f) => f.fechaEvento ?? '', motivo: (f) => f.motivoEvento ?? '', reingreso: (f) => (f.reingresoEvento ? 1 : 0), estado: (f) => (f.activo ? 0 : 1),
     },
-    esMov ? 'fecha' : 'nombre',
+    esMov ? 'fecha' : 'nombre', undefined, { recordar: false }
   );
 
   const columnas: { key: string; label: string; ancho?: number }[] = [

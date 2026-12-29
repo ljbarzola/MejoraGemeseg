@@ -11,6 +11,7 @@ import {
   mensajeDelResumen,
   TITULO_RESUMEN_OPERACIONES,
 } from './operaciones-pendientes.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 /** El día de Ecuador empieza a las 05:00 UTC. */
 const MS_EMPIEZA_DIA_ECUADOR = 5 * 60 * 60 * 1000;
@@ -126,7 +127,7 @@ export class OperacionesResumenService {
       where: { id: { in: [...conCorreo] } },
       select: { id: true, email: true, fullName: true },
     });
-    const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    const base = urlFrontend();
     let enviados = 0;
     for (const u of usuarios) {
       try {

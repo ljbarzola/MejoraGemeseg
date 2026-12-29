@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Check, Copy, Phone, Play, RefreshCw, Volume2, VolumeX } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
@@ -151,7 +152,7 @@ export default function MonitoreoPage() {
   const esConsola = useConsolaCustodias(canView('CUSTODIAS') && !puedeEscribir);
   const { datos, recibidoEn, error, cargando, silenciadaHasta } = useMonitoreo();
   const sonido = useEstadoSonido();
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   // La tabla se desplaza por dentro (ventana con altura propia): se avisa cuando quedan viajes por ver más abajo.
   const envolturaRef = useRef<HTMLDivElement>(null);
   const [hayMasAbajo, setHayMasAbajo] = useState(false);

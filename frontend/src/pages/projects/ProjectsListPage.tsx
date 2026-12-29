@@ -1,8 +1,11 @@
 import { useEffect, useState } from 'react';
 import { useCompany } from '../../contexts/ThemeContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { getProjects } from '../../services/project.service';
+import { getProjects, getResumenProyectos, type ResumenProyectosData } from '../../services/project.service';
 import type { Project } from '../../types/project';
+import { Plus } from 'lucide-react';
+import PageHeader from '../../components/common/PageHeader';
+import ResumenProyectos from '../../components/projects/ResumenProyectos';
 
 const STATUS_COLORS: Record<string, string> = {
   ACTIVE: '#22c55e',
@@ -26,10 +29,16 @@ export default function ProjectsListPage() {
   const [pagination, setPagination] = useState({ page: 1, totalPages: 1, total: 0 });
   const [loading, setLoading] = useState(true);
   const [filter, setFilter] = useState(searchParams.get('status') || '');
+  // Cifras de la cabecera (2026-12-29): mismos proyectos que la lista; antes en Administración → «Panel de proyectos».
+  const [resumen, setResumen] = useState<ResumenProyectosData | null>(null);
 
   useEffect(() => {
     loadProjects();
   }, [searchParams]);
+
+  useEffect(() => {
+    getResumenProyectos().then(setResumen).catch(() => setResumen(null));
+  }, []);
 
   async function loadProjects() {
     setLoading(true);
@@ -68,37 +77,18 @@ export default function ProjectsListPage() {
 
   return (
     <div className="page-container">
-      <div className="page-header-row">
-        <div>
-          <p className="page-eyebrow">{theme.name.toUpperCase()}</p>
-          <h1>Proyectos</h1>
-        </div>
-        <button className="auth-btn" onClick={() => navigate('/projects/new')}>
-          + Nuevo proyecto
-        </button>
-      </div>
-
-      <div className="filter-bar">
-        <button
-          className={`filter-btn ${filter === '' ? 'active' : ''}`}
-          onClick={() => handleFilterChange('')}
-        >
-          Todos
-        </button>
-        {Object.entries(STATUS_LABELS).map(([key, label]) => (
-          <button
-            key={key}
-            className={`filter-btn ${filter === key ? 'active' : ''}`}
-            onClick={() => handleFilterChange(key)}
-          >
-            <span
-              className="status-dot"
-              style={{ backgroundColor: STATUS_COLORS[key] }}
-            />
-            {label}
+      <PageHeader
+        eyebrow={theme.name}
+        title="Proyectos"
+        actions={
+          <button className="auth-btn" onClick={() => navigate('/projects/new')}>
+            <Plus size={16} aria-hidden="true" /> Nuevo proyecto
           </button>
-        ))}
-      </div>
+        }
+      />
+
+      {/* El filtro por estado es la leyenda de la dona (reemplaza a las pastillas con punto de color). */}
+      {resumen && <ResumenProyectos datos={resumen} estado={filter} onEstado={handleFilterChange} />}
 
       {loading ? (
         <div className="loading-state">Cargando proyectos...</div>

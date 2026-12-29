@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import L from 'leaflet';
+import { ChevronDown, ChevronRight } from 'lucide-react';
 import 'leaflet/dist/leaflet.css';
 import { LIMITES_ECUADOR, capaBase } from '../ventas/mapa/mapa-comun';
 import { dinero } from '../ventas/dashboard/DashboardBits';
@@ -19,6 +20,8 @@ export interface ProvinciaMapa {
   valor: number;
   /** Nombres de las entidades (para la lista corta del cuadro). */
   nombres?: string[];
+  /** Cada entidad de la provincia con sus puestos y su dinero (lista desplegable de la derecha). */
+  detalle?: { id: number; nombre: string; puestos: number; valor: number }[];
 }
 type Metrica = 'entidades' | 'puestos' | 'valor';
 
@@ -46,13 +49,16 @@ function tooltipHtml(nombre: string, p: ProvinciaMapa | undefined, etiquetaValor
     + (clic ? '<br/><span style="color:#2b6cb0;font-weight:600">Clic para ver la lista</span>' : '');
 }
 
-export default function MapaProvinciasCP({ provincias, etiquetaValor = 'del mes', onElegir }: {
+export default function MapaProvinciasCP({ provincias, etiquetaValor = 'del mes', onElegir, onEntidad }: {
   provincias: ProvinciaMapa[];
   /** Cómo se llama el dinero del mapa («del mes»). */
   etiquetaValor?: string;
   /** Clic en una provincia (mapa o lista): abre la lista de esas entidades. */
   onElegir?: (provincia: string) => void;
+  /** Clic en una entidad de la lista desplegada: abre su ficha. */
+  onEntidad?: (id: number) => void;
 }) {
+  const [abiertas, setAbiertas] = useState<string[]>([]);
   const [metrica, setMetrica] = useState<Metrica>('entidades');
   const [geo, setGeo] = useState<GeoJSON.FeatureCollection | null>(null);
   const [falloGeo, setFalloGeo] = useState(false);
@@ -86,12 +92,15 @@ export default function MapaProvinciasCP({ provincias, etiquetaValor = 'del mes'
 
   useEffect(() => {
     if (!contenedor.current) return;
-    const m = L.map(contenedor.current, { minZoom: 5, maxBounds: L.latLngBounds(LIMITES_ECUADOR).pad(0.6), scrollWheelZoom: false });
+    const m = L.map(contenedor.current, { minZoom: 5, maxBounds: L.latLngBounds(LIMITES_ECUADOR).pad(0.6), scrollWheelZoom: false, zoomSnap: 0.1 });
     capaBase().setOpacity(0.5).addTo(m); // el fondo se atenúa para que las provincias de color resalten
     m.fitBounds(LIMITES_ECUADOR);
     mapa.current = m;
     const t = setTimeout(() => { m.invalidateSize(); m.fitBounds(LIMITES_ECUADOR); }, 120);
-    return () => { clearTimeout(t); m.remove(); mapa.current = null; capa.current = null; };
+    // El mapa toma el alto de la lista de al lado: cuando cambia, se vuelve a encuadrar.
+    const ro = new ResizeObserver(() => { m.invalidateSize(); m.fitBounds(LIMITES_ECUADOR); });
+    ro.observe(contenedor.current);
+    return () => { clearTimeout(t); ro.disconnect(); m.remove(); mapa.current = null; capa.current = null; };
   }, []);
 
   useEffect(() => {
@@ -142,13 +151,18 @@ export default function MapaProvinciasCP({ provincias, etiquetaValor = 'del mes'
         </div>
       </div>
 
+      {/* La lista mide lo mismo que el mapa y se desplaza dentro de su caja (2026-12-29, Leidy). */}
       <div className="mapa-cp-lista">
+        <div className="mapa-cp-caja">
         <h4>{titulo}</h4>
+        <div className="mapa-cp-scroll" tabIndex={0} role="region" aria-label={titulo}>
         {ranking.length === 0 ? (
           <p className="mapa-cp-nota">Ninguna provincia tiene datos con estos filtros.</p>
         ) : (
           <ol>
-            {ranking.slice(0, 10).map((p) => {
+            {ranking.map((p) => {
+              const abierta = abiertas.includes(p.provincia);
+              const detalle = [...(p.detalle ?? [])].sort((a, b) => (metrica === 'puestos' ? b.puestos - a.puestos : b.valor - a.valor) || a.nombre.localeCompare(b.nombre, 'es'));
               const cuerpo = (
                 <>
                   <div className="mapa-cp-fila">
@@ -156,18 +170,46 @@ export default function MapaProvinciasCP({ provincias, etiquetaValor = 'del mes'
                     <strong>{texto(cifra(p, metrica), metrica)}</strong>
                   </div>
                   <div className="mapa-cp-barra"><div style={{ width: `${Math.max(3, Math.round((cifra(p, metrica) / maximo) * 100))}%`, background: mezcla(0.15 + 0.85 * (cifra(p, metrica) / maximo)) }} /></div>
+                  <div className="mapa-cp-resumen">
+                    {[
+                      metrica !== 'entidades' ? plural(p.entidades, 'entidad', 'entidades') : '',
+                      metrica !== 'puestos' ? plural(p.puestos, 'puesto', 'puestos') : '',
+                      metrica !== 'valor' ? `${dinero(p.valor)} ${etiquetaValor}` : '',
+                    ].filter(Boolean).join(' · ')}
+                  </div>
                 </>
               );
               return (
                 <li key={p.provincia}>
-                  {onElegir ? <button type="button" className="mapa-cp-item" onClick={() => onElegir(p.provincia)} title={`Ver las ${plural(p.entidades, 'entidad', 'entidades')} de ${p.provincia}`}>{cuerpo}</button> : cuerpo}
+                  <div className="mapa-cp-provincia">
+                    {detalle.length > 0 && (
+                      <button type="button" className="mapa-cp-abrir" aria-expanded={abierta} aria-label={`${abierta ? 'Ocultar' : 'Ver'} las entidades de ${p.provincia}`} title={abierta ? 'Ocultar entidades' : 'Ver qué entidades son'}
+                        onClick={() => setAbiertas((l) => (abierta ? l.filter((x) => x !== p.provincia) : [...l, p.provincia]))}>
+                        {abierta ? <ChevronDown size={16} /> : <ChevronRight size={16} />}
+                      </button>
+                    )}
+                    <div className="mapa-cp-cuerpo">
+                      {onElegir ? <button type="button" className="mapa-cp-item" onClick={() => onElegir(p.provincia)} title={`Abrir en Entidades: ${plural(p.entidades, 'entidad', 'entidades')} de ${p.provincia}`}>{cuerpo}</button> : cuerpo}
+                    </div>
+                  </div>
+                  {abierta && (
+                    <ul className="mapa-cp-entidades">
+                      {detalle.map((e) => (
+                        <li key={e.id}>
+                          {onEntidad ? <button type="button" className="cp3-link" onClick={() => onEntidad(e.id)}>{e.nombre}</button> : <span>{e.nombre}</span>}
+                          <span className="mapa-cp-entidad-cifras">{plural(e.puestos, 'puesto', 'puestos')} · <b>{dinero(e.valor)}</b></span>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
                 </li>
               );
             })}
           </ol>
         )}
-        {ranking.length > 10 && <p className="mapa-cp-nota" style={{ color: '#718096' }}>y {ranking.length - 10} provincias más en el mapa.</p>}
         {galapagos && <p className="mapa-cp-nota">Galápagos no se ve en el mapa: {plural(galapagos.entidades, 'entidad', 'entidades')}, {plural(galapagos.puestos, 'puesto', 'puestos')}.</p>}
+        </div>
+        </div>
       </div>
     </div>
   );

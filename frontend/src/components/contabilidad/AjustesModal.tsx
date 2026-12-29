@@ -71,7 +71,7 @@ export default function AjustesModal({
     { key: 'monto', etiqueta: 'Monto', tipo: 'numero', getValue: (a) => a.firmado, formato: (n) => conSigno(n) },
     { key: 'concepto', etiqueta: 'Motivo', tipo: 'texto', getValue: (a) => a.concepto },
     { key: 'viaje', etiqueta: 'Viaje', tipo: 'texto', getValue: (a) => a.numeroGuia },
-  ]);
+  ], { recordar: false });
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
 

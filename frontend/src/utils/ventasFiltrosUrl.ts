@@ -59,6 +59,11 @@ export function filtrosDeUrlContratos(p: URLSearchParams): FiltrosColumna {
 
 /** Valor de la columna oculta «Ventas» cuando se pide solo ventas nuevas (?origen=NUEVAS). */
 export const VENTAS_SOLO_NUEVAS = 'nuevas';
+/** Valor de la columna oculta que deja fuera lo que ya se contrataba antes del sistema (?sinHistorico=1). */
+export const SIN_HISTORICO = 'si';
+/** Parámetros que entiende Oportunidades (además de nueva, ficha, vista y q). */
+export const PARAMS_OPORTUNIDADES = ['etapa', 'responsable', 'origen', 'motivo', 'desde', 'hasta', 'provincia', 'ciudad', 'estado', 'oportunidad',
+  'diasEtapa', 'servicio', 'fuente', 'referidor', 'cliente', 'servicioId', 'tipoNegocio', 'sector', 'sinHistorico', 'conMonto'];
 
 /**
  * /ventas/oportunidades?etapa=COTIZADO|none&responsable=mine|all|none|<id>&origen=REFERIDO|NUEVAS&motivo=Precio
@@ -67,6 +72,9 @@ export const VENTAS_SOLO_NUEVAS = 'nuevas';
  * mayúsculas, como las cuenta el mapa del Dashboard. `origen=NUEVAS` (lo que cuenta el mapa: sin renovaciones ni
  * «Ya era cliente») es el filtro de la columna oculta «Ventas»; `estado` y `oportunidad` también son columnas ocultas
  * (sin embudo): salen como chip y se quitan desde ahí. «Para hoy» decide por su cuenta qué hace con `responsable`.
+ * Más (2026-12-29): `diasEtapa=<mínimo>`, `servicio=<id>|none` y `fuente=<clave>|none` (filas de «Aceptación»),
+ * `referidor=<id>`, `sinHistorico=1`, `conMonto=1`, `cliente=<id>` y los filtros de segmento del Dashboard
+ * (`tipoNegocio`, `sector`, `servicioId`, además de provincia y ciudad).
  */
 export function filtrosDeUrlOportunidades(p: URLSearchParams, usuarioId?: number | string | null): FiltrosColumna {
   const filtros: FiltrosColumna = {};
@@ -92,5 +100,17 @@ export function filtrosDeUrlOportunidades(p: URLSearchParams, usuarioId?: number
   if (esEstadoLista(estado)) filtros.estado = filtroDeValores([estado]);
   const id = Number(p.get('oportunidad'));
   if (id) filtros.oportunidad = filtroDeValores([String(id)]);
+  const dias = Number(p.get('diasEtapa'));
+  if (dias > 0) filtros.diasEtapa = { tipo: 'numero', min: String(dias), max: '' };
+  const servicio = p.get('servicio');
+  if (servicio) filtros.servicios = filtroDeValores([servicio === 'none' ? VACIO : servicio]);
+  const fuente = p.get('fuente');
+  if (fuente) filtros.fuente = filtroDeValores([fuente === 'none' ? VACIO : fuente]);
+  for (const [param, columna] of [['referidor', 'referidor'], ['cliente', 'cliente_id'], ['servicioId', 'segServicio'], ['tipoNegocio', 'tipoNegocio'], ['sector', 'sector']]) {
+    const v = p.get(param);
+    if (v) filtros[columna] = filtroDeValores([v]);
+  }
+  if (p.get('conMonto')) filtros.monto = { tipo: 'numero', min: '0.01', max: '' };
+  if (p.get('sinHistorico')) filtros.sinHistorico = filtroDeValores([SIN_HISTORICO]);
   return filtros;
 }

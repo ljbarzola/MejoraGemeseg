@@ -463,3 +463,9 @@ Verificado en local (5175 sobre la rama `feature/ventas-formato-pantallas`, 1530
 - **Estado del envío:** el documento enviado consulta solo a SignWell al abrirse y muestra Enviado → Visto → Firmado (más Rechazado/Cancelado/Expirado/No entregado); «Actualizar» sigue disponible. Sin webhook no pasa solo a Firmado hasta que se consulte.
 - El contrato (`ContratoComercialDetalle`) tiene «Enviar a firma»: lleva al documento «Listo» para mandarlo. `AvisoFirmaElectronica.tsx` reemplaza a `DocumentacionProximamente.tsx`.
 - **Formato impreso:** al generar el PDF las fechas salen «1 de diciembre de 2026» y los valores «USD 1.250,00» (`documento-formato.util.ts`, solo para campos de tipo Fecha y los mapeados a fechas/valores del contrato); lo guardado no cambia. El «USD » solo se agrega si el texto justo antes del campo no termina en USD, US$, $ o dólares (`terminaEnMoneda`), así que sirven plantillas con «USD [Valor]» o «$ [Valor]».
+
+## Flujos del Dashboard a las listas (ronda 2, 2026-12-29)
+- **Estancadas** (antes «Estancados», contaba empresas): cuenta OPORTUNIDADES abiertas con 7 días o más en su etapa (`dias-etapa.util.ts`, también la columna «Días en la etapa»).
+- «Aceptación» (fuente, servicio, responsable, referidor) entrega `id` por grupo; todo número abre Oportunidades con periodo, alcance y filtros de segmento (columnas ocultas en `OportunidadesPage`, parámetros en `ventasFiltrosUrl.ts`).
+- Gerencia y administradores abren el Dashboard en «Toda la empresa»; el alcance elegido se recuerda por usuario.
+- Directorio: columna opcional «Total vendido» (oculta); la ficha muestra ganadas, total vendido y cotizado abierto.

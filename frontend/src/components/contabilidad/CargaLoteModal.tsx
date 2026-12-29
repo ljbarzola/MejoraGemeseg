@@ -247,7 +247,7 @@ export default function CargaLoteModal({ inicial, archivosIniciales, onClose, on
     { key: 'fecha', etiqueta: 'Fecha', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaEmision || null },
     { key: 'tercero', etiqueta: 'Proveedor o cliente', tipo: 'valores', getValues: (f) => f.contraparteNombre || null, vacio: 'Sin nombre' },
     { key: 'total', etiqueta: 'Total', tipo: 'numero', getValue: (f) => f.total, formato: (n) => dinero(n) },
-  ]);
+  ], { recordar: false });
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const totalPaginas = Math.max(1, Math.ceil(cf.filas.length / POR_PAGINA));
   const paginaOk = Math.min(pagina, totalPaginas - 1);

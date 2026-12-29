@@ -537,6 +537,8 @@ export type CPTipoPedido = 'ENTIDAD' | 'PROCESO' | 'GENERAL';
 /** Fila de las bandejas «Documentos» y «Por aprobar» (todas las entidades y áreas juntas). */
 export interface CPDocumentoBandeja {
   id: number;
+  /** Solo al ver lo atrasado desde el Dashboard: llegó, pero después de la fecha límite. */
+  llegoTarde?: boolean;
   periodoCiclo?: string | null;
   nombre: string;
   descripcion: string | null;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Pencil, Trash2, ClipboardList, Workflow, CalendarPlus, UserPlus, UserMinus, Bot, AlertCircle, Calculator } from 'lucide-react';
 import { abrirChatDeVentas } from '../../services/chat.service';
@@ -39,7 +40,10 @@ import {
   getSalesClientStages,
   getServicios,
   ORIGEN_OPORTUNIDAD_ESPECIALES,
+  FILTRO_OTRO,
+  FILTRO_SIN_DATO,
   origenDeOportunidad,
+  etiquetaFuente,
   type Oportunidad,
   type SalesClient,
   type SalesClientField,
@@ -48,7 +52,7 @@ import {
 } from '../../services/ventas.service';
 import { diaCorto } from '../../utils/contratoComercial';
 import { ESTADOS_LISTA, SIN_CIUDAD, claveCiudad, claveProvincia, esVentaNueva, estadosDeOportunidad, textoUbicacion } from '../../utils/oportunidadesMapa';
-import { VENTAS_SOLO_NUEVAS, filtrosDeUrlOportunidades } from '../../utils/ventasFiltrosUrl';
+import { PARAMS_OPORTUNIDADES, SIN_HISTORICO, VENTAS_SOLO_NUEVAS, filtrosDeUrlOportunidades } from '../../utils/ventasFiltrosUrl';
 
 type ModalState = { modo: 'crear'; clienteId?: number } | { modo: 'editar'; oportunidad: Oportunidad } | null;
 
@@ -57,6 +61,10 @@ const COLUMNAS_OPP = [
   { key: 'servicios', label: 'Servicios' },
   { key: 'etapa', label: 'Etapa' },
   { key: 'monto', label: 'Monto cotizado' },
+  // Solo las abiertas y ya cotizadas: para saber cuáles llevan más tiempo sin respuesta.
+  { key: 'diasCotizada', label: 'Días desde la cotización' },
+  // Solo las abiertas: cuánto llevan sin cambiar de etapa (con 7 o más, el Dashboard las llama «Estancadas»).
+  { key: 'diasEtapa', label: 'Días en la etapa' },
   { key: 'responsable', label: 'Responsable' },
   { key: 'origen', label: 'Origen' },
   { key: 'ubicacion', label: 'Ubicación' },
@@ -77,13 +85,17 @@ const COLUMNAS_EXPORTAR_OPP = [
   { key: 'codigoWhatsapp', label: 'Código WhatsApp' },
 ];
 const ANCHO_COLUMNA_OPP: Record<string, number> = {
-  servicios: 230, etapa: 175, monto: 140, responsable: 160, origen: 170, ubicacion: 200, llego: 110, telefono: 130, correo: 200, motivoPerdida: 170,
+  servicios: 230, etapa: 175, monto: 140, diasCotizada: 150, diasEtapa: 130, responsable: 160, origen: 170, ubicacion: 200, llego: 110, telefono: 130, correo: 200, motivoPerdida: 170,
 };
 // Qué filtros de columna tiene cada columna de la tabla (Ubicación tiene dos: provincia y ciudad).
 const FILTROS_DE_COLUMNA: Record<string, string[]> = { ubicacion: ['provincia', 'ciudad'] };
 
 const dinero = (v?: number | null) =>
   v == null ? '—' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+
+/** Días que lleva cotizada una oportunidad que sigue abierta (sin dato si está cerrada o no se ha cotizado). */
+const diasCotizada = (o: Oportunidad): number | null =>
+  o.abierta && o.quotedAt ? Math.max(0, Math.round((Date.parse(hoyISO()) - Date.parse(String(o.quotedAt).slice(0, 10))) / 86400000)) : null;
 
 // Oportunidades: cada negociación de un servicio de un cliente, con su propio
 // embudo, su monto cotizado y su motivo de pérdida. Un mismo cliente puede
@@ -99,15 +111,15 @@ export default function OportunidadesPage() {
   const [etapas, setEtapas] = useState<SalesClientStage[]>([]);
   const [servicios, setServicios] = useState<SalesServicio[]>([]);
   const [campos, setCampos] = useState<SalesClientField[]>([]);
-  const [vista, setVista] = useState<'todas' | 'hoy'>('todas');
+  const [vista, setVista] = useEstadoRecordado<'todas' | 'hoy'>('vista', 'todas');
   // Solo Admin/Manager pueden mirar el «Hoy» de otros: 'mine', 'all' o el id de un vendedor.
-  const [hoyResponsable, setHoyResponsable] = useState('mine');
+  const [hoyResponsable, setHoyResponsable] = useEstadoRecordado('hoyResponsable', 'mine');
   const [fichaId, setFichaId] = useState<number | null>(null);
   const [mostrarEtapas, setMostrarEtapas] = useState(false);
   // Editar los datos de la empresa o persona desde su ficha.
   const [editarCliente, setEditarCliente] = useState<SalesClient | null>(null);
   const [cargando, setCargando] = useState(true);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const { canales } = useCanalesLead();
   const [modal, setModal] = useState<ModalState>(null);
   const [cambio, setCambio] = useState<{ oportunidad: Oportunidad; destino: SalesClientStage } | null>(null);
@@ -142,6 +154,16 @@ export default function OportunidadesPage() {
   // canales (que cargan aparte): la copia fuerza a recalcular el filtro cuando llegan, para que un enlace con ?origen=… funcione.
   // eslint-disable-next-line react-hooks/exhaustive-deps -- `canales` no se lee dentro: es justo el motivo de la copia.
   const filasBase = useMemo(() => oportunidades.slice(), [oportunidades, canales]);
+  const responsablesPorId = new Map(oportunidades.filter((o) => o.assignedUserId && o.assignedUserName).map((o) => [o.assignedUserId!, o.assignedUserName!]));
+  // Tipo de negocio y sector, igual que los cuenta el Dashboard: opción de la lista, «Otro» (escrito a mano) o sin dato.
+  const opcionesDe = (key: string) => campos.find((f) => f.key === key)?.options ?? [];
+  const etiquetasSegmento = (key: string): Record<string, string> => ({
+    ...Object.fromEntries(opcionesDe(key).map((o) => [o.key, o.label])), [FILTRO_OTRO]: 'Otro', [FILTRO_SIN_DATO]: 'Sin dato',
+  });
+  const valorSegmento = (key: string, v?: string | null) => {
+    const valor = !v ? FILTRO_SIN_DATO : opcionesDe(key).some((o) => o.key === v) ? v : FILTRO_OTRO;
+    return { valor, etiqueta: etiquetasSegmento(key)[valor] };
+  };
   const cf = useColumnFilters<Oportunidad>(filasBase, [
     { key: 'cliente', etiqueta: 'Empresa o persona', tipo: 'texto', getValue: (o) => [o.salesClient.name, o.title].filter(Boolean).join(' ') },
     { key: 'servicios', etiqueta: 'Servicios', tipo: 'valores', vacio: 'Sin servicio', getValues: (o) => o.services.map((s) => ({ valor: String(s.id), etiqueta: s.name })) },
@@ -151,6 +173,8 @@ export default function OportunidadesPage() {
       getValues: (o) => (o.status ? { valor: o.status, etiqueta: o.stage?.label ?? etapas.find((e) => e.key === o.status)?.label ?? o.status } : null),
     },
     { key: 'monto', etiqueta: 'Monto cotizado', tipo: 'numero', formato: dinero, getValue: (o) => o.quotedAmount },
+    { key: 'diasCotizada', etiqueta: 'Días desde la cotización', tipo: 'numero', getValue: diasCotizada },
+    { key: 'diasEtapa', etiqueta: 'Días en la etapa', tipo: 'numero', getValue: (o) => o.diasEtapa },
     {
       key: 'responsable', etiqueta: 'Responsable', tipo: 'valores', vacio: 'Sin asignar',
       getValues: (o) => (o.assignedUserId ? { valor: String(o.assignedUserId), etiqueta: o.assignedUserName || `Usuario ${o.assignedUserId}` } : null),
@@ -183,6 +207,30 @@ export default function OportunidadesPage() {
     {
       key: 'oportunidad', etiqueta: 'Solo una oportunidad', tipo: 'valores',
       getValues: (o) => ({ valor: String(o.id), etiqueta: `#${o.id} · ${o.salesClient.name}` }),
+    },
+    // También OCULTAS: las de «Aceptación», los filtros de segmento del Dashboard y la ficha del Directorio.
+    {
+      key: 'fuente', etiqueta: 'Fuente', tipo: 'valores', vacio: 'Sin fuente',
+      etiquetasConocidas: Object.fromEntries(['REFERIDO', 'CAMPANA', 'OTRO', 'ORGANICO', ...canales.map((c) => c.key)].map((k) => [k, etiquetaFuente(k, canales)])),
+      getValues: (o) => (o.source ? { valor: o.source, etiqueta: etiquetaFuente(o.source, canales) } : null),
+    },
+    {
+      key: 'referidor', etiqueta: 'Referidor', tipo: 'valores',
+      getValues: (o) => (o.referredByUserId ? { valor: String(o.referredByUserId), etiqueta: responsablesPorId.get(o.referredByUserId) ?? 'el elegido' } : null),
+    },
+    {
+      key: 'cliente_id', etiqueta: 'Del Directorio', tipo: 'valores',
+      getValues: (o) => ({ valor: String(o.salesClientId), etiqueta: o.salesClient.name }),
+    },
+    {
+      key: 'segServicio', etiqueta: 'Con el servicio', tipo: 'valores',
+      getValues: (o) => o.services.map((s) => ({ valor: String(s.id), etiqueta: s.name })),
+    },
+    { key: 'tipoNegocio', etiqueta: 'Tipo de negocio', tipo: 'valores', etiquetasConocidas: etiquetasSegmento('tipo_negocio'), getValues: (o) => valorSegmento('tipo_negocio', o.tipoNegocio) },
+    { key: 'sector', etiqueta: 'Sector', tipo: 'valores', etiquetasConocidas: etiquetasSegmento('sector'), getValues: (o) => valorSegmento('sector', o.sector) },
+    {
+      key: 'sinHistorico', etiqueta: 'Sin clientes anteriores', tipo: 'valores',
+      getValues: (o) => (o.originType !== 'HISTORICO' ? { valor: SIN_HISTORICO, etiqueta: 'no cuenta «Ya era cliente»' } : null),
     },
   ]);
   const { abrirSiguientePaso, siguientePasoModal } = useSiguientePasoCliente(cargar);
@@ -227,9 +275,12 @@ export default function OportunidadesPage() {
       quitar('responsable');
     }
     fijarVarios(filtros);
+    // Al llegar por «Estancadas», las más antiguas primero.
+    if (filtros.diasEtapa) ordenDe('diasEtapa').fijar('desc');
     // Lo que pide origen, motivo, periodo, ubicación, estado o una oportunidad solo se ve en «Todas».
-    if (['origen', 'ventas', 'motivoPerdida', 'llego', 'provincia', 'ciudad', 'estado', 'oportunidad'].some((k) => k in filtros)) setVista('todas');
-    if (['nueva', 'etapa', 'ficha', 'vista', 'q', 'responsable', 'origen', 'motivo', 'desde', 'hasta', 'provincia', 'ciudad', 'estado', 'oportunidad'].some((k) => searchParams.get(k))) {
+    if (['origen', 'ventas', 'motivoPerdida', 'llego', 'provincia', 'ciudad', 'estado', 'oportunidad', 'diasEtapa', 'servicios', 'fuente',
+      'referidor', 'cliente_id', 'segServicio', 'tipoNegocio', 'sector', 'sinHistorico', 'monto'].some((k) => k in filtros)) setVista('todas');
+    if (['nueva', 'ficha', 'vista', 'q', ...PARAMS_OPORTUNIDADES].some((k) => searchParams.get(k))) {
       setSearchParams({}, { replace: true });
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps -- usuario no cambia mientras la pantalla está abierta.
@@ -302,6 +353,8 @@ export default function OportunidadesPage() {
       servicios: (o) => o.services.map((s) => s.name).join(', '),
       etapa: (o) => o.stage?.order ?? 999,
       monto: (o) => o.quotedAmount ?? -1,
+      diasCotizada: (o) => diasCotizada(o),
+      diasEtapa: (o) => o.diasEtapa,
       responsable: (o) => o.assignedUserName,
       origen: (o) => origenDeOportunidad(o, canales).etiqueta,
       ubicacion: (o) => textoUbicacion(o),
@@ -427,9 +480,21 @@ export default function OportunidadesPage() {
         return (
           <>
             {dinero(o.quotedAmount)}
-            {o.quotedAt && <div style={{ fontSize: 11, color: '#888' }}>el {diaCorto(o.quotedAt)}</div>}
+            {o.quotedAt && (
+              <div style={{ fontSize: 11, color: '#888' }}>
+                el {diaCorto(o.quotedAt)}{diasCotizada(o) != null && ` · hace ${diasCotizada(o)} d`}
+              </div>
+            )}
           </>
         );
+      case 'diasCotizada': {
+        const d = diasCotizada(o);
+        return d == null ? <span style={{ color: '#a0aec0' }}>—</span> : <span style={d > 15 ? { color: '#c53030', fontWeight: 700 } : undefined}>{d} {d === 1 ? 'día' : 'días'}</span>;
+      }
+      case 'diasEtapa': {
+        const d = o.diasEtapa;
+        return d == null ? <span style={{ color: '#a0aec0' }}>—</span> : <span style={d >= 7 ? { color: '#c53030', fontWeight: 700 } : undefined}>{d} {d === 1 ? 'día' : 'días'}</span>;
+      }
       case 'responsable':
         return o.assignedUserName || <span style={{ color: '#a0aec0' }}>Sin asignar</span>;
       case 'origen':
@@ -456,7 +521,13 @@ export default function OportunidadesPage() {
     const filtradasOcultas = COLUMNAS_OPP
       .filter((c) => !elegidas.includes(c.key) && (FILTROS_DE_COLUMNA[c.key] ?? [c.key]).some((f) => !!cf.filtro(f)))
       .map((c) => c.key);
-    return [...elegidas, ...filtradasOcultas];
+    const lista = [...elegidas, ...filtradasOcultas];
+    // «Días en la etapa» traída por un filtro se pone junto a la Etapa: al final quedaba fuera de la pantalla.
+    if (filtradasOcultas.includes('diasEtapa') && lista.includes('etapa')) {
+      lista.splice(lista.indexOf('diasEtapa'), 1);
+      lista.splice(lista.indexOf('etapa') + 1, 0, 'diasEtapa');
+    }
+    return lista;
     // eslint-disable-next-line react-hooks/exhaustive-deps -- cf.filtro lee los filtros de ese momento; se recalcula cuando cambian.
   }, [columnPrefs.visible, cf.filtros]);
   const tablaRef = useResizableColumns('ventas-oportunidades', ['cliente', ...columnasVisiblesOpp, 'acciones']);
@@ -468,6 +539,7 @@ export default function OportunidadesPage() {
       case 'servicios': return o.services.length > 0 ? o.services.map((s) => s.name).join(', ') : o.servicioDeFicha || '';
       case 'etapa': return o.stage?.label ?? 'Sin etapa';
       case 'monto': return o.quotedAmount ?? '';
+      case 'diasCotizada': return diasCotizada(o) ?? '';
       case 'responsable': return o.assignedUserName || 'Sin asignar';
       case 'origen': return origenDeOportunidad(o, canales).etiqueta;
       case 'codigoWhatsapp': return o.whatsapp?.codigo ?? '';
@@ -476,6 +548,7 @@ export default function OportunidadesPage() {
       case 'telefono': return o.salesClient.phone || '';
       case 'correo': return o.salesClient.email || '';
       case 'motivoPerdida': return o.motivoPerdida?.label ?? '';
+      case 'diasEtapa': return o.diasEtapa ?? '';
       case 'cotizadoEl': return o.quotedAt ? diaCorto(o.quotedAt) : '';
       default: return '';
     }

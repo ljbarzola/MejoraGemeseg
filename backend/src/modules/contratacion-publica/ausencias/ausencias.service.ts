@@ -45,6 +45,7 @@ export class AusenciasService {
 
   private vista(a: {
     id: number;
+    contratoId: number;
     puestoId: number;
     puestoNombre: string;
     contratoNumero: string;
@@ -66,6 +67,7 @@ export class AusenciasService {
       id: a.id,
       puestoId: a.puestoId,
       puestoNombre: a.puestoNombre,
+      contratoId: a.contratoId,
       contratoNumero: a.contratoNumero,
       entidadNombre: a.entidadNombre,
       fecha: aISO(a.fecha),
@@ -93,7 +95,7 @@ export class AusenciasService {
         ...(q.estado ? { estado: q.estado } : { estado: { not: 'ANULADA' } }),
       },
       orderBy: [{ fecha: 'desc' }, { id: 'desc' }],
-      take: 300,
+      take: 5000, // la pestaña «Faltas» pide todo el historial
     });
     return filas.map((a) => this.vista(a));
   }

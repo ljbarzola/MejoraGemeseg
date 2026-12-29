@@ -4,6 +4,7 @@ import { ArrowRight } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import { Tarjeta } from './ui';
 import './CacaoHelpGuide.css';
+import { usePuedeIr } from '../../hooks/usePuedeIr';
 
 const STEPS = [
   {
@@ -168,6 +169,7 @@ const GLOSARIO = [
 ];
 
 export default function CacaoHelpGuide() {
+  const puedeIr = usePuedeIr();
   const navigate = useNavigate();
   const { theme } = useCompany();
 
@@ -212,7 +214,7 @@ export default function CacaoHelpGuide() {
                   <h3 className="cc-guia-nombre">{step.title}</h3>
                 </div>
               </div>
-              {step.path && (
+              {step.path && puedeIr(step.path) && (
                 <button className="btn-secondary" style={{ display: 'inline-flex', alignItems: 'center', gap: 6, whiteSpace: 'nowrap' }}
                   onClick={() => navigate(step.path, { state: { from: '/cacao/guia' } })}>
                   Ir a esta sección <ArrowRight size={14} aria-hidden />
@@ -228,7 +230,7 @@ export default function CacaoHelpGuide() {
                   <dt>{d.label}</dt>
                   <dd>
                     {d.desc}
-                    {'path' in d && d.path && (
+                    {'path' in d && d.path && puedeIr(d.path) && (
                       <button type="button" className="cc-id" style={{ fontFamily: 'inherit', fontSize: 'inherit', marginLeft: 6 }}
                         onClick={() => navigate(d.path, { state: { from: '/cacao/guia' } })}>
                         Ver

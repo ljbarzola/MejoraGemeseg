@@ -1,5 +1,6 @@
 import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Pencil, Receipt, UserPlus } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -61,7 +62,7 @@ export default function ProveedoresPage() {
   const [lista, setLista] = useState<Proveedor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [editando, setEditando] = useState<Proveedor | null | 'nuevo'>(null);
 
   const cargar = useCallback(() => {

@@ -15,8 +15,14 @@ export const escaparHtml = (t: string): string =>
 export const enlaceCorreo = (url: string, texto: string = url): string =>
   `<a href="${escaparHtml(url)}" style="color:#1a4fd6;word-break:break-all">${escaparHtml(texto)}</a>`;
 
+/** Una dirección partida justo antes de la ruta (`https://app.gemeseg.com` + salto + `/tasks/5`): pasa si `FRONTEND_URL` termina en salto de línea (en producción traía `\r\r\n`). */
+const URL_PARTIDA = /(https?:\/\/[^\s<>"']+)[ \t\r]*\n(?=\/[\w-])/g;
+
+export const unirUrlsPartidas = (texto: string): string => texto.replace(URL_PARTIDA, (_t, url: string) => url.replace(/\/+$/, ''));
+
 /** Texto plano del correo convertido a HTML: mismos renglones y cada URL como un vínculo completo que muestra la dirección real (un texto tipo «Ver fotos» parece spam). */
-export function textoAHtmlCorreo(texto: string): string {
+export function textoAHtmlCorreo(textoCrudo: string): string {
+  const texto = unirUrlsPartidas(textoCrudo);
   let html = '';
   let desde = 0;
   for (const hallado of texto.matchAll(PATRON_URL)) {
@@ -35,5 +41,6 @@ export const urlEnSuPropiaLinea = (texto: string): string =>
 /** Lo que sale de verdad: sin enlaces, el correo queda como estaba; con enlaces, texto ordenado más HTML. */
 export function cuerpoConEnlaces(bodyText: string, bodyHtml?: string): { bodyText: string; bodyHtml?: string } {
   if (!/https?:\/\//.test(bodyText)) return { bodyText, bodyHtml };
-  return { bodyText: urlEnSuPropiaLinea(bodyText), bodyHtml: bodyHtml || textoAHtmlCorreo(bodyText) };
+  const texto = unirUrlsPartidas(bodyText);
+  return { bodyText: urlEnSuPropiaLinea(texto), bodyHtml: bodyHtml || textoAHtmlCorreo(texto) };
 }

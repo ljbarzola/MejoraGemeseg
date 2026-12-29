@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link, useNavigate, useParams } from 'react-router-dom';
+import { useNavigate, useParams } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import GraficoEvolucion from '../../components/evolucion/GraficoEvolucion';
@@ -7,6 +7,7 @@ import { MODULOS_EVOLUCION } from '../../components/evolucion/modulos';
 import { useEmpresaGerencia } from '../../components/evolucion/EmpresaGerencia';
 import { getCatalogoEvolucion, type CatalogoEvolucion } from '../../services/evolucion.service';
 import '../../styles/evolucion.css';
+import EnlaceModulo from '../../components/common/EnlaceModulo';
 
 /** Todos los gráficos mensuales de un módulo (`/gerencia/:modulo`), solo los que esta persona puede ver. */
 export default function GerenciaModuloPage() {
@@ -31,7 +32,7 @@ export default function GerenciaModuloPage() {
       <PageHeader
         eyebrow="Gerencia · Dashboard" title={info?.label ?? 'Módulo'} onVolver={() => navigate('/gerencia')}
         description="Cada gráfico se puede ver a 6, 12 o 24 meses, comparar con el mes anterior y el mismo mes del año anterior, y exportar."
-        actions={<>{selector}{info && <Link to={info.ruta} className="btn-secondary">Abrir {info.label}</Link>}</>}
+        actions={<>{selector}{info && <EnlaceModulo to={info.ruta} className="btn-secondary">Abrir {info.label}</EnlaceModulo>}</>}
       />
       <ErrorBanner mensaje={error} />
       {lista === null ? (

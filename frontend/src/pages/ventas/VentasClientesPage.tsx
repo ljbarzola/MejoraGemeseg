@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Link, useSearchParams } from 'react-router-dom';
 import { Plus, Settings2, Pencil, Trash2, ClipboardList } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -47,6 +48,8 @@ import {
 // Columnas "calculadas": no vienen de un SalesClientField.
 const CICLO_COL = '__ciclo';
 const FECHA_COL = '__fecha';
+const VENDIDO_COL = '__vendido';
+const dinero = (v: number) => `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
 // Se ven por defecto hasta que la persona ajuste su propia preferencia
 // (guardada en su cuenta, ver useColumnPreferences). El resto de los campos
@@ -63,7 +66,7 @@ export default function VentasClientesPage() {
   const [clients, setClients] = useState<SalesClient[]>([]);
   const [fields, setFields] = useState<SalesClientField[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [editingClient, setEditingClient] = useState<SalesClient | null>(null);
   const [showForm, setShowForm] = useState(false);
   const [showNuevo, setShowNuevo] = useState(false);
@@ -80,6 +83,7 @@ export default function VentasClientesPage() {
     ...fields.filter((f) => f.key !== 'name' && f.key !== SUBSERVICIOS_KEY).map((f) => ({ key: f.key, label: f.label })),
     { key: CICLO_COL, label: 'Relación' },
     { key: FECHA_COL, label: 'Fecha de ingreso' },
+    { key: VENDIDO_COL, label: 'Total vendido' },
   ];
   // Clave nueva ('ventas-directorio'): las columnas cambiaron (ya no están Etapa,
   // Siguiente paso ni Responsable) y así todos parten de los valores nuevos.
@@ -128,6 +132,7 @@ export default function VentasClientesPage() {
   const cellValue = (client: SalesClient, key: string): string => {
     if (key === CICLO_COL) return client.ciclo ? CICLO_LABEL[client.ciclo] : '';
     if (key === FECHA_COL) return client.createdAt;
+    if (key === VENDIDO_COL) return dinero(client.totalVendido ?? 0);
     const field = fields.find((f) => f.key === key);
     if (field?.fieldType === 'SELECT') return salesClientSelectLabel(client, field);
     if (field?.fieldType === LISTA_SUBOPCIONES) return salesClientListaSubopcionesLabel(client, field);
@@ -139,10 +144,11 @@ export default function VentasClientesPage() {
   const cf = useColumnFilters<SalesClient>(clients, [
     { key: 'name', etiqueta: 'Nombre', tipo: 'texto', getValue: (c) => c.name },
     {
-      key: CICLO_COL, etiqueta: 'Relación', tipo: 'valores', orden: CICLOS_FILTRO,
+      key: CICLO_COL, etiqueta: 'Relación', tipo: 'valores', orden: CICLOS_FILTRO, etiquetasConocidas: CICLO_LABEL,
       getValues: (c) => (c.ciclo ? { valor: c.ciclo, etiqueta: CICLO_LABEL[c.ciclo] } : null), vacio: 'Sin relación',
     },
     { key: FECHA_COL, etiqueta: 'Fecha de ingreso', tipo: 'fecha', getValue: (c) => c.createdAt },
+    { key: VENDIDO_COL, etiqueta: 'Total vendido', tipo: 'numero', formato: dinero, getValue: (c) => c.totalVendido ?? 0 },
     ...fields.filter((f) => f.key !== 'name' && f.key !== SUBSERVICIOS_KEY).map((f): ColumnaFiltro<SalesClient> =>
       f.fieldType === 'SELECT' || f.fieldType === LISTA_SUBOPCIONES
         ? {
@@ -173,8 +179,10 @@ export default function VentasClientesPage() {
 
   const sortCampos: Record<string, (c: SalesClient) => string | number | null | undefined> = { name: (c) => c.name };
   for (const col of pickableColumns) sortCampos[col.key] = (c) => cellValue(c, col.key);
+  sortCampos[VENDIDO_COL] = (c) => c.totalVendido ?? 0; // por número, no por el texto con «$»
 
-  const { filas: filasOrdenadas, thProps, ordenDe } = useSortableTable(filtered, sortCampos, 'name');
+  // Clave fija: los campos de la ficha llegan después y, sin ella, el orden no se guardaba al salir y volver.
+  const { filas: filasOrdenadas, thProps, ordenDe } = useSortableTable(filtered, sortCampos, 'name', 'asc', { clave: 'directorio' });
 
   const renderCell = (client: SalesClient, key: string) => {
     if (key === CICLO_COL) return <CicloVidaBadge ciclo={client.ciclo} razones={client.cicloRazones} />;
@@ -242,7 +250,7 @@ export default function VentasClientesPage() {
             columns={[{ key: 'name', label: 'Nombre / Razón social' }, ...pickableColumns]}
             defaultKeys={['name', ...visibleColumns.map((c) => c.key)]}
             rows={filasOrdenadas}
-            getValue={(c, key) => (key === 'name' ? c.name : key === FECHA_COL ? new Date(c.createdAt).toLocaleDateString('es-EC') : cellValue(c, key))}
+            getValue={(c, key) => (key === 'name' ? c.name : key === FECHA_COL ? new Date(c.createdAt).toLocaleDateString('es-EC') : key === VENDIDO_COL ? (c.totalVendido ?? 0) : cellValue(c, key))}
             historial={(c) => ({ clienteId: c.id })}
           />
           <button className="auth-btn" onClick={() => { setEditingClient(null); setShowNuevo(true); }}>

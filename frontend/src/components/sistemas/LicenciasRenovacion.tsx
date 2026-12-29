@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Pencil, Trash2, HelpCircle, X } from 'lucide-react';
+import { Pencil, Plus, Trash2, HelpCircle, X } from 'lucide-react';
 import { getLicencias, createLicencia, updateLicencia, deleteLicencia } from '../../services/tool.service';
 import {
   diasParaRenovar, estadoLicencia, textoDias, ESTADO_LICENCIA_COLOR, ESTADO_LICENCIA_ETIQUETA,
@@ -123,7 +123,7 @@ export default function LicenciasRenovacion() {
           <HelpCircle size={14} aria-hidden /> <span className="btn-como-funciona-txt">Cómo funciona</span>
         </button>
         <ClearFiltersButton onClear={cf.limpiar} disabled={!cf.hayFiltros} />
-        {puedeEscribir && <button type="button" className="auth-btn" onClick={() => abrir('nueva')}>+ Nueva licencia</button>}
+        {puedeEscribir && <button type="button" className="auth-btn" onClick={() => abrir('nueva')}><Plus size={16} aria-hidden="true" /> Nueva licencia</button>}
       </div>
       <ChipsFiltros cf={cf} />
       {errorLista && <div className="auth-error-banner">{errorLista}</div>}
@@ -133,7 +133,7 @@ export default function LicenciasRenovacion() {
       ) : licencias === null ? (
         <div className="loading-state">Cargando licencias...</div>
       ) : licencias.length === 0 ? (
-        <div className="empty-state">Aún no hay licencias. Con «+ Nueva licencia» registra, por ejemplo, el software contable de cada empresa con su fecha de renovación.</div>
+        <div className="empty-state">Aún no hay licencias. Con «Nueva licencia» registra, por ejemplo, el software contable de cada empresa con su fecha de renovación.</div>
       ) : (
         <div className="tasks-table-wrapper">
           <table className="tasks-table resizable-table" ref={tablaRef}>
@@ -209,7 +209,7 @@ export default function LicenciasRenovacion() {
           </div>
           <div className="form-group">
             <label htmlFor="lic-notas">Notas</label>
-            <textarea id="lic-notas" className="form-textarea" rows={2} maxLength={500} value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} placeholder="Opcional: proveedor, contacto, costo…" style={{ resize: 'none' }} />
+            <textarea id="lic-notas" className="form-textarea" rows={2} maxLength={500} value={form.notas} onChange={(e) => setForm({ ...form, notas: e.target.value })} placeholder="Opcional: proveedor, contacto, costo…" />
           </div>
         </FormModal>
       )}
@@ -235,7 +235,7 @@ export default function LicenciasRenovacion() {
             <div className="modal-body" style={{ lineHeight: 1.5, fontSize: '0.9rem' }}>
               <p style={{ marginTop: 0 }}><strong>Quién lo hace:</strong> Sistemas (con permiso de escribir).</p>
               <ol style={{ paddingLeft: 18, margin: 0, display: 'grid', gap: 6 }}>
-                <li><strong>Herramientas → Licencias por renovar → «+ Nueva licencia»:</strong> escribes el nombre, la empresa o sucursal, la fecha de renovación y cuántos días antes quieres el aviso. Queda en la tabla.</li>
+                <li><strong>Herramientas → Licencias por renovar → «Nueva licencia»:</strong> escribes el nombre, la empresa o sucursal, la fecha de renovación y cuántos días antes quieres el aviso. Queda en la tabla.</li>
                 <li><strong>Estado:</strong> «Vigente» si falta más que el aviso, «Por renovar» desde los días de aviso y «Vencida» si la fecha ya pasó.</li>
                 <li><strong>Dashboard de Sistemas → «Licencias por renovar»:</strong> lista lo que vence en los próximos 90 días (y lo vencido); al pulsarla vuelves aquí.</li>
                 <li><strong>Renovada la licencia:</strong> edítala y pon la nueva fecha; vuelve a «Vigente».</li>

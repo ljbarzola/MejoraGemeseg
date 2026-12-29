@@ -659,6 +659,10 @@ export const getPedidosDeEntidad = (entidadId: number): Promise<CPDocumentoBande
 /** Los documentos que pedí yo (de cualquier área). */
 export const getPedidosMios = (): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/pedidos/mios`).then((r) => r.data);
 
+/** Lo que no se entregó a tiempo en el periodo (solo personal de CP). */
+export const getPedidosAtrasados = (params: { desde: string; hasta: string; tipo?: 'PUBLICA' | 'PRIVADA' }): Promise<CPDocumentoBandeja[]> =>
+  api.get(`${ENTREGAS}/pedidos/atrasados`, { params }).then((r) => r.data);
+
 /** Todos los pedidos en curso de Contratación Pública (solo su personal). */
 export const getPedidosCP = (): Promise<CPDocumentoBandeja[]> => api.get(`${ENTREGAS}/pedidos`).then((r) => r.data);
 
@@ -821,12 +825,15 @@ export interface DashboardCP {
   mapa: { sinProvincia: number; provincias: { provincia: string; lat: number; lng: number; entidades: number; publicas: number; privadas: number; puestos: number; valor: number }[] };
   operaciones: null | {
     bitacoras: { total: number; conErrores: number; hallazgosAbiertos: number; porEntidad: { entidadId: number; nombre: string; hojas: number; conErrores: number; hallazgosAbiertos: number }[] };
-    faltas: { total: number; cubiertas: number; sinCubrir: number; visitas: number; porEntidad: { entidadId: number; nombre: string; faltas: number; cubiertas: number; sinCubrir: number; visitas: number }[] };
+    faltas: { total: number; cubiertas: number; sinCubrir: number; visitas: number; porEntidad: { entidadId: number; nombre: string; faltas: number; cubiertas: number; sinCubrir: number; visitas: number; contratoIds?: number[] }[] };
   };
 }
 
 /** Puestos y guardias requeridos de contratos activos por tipo de turno (8, 12 y 24 h): Resumen de Operaciones. */
-export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number; puestosPorIniciar?: number }> =>
+/** Un puesto de los que cuenta el reparto por jornada. */
+export interface PuestoDeJornada { id: number; nombre: string; jornada: string; guardias: number; contratoId: number; contratoNumero: string; entidadNombre: string }
+
+export const getPuestosPorTurno = (): Promise<ResumenTurnos & { contratos: number; contratosConPuestos: number; puestosPorIniciar?: number; lista?: PuestoDeJornada[] }> =>
   api.get(`${BASE}/puestos/por-turno`).then((r) => r.data);
 
 /** Tabla dinámica de contratos (solo ADMIN y MANAGER). Misma forma que la de Ventas. */

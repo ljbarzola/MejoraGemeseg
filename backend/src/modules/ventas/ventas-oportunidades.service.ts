@@ -7,6 +7,7 @@ import {
 import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
+import { diasEnEtapa } from './dias-etapa.util';
 import { VentasMotivosService } from './ventas-motivos.service';
 import { hoyEcuador, parseDiaContrato } from './agreement-status.util';
 import { resultadoDeEtapa } from './stage-outcome.util';
@@ -550,10 +551,17 @@ export class VentasOportunidadesService {
       : new Map();
     const reabiertas = await this.reaperturas(cid, filas.map((o) => o.id), etapas);
     const whatsapp = await this.whatsappDeLeads(cid, filas.map((o) => o.leadId));
+    const dias = await diasEnEtapa(this.prisma, cid, filas, hoyEcuador());
+    // Tipo de negocio y público/privado de la empresa: para que los filtros del Dashboard cuadren en la lista.
+    const fichas = new Map(filas.map((o) => [o.salesClientId, (o.salesClient.extra ?? {}) as Record<string, unknown>]));
+    const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
     return filas.map((o) => ({
       ...this.formatear(o, etapas, opcionesServicio),
       reabierta: reabiertas.get(o.id) ?? null,
       whatsapp: o.leadId !== null ? (whatsapp.get(o.leadId) ?? null) : null,
+      diasEtapa: dias.get(o.id) ?? null,
+      tipoNegocio: texto(fichas.get(o.salesClientId)?.tipo_negocio),
+      sector: texto(fichas.get(o.salesClientId)?.sector),
       assignedUserName: o.assignedUserId ? (nombre.get(o.assignedUserId) ?? null) : null,
       // Una perdida anterior al registro de motivos sale como «Sin información»: así el filtro «Motivo de pérdida» y
       // la dona del Dashboard cuentan las mismas.

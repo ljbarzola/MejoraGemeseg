@@ -19,9 +19,9 @@ import {
   SUBCARPETA_ARMAS,
   SUBCARPETA_GENERAL,
   TIPOS_INICIALES,
-  UMBRAL_PUESTOS_POR_DEFECTO,
   claveTexto,
   codigoDeTipo,
+  permisosDeProvincia,
   diasAvisoATexto,
   diasHasta,
   estadoDeDocumento,
@@ -67,6 +67,8 @@ interface FilaTipo {
   exigeArchivo: boolean;
   enlaceVerificar: string | null;
   esencial: boolean;
+  desdePuestos: number | null;
+  cubreATipoId: number | null;
   descripcion: string | null;
   activo: boolean;
   enUso?: number;
@@ -175,14 +177,23 @@ export class DocumentosService {
   /** La primera vez que una empresa abre Documentos se le siembra el catálogo (idempotente: no toca lo que ya editó). */
   async asegurarCatalogo(companyId: number): Promise<void> {
     if (this.catalogoListo.has(companyId)) return;
+    let sucursalNueva = false;
     for (const t of TIPOS_INICIALES) {
-      await this.prisma.$executeRaw`
+      const creadas = await this.prisma.$executeRaw`
         INSERT INTO "DocTipo"
           ("companyId", "codigo", "nombre", "alcance", "vence", "vigenciaMeses", "diasRenovar", "diasAviso",
-           "exigeArchivo", "enlaceVerificar", "esencial", "descripcion")
+           "exigeArchivo", "enlaceVerificar", "esencial", "descripcion", "desdePuestos")
         VALUES (${companyId}, ${t.codigo}, ${t.nombre}, ${t.alcance}, ${t.vence}, ${t.vigenciaMeses}::int, ${t.diasRenovar},
-                ${diasAvisoATexto(t.diasAviso)}, ${t.exigeArchivo}, ${t.enlaceVerificar}::text, ${t.esencial}, ${t.descripcion})
+                ${diasAvisoATexto(t.diasAviso)}, ${t.exigeArchivo}, ${t.enlaceVerificar}::text, ${t.esencial}, ${t.descripcion}, ${t.desdePuestos ?? null}::int)
         ON CONFLICT ("companyId", "codigo") DO NOTHING`;
+      if (t.codigo === 'SUCURSAL' && creadas > 0) sucursalNueva = true;
+    }
+    // Solo al sembrar: si alguien quita «También cubre a», no se le vuelve a poner.
+    if (sucursalNueva) {
+      await this.prisma.$executeRaw`
+        UPDATE "DocTipo" s SET "cubreATipoId" = a."id" FROM "DocTipo" a
+        WHERE s."companyId" = ${companyId} AND a."companyId" = ${companyId} AND s."codigo" = 'SUCURSAL' AND a."codigo" = 'AGENCIA'
+          AND s."cubreATipoId" IS NULL`;
     }
     this.catalogoListo.add(companyId);
   }
@@ -200,6 +211,8 @@ export class DocumentosService {
       exigeArchivo: t.exigeArchivo,
       enlaceVerificar: t.enlaceVerificar,
       esencial: t.esencial,
+      desdePuestos: t.desdePuestos,
+      cubreATipoId: t.cubreATipoId,
       descripcion: t.descripcion,
       activo: t.activo,
       enUso: t.enUso ?? 0,
@@ -210,7 +223,7 @@ export class DocumentosService {
     await this.asegurarCatalogo(companyId);
     const filas = await this.prisma.$queryRaw<FilaTipo[]>`
       SELECT t."id", t."codigo", t."nombre", t."alcance", t."vence", t."vigenciaMeses", t."diasRenovar", t."diasAviso",
-             t."exigeArchivo", t."enlaceVerificar", t."esencial", t."descripcion", t."activo",
+             t."exigeArchivo", t."enlaceVerificar", t."esencial", t."descripcion", t."activo", t."desdePuestos", t."cubreATipoId",
              (SELECT count(*)::int FROM "DocDocumento" d WHERE d."tipoId" = t."id" AND d."archivado" = false) AS "enUso"
       FROM "DocTipo" t WHERE t."companyId" = ${companyId} AND t."activo" = true
       ORDER BY t."esencial" DESC, t."nombre" ASC`;
@@ -224,10 +237,18 @@ export class DocumentosService {
     if (dto.vence && dto.diasRenovar < 1) throw new BadRequestException('Indica con cuántos días de anticipación se renueva.');
   }
 
+  private async validarCubre(companyId: number, dto: TipoDocumentoDto, propio: number | null) {
+    if (dto.alcance !== 'PROVINCIA' || !dto.cubreATipoId) return;
+    const otro = await this.tipoDeEmpresa(companyId, dto.cubreATipoId);
+    if (otro.id === propio || !otro.activo || otro.alcance !== 'PROVINCIA') {
+      throw new BadRequestException('En «También cubre a» elige otro tipo de provincia.');
+    }
+  }
+
   private async tipoDeEmpresa(companyId: number, id: number): Promise<ReturnType<DocumentosService['tipoAFila']>> {
     const filas = await this.prisma.$queryRaw<FilaTipo[]>`
       SELECT "id", "codigo", "nombre", "alcance", "vence", "vigenciaMeses", "diasRenovar", "diasAviso", "exigeArchivo",
-             "enlaceVerificar", "esencial", "descripcion", "activo"
+             "enlaceVerificar", "esencial", "descripcion", "activo", "desdePuestos", "cubreATipoId"
       FROM "DocTipo" WHERE "id" = ${id} AND "companyId" = ${companyId}`;
     const f = filas[0];
     if (!f) throw new BadRequestException('Ese tipo de documento no existe. Elige otro.');
@@ -245,6 +266,7 @@ export class DocumentosService {
     if (igual?.activo) throw new BadRequestException(`Ya existe el tipo «${igual.nombre}». Úsalo en vez de crear otro.`);
     // Un tipo que se había eliminado vuelve con lo que se escribió ahora (su fila sigue guardada para que no se vuelva a sembrar).
     if (igual) return this.actualizarTipo(actor.companyId, igual.id, { ...dto, activo: true });
+    await this.validarCubre(actor.companyId, dto, null);
     const usados = new Set(existentes.map((e) => e.codigo));
     const base = codigoDeTipo(nombre);
     let codigo = base;
@@ -252,10 +274,12 @@ export class DocumentosService {
     const creada = await this.prisma.$queryRaw<{ id: number }[]>`
       INSERT INTO "DocTipo"
         ("companyId", "codigo", "nombre", "alcance", "vence", "vigenciaMeses", "diasRenovar", "diasAviso", "exigeArchivo",
-         "enlaceVerificar", "esencial", "descripcion", "creadoPorNombre")
+         "enlaceVerificar", "esencial", "descripcion", "creadoPorNombre", "desdePuestos", "cubreATipoId")
       VALUES (${actor.companyId}, ${codigo}, ${nombre}, ${dto.alcance}, ${dto.vence}, ${dto.vence ? (dto.vigenciaMeses ?? null) : null}::int,
               ${dto.diasRenovar}, ${diasAvisoATexto(dto.diasAviso)}, ${dto.exigeArchivo}, ${dto.enlaceVerificar ?? null}::text,
-              false, ${dto.descripcion ?? null}::text, ${actor.nombre})
+              ${dto.alcance === 'GENERAL' && !!dto.esencial}, ${dto.descripcion ?? null}::text, ${actor.nombre},
+              ${dto.alcance === 'PROVINCIA' ? (dto.desdePuestos ?? null) : null}::int,
+              ${dto.alcance === 'PROVINCIA' ? (dto.cubreATipoId ?? null) : null}::int)
       RETURNING "id"`;
     const id = creada[0]?.id;
     if (!id) throw new BadRequestException('No se pudo crear el tipo. Inténtalo de nuevo.');
@@ -270,13 +294,17 @@ export class DocumentosService {
     if (otros.some((o) => claveTexto(o.nombre) === claveTexto(nombre))) {
       throw new BadRequestException('Ya existe otro tipo con ese nombre.');
     }
+    await this.validarCubre(companyId, dto, id);
     const n = await this.prisma.$executeRaw`
       UPDATE "DocTipo" SET
         "nombre" = ${nombre}, "alcance" = ${dto.alcance}, "vence" = ${dto.vence},
         "vigenciaMeses" = ${dto.vence ? (dto.vigenciaMeses ?? null) : null}::int, "diasRenovar" = ${dto.diasRenovar},
         "diasAviso" = ${diasAvisoATexto(dto.diasAviso)}, "exigeArchivo" = ${dto.exigeArchivo},
         "enlaceVerificar" = ${dto.enlaceVerificar ?? null}::text, "descripcion" = ${dto.descripcion ?? null}::text,
-        "activo" = ${dto.activo ?? true}, "updatedAt" = now()
+        "activo" = ${dto.activo ?? true}, "updatedAt" = now(),
+        "esencial" = COALESCE(${dto.esencial ?? null}::boolean, "esencial"),
+        "desdePuestos" = CASE WHEN ${dto.alcance !== 'PROVINCIA'} THEN NULL WHEN ${dto.desdePuestos === undefined} THEN "desdePuestos" ELSE ${dto.desdePuestos ?? null}::int END,
+        "cubreATipoId" = CASE WHEN ${dto.alcance !== 'PROVINCIA'} THEN NULL WHEN ${dto.cubreATipoId === undefined} THEN "cubreATipoId" ELSE ${dto.cubreATipoId ?? null}::int END
       WHERE "id" = ${id} AND "companyId" = ${companyId}`;
     if (n === 0) throw new NotFoundException('Ese tipo de documento ya no existe.');
     return this.tipoDeEmpresa(companyId, id);
@@ -965,27 +993,17 @@ export class DocumentosService {
 
   // ───────────────────────────── Por provincia ─────────────────────────────
 
-  async umbralPuestos(companyId: number): Promise<number> {
-    const f = await this.prisma.$queryRaw<{ umbral: number }[]>`SELECT "umbralPuestos" AS "umbral" FROM "DocConfig" WHERE "companyId" = ${companyId}`;
-    return f[0]?.umbral ?? UMBRAL_PUESTOS_POR_DEFECTO;
-  }
-
-  async guardarUmbral(companyId: number, umbral: number) {
-    await this.prisma.$executeRaw`
-      INSERT INTO "DocConfig" ("companyId", "umbralPuestos") VALUES (${companyId}, ${umbral})
-      ON CONFLICT ("companyId") DO UPDATE SET "umbralPuestos" = ${umbral}, "updatedAt" = now()`;
-    return { umbral };
-  }
-
   /**
-   * Una fila por provincia con puestos activos (contratos activos, públicos y privados). Rojo: hay puestos y no hay un permiso
-   * vigente de la provincia (agencia o sucursal). Amarillo: llegó al límite de puestos y falta la sucursal. Gris: hay puestos
-   * cuya entidad no tiene provincia.
+   * Una fila por provincia con puestos activos (contratos activos, públicos y privados), con una columna por cada tipo que
+   * aplica a Provincia (ver `permisosDeProvincia`). Gris: hay puestos cuya entidad no tiene provincia.
    */
   async porProvincia(companyId: number) {
     await this.asegurarCatalogo(companyId);
     const hoy = hoyEcuador();
-    const umbral = await this.umbralPuestos(companyId);
+    const tipos = await this.prisma.$queryRaw<{ id: number; nombre: string; desdePuestos: number | null; cubreATipoId: number | null }[]>`
+      SELECT "id", "nombre", "desdePuestos", "cubreATipoId" FROM "DocTipo"
+      WHERE "companyId" = ${companyId} AND "activo" = true AND "alcance" = 'PROVINCIA'
+      ORDER BY "id"`;
     const puestos = await this.prisma.$queryRaw<{ provincia: string | null; puestos: number; privados: number }[]>`
       SELECT e."provincia" AS "provincia", count(*)::int AS "puestos", (count(*) FILTER (WHERE e."tipo" = 'PRIVADA'))::int AS "privados"
       FROM "CPPuestoServicio" ps
@@ -993,11 +1011,9 @@ export class DocumentosService {
       JOIN "CPEntidadPublica" e ON e."id" = c."entidadId"
       WHERE ps."companyId" = ${companyId} AND c."estado" = 'ACTIVO'
       GROUP BY e."provincia"`;
-    const docs = (await this.filasActivas(companyId, hoy)).filter(
-      (p) => p.alcance === 'PROVINCIA' && (p.tipoCodigo === 'AGENCIA' || p.tipoCodigo === 'SUCURSAL'),
-    );
+    const docs = (await this.filasActivas(companyId, hoy)).filter((p) => p.alcance === 'PROVINCIA');
     const vigente = (e: EstadoDocumento) => e === 'VIGENTE' || e === 'POR_RENOVAR' || e === 'SIN_VENCIMIENTO';
-    const resumen = (p: (typeof docs)[number] | undefined) => (p ? { id: p.id, estado: p.estado, venceEl: p.venceEl, dias: p.dias } : null);
+    const resumen = (p: (typeof docs)[number]) => ({ id: p.id, estado: p.estado, venceEl: p.venceEl, dias: p.dias });
     const mejor = (lista: typeof docs) =>
       [...lista].sort((a, b) => (vigente(b.estado) ? 1 : 0) - (vigente(a.estado) ? 1 : 0) || (b.venceEl ?? '').localeCompare(a.venceEl ?? ''))[0];
 
@@ -1015,27 +1031,25 @@ export class DocumentosService {
 
     const orden = { ROJO: 0, AMARILLO: 1, GRIS: 2, VERDE: 3 } as const;
     const filas = [...grupos.entries()].map(([clave, g]) => {
+      const base = { puestos: g.puestos, puestosPrivados: g.privados };
       if (!clave) {
-        return { provincia: 'Sin provincia', puestos: g.puestos, puestosPrivados: g.privados, nivel: 'GRIS' as const, mensaje: 'Falta indicar la provincia de la entidad de estos contratos.', agencia: null, sucursal: null };
+        return { ...base, provincia: 'Sin provincia', nivel: 'GRIS' as const, mensaje: 'Falta indicar la provincia de la entidad de estos contratos.', permisos: {}, faltan: [] as number[] };
       }
       const delaProvincia = docs.filter((p) => p.provincia && claveTexto(p.provincia) === clave);
-      const agencia = mejor(delaProvincia.filter((p) => p.tipoCodigo === 'AGENCIA'));
-      const sucursal = mejor(delaProvincia.filter((p) => p.tipoCodigo === 'SUCURSAL'));
-      const agenciaOk = !!agencia && vigente(agencia.estado);
-      const sucursalOk = !!sucursal && vigente(sucursal.estado);
-      let nivel: 'ROJO' | 'AMARILLO' | 'VERDE' = 'VERDE';
-      let mensaje = 'Permiso al día.';
-      if (!agenciaOk && !sucursalOk) {
-        nivel = 'ROJO';
-        mensaje = agencia || sucursal ? 'El permiso de la provincia está vencido.' : 'No hay un permiso de agencia cargado.';
-      } else if (g.puestos >= umbral && !sucursalOk) {
-        nivel = 'AMARILLO';
-        mensaje = `Llegó al límite de ${umbral} puestos y falta el permiso de sucursal.`;
+      const permisos: Record<number, ReturnType<typeof resumen>> = {};
+      for (const t of tipos) {
+        const d = mejor(delaProvincia.filter((p) => p.tipoId === t.id));
+        if (d) permisos[t.id] = resumen(d);
       }
-      return { provincia: g.provincia, puestos: g.puestos, puestosPrivados: g.privados, nivel, mensaje, agencia: resumen(agencia), sucursal: resumen(sucursal) };
+      const vigentes = new Set(tipos.filter((t) => permisos[t.id] && vigente(permisos[t.id].estado)).map((t) => t.id));
+      const { nivel, faltan } = permisosDeProvincia(tipos, vigentes, g.puestos);
+      const mensaje = faltan.length
+        ? `Falta: ${tipos.filter((t) => faltan.includes(t.id)).map((t) => (permisos[t.id] ? `${t.nombre} (vencido)` : t.nombre)).join(', ')}.`
+        : 'Permisos al día.';
+      return { ...base, provincia: g.provincia, nivel, mensaje, permisos, faltan };
     });
     filas.sort((a, b) => orden[a.nivel] - orden[b.nivel] || b.puestos - a.puestos || a.provincia.localeCompare(b.provincia));
-    return { umbral, filas };
+    return { tipos, filas };
   }
 
   // ───────────────────────────── Resumen (tarjeta del Dashboard de CP) ─────────────────────────────

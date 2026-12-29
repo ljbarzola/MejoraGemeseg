@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Plus, X, CheckCircle2, RotateCcw, Paperclip, Trash2, FolderOpen, FolderPlus } from 'lucide-react';
 import RrhhPageHeader from '../../components/personal/RrhhPageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -564,7 +565,7 @@ export default function TrainingsPage() {
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
   const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
   const esCelular = useEsCelular();
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const textoBusqueda = busqueda.trim().toLowerCase();
   const filas = textoBusqueda
     ? cf.filas.filter((t) => `${t.name} ${t.description || ''} ${typeLabel(t.type)}`.toLowerCase().includes(textoBusqueda))

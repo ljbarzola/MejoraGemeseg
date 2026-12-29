@@ -31,3 +31,8 @@
   .filter-bar.filter-bar--lista .filter-bar-fields > input { width: 100%; flex: 1 1 100% !important; }
   .filter-bar.filter-bar--lista .filter-bar-actions { flex: 1 1 100%; flex-wrap: wrap; margin-left: 0; align-self: stretch; }
 }
+
+/* Tabla con columnas añadidas que no caben holgadas (Guardias): menos aire para que entren sin desplazar de lado. */
+.tasks-table.resizable-table.tabla-apretada th,
+.tasks-table.resizable-table.tabla-apretada td { padding-left: 8px; padding-right: 8px; }
+.tasks-table.resizable-table.tabla-apretada th { letter-spacing: 0; white-space: normal; line-height: 1.25; }

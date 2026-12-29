@@ -65,24 +65,7 @@ export class ProjectsService {
     const pageSize = query.pageSize || PAGE_SIZE;
     const skip = (page - 1) * pageSize;
 
-    const where: any = {};
-
-    // Solo ADMIN ve todos los proyectos de su empresa (o de todas, si es
-    // super-admin con companyId null). Cualquier otro rol —incluido
-    // EMPLOYEE, que siempre tiene companyId— solo ve los proyectos que creó
-    // o donde es miembro; antes el chequeo de companyId iba primero y
-    // capturaba también a los no-admin, mostrándoles proyectos ajenos de
-    // toda la empresa sin haber sido agregados como miembros.
-    if (userRole === UserRole.ADMIN) {
-      if (companyId) {
-        where.createdBy = { companyId };
-      }
-    } else {
-      where.OR = [{ createdById: userId }, { members: { some: { userId } } }];
-      if (companyId) {
-        where.createdBy = { companyId };
-      }
-    }
+    const where: any = this.whereVisibles(userId, userRole, companyId);
 
     if (query.status) {
       where.status = query.status;
@@ -244,11 +227,32 @@ export class ProjectsService {
     return { message: 'Proyecto eliminado' };
   }
 
-  async getAdminStats(companyId?: number | null) {
-    const projectWhere = companyId ? { createdBy: { companyId } } : {};
-    const taskWhere = companyId
-      ? { project: { createdBy: { companyId } } }
-      : {};
+  /**
+   * Qué proyectos ve cada quien. La usan la lista Y las cifras de su cabecera, para que nunca se separen.
+   * Solo ADMIN ve todos los proyectos de su empresa (o de todas, si es super-admin con companyId null). Cualquier
+   * otro rol —incluido EMPLOYEE, que siempre tiene companyId— solo ve los que creó o donde es miembro; antes el
+   * chequeo de companyId iba primero y capturaba también a los no-admin, mostrándoles proyectos ajenos de toda la
+   * empresa sin haber sido agregados como miembros.
+   */
+  private whereVisibles(userId: number, userRole: UserRole, companyId: number | null) {
+    const where: any = {};
+    if (userRole !== UserRole.ADMIN) {
+      where.OR = [{ createdById: userId }, { members: { some: { userId } } }];
+    }
+    if (companyId) {
+      where.createdBy = { companyId };
+    }
+    return where;
+  }
+
+  /**
+   * Cifras de la cabecera de «Proyectos» (2026-12-29; antes vivían en Administración → «Panel de proyectos»,
+   * solo para ADMIN): proyectos por estado y tareas de ESOS proyectos por estado, con la misma visibilidad que la
+   * lista. Las tareas sin proyecto no cuentan (no están en ninguna tarjeta).
+   */
+  async getStats(userId: number, userRole: UserRole, companyId: number | null) {
+    const projectWhere = this.whereVisibles(userId, userRole, companyId);
+    const taskWhere = { project: { is: projectWhere } };
 
     const [total, byStatus, taskStats] = await Promise.all([
       this.prisma.project.count({ where: projectWhere }),
