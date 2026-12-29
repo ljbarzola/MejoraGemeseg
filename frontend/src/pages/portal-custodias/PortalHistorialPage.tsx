@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Eye, History } from 'lucide-react';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
@@ -47,7 +48,7 @@ export default function PortalHistorialPage() {
   const [cargando, setCargando] = useState(true);
   const [cargandoMas, setCargandoMas] = useState(false);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [abierto, setAbierto] = useState<ViajePortalLista | null>(null);
   // Próxima página por pedir (la 1 es la primera). Solo la mueve una carga que de verdad se aplicó.
   const proxima = useRef(1);

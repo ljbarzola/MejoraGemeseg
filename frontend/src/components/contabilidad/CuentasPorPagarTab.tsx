@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Eye, Wallet } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -33,7 +34,7 @@ export default function CuentasPorPagarTab({
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
   const [datos, setDatos] = useState<CuentasPorPagar | null>(null);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
 
   useEffect(() => {
     getCuentasPorPagar().then((d) => { setDatos(d); setError(''); }).catch((e) => setError(mensajeDe(e, 'No se pudieron cargar las cuentas por pagar. Inténtalo de nuevo.')));

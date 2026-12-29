@@ -78,7 +78,7 @@ test('equipo fijo: dormido en su sala, despierta al llamarlo y su ayudante se si
   const cacao = v.find((a) => a.id === 'equipo:gemeseg-cacao');
   assert.equal(cacao.estado, 'libre');
   assert.equal(cacao.area, 'Cacao');
-  assert.equal(v.filter((a) => a.fijo).length, 5);
+  assert.equal(v.filter((a) => a.fijo).length, 8);
 
   // El líder llama a la base de Cacao.
   aplicarEvento(est, { ...base, hook_event_name: 'PreToolUse', tool_name: 'Agent', tool_input: { description: 'Arreglar lotes', subagent_type: 'gemeseg-cacao' } }, t + 1);
@@ -104,4 +104,23 @@ test('equipo fijo: dormido en su sala, despierta al llamarlo y su ayudante se si
   assert.equal(dormida.length, 1);
   assert.equal(dormida[0].tareaCorta, 'Dormido');
   assert.equal(dormida[0].ultimoMensaje, 'Listo');
+});
+
+test('el último archivo manda: se cambia de sala con cada archivo de otra área y un comando no lo mueve', () => {
+  const e = estadoInicial();
+  const b = { session_id: 'paseo', cwd: R, agent_id: 'p1' };
+  const area = () => vistaPublica(e).agentes.find((a) => a.id.includes('p1'))?.area;
+  aplicarEvento(e, { ...b, hook_event_name: 'SubagentStart', agent_type: 'general-purpose' }, 1);
+  const leer = (archivo, t) => aplicarEvento(e, { ...b, hook_event_name: 'PreToolUse', tool_name: 'Read', tool_input: { file_path: `${R}/.agents/modules/${archivo}` } }, t);
+  leer('ventas-contratos.md', 2);
+  assert.equal(area(), 'Ventas');
+  leer('cacao.md', 3);
+  assert.equal(area(), 'Cacao');
+  leer('documentos.md', 4);
+  assert.equal(area(), 'Contratación pública');
+  aplicarEvento(e, { ...b, hook_event_name: 'PreToolUse', tool_name: 'Bash', tool_input: { command: 'sleep 12' } }, 5);
+  leer('frontend-ui.md', 6);
+  assert.equal(area(), 'Contratación pública');
+  leer('ventas-cotizador.md', 7);
+  assert.equal(area(), 'Ventas');
 });

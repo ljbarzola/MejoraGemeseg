@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import EnlaceModulo from '../common/EnlaceModulo';
 import { CheckCircle2, XCircle } from 'lucide-react';
 import { getAgentRuns, getAgentRunsSummary } from '../../services/agent.service';
 import type { EjecucionAgente, ResumenActividadAgentes } from '../../types/agent';
@@ -121,7 +121,7 @@ export default function ActividadAgentes({ agentId: agentFijo }: { agentId?: num
                   </button>
                   {abierta && (
                     <div className="hist-item-cuerpo">
-                      {enlace && <div><Link to={enlace} className="enlace-tabla">Ver bitácora n.º {r.entidadId}</Link></div>}
+                      {enlace && <div><EnlaceModulo to={enlace} className="enlace-tabla" sinPermiso={`Bitácora n.º ${r.entidadId}`}>Ver bitácora n.º {r.entidadId}</EnlaceModulo></div>}
                       {r.error && <div className="hist-error"><strong>Motivo del fallo:</strong> {r.error}</div>}
                       <div className="hist-tecnico">
                         <span>Modelo: <b>{r.modelo ?? '—'}</b></span>

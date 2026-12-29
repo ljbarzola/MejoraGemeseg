@@ -1,4 +1,5 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { BellRing, RepeatOff, Search, Send, Trash2 } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import { aprobarDocumento, dejarDeRepetirPedido, eliminarPedido, enviarSolicitud, getRevisionesIA, recordarDocumento, rechazarDocumento } from '../../services/contratacion-publica.service';
@@ -100,7 +101,13 @@ export default function PedidosTabla({
   claveTabla,
   sinAvisoRevisar,
   sinCifras,
+  filtroTipo,
+  chip,
 }: {
+  /** Filtro que trae un enlace (p. ej. «Atrasados» del Dashboard): se ve como chip y se puede quitar. */
+  chip?: { etiqueta: string; texto: string; onQuitar: () => void };
+  /** «Tipo: públicos / privados», junto al buscador. */
+  filtroTipo?: ReactNode;
   /** Sin la franja de cifras (la ficha de la entidad tiene la suya). */
   sinCifras?: boolean;
   /** No repetir la línea «N documentos esperan tu decisión» (Documentos ya la muestra en sus cifras). */
@@ -117,7 +124,7 @@ export default function PedidosTabla({
   claveTabla: string;
 }) {
   const tablaRef = useResizableColumns(claveTabla);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [viendoId, setViendoId] = useState<number | null>(null);
   const [recordando, setRecordando] = useState<CPDocumentoBandeja | null>(null);
   const [enviando, setEnviando] = useState<CPDocumentoBandeja | null>(null);
@@ -177,8 +184,8 @@ export default function PedidosTabla({
     'prioridad',
   );
 
-  const hayFiltros = !!search || cf.hayFiltros || foco !== null;
-  const limpiarTodo = () => { setSearch(''); setFoco(null); cf.limpiar(); };
+  const hayFiltros = !!search || cf.hayFiltros || foco !== null || !!chip;
+  const limpiarTodo = () => { setSearch(''); setFoco(null); cf.limpiar(); chip?.onQuitar(); };
   const porRevisar = filas.filter((f) => f.estado === 'ENTREGADO' && f.puedeRevisar).length;
   // «Columnas» (ronda 6): el Documento siempre se ve; las demás se eligen y se guardan en la cuenta.
   const OPCIONALES = [{ key: 'aplica', label: 'Aplica a' }, { key: 'debe', label: 'Lo debe' }, { key: 'fechaLimite', label: 'Fecha límite' }, { key: 'estado', label: 'Estado' }];
@@ -218,6 +225,7 @@ export default function PedidosTabla({
             aria-label="Buscar en lo que pediste"
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.9rem' }}
           />
+          {filtroTipo}
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu
@@ -237,7 +245,7 @@ export default function PedidosTabla({
         </div>
       </div>
 
-      <ChipsFiltros cf={cf} />
+      <ChipsFiltros cf={cf} extra={chip ? [{ id: 'enlace', ...chip }] : []} />
       <ErrorBanner mensaje={error} />
       {aviso && <div style={{ background: '#f0fff4', border: '1px solid #9ae6b4', color: '#276749', borderRadius: 8, padding: '8px 12px', marginBottom: 12, fontSize: '0.85rem' }}>{aviso}</div>}
 
@@ -296,6 +304,7 @@ export default function PedidosTabla({
                         </td>}
                         {ver('estado') && <td data-label="Estado" className="doc-td-estado">
                           <span className="status-badge" style={{ background: est.bg, color: est.fg }}>{est.texto}</span>
+                          {f.llegoTarde && <span className="doc-sub" style={{ color: '#c53030' }}>Llegó tarde</span>}
                           {f.estado === 'RECHAZADO' && f.motivoRechazo && <span className="doc-sub truncate" style={{ color: '#c53030' }} title={f.motivoRechazo}>{f.motivoRechazo}</span>}
                           {f.estado === 'ENTREGADO' && notasIA[f.id] && notasIA[f.id] !== 'NO_LEIDO' && (
                             <span className="doc-ia" title="Revisión automática: sugerencia del agente sobre firma, sello, vigencia y si se lee. Tú decides." style={{ background: REVISION_IA_COLOR[notasIA[f.id]].bg, color: REVISION_IA_COLOR[notasIA[f.id]].fg }}>{REVISION_IA_ETIQUETA[notasIA[f.id]]}</span>

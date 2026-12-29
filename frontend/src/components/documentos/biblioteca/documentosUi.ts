@@ -16,10 +16,15 @@ export const ORDEN_ESTADO: EstadoFila[] = ['VENCIDO', 'FALTA', 'POR_RENOVAR', 'V
 
 export const COLOR_NIVEL: Record<NivelProvincia, { bg: string; fg: string; texto: string }> = {
   ROJO: { bg: '#fed7d7', fg: '#c53030', texto: 'Falta permiso' },
-  AMARILLO: { bg: '#fefcbf', fg: '#975a16', texto: 'Revisar' },
+  AMARILLO: { bg: '#fefcbf', fg: '#975a16', texto: 'Falta por puestos' },
   VERDE: { bg: '#c6f6d5', fg: '#276749', texto: 'Al día' },
   GRIS: { bg: '#e2e8f0', fg: '#4a5568', texto: 'Sin provincia' },
 };
+/** Con un solo permiso que se exige por puestos, el ámbar lo nombra («Revisar sucursal»). */
+export function textoPorPuestos(tipos: { nombre: string; desdePuestos: number | null }[]): string {
+  const conLimite = tipos.filter((t) => t.desdePuestos !== null);
+  return conLimite.length === 1 ? `Revisar ${conLimite[0].nombre.replace(/^permiso de /i, '').toLowerCase()}` : COLOR_NIVEL.AMARILLO.texto;
+}
 export const ORDEN_NIVEL: NivelProvincia[] = ['ROJO', 'AMARILLO', 'GRIS', 'VERDE'];
 
 /** «En 25 días», «Hace 12 días», «Vence hoy». */

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import type { KeyboardEvent } from 'react';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { getMyTasks, updateTask } from '../../services/task.service';
@@ -73,10 +74,10 @@ export default function MiTableroPage() {
   const [tareaAbierta, setTareaAbierta] = useState<{ id: number; probar: boolean } | null>(null);
   const [creandoTarea, setCreandoTarea] = useState(false);
 
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [proyecto, setProyecto] = useState<number | 'none' | ''>('');
   const [prioridad, setPrioridad] = useState('');
-  const [soloMias, setSoloMias] = useState(false);
+  const [soloMias, setSoloMias] = useEstadoRecordado('soloMias', false);
   const [verTodasHechas, setVerTodasHechas] = useState(false);
 
   const cargar = () => {

@@ -56,6 +56,11 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
 
   if (!data) return <div className="dash-pila">{barra}<Cargando error={error} onReintentar={cargar} /></div>;
 
+  // Cada cifra abre Pagos con el mismo periodo (y cliente). Con tipo, sector o tipo de negocio puestos la lista no
+  // podría mostrar exactamente lo mismo, así que entonces no se ofrece el enlace.
+  const irAPagos = !tipo && !segmento.sector && !segmento.tipoNegocio
+    ? (extra: Record<string, string> = {}) => navigate(`/contabilidad/pagos?${new URLSearchParams({ desde, hasta, ...(cliente ? { cliente } : {}), ...extra })}`)
+    : null;
   const k = data.kpis;
   const maxCliente = Math.max(1, ...(data.por_cliente ?? []).map((c: any) => c.total_usd));
   const maxPersona = Math.max(1, ...(data.por_persona ?? []).map((p: any) => p.total_usd));
@@ -73,8 +78,8 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
       )}
 
       <KpiFila className={KPIS_SEIS}>
-        <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" />
-        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={[(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : '', (k.por_asignar_usd ?? 0) > 0 ? `+ ${dinero(k.por_asignar_usd)} por asignar` : ''].filter(Boolean).join(' · ') || 'Todo registrado como pagado'} />
+        <Contador titulo="Total a pagar" valor={dinero(k.total_nomina_usd)} color="#2f855a" detalle="Viajes que llegaron, con ajustes" onClick={irAPagos ? () => irAPagos() : undefined} />
+        <Contador titulo="Ya pagado" valor={dinero(k.pagado_usd ?? 0)} color="#6b46c1" detalle={[(k.por_pagar_usd ?? 0) > 0 ? `Falta pagar ${dinero(k.por_pagar_usd)}` : '', (k.por_asignar_usd ?? 0) > 0 ? `+ ${dinero(k.por_asignar_usd)} por asignar` : ''].filter(Boolean).join(' · ') || 'Todo registrado como pagado'} onClick={irAPagos ? () => irAPagos({ estado: 'Pagado' }) : undefined} />
         <Contador
           titulo="Ajustes" color="#718096" detalle="Extras menos descuentos del periodo"
           valor={k.ajustes_usd === 0 ? '$0' : `${k.ajustes_usd > 0 ? '+' : '−'}${dinero(Math.abs(k.ajustes_usd))}`}
@@ -107,13 +112,17 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
             }))}
           />
         </Tarjeta>
+      </div>
 
+      {/* Las dos listas van a medias (2026-12-29): en la rejilla de 3 quedaba un tercio vacío a su lado. */}
+      <div className="dash-grid dash-grid--2">
         <Tarjeta titulo="Clientes que más cuestan" hint="Costo de los viajes en el periodo">
           {data.por_cliente.length === 0 ? (
             <SinDatos texto="No hay viajes pagados en este periodo." />
           ) : (
             data.por_cliente.map((c: any) => (
-              <BarraH key={c.cliente} etiqueta={`${c.cliente} (${c.viajes})`} valor={c.total_usd} max={maxCliente} color="#6b46c1" detalle={dinero(c.total_usd)} />
+              <BarraH key={c.cliente} etiqueta={`${c.cliente} (${c.viajes})`} valor={c.total_usd} max={maxCliente} color="#6b46c1" detalle={dinero(c.total_usd)}
+                titulo={`Ver sus viajes en Pagos`} onClick={irAPagos ? () => irAPagos({ cliente: c.cliente }) : undefined} />
             ))
           )}
         </Tarjeta>
@@ -123,7 +132,8 @@ export default function ResumenCustodias({ desde, hasta, segmento }: { desde: st
             <SinDatos texto="No hay viajes pagados en este periodo." />
           ) : (
             data.por_persona.map((p: any) => (
-              <BarraH key={p.cedula || p.nombre} etiqueta={`${p.nombre} (${p.viajes})`} valor={p.total_usd} max={maxPersona} color="#d97706" detalle={dinero(p.total_usd)} />
+              <BarraH key={p.cedula || p.nombre} etiqueta={`${p.nombre} (${p.viajes})`} valor={p.total_usd} max={maxPersona} color="#d97706" detalle={dinero(p.total_usd)}
+                titulo={`Ver sus viajes en Pagos`} onClick={irAPagos ? () => irAPagos({ persona: p.cedula || p.nombre }) : undefined} />
             ))
           )}
         </Tarjeta>

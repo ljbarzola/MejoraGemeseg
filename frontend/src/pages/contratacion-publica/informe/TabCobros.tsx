@@ -6,6 +6,7 @@ import TablaFiltrableColumnas from '../../../components/contratacion-publica/Tab
 import { AREA_DEL_PASO, COLOR_ESTADO, ETIQUETA_ESTADO, diasTxt } from '../../../components/contratacion-publica/cobros/cobrosComun';
 import { getCobrosDetenidos, type CobrosPendientes, type ItemCobro, type PasoCobro } from '../../../services/contratacion-publica.service';
 import { BotonIr, plural, type NavCP } from './informeComun';
+import { RankingCP } from '../../../components/contratacion-publica/GraficosCP';
 
 // «CUR y cobros» del Dashboard (2026-12-17): la lista de meses que esperan su siguiente paso (Sin factura, Sin CUR, Sin pago) con los
 // días que llevan y quién los mueve. Valen para HOY, no para el mes elegido arriba. Las cifras de arriba filtran la tabla al pulsarlas
@@ -23,6 +24,8 @@ export function TabCur({ nav }: { nav: NavCP }) {
   const [datos, setDatos] = useState<CobrosPendientes | null>(null);
   const [error, setError] = useState('');
   const [paso, setPaso] = useState<PasoCobro | null>(null);
+  // Entidad elegida en «Por cobrar por entidad»: deja en la tabla solo sus meses.
+  const [entidad, setEntidad] = useState<number | null>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const clave = `${nav.tipo}|${nav.region}`;
 
@@ -31,6 +34,7 @@ export function TabCur({ nav }: { nav: NavCP }) {
     setDatos(null);
     setError('');
     setPaso(null);
+    setEntidad(null);
     getCobrosDetenidos({ tipo: nav.tipo || undefined, region: nav.region || undefined })
       .then((d) => { if (vivo) setDatos(d); })
       .catch((e) => {
@@ -62,7 +66,22 @@ export function TabCur({ nav }: { nav: NavCP }) {
     { key: 'valor', etiqueta: 'Valor', ancho: 100, filtro: { tipo: 'numero', getValue: (f) => f.valor }, derecha: true, celda: (f) => (f.paso === 'CUR_POR_CONFIRMAR' ? '—' : <strong>{dinero(f.valor)}</strong>) },
   ], [nav]);
 
-  const filas = useMemo(() => (datos ? (paso ? datos.items.filter((i) => i.paso === paso) : datos.items) : []), [datos, paso]);
+  const delPaso = useMemo(() => (datos ? (paso ? datos.items.filter((i) => i.paso === paso) : datos.items) : []), [datos, paso]);
+  const filas = useMemo(() => (entidad === null ? delPaso : delPaso.filter((i) => i.entidadId === entidad)), [delPaso, entidad]);
+  // Cuánto falta por cobrar a cada entidad (los CUR por confirmar no suman dinero).
+  const porEntidad = useMemo(() => {
+    const m = new Map<number, { id: number; nombre: string; valor: number; pasado: number; meses: Set<string> }>();
+    for (const i of delPaso) {
+      if (i.paso === 'CUR_POR_CONFIRMAR') continue;
+      const e = m.get(i.entidadId) ?? { id: i.entidadId, nombre: i.entidad, valor: 0, pasado: 0, meses: new Set<string>() };
+      e.valor += i.valor;
+      if (i.detenido) e.pasado += i.valor;
+      e.meses.add(`${i.contratoId}|${i.mes}`);
+      m.set(i.entidadId, e);
+    }
+    return [...m.values()].sort((a, b) => b.valor - a.valor);
+  }, [delPaso]);
+  const totalPorCobrar = porEntidad.reduce((s, e) => s + e.valor, 0);
 
   if (error) return <div className="form-error" ref={errorRef}>{error}</div>;
   if (!datos) return <div className="empty-state">Cargando…</div>;
@@ -83,18 +102,35 @@ export function TabCur({ nav }: { nav: NavCP }) {
               className={`dash-kpi${t.detenidos > 0 ? ' dash-kpi--rojo' : ''}${activo ? ' dash-kpi--activo' : ''}`} onClick={() => setPaso(activo ? null : p)}>
               <span className="dash-kpi-t">{ETIQUETA_ESTADO[p]} · {AREA_DEL_PASO[p]}</span>
               <span className="dash-kpi-v">{t.meses}</span>
-              <span className="dash-kpi-d">{t.detenidos ? `${t.detenidos} pasaron el plazo · ${dinero(t.valorDetenido)}` : 'ninguno pasó el plazo'}</span>
+              <span className="dash-kpi-d">{t.detenidos ? `${t.detenidos} pasaron el plazo · ${p === 'CUR_POR_CONFIRMAR' ? 'sin monto' : dinero(t.valorDetenido)}` : 'ninguno pasó el plazo'}</span>
               <span className="cp3-ver">{activo ? 'Viendo solo estos · pulsa para quitar' : 'Ver estos meses'}</span>
             </button>
           );
         })}
       </KpiFila>
+      {porEntidad.length > 0 && (
+        <Tarjeta titulo="Por cobrar por entidad"
+          hint={`${dinero(totalPorCobrar)} entre ${plural(porEntidad.length, 'entidad', 'entidades')}${paso ? ` · solo ${ETIQUETA_ESTADO[paso]}` : ''}. Incluye lo que aún está en plazo. Clic en una para ver sus meses abajo.`}>
+          <RankingCP limite={6}
+            filas={porEntidad.map((e) => ({ clave: e.id, etiqueta: e.nombre, valor: e.valor, texto: dinero(e.valor), nota: `${plural(e.meses.size, 'mes', 'meses')}${e.pasado > 0 ? ` · ${dinero(e.pasado)} pasó el plazo` : ''}`, color: e.id === entidad ? '#100F31' : undefined }))}
+            onClick={(f) => setEntidad((x) => (x === Number(f.clave) ? null : Number(f.clave)))} />
+        </Tarjeta>
+      )}
       <Tarjeta titulo="Meses detenidos"
         hint={`${paso ? `${ETIQUETA_ESTADO[paso]}: ` : ''}${plural(filas.length, 'mes', 'meses')}${detenidos.length ? ` · ${detConMonto} con monto pasaron el plazo (${dinero(totalDetenido)})${detPorConfirmar ? ` + ${detPorConfirmar} por confirmar monto (CUR pendiente)` : ''}` : ''}`}
         accion={<div style={{ display: 'flex', gap: 8 }}>
           {paso && <button type="button" className="btn-secondary cp3-boton-ir" onClick={() => setPaso(null)}>Ver todos</button>}
           <BotonIr onClick={() => nav.ruta('/contratacion-publica/configuracion')}>Cambiar plazos</BotonIr>
         </div>}>
+        {entidad !== null && (
+          <div className="cf-chips" role="group" aria-label="Filtro por entidad">
+            <span className="cf-chip">
+              <span className="cf-chip-nombre">Entidad:</span> <span className="cf-chip-texto">{datos.items.find((i) => i.entidadId === entidad)?.entidad}</span>
+              <button type="button" onClick={() => setEntidad(null)} aria-label="Quitar el filtro de entidad" title="Quitar este filtro"><X size={12} aria-hidden /></button>
+            </span>
+            <button type="button" className="cp3-link" onClick={() => nav.ruta(`/contratacion-publica/entidades/${entidad}`)}>Abrir la entidad</button>
+          </div>
+        )}
         {paso && (
           <div className="cf-chips" role="group" aria-label="Filtro de las cifras">
             <span className="cf-chip">

@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useNavigate, useLocation } from 'react-router-dom';
 import { RefreshCw, AlertTriangle, Hourglass, ClipboardCheck } from 'lucide-react';
 import {
@@ -16,6 +17,7 @@ import AvisoCorto from '../../../components/personal/AvisoCorto';
 import { useColumnPreferences } from '../../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
+import { filtroDeValores } from '../../../utils/columnFilters';
 import { useEsCelular } from '../../../hooks/useEsCelular';
 import '../../../styles/lista-tarjetas.css';
 
@@ -63,7 +65,9 @@ export default function CumplimientoEntidades() {
 
   const [selectedCedula, setSelectedCedula] = useState<string | null>(null);
 
-  const [search, setSearch] = useState('');
+  // Desde «Documentación digital» del Dashboard se llega con las alertas (y el documento) ya filtrados.
+  const pedido = location.state as { filtroAlertas?: string[]; buscar?: string } | null;
+  const [search, setSearch] = useEstadoRecordado('search', pedido?.buscar ?? '');
 
   const load = () => {
     setLoading(true);
@@ -87,8 +91,8 @@ export default function CumplimientoEntidades() {
       getValues: (i) => ({ valor: String(i.entidad.id), etiqueta: i.entidad.nombre }),
     },
     { key: 'cumplimiento', etiqueta: 'Cumplimiento (%)', tipo: 'numero', getValue: porcentajeCumplido, formato: (n) => `${n}%` },
-    { key: 'alertas', etiqueta: 'Alertas', tipo: 'valores', orden: ALERTAS_ORDEN, getValues: alertasDe },
-  ]);
+    { key: 'alertas', etiqueta: 'Alertas', tipo: 'valores', orden: ALERTAS_ORDEN, etiquetasConocidas: ALERTAS_ETIQUETA, getValues: alertasDe },
+  ], { inicial: pedido?.filtroAlertas ? { alertas: filtroDeValores(pedido.filtroAlertas) } : {} });
 
   const filtered = useMemo(() => {
     const q = search.trim().toLowerCase();

@@ -11,6 +11,7 @@ export type EstadoDocumento = 'VIGENTE' | 'POR_RENOVAR' | 'VENCIDO' | 'SIN_VENCI
 
 export const DIAS_RENOVAR_POR_DEFECTO = 90;
 export const DIAS_AVISO_POR_DEFECTO = [90, 60, 30];
+/** Desde cuántos puestos se exige la sucursal en una empresa nueva (se edita en el tipo). */
 export const UMBRAL_PUESTOS_POR_DEFECTO = 10;
 export const MAX_ARCHIVO_BYTES = 10 * 1024 * 1024;
 export const ENLACE_SICOSEP = 'https://sicosep.ministeriodelinterior.gob.ec/empresas/';
@@ -102,6 +103,24 @@ export function textoAviso(nombre: string, hito: string, dias: number, fechaVenc
   return { title: 'Documento por vencer', message: `${nombre} vence en ${dias} ${dias === 1 ? 'día' : 'días'} (${fechaCorta(fechaVence)}).` };
 }
 
+export type NivelDeProvincia = 'ROJO' | 'AMARILLO' | 'VERDE';
+
+/**
+ * Qué permisos le faltan a una provincia. Entran TODOS los tipos que aplican a Provincia: se exige cada uno (siempre, o desde
+ * `desdePuestos`) y cuenta como cubierto si tiene un documento vigente. Rojo = falta uno que se exige siempre; amarillo = solo
+ * faltan de los que se exigen por número de puestos. Un tipo vigente con `cubreATipoId` hace que ese otro no falte.
+ */
+export function permisosDeProvincia(
+  tipos: { id: number; desdePuestos: number | null; cubreATipoId?: number | null }[],
+  vigentes: ReadonlySet<number>,
+  puestos: number,
+): { nivel: NivelDeProvincia; faltan: number[] } {
+  const cubiertos = new Set(tipos.filter((t) => vigentes.has(t.id)).map((t) => t.cubreATipoId));
+  const faltan = tipos.filter((t) => !vigentes.has(t.id) && !cubiertos.has(t.id) && (t.desdePuestos === null || puestos >= t.desdePuestos));
+  const nivel = faltan.some((t) => t.desdePuestos === null) ? 'ROJO' : faltan.length ? 'AMARILLO' : 'VERDE';
+  return { nivel, faltan: faltan.map((t) => t.id) };
+}
+
 /** «Manabí», «MANABI» y «manabi » son lo mismo. */
 export function claveTexto(texto: string): string {
   return texto.normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/\s+/g, ' ').trim().toLowerCase();
@@ -137,6 +156,8 @@ export interface TipoInicial {
   enlaceVerificar: string | null;
   esencial: boolean;
   descripcion: string;
+  /** Solo tipos de provincia: se exige desde esta cantidad de puestos; sin dato, siempre. */
+  desdePuestos?: number;
 }
 
 /** Catálogo que se siembra (idempotente) la primera vez que una empresa abre Documentos. El convenio marco renueva y avisa desde 180 días. */
@@ -154,7 +175,7 @@ export const TIPOS_INICIALES: TipoInicial[] = [
   {
     codigo: 'SUCURSAL', nombre: 'Permiso de sucursal', alcance: 'PROVINCIA', vence: true, vigenciaMeses: null,
     diasRenovar: 90, diasAviso: [90, 60, 30], exigeArchivo: false, enlaceVerificar: null, esencial: false,
-    descripcion: 'Uno por provincia donde la empresa tiene oficina.',
+    descripcion: 'Uno por provincia donde la empresa tiene oficina.', desdePuestos: UMBRAL_PUESTOS_POR_DEFECTO,
   },
   {
     codigo: 'TENENCIA', nombre: 'Tenencia de armas', alcance: 'GENERAL', vence: true, vigenciaMeses: 60,

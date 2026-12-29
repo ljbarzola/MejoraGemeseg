@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Plus, BarChart3, Link2, LinkIcon, Copy, Lock, Unlock, Trash2, Send, Pencil } from 'lucide-react';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
@@ -42,7 +43,7 @@ export default function SurveyManagementPage() {
   const columnasVisibles = columnPrefs.visible.filter((k) => COLUMNAS_ENCUESTA.some((c) => c.key === k));
   const tablaRef = useResizableColumns('encuestas', ['titulo', ...columnasVisibles, 'acciones']);
   const [surveys, setSurveys] = useState<Survey[]>([]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [loading, setLoading] = useState(true);
   const [showBuilder, setShowBuilder] = useState(false);
   const [resultsId, setResultsId] = useState<number | null>(null);

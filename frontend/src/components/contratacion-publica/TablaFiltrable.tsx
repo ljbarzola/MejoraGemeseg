@@ -4,6 +4,7 @@ import '../common/chevronFila.css';
 import ClearFiltersButton from '../common/ClearFiltersButton';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import type { ColumnaFiltro, FiltrosColumna } from '../../utils/columnFilters';
 import '../common/chevronFila.css';
@@ -42,7 +43,7 @@ export interface FilaDetalle {
 const anchoInicial = (c: { key: string; etiqueta: string; ancho?: number }) => c.ancho ?? (c.key === 'entidad' ? 200 : Math.min(190, Math.max(72, Math.round(c.etiqueta.length * 7.6 + 52))));
 
 export default function TablaFiltrable<T>({
-  filas, columnas, visibles, vacio, pie, clave, titulo, inicial, detalle, nombreDetalle = 'detalle', nombreFila, cerradoAlInicio = false, margenFlotante = false, ocultarDetalleSiUno = false, altoMax, claveAncho, acciones, fijas = 1,
+  filas, columnas, visibles, vacio, pie, clave, titulo, inicial, detalle, nombreDetalle = 'detalle', nombreFila, cerradoAlInicio = false, margenFlotante = false, ocultarDetalleSiUno = false, altoMax, claveAncho, acciones, fijas = 1, recordar = true,
 }: {
   filas: T[];
   columnas: ColumnaTabla<T>[];
@@ -74,12 +75,15 @@ export default function TablaFiltrable<T>({
   fijas?: number;
   /** Filtros con los que abre la tabla (enlaces del Dashboard). Solo cuentan en el primer render. */
   inicial?: FiltrosColumna;
+  /** `false` dentro de una ventana: los filtros no se recuerdan. */
+  recordar?: boolean;
 }) {
   const defs = useMemo(() => columnas.map((c) => ({ key: c.key, etiqueta: c.etiqueta, ...c.filtro }) as ColumnaFiltro<T>), [columnas]);
-  const cf = useColumnFilters<T>(filas, defs, inicial ? { inicial } : undefined);
+  const nombreTabla = `informe:${claveAncho ?? titulo ?? 'tabla'}`;
+  const cf = useColumnFilters<T>(filas, defs, { inicial, clave: nombreTabla, recordar });
   // `cerradas` guarda las filas que cambiaron respecto de lo que se ve al inicio (abiertas, o cerradas si `cerradoAlInicio`).
-  const [cerradas, setCerradas] = useState<Set<string | number>>(new Set());
-  const [todasCerradas, setTodasCerradas] = useState(cerradoAlInicio);
+  const [cerradas, setCerradas] = useEstadoRecordado<Set<string | number>>(`cerradas:${nombreTabla}`, () => new Set(), { recordar });
+  const [todasCerradas, setTodasCerradas] = useEstadoRecordado(`todasCerradas:${nombreTabla}`, cerradoAlInicio, { recordar });
   const alternar = (k: string | number) => setCerradas((prev) => { const n = new Set(prev); if (n.has(k)) n.delete(k); else n.add(k); return n; });
   const alternarTodas = () => {
     // Abrir todas = nada cambiado si se empieza abierto; todas cambiadas si se empieza cerrado (y al revés para cerrar).

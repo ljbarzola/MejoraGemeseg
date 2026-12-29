@@ -59,3 +59,7 @@ export const getLibresDelDia = (fecha?: string, puestoId?: number, cedula?: stri
   api
     .get(`${BASE}/libres`, { params: { ...(fecha ? { fecha } : {}), ...(puestoId && cedula ? { puestoId, cedula } : {}) } })
     .then((r) => r.data);
+
+/** «No llegó» registradas (sin las anuladas). Sin `desde`, solo las de los últimos 30 días. */
+export const getAusencias = (desde?: string): Promise<AusenciaRegistrada[]> =>
+  api.get(BASE, { params: desde ? { desde } : {} }).then((r) => r.data);

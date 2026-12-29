@@ -1,7 +1,8 @@
 // Planta de la oficina: salas por área y un puesto por agente.
 // El dibujo (personitas, salas, animaciones) es el MISMO de la app: el servidor sirve
 // frontend/src/components/sistemas/oficina/dibujo/ en /dibujo/. No duplicarlo aquí.
-import { puestoSvg, semillaDe, estiloArea, plantaSalaSvg } from '/dibujo/puesto.js';
+import { puestoSvg, semillaDe, estiloArea, decoradoSala } from '/dibujo/puesto.js';
+import { crearCaminatas } from '/dibujo/caminata.js';
 
 export const AREAS = [
   'Ventas',
@@ -26,7 +27,8 @@ export const ESTADOS = {
 const esc = (s) =>
   String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
-const PLANTA = plantaSalaSvg();
+// Fuera del redibujado: recuerda dónde estaba cada quien para que camine al cambiar de sala.
+const caminatas = crearCaminatas();
 
 // Una base del equipo fijo sin trabajo está «dormida», no «libre».
 const estadoDe = (ag) => (ag.fijo && ag.estado === 'libre' ? { ...ESTADOS.libre, texto: 'Dormido' } : ESTADOS[ag.estado] || ESTADOS.libre);
@@ -54,14 +56,17 @@ export function dibujarOficina(contenedor, agentes, { seleccionado, alElegir }) 
     const sala = document.createElement('section');
     sala.className = 'pz-sala' + (lista.length ? '' : ' pz-sala--vacia');
     sala.dataset.piso = estilo.piso;
+    sala.dataset.forma = estilo.forma;
+    sala.dataset.area = area;
     sala.style.setProperty('--area', estilo.color);
     const activos = lista.filter((a) => a.estado === 'trabajando').length;
-    sala.innerHTML = `<h2 class="pz-placa"><span>${esc(area)}</span></h2><span class="pz-ocupacion">${lista.length ? `${activos} de ${lista.length} trabajando` : 'Sin agentes'}</span>${PLANTA}${lista.length ? '<div class="pz-puestos"></div>' : '<p class="pz-vacia-texto">Nadie trabaja en esta área</p>'}`;
+    sala.innerHTML = `<h2 class="pz-placa"><span>${esc(area)}</span></h2><span class="pz-ocupacion">${lista.length ? `${activos} de ${lista.length} trabajando` : 'Sin agentes'}</span>${decoradoSala(area)}${lista.length ? '<div class="pz-puestos"></div>' : '<p class="pz-vacia-texto">Nadie trabaja en esta área</p>'}`;
     const puestos = sala.querySelector('.pz-puestos');
     for (const ag of lista) {
       const est = estadoDe(ag);
       const b = document.createElement('button');
       b.type = 'button';
+      b.dataset.agente = ag.id;
       b.className = 'pz-puesto' + (ag.id === seleccionado ? ' pz-puesto--sel' : '');
       b.title = `${ag.nombre}: ${est.texto}`;
       b.setAttribute('aria-label', `${ag.nombre}: ${est.texto}`);
@@ -71,6 +76,7 @@ export function dibujarOficina(contenedor, agentes, { seleccionado, alElegir }) 
     }
     contenedor.appendChild(sala);
   }
+  caminatas.sincronizar(contenedor);
 }
 
 export function dibujarFicha(contenedor, ag) {

@@ -1,4 +1,5 @@
 import { useState, useEffect, Suspense, lazy } from 'react';
+import MemoriaVista from './components/layout/MemoriaVista';
 import { BrowserRouter, Routes, Route, Navigate, useLocation, useParams } from 'react-router-dom';
 import LoginPage from './pages/auth/LoginPage';
 import DashboardPage from './pages/dashboard/DashboardPage';
@@ -383,6 +384,7 @@ function AppInner() {
   return (
     <PermissionsProvider value={perms}>
       <SidebarProvider>
+      <MemoriaVista />
       <Suspense fallback={<LoadingFallback />}>
       <Routes>
         <Route path="/" element={<RootRedirect />} />

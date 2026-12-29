@@ -109,16 +109,15 @@ function TablaPorCubrir({ filas }: { filas: FilaDetalle[] }) {
 }
 
 /** Alerta «Puestos por cubrir»: solo existe si falta alguien. Compacta, con la lista desplegable. */
-function AlertaPorCubrir({ filas, faltan }: { filas: FilaDetalle[]; faltan: number }) {
-  const [abierta, setAbierta] = useState(false);
+function AlertaPorCubrir({ filas, faltan, abierta, setAbierta }: { filas: FilaDetalle[]; faltan: number; abierta: boolean; setAbierta: (v: boolean) => void }) {
   return (
-    <div role="alert" style={{ background: '#fff5f5', border: '1px solid #fed7d7', color: '#9b2c2c', borderRadius: 12, padding: '10px 14px', fontSize: '0.85rem' }}>
+    <div id="rrhh-por-cubrir" role="alert" style={{ background: '#fff5f5', border: '1px solid #fed7d7', color: '#9b2c2c', borderRadius: 12, padding: '10px 14px', fontSize: '0.85rem' }}>
       <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
         <AlertTriangle size={16} aria-hidden style={{ flex: 'none' }} />
         <span style={{ flex: '1 1 320px' }}>
           <strong>Por cubrir: {plural(faltan, 'guardia', 'guardias')}</strong>{faltan === filas.length ? '' : ` en ${plural(filas.length, 'puesto', 'puestos')}`}. RRHH contrata; Operaciones asigna.
         </span>
-        <button type="button" className="btn-secondary" style={{ ...botonPeq, display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => setAbierta((v) => !v)} aria-expanded={abierta}>
+        <button type="button" className="btn-secondary" style={{ ...botonPeq, display: 'inline-flex', alignItems: 'center', gap: 4 }} onClick={() => setAbierta(!abierta)} aria-expanded={abierta}>
           {abierta ? 'Ocultar lista' : 'Ver lista'} {abierta ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
         </button>
       </div>
@@ -131,6 +130,11 @@ function AlertaPorCubrir({ filas, faltan }: { filas: FilaDetalle[]; faltan: numb
 export default function RepartoPuestos({ extraFila1, extraFila2 }: { extraFila1?: ReactNode; extraFila2?: ReactNode }) {
   const [d, setD] = useState<RepartoPuestosDetalle | null>(null);
   const [error, setError] = useState(false);
+  const [verPorCubrir, setVerPorCubrir] = useState(false);
+  const abrirPorCubrir = () => {
+    setVerPorCubrir(true);
+    window.setTimeout(() => document.getElementById('rrhh-por-cubrir')?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  };
   const cargar = useCallback(async () => {
     setError(false);
     try { setD(await getRepartoPuestos()); } catch { setError(true); }
@@ -154,14 +158,14 @@ export default function RepartoPuestos({ extraFila1, extraFila2 }: { extraFila1?
         <Contador titulo="Puestos" valor={r.puestos} color={AZUL} detalle="De los contratos activos" />
         <Contador titulo="Contratos" valor={r.contratos} color={AZUL} detalle="Activos con puestos" />
         <Contador titulo="Entidades" valor={r.entidades} color={AZUL} detalle="Clientes con puestos" />
-        {r.faltan > 0 && <Contador titulo="Por cubrir" valor={r.faltan} color="#c53030" detalle={`En ${plural(porCubrir.length, 'puesto', 'puestos')}`} />}
+        {r.faltan > 0 && <Contador titulo="Por cubrir" valor={r.faltan} color="#c53030" detalle={`En ${plural(porCubrir.length, 'puesto', 'puestos')}`} onClick={abrirPorCubrir} />}
       </KpiFila>
       <p style={{ margin: '-6px 4px 0', fontSize: '0.76rem', color: '#718096' }}>
         «Personal asignado» cuenta a los guardias que tienen un puesto en un contrato activo de Operaciones. En el listado de Guardias, «Con asignación»
         suma además a quienes RRHH asignó a una entidad sin puesto; por eso esa cifra puede ser mayor.
       </p>
 
-      {r.faltan > 0 && <AlertaPorCubrir filas={porCubrir} faltan={r.faltan} />}
+      {r.faltan > 0 && <AlertaPorCubrir filas={porCubrir} faltan={r.faltan} abierta={verPorCubrir} setAbierta={setVerPorCubrir} />}
 
       <div className="dash-grid dash-grid--3">
         <Tarjeta titulo="Por sector" hint="Guardias asignados según el sector de la entidad.">

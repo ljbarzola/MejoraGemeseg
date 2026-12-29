@@ -129,19 +129,8 @@ export default function DashboardCartera({ alcance, desde, hasta }: { alcance: s
           )}
         </Tarjeta>
 
-        <Tarjeta titulo="Servicios más contratados" hint="En los contratos que estuvieron en pie en el periodo (una renovación no cuenta doble)">
-          {servicios.masContratados.length === 0 ? (
-            <SinDatos texto="Aún no hay contratos vigentes con servicios." />
-          ) : (
-            servicios.masContratados.map((s) => (
-              <BarraH key={s.servicio} etiqueta={s.servicio} valor={s.contratos} max={maxServicio} detalle={`${s.contratos} contratos · ${s.clientes} clientes`} />
-            ))
-          )}
-          <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#4a5568' }}>
-            Venta cruzada: <strong>{servicios.clientesConVarios}</strong> clientes con varios servicios y <strong>{servicios.clientesConUnServicio}</strong> con uno solo.
-          </p>
-        </Tarjeta>
-
+        {/* Orden (2026-12-29, «sin huecos»): las tres tarjetas cortas (renovaciones, vencidos, bajas) van juntas en una fila y
+            «Servicios» acompaña a «Retención», que miden parecido. Antes «Bajas» quedaba sola y estirada junto a «Retención». */}
         <Tarjeta titulo="Bajas y reducciones" hint="Clientes que dejaron de estar cubiertos en el periodo y contratos que se renovaron con menos">
           <p style={{ margin: '0 0 8px', fontSize: 13 }}>
             Dejaron de estar cubiertos: <strong>{bajas.total}</strong>
@@ -159,10 +148,23 @@ export default function DashboardCartera({ alcance, desde, hasta }: { alcance: s
           ))}
         </Tarjeta>
 
+        <Tarjeta titulo="Servicios más contratados" hint="En los contratos que estuvieron en pie en el periodo (una renovación no cuenta doble)">
+          {servicios.masContratados.length === 0 ? (
+            <SinDatos texto="Aún no hay contratos vigentes con servicios." />
+          ) : (
+            servicios.masContratados.map((s) => (
+              <BarraH key={s.servicio} etiqueta={s.servicio} valor={s.contratos} max={maxServicio} detalle={`${s.contratos} contratos · ${s.clientes} clientes`} />
+            ))
+          )}
+          <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#4a5568' }}>
+            Venta cruzada: <strong>{servicios.clientesConVarios}</strong> clientes con varios servicios y <strong>{servicios.clientesConUnServicio}</strong> con uno solo.
+          </p>
+        </Tarjeta>
+
         <Tarjeta
           className="dash-span2" titulo="Retención" hint="De los clientes cubiertos por un contrato el primer día del periodo, cuántos lo siguen estando el último"
         >
-          <KpiFila className="dash-kpis--cuatro">
+          <KpiFila className="dash-kpis--dos">
             <Contador titulo="Clientes retenidos" valor={pct(retencion.clientes.tasa)} color="#2f855a"
               detalle={`${retencion.clientes.retenidos} de ${retencion.clientes.cohorte} que estaban al inicio`} />
             <Contador titulo="Renovación de contratos" valor={pct(retencion.renovacion.tasa)} color="#2b6cb0"

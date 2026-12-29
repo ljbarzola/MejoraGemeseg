@@ -1,4 +1,5 @@
 import { useState, useEffect, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { FileText, Plus, FolderOpen, HelpCircle, Link2, Trash2, Upload } from 'lucide-react';
 import { getContracts, deleteContract, getVentasDriveConfig, vincularDocumentosSinCliente, SalesContract } from '../../services/ventas.service';
@@ -45,7 +46,7 @@ export default function ContratosList() {
   // Mientras carga no se muestra «No hay documentos aún» (parecía que la lista estaba vacía).
   const [cargando, setCargando] = useState(true);
   const [confirmarVincular, setConfirmarVincular] = useState(false);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [driveFolderUrl, setDriveFolderUrl] = useState('');
   const [pendingDeleteId, setPendingDeleteId] = useState<number | null>(null);
   const [showHelp, setShowHelp] = useState(false);

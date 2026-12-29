@@ -1,5 +1,7 @@
 import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
+import { filtroDeValores } from '../../utils/columnFilters';
 import { useSearchParams } from 'react-router-dom';
 import { BarChart3, Ban, Pencil, DownloadCloud, Eye, FileCheck2, FileCode2, Hourglass, Inbox, ReceiptText, Wallet, X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -99,8 +101,8 @@ export default function GastosPage() {
   const [proveedores, setProveedores] = useState<Proveedor[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', { atajo: '90', ...rangoDeAtajo('90') });
   const [nuevo, setNuevo] = useState(false);
   const [importando, setImportando] = useState(false);
   const [lote, setLote] = useState<{ origen: 'sri' | 'xml'; archivos?: File[] } | null>(null);
@@ -162,6 +164,19 @@ export default function GastosPage() {
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
+  // Desde la cifra «Gastos» del Dashboard o desde un rubro del reporte: ?desde=&hasta=&categoria= (una vez).
+  const { fijarVarios, limpiar } = cf;
+  useEffect(() => {
+    const d = params.get('desde');
+    const h = params.get('hasta');
+    if (!d || !h) return;
+    const categoria = params.get('categoria');
+    setPeriodo({ atajo: 'personalizado', desde: d, hasta: h });
+    limpiar();
+    if (categoria) fijarVarios({ categoria: filtroDeValores([categoria]) });
+    setBusqueda('');
+    setParams({}, { replace: true });
+  }, [params, setParams, fijarVarios, limpiar, setPeriodo, setBusqueda]);
   const filas = useMemo(() => {
     const q = sinTildes(busqueda.trim());
     if (!q) return cf.filas;

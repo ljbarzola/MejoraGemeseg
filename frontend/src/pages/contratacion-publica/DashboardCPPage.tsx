@@ -163,6 +163,7 @@ export default function DashboardCPPage() {
   const finalizadas = sinFechas.filter((o) => o.finalizada).length;
   const detalleSinFechas = [finalizadas > 0 ? `${finalizadas} ${finalizadas === 1 ? 'finalizada' : 'finalizadas'}` : '', bajas > 0 ? `${bajas} ${bajas === 1 ? 'dada' : 'dadas'} de baja` : ''].filter(Boolean).join(', ');
 
+  const enCursoMes = mes === mesActual();
   const nav: NavCP = {
     mes, tipo, region: regionEfectiva, horas: horasEfectiva, arma: armaEfectiva,
     tab: (tab, c) => {
@@ -172,7 +173,7 @@ export default function DashboardCPPage() {
     },
     // Sin filas no se abre la lista: un enlace con «ids» vacío mostraría la lista entera, que no es lo que dice la cifra.
     contratos: (ids, que) => (ids.length ? navigate(rutaContratosCP({ ids, que })) : showToast('No hay órdenes con estos filtros.', 'info')),
-    entidades: (ids, que) => (ids.length ? navigate(rutaEntidadesCP({ ids, que })) : showToast('No hay entidades con estos filtros.', 'info')),
+    entidades: (ids, que) => (ids.length ? navigate(rutaEntidadesCP({ ids, que, mes: enCursoMes ? undefined : mes })) : showToast('No hay entidades con estos filtros.', 'info')),
     ruta: (r) => navigate(r),
   };
 

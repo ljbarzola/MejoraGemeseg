@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { AlertTriangle, CheckCircle2, ChevronDown, ChevronUp, Info, RefreshCw } from 'lucide-react';
 import { Tarjeta, dinero } from '../ventas/dashboard/DashboardBits';
+import { usePuedeIr } from '../../hooks/usePuedeIr';
 
 /**
  * Panel «Pendientes y recomendaciones» (M-055): pieza COMÚN para cualquier módulo. Cada módulo arma su lista con reglas fijas
@@ -38,6 +39,7 @@ export default function PanelPendientes({
   /** Cuántos se ven sin pulsar «Ver los restantes» (por defecto 4). */
   maxVisibles?: number;
 }) {
+  const puedeIr = usePuedeIr();
   const navigate = useNavigate();
   const [lista, setLista] = useState<PendienteFila[] | null>(null);
   const [revisadas, setRevisadas] = useState<number | undefined>(undefined);
@@ -77,7 +79,7 @@ export default function PanelPendientes({
       {visibles.length > 0 && (
         <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
           {visibles.map((p) => (
-            <li key={p.clave} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 8, background: FONDO[p.gravedad], borderLeft: `4px solid ${COLOR[p.gravedad]}` }}>
+            <li key={p.clave} className="pend-item" style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 12px', borderRadius: 8, background: FONDO[p.gravedad], borderLeft: `4px solid ${COLOR[p.gravedad]}` }}>
               <span style={{ color: COLOR[p.gravedad], display: 'flex' }} aria-hidden="true">{p.gravedad === 'baja' ? <Info size={18} /> : <AlertTriangle size={18} />}</span>
               <div style={{ flex: 1, minWidth: 0 }}>
                 <div style={{ fontWeight: 700, fontSize: 14, color: '#2d3748' }}>
@@ -87,7 +89,7 @@ export default function PanelPendientes({
                 </div>
                 <div style={{ fontSize: 12.5, color: '#4a5568', lineHeight: 1.4 }}>{p.detalle}</div>
               </div>
-              <button type="button" className="btn-secondary" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => navigate(p.enlace)}>{p.accion}</button>
+              {puedeIr(p.enlace) && <button type="button" className="btn-secondary" style={{ whiteSpace: 'nowrap', flexShrink: 0 }} onClick={() => navigate(p.enlace)}>{p.accion}</button>}
             </li>
           ))}
         </ul>

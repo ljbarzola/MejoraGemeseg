@@ -18,7 +18,10 @@ export default function DashboardImpactados({
   desde,
   hasta,
   onFicha,
+  fichaAbierta,
 }: {
+  /** Mientras la ficha está abierta la lista se esconde; al cerrarla vuelve a aparecer (no se pierde dónde se iba). */
+  fichaAbierta?: boolean;
   alcance: string;
   desde: string;
   hasta: string;
@@ -69,7 +72,7 @@ export default function DashboardImpactados({
         </KpiFila>
       )}
 
-      {lista && datos && (
+      {lista && datos && !fichaAbierta && (
         <div className="modal-overlay" onClick={() => setLista(null)}>
           <div className="modal modal-ventas-sm" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="dash-imp-title">
             <div className="modal-header">
@@ -77,6 +80,7 @@ export default function DashboardImpactados({
               <button className="modal-close" onClick={() => setLista(null)} aria-label="Cerrar">✕</button>
             </div>
             <div className="modal-body">
+              {filas.length > 1 && <p style={{ margin: '0 0 8px', color: '#4a5568', fontSize: 12.5 }}>De quien más compró a quien menos.</p>}
               {filas.length === 0 ? (
                 <p style={{ margin: 0, color: '#718096', fontSize: 13 }}>No hay clientes en este grupo para el periodo.</p>
               ) : (
@@ -88,7 +92,7 @@ export default function DashboardImpactados({
                     >
                       <a
                         href="#ficha" className="enlace-tabla" style={{ flex: 1, minWidth: 0 }}
-                        onClick={(e) => { e.preventDefault(); setLista(null); onFicha(c.id); }}
+                        onClick={(e) => { e.preventDefault(); onFicha(c.id); }}
                       >
                         {c.nombre}
                       </a>

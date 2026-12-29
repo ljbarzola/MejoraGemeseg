@@ -104,11 +104,11 @@ export default function SolicitudSinRegistrarModal({
     { key: 'nombre', etiqueta: 'Documento', tipo: 'texto', getValue: (e) => e.nombre },
     { key: 'fechaLimite', etiqueta: 'Fecha límite', tipo: 'fecha', soloDia: true, getValue: (e) => e.fechaLimite },
     { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (e) => ({ valor: e.estado, etiqueta: ESTADO_LABEL[e.estado] }) },
-  ]);
+  ], { recordar: false });
   const { filas, thProps, ordenDe } = useSortableTable(
     cf.filas,
     { nombre: (e) => e.nombre, fechaLimite: (e) => e.fechaLimite, estado: (e) => e.estado },
-    'fechaLimite',
+    'fechaLimite', undefined, { recordar: false }
   );
 
   const periodo = solicitud ? tituloMes(solicitud.anio, solicitud.mes, solicitud.periodoCiclo) : '';

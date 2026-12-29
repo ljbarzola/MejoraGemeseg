@@ -5,7 +5,7 @@ Endpoints y reglas de `/projects` y `/tasks`: membresía, tareas como ventana, t
 ## Projects (`/projects`)
 - `POST /projects`: cualquier autenticado; el creador queda como OWNER.
 - `GET /projects`: filtrado por membresía, paginado. `pageSize` opcional (1-50, por defecto 10); la pantalla Proyectos pide 12.
-- `GET /projects/admin/stats` (solo ADMIN). `GET /projects/:id`.
+- `GET /projects/stats` (2026-12-29, reemplaza a `admin/stats`, que se quitó): proyectos por estado y tareas de esos proyectos por estado, con la MISMA visibilidad que `GET /projects` (`whereVisibles`): ADMIN toda su empresa, los demás solo los propios o donde son miembros. Alimenta las donas de la cabecera de Proyectos (`components/projects/ResumenProyectos.tsx`); la leyenda de proyectos filtra la lista (`?status=`) y reemplazó a las pastillas. Administración ya no tiene «Panel de proyectos». `GET /projects/:id`.
 - `GET|POST /projects/:id/tasks`: tareas del proyecto / crear tarea.
 - `GET /projects/:id/members`; `POST` agregar y `DELETE /:userId` quitar (OWNER/ADMIN); `PATCH /:userId/role` (solo ADMIN).
 

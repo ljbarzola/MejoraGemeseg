@@ -299,3 +299,69 @@ textarea::-webkit-resizer {
   background: #1a202c; color: #fff; font-size: 0.8rem; font-weight: 500; line-height: 1.45; text-align: left; padding: 8px 10px; border-radius: 8px;
   box-shadow: 0 6px 16px rgba(0, 0, 0, 0.3);
 }
+
+/* ---------- Tarjeta de cifra CLICABLE vs INFORMATIVA (2026-12-29, pedido de Leidy) ----------
+   Se veían iguales y confundían. La informativa (`div.dash-kpi`) queda plana: sin hover ni marca. La clicable es
+   siempre un `<button class="dash-kpi">` (Contador con onClick o marcado a mano) y aquí se distingue sola:
+   - flecha «›» a la derecha si lleva a otra pantalla o lista; embudo si filtra la tabla de al lado (tiene aria-pressed);
+   - fondo tintado del color de la cifra al pasar el ratón y anillo de foco con teclado;
+   - filtro aplicado (aria-pressed="true" o --activo): fondo tintado + borde de 2 px del color de la cifra + embudo lleno.
+   Solo color y señal: el layout de la franja vive en styles/vistas.css (`.dash-kpi`). */
+button.dash-kpi {
+  position: relative; cursor: pointer;
+  transition: background-color 0.12s, box-shadow 0.12s;
+  --kpi-acento: var(--kpi, #1e4fa3);
+}
+button.dash-kpi::after {
+  content: ''; position: absolute; right: 11px; top: 50%; width: 15px; height: 15px; margin-top: -7.5px;
+  background: #94a3b8; transition: background-color 0.12s, transform 0.12s;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m9 18 6-6-6-6'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+/* Filtra en el sitio: embudo en vez de flecha. */
+button.dash-kpi[aria-pressed]::after {
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
+}
+/* El Dashboard de CP ya escribe «Ver estos meses» / «Ver…» dentro: sin flecha extra. */
+button.dash-kpi:has(.cp3-ver, .cp3-ir)::after { content: none; }
+/* !important solo en el hueco de la señal: las franjas compactas (vistas.css) fijan el relleno con selectores muy específicos. */
+.dash-kpis > button.dash-kpi { padding-right: 32px !important; }
+.dash-kpis > button.dash-kpi:has(.cp3-ver, .cp3-ir) { padding-right: 18px !important; }
+
+.dash-kpis.dash-kpis > button.dash-kpi:hover { background: color-mix(in srgb, var(--kpi-acento) 6%, #fff); }
+button.dash-kpi:hover::after { background: var(--kpi-acento); transform: translateX(2px); }
+button.dash-kpi[aria-pressed]:hover::after { transform: none; }
+.dash-kpis.dash-kpis > button.dash-kpi:focus-visible { outline: 2px solid #1e4fa3; outline-offset: -3px; z-index: 1; }
+
+/* Filtro aplicado: inconfundible. */
+.dash-kpis.dash-kpis > button.dash-kpi.dash-kpi:is([aria-pressed='true'], .dash-kpi--activo, .doc-kpi--activo) {
+  background: color-mix(in srgb, var(--kpi-acento) 10%, #fff);
+  box-shadow: inset 0 0 0 2px var(--kpi-acento); outline: 0; z-index: 1;
+}
+.dash-kpis.dash-kpis > button.dash-kpi.dash-kpi:is([aria-pressed='true'], .dash-kpi--activo, .doc-kpi--activo):focus-visible { outline: 2px solid #1e4fa3; outline-offset: 2px; }
+button.dash-kpi:is([aria-pressed='true'], .dash-kpi--activo, .doc-kpi--activo)::after {
+  background: var(--kpi-acento);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
+}
+/* Informativa: plana aunque herede estilos de franja. */
+div.dash-kpi { cursor: default; }
+
+/* Leyenda de una dona que FILTRA la lista de al lado (Proyectos, 2026-12-29): mismo lenguaje que la tarjeta de
+   cifra clicable. Embudo a la derecha, tinte al pasar el ratón y, elegida, fondo tintado + borde del color. */
+.dash-leyenda li > button[aria-pressed] { position: relative; padding-right: 32px; transition: background-color 0.12s, box-shadow 0.12s; }
+.dash-leyenda li > button[aria-pressed]::after {
+  content: ''; position: absolute; right: 10px; top: 50%; width: 14px; height: 14px; margin-top: -7px; background: #94a3b8;
+  -webkit-mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E") center / contain no-repeat;
+          mask: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E") center / contain no-repeat;
+}
+.dash-leyenda li > button[aria-pressed]:hover { background: color-mix(in srgb, var(--kpi, #1e4fa3) 7%, #fff); }
+.dash-leyenda li > button[aria-pressed]:hover::after { background: var(--kpi, #1e4fa3); }
+.dash-leyenda li > button[aria-pressed]:focus-visible { outline: 2px solid #1e4fa3; outline-offset: -2px; }
+.dash-leyenda li > button[aria-pressed='true'] { background: color-mix(in srgb, var(--kpi, #1e4fa3) 11%, #fff); box-shadow: inset 0 0 0 2px var(--kpi, #1e4fa3); }
+.dash-leyenda li > button[aria-pressed='true']::after {
+  background: var(--kpi, #1e4fa3);
+  -webkit-mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
+          mask-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='black' stroke='black' stroke-width='2.2' stroke-linejoin='round'%3E%3Cpath d='M22 3H2l8 9.46V19l4 2v-8.54L22 3z'/%3E%3C/svg%3E");
+}

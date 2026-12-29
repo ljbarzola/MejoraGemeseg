@@ -41,7 +41,8 @@ export default function TiposModal({
   };
   return (
     <>
-      <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onClose}>
+      {/* Sin z-index propio: «Nuevo tipo» y «Editar» se abren encima por ir después; con 1100 quedaban detrás (2026-12-29). */}
+      <div className="modal-overlay" onClick={onClose}>
         <div className="modal modal-ventas-lg" role="dialog" aria-modal="true" aria-label="Tipos de documento" onClick={(e) => e.stopPropagation()}>
           <div className="modal-header">
             <h3>Tipos de documento</h3>
@@ -60,7 +61,7 @@ export default function TiposModal({
                   {tipos.map((t) => (
                     <tr key={t.id}>
                       <td style={{ fontWeight: 600 }}>{t.nombre}</td>
-                      <td>{ALCANCE_LABEL[t.alcance]}</td>
+                      <td>{ALCANCE_LABEL[t.alcance]}{t.alcance === 'PROVINCIA' && t.desdePuestos ? ` · desde ${t.desdePuestos} puestos` : ''}{t.cubreATipoId && tipos.some((o) => o.id === t.cubreATipoId) ? ` · cubre a ${tipos.find((o) => o.id === t.cubreATipoId)?.nombre}` : ''}</td>
                       <td>{t.vence ? (t.vigenciaMeses ? `Cada ${t.vigenciaMeses} meses` : 'Sí') : 'No vence'}</td>
                       <td>{t.vence ? `${t.diasRenovar} días antes` : '—'}</td>
                       <td>{t.vence ? t.diasAviso.filter((d) => d > 0).join(', ') + ' y el día' : '—'}</td>

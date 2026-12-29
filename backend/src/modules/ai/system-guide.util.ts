@@ -80,7 +80,7 @@ En este orden:
 
 ## Proyectos y Tareas
 ### Ver proyectos
-- Menú → "Proyectos". Filtros por estado: Todos, Activo, En pausa, Completado, Cancelado. Cada tarjeta muestra número de tareas, miembros, "Vence" y "Creado por". Se pagina con "Anterior"/"Siguiente".
+- Menú → "Proyectos". Arriba hay dos donas en una fila: "Proyectos por estado" (Activo, En pausa, Completado, Cancelado) y "Tareas de estos proyectos" (Por hacer, En progreso, En revisión, Completado, con el % completado en el centro). Cuentan solo los proyectos que tú ves en la lista. Pulsar un estado en la leyenda de proyectos filtra la lista (queda marcado con borde y embudo lleno); pulsarlo otra vez vuelve a mostrar todos. Cada tarjeta muestra número de tareas, miembros, "Vence" y "Creado por". Se pagina con "Anterior"/"Siguiente".
 - Quién ve qué: el Administrador ve todos los proyectos de la empresa; cualquier otra persona (Gerente o Empleado) ve solo los que creó o en los que es miembro. Si no ves un proyecto, pide a su Propietario que te agregue como miembro.
 
 ### Crear un proyecto
@@ -694,7 +694,7 @@ const CONTABILIDAD = `# Contabilidad — guía
 
 const ADMIN = `# Administración — guía
 
-- "Administración": indicadores de usuarios y proyectos, salud de proyectos y resumen de tareas.
+- "Administración": cifras de usuarios (activos e inactivos) y la tabla de usuarios, sin pestañas. Las cifras de proyectos y tareas están en "Proyectos". En el menú "⋯" de un usuario: "Desactivar" le quita el acceso por un tiempo (se revierte con "Activar"); "Eliminar" es definitivo (si tiene historial, sus registros conservan su nombre, pero ya no entra ni aparece en las listas, y su correo queda libre).
 - Usuarios: buscar por nombre o email, filtros por rol y ubicación. "Nuevo usuario": Nombre completo *, Email *, Contraseña *, Documento de identidad, Cargo, Rol * (Administrador, Gerente o Empleado) y Ubicación ("+ Agregar nueva ubicación..." crea una sede ahí mismo). Editar y activar/desactivar usuarios (requiere rol Administrador).
 - "Permisos de Usuarios": elegir el usuario y marcar por sección "Ver" y "Escribir" (Escribir requiere Ver) → "Guardar Permisos". Un usuario nuevo Empleado o Gerente arranca sin secciones (solo lo común); un Administrador arranca con todo.
 - "Módulos visibles para todos" (ícono de tuerca en permisos): marca secciones que ve todo el personal sin permiso individual.

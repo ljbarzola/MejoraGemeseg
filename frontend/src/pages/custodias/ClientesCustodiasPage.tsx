@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import { Eye, HelpCircle, KeyRound, Pencil, Plus, RotateCcw, Route, UserMinus } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -115,7 +116,7 @@ export default function ClientesCustodiasPage() {
   const [clientes, setClientes] = useState<ClienteCustodias[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [mostrarQuitados, setMostrarQuitados] = useState(false);
   const [agregando, setAgregando] = useState(false);
   const [viendo, setViendo] = useState<ClienteCustodias | null>(null);

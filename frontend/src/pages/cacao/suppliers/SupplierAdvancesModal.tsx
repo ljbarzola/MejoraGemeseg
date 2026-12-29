@@ -103,6 +103,7 @@ export default function SupplierAdvancesModal({
   // Movimientos con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
   const anticipos = data?.anticipos ?? [];
   const t = useTablaCacao<SupplierAdvance>({
+    recordar: false, // ventana: cada vez puede ser de otra cosa
     clave: 'proveedor-anticipos',
     filas: anticipos,
     idFila: (a) => a.id,

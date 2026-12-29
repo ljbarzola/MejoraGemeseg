@@ -1,5 +1,5 @@
 import { useState, useEffect, useRef, type MutableRefObject, type ReactNode } from 'react';
-import { ChevronRight } from 'lucide-react';
+import { ChevronRight, Send } from 'lucide-react';
 import {
   detectarCorreoEnvio,
   getCorreoEnvioModulo,
@@ -275,7 +275,7 @@ export default function CorreoEnvioPanel({
             disabled={probando || saving || !guardadoCompleto}
             title={guardadoCompleto ? 'Envía un correo de prueba con la casilla guardada' : controlRef ? 'Guarda primero los cambios para probar el correo' : 'Guarda primero el correo de envío para probarlo'}
           >
-            Enviar correo de prueba
+            <Send size={15} aria-hidden="true" /> Enviar correo de prueba
           </button>
           {!controlRef && (
             <button type="button" className="auth-btn" onClick={() => void handleSave()} disabled={saving || probando || !sucio || sinLlave}>

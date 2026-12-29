@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { getArmas, getTenencias } from '../../../services/inventario.service';
 import type { Arma, Tenencia, TipoArticulo } from '../../../types/inventario';
 import { TIPO_ARTICULO_LABEL } from '../../../types/inventario';
@@ -85,7 +86,7 @@ export default function TenenciasTab({
   const [filas, setFilas] = useState<Fila[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const hoy = hoyEcuador();
 
   useEffect(() => {
@@ -146,7 +147,7 @@ export default function TenenciasTab({
     { key: 'cantidad', etiqueta: 'Cantidad', tipo: 'numero', getValue: (t) => t.cantidad },
     { key: 'desde', etiqueta: 'Desde', tipo: 'texto', getValue: (t) => t.desde ?? '' },
     {
-      key: 'caduca', etiqueta: 'Caduca', tipo: 'valores', orden: ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'NO'],
+      key: 'caduca', etiqueta: 'Caduca', tipo: 'valores', orden: ['VENCIDO', 'POR_VENCER', 'VIGENTE', 'NO'], etiquetasConocidas: ESTADO_CADUCA,
       getValues: (t) => { const s = situacionCaduca(t, hoy); return { valor: s, etiqueta: ESTADO_CADUCA[s] }; },
     },
   ]);

@@ -692,7 +692,7 @@ export class PermissionsService implements OnModuleInit {
 
   async getUserPermissionsForCompany(companyId: number) {
     const users = await this.prisma.user.findMany({
-      where: { companyId },
+      where: { companyId, eliminadoEn: null },
       select: {
         id: true,
         fullName: true,

@@ -432,3 +432,7 @@ Regla: el servidor responde con mensajes cortos en español (nunca texto de Pris
 | Error del servidor no previsto (500) | «Error interno del servidor» en la API; el celular muestra «El servidor no responde ahora. Se intentará de nuevo.» |
 
 **Límites de la firma (por qué):** imagen hasta 2 MB (`MAX_FIRMA_BYTES`) y lector JSON de esa ruta de 3 MB (`main.ts`, va después de CORS para que el 413 lleve las cabeceras y el celular lo vea como rechazo y no como «sin señal»). La imagen se guarda tal cual (sin recompresión en el servidor: no hay librería de imágenes instalada): en la base local (`StoredFile`, bytea) o, con `CUSTODIAS_FOTOS_BUCKET`, en Cloud Storage; en la práctica una firma del celular pesa decenas de KB porque el celular la reduce antes de enviar. El PDF las incrusta tal cual.
+
+## Resumen de Custodias: cada cifra abre su lista (2026-12-29, local)
+- El mes del Resumen vive en `?mes=`. «Viajes del mes», «Finalizados», «En camino», cada cliente y cada persona abren Viajes con `?mes&estado&cliente&personal` (sin anulados).
+- `por_cliente` trae todos los clientes del mes; la pantalla muestra 6 y «Ver los N».

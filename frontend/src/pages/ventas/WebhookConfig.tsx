@@ -1,6 +1,6 @@
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Check, Copy, Trash2 } from 'lucide-react';
+import { Check, Copy, Plus, Trash2 } from 'lucide-react';
 import VentasPageHeader from '../../components/ventas/VentasPageHeader';
 import { getSalesApiKeys, createSalesApiKey, deleteSalesApiKey, SalesApiKey } from '../../services/ventas.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -113,7 +113,7 @@ export default function WebhookConfig() {
               />
             </div>
             <button type="submit" className="auth-btn" disabled={creating} style={{ flex: '0 0 auto' }}>
-              {creating ? 'Generando...' : '+ Crear API Key'}
+              {creating ? 'Generando...' : <><Plus size={16} aria-hidden="true" /> Crear API Key</>}
             </button>
           </form>
 

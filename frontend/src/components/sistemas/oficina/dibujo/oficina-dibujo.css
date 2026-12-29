@@ -1,19 +1,29 @@
 /* Dibujo compartido de la «Oficina de agentes» (app y monitor local de desarrollo).
-   La planta es un plano: pasillos claros, salas con paredes gruesas, puerta, ventana y placa. */
+   La planta es un plano de arquitecto visto desde arriba: muro exterior, pasillos de piedra con
+   baldosas grandes, salas de formas distintas por área, ventanales y puertas con su barrido. */
 
 .pz-planta {
-  --pz-pared: #343b47;
-  --pz-pasillo: #e3e7ed;
+  --pz-pared: #26324a;
+  --pz-pasillo: #ebe7e1;
+  --pz-vidrio: #c9dfee;
+  --pz-umbral: #dcd5ca;
+  position: relative;
+  container-type: inline-size;
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(255px, 1fr));
-  gap: 18px 16px;
-  padding: 18px 16px 16px;
-  border-radius: 14px;
+  grid-auto-flow: row dense;
+  gap: 30px 26px;
+  padding: 28px 22px 24px;
+  border: 6px solid var(--pz-pared);
+  border-radius: 18px;
   background-color: var(--pz-pasillo);
   background-image:
-    linear-gradient(rgba(52, 59, 71, 0.05) 1px, transparent 1px),
-    linear-gradient(90deg, rgba(52, 59, 71, 0.05) 1px, transparent 1px);
-  background-size: 28px 28px;
+    linear-gradient(rgba(38, 50, 74, 0.055) 1px, transparent 1px),
+    linear-gradient(90deg, rgba(38, 50, 74, 0.055) 1px, transparent 1px),
+    radial-gradient(rgba(38, 50, 74, 0.05) 0.8px, transparent 1.2px);
+  background-size: 52px 52px, 52px 52px, 9px 9px;
+  background-position: -1px -1px, -1px -1px, 0 0;
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.5), inset 0 2px 10px rgba(38, 50, 74, 0.08);
 }
 
 /* ── Sala ─────────────────────────────────────────── */
@@ -21,10 +31,11 @@
   --area: #5a6270;
   position: relative;
   min-height: 168px;
-  padding: 30px 10px 12px;
+  padding: 30px 10px 24px;
   border: 5px solid var(--pz-pared);
-  border-radius: 6px;
+  border-radius: 7px;
   background-color: color-mix(in srgb, var(--area) 9%, #f4f5f7);
+  box-shadow: 0 2px 0 rgba(38, 50, 74, 0.12);
 }
 .pz-sala[data-piso='madera'] {
   background-color: color-mix(in srgb, var(--area) 7%, #f3ece2);
@@ -44,25 +55,54 @@
   background-image: radial-gradient(rgba(30, 36, 48, 0.07) 1px, transparent 1.4px);
   background-size: 6px 6px;
 }
-/* Ventana en la pared de arriba */
+/* Ventanal en la pared de arriba */
 .pz-sala::before {
   content: '';
   position: absolute;
   top: -5px;
   right: 22px;
-  width: 64px;
+  width: 66px;
   height: 5px;
-  background: repeating-linear-gradient(90deg, #bcd9ee 0 19px, var(--pz-pared) 19px 22px);
+  background: repeating-linear-gradient(90deg, var(--pz-vidrio) 0 20px, var(--pz-pared) 20px 23px);
 }
-/* Puerta: hueco en la pared de abajo */
-.pz-sala::after {
-  content: '';
+/* Puerta: hueco en la pared de abajo con su hoja y el barrido punteado. En reposo está cerrada;
+   caminata.js la abre (--abre de 0 a 1) cuando alguien sale o entra y la cierra detrás. */
+.pz-puerta {
+  --abre: 0;
   position: absolute;
   bottom: -5px;
   left: 26px;
-  width: 38px;
+  width: 34px;
   height: 5px;
-  background: var(--pz-pasillo);
+  background: var(--pz-umbral);
+  pointer-events: none;
+}
+.pz-puerta::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 1px;
+  width: 33px;
+  height: 3px;
+  border-radius: 1.5px;
+  background: #5d6b84;
+  transform-origin: 1.5px 1.5px;
+  transform: rotate(calc(var(--abre) * -90deg));
+}
+/* Para el cierre final (caminata.js): la hoja vuelve sola a su sitio. */
+@property --abre { syntax: '<number>'; inherits: true; initial-value: 0; }
+.pz-puerta--cerrando { transition: --abre 0.4s ease-in-out; }
+.pz-puerta::after {
+  content: '';
+  position: absolute;
+  left: 0;
+  bottom: 5px;
+  width: 32px;
+  height: 30px;
+  border-top: 1px dashed var(--pz-pared);
+  border-right: 1px dashed var(--pz-pared);
+  border-top-right-radius: 100%;
+  opacity: 0.22;
 }
 /* Placa con el nombre del área, colgada de la pared */
 .pz-placa {
@@ -100,14 +140,109 @@
   color: #5d6675;
   white-space: nowrap;
 }
-.pz-planta-sala { position: absolute; right: 6px; bottom: 6px; pointer-events: none; }
+.pz-detalle, .pz-planta-sala { position: absolute; right: 7px; bottom: 7px; pointer-events: none; }
+.pz-led { animation: pz-led 2.4s steps(2, jump-none) infinite; }
+@keyframes pz-led { 0% { opacity: 1; } 100% { opacity: 0.25; } }
+
+/* ── Formas de sala (data-forma, ver ESTILO_AREA) ── */
+/* Ovalada: sala de reuniones, el doble de ancha si caben dos columnas, con alfombra ovalada. */
+.pz-sala[data-forma='ovalada'] { border-radius: 999px; padding: 44px 64px 28px; }
+@container (min-width: 560px) {
+  .pz-sala[data-forma='ovalada'] { grid-column: span 2; padding-inline: 96px; }
+  .pz-planta .pz-sala[data-forma='ovalada']::before { display: block; }
+}
+.pz-sala[data-forma='ovalada'] .pz-placa { left: 50%; transform: translateX(-50%); }
+.pz-sala[data-forma='ovalada'] .pz-ocupacion { top: 24px; left: 50%; right: auto; transform: translateX(-50%); }
+.pz-sala[data-forma='ovalada']::before { display: none; right: auto; left: calc(50% + 92px); }
+.pz-sala[data-forma='ovalada'] .pz-puerta { left: calc(50% - 17px); }
+.pz-sala[data-forma='ovalada'] .pz-detalle { right: 34px; bottom: calc(50% - 26px); }
+.pz-sala[data-forma='ovalada'] .pz-puestos { justify-content: center; padding-right: 0; }
+.pz-sala[data-forma='ovalada']::after {
+  content: '';
+  position: absolute;
+  inset: 34px 54px 16px;
+  border-radius: 999px;
+  border: 1.5px solid color-mix(in srgb, var(--area) 30%, transparent);
+  background: color-mix(in srgb, var(--area) 8%, transparent);
+}
+/* En L: el patio con jardinera recorta la esquina de abajo a la derecha. */
+.pz-sala[data-forma='ele'] { padding-bottom: 58px; }
+.pz-sala[data-forma='ele']::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 40%;
+  height: 50px;
+  border-left: 5px solid var(--pz-pared);
+  border-top: 5px solid var(--pz-pared);
+  border-top-left-radius: 12px;
+  background: var(--pz-pasillo);
+}
+.pz-sala[data-forma='ele'] .pz-detalle { bottom: 52px; }
+.pz-jardinera { position: absolute; right: 4px; bottom: 2px; z-index: 1; width: calc(40% - 14px); max-width: 80px; height: auto; pointer-events: none; }
+/* Chaflán: esquina de arriba a la derecha cortada en diagonal. */
+.pz-sala[data-forma='chaflan']::after {
+  content: '';
+  position: absolute;
+  top: -29px;
+  right: -29px;
+  width: 48px;
+  height: 48px;
+  border-bottom: 5px solid var(--pz-pared);
+  background: var(--pz-pasillo);
+  transform: rotate(45deg);
+  /* Solo el cuarto del rombo que cae dentro de la sala (no tapa el muro exterior). */
+  clip-path: polygon(0 100%, 100% 100%, 50% 50%);
+}
+.pz-sala[data-forma='chaflan'] .pz-ocupacion { right: 34px; }
+.pz-sala[data-forma='chaflan']::before { right: 46px; }
+.pz-sala[data-forma='chaflan'] .pz-placa { max-width: calc(100% - 140px); }
+/* Curva: esquina de abajo a la derecha redonda, con ventanal curvo. */
+.pz-sala[data-forma='curva'] { border-bottom-right-radius: 64px; }
+.pz-sala[data-forma='curva']::after {
+  content: '';
+  position: absolute;
+  right: -5px;
+  bottom: -5px;
+  width: 69px;
+  height: 69px;
+  border-right: 5px solid var(--pz-vidrio);
+  border-bottom: 5px solid var(--pz-vidrio);
+  border-bottom-right-radius: 64px;
+}
+.pz-sala[data-forma='curva'] .pz-detalle { right: 24px; bottom: 14px; }
+/* Mirador: ventanal saliente en la pared de arriba. */
+.pz-sala[data-forma='mirador']::after {
+  content: '';
+  position: absolute;
+  top: -17px;
+  right: 30px;
+  width: 92px;
+  height: 17px;
+  box-sizing: border-box;
+  border: 5px solid var(--pz-pared);
+  border-top-color: var(--pz-vidrio);
+  border-bottom: 0;
+  border-radius: 12px 12px 0 0;
+  background: inherit;
+}
+.pz-sala[data-forma='mirador']::before { display: none; }
+/* Redondeada: esquinas amplias. */
+.pz-sala[data-forma='redondeada'] { border-radius: 24px; }
+.pz-sala[data-forma='redondeada'] .pz-placa { left: 24px; }
+.pz-sala[data-forma='redondeada'] .pz-puerta { left: 34px; }
+.pz-sala[data-forma='redondeada'] .pz-ocupacion { right: 18px; }
+.pz-sala[data-forma='redondeada'] .pz-detalle { right: 14px; bottom: 10px; }
+
 /* Sala vacía: luces apagadas */
-.pz-sala.pz-sala--vacia { min-height: 120px; background-color: #d9dde3; background-image: none; }
+.pz-sala.pz-sala--vacia { min-height: 120px; background-color: #dcdfe4; background-image: none; box-shadow: none; }
 .pz-sala--vacia .pz-placa::before { background: #8a929e; }
-.pz-sala--vacia .pz-planta-sala { opacity: 0.55; filter: grayscale(0.6); }
+.pz-sala--vacia :is(.pz-detalle, .pz-planta-sala, .pz-jardinera) { opacity: 0.5; filter: grayscale(0.7); }
+.pz-sala--vacia[data-forma='ovalada']::after { background: none; }
 .pz-vacia-texto { margin: 30px 0 0; text-align: center; font-size: 12.5px; color: #6b7482; }
 
-.pz-puestos { display: flex; flex-wrap: wrap; gap: 4px 6px; padding-right: 18px; }
+.pz-puestos { position: relative; z-index: 1; display: flex; flex-wrap: wrap; gap: 4px 6px; padding-right: 22px; }
 
 /* ── Puesto (botón) ───────────────────────────────── */
 .pz-puesto {
@@ -184,7 +319,27 @@
 @keyframes pz-respira { 0%, 100% { transform: scaleY(1); } 50% { transform: scaleY(1.015); } }
 @keyframes pz-vapor { 0%, 100% { opacity: 0.2; transform: translateY(1px); } 50% { opacity: 0.9; transform: translateY(-1.5px); } }
 
+/* ── Cambio de sala (caminata.js) ─────────────────── */
+/* Se mueve con transform (sin tocar el layout); piernas y brazos los mueve caminata.js. */
+.pz-caminante { position: absolute; left: 0; top: 0; z-index: 5; pointer-events: none; will-change: transform; }
+.pz-caminante svg { display: block; overflow: visible; }
+.pz-andando :is(.pz-l-pa, .pz-l-pb) { transform-origin: 34px 61px; }
+.pz-andando :is(.pz-l-ba, .pz-l-bb) { transform-origin: 34px 44px; }
+.pz-andando .pz-l-tronco { transform-origin: 34px 62px; }
+.pz-andando .pz-f-cuerpo { transform-origin: 34px 88px; }
+.pz-andando .pz-sombra-pies { transform-origin: 34px 88.5px; }
+.pz-caminante .pz-vista-frente, .pz-caminante[data-vista='frente'] .pz-vista-lado, .pz-caminante[data-vista='espalda'] .pz-vista-lado { display: none; }
+.pz-caminante:is([data-vista='frente'], [data-vista='espalda']) .pz-vista-frente { display: inline; }
+.pz-caminante[data-vista='frente'] .pz-nuca, .pz-caminante[data-vista='espalda'] .pz-cara-f { display: none; }
+/* Al llegar se sienta: la de pie baja y se desvanece mientras aparece la sentada. */
+.pz-caminante--sentandose { transition: opacity 0.3s ease-out; opacity: 0; }
+.pz-caminante--sentandose svg { transition: translate 0.3s ease-out; translate: 0 3px; }
+/* Mientras llega, su puesto nuevo lo espera con la silla vacía. */
+.pz-puesto[data-llegando] :is(.pz-cuerpo, .pz-brazo, .pz-globo) { visibility: hidden; }
+.pz-puesto[data-sentandose] :is(.pz-cuerpo, .pz-brazo, .pz-globo) { animation: pz-sentarse 0.3s ease-out both; }
+@keyframes pz-sentarse { from { opacity: 0; translate: 0 -3px; } to { opacity: 1; translate: 0 0; } }
+
 @media (prefers-reduced-motion: reduce) {
-  .pz *, .pz-puesto { animation: none !important; transition: none !important; }
+  .pz *, .pz-puesto, .pz-led { animation: none !important; transition: none !important; }
   .pz-libre .pz-zeta, .pz-fallo .pz-humo circle { opacity: 1; }
 }

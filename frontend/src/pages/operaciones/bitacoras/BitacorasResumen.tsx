@@ -8,16 +8,24 @@ import { COLOR_CATEGORIA, SEVERIDAD_COLOR, SEVERIDAD_LABEL, TIPO_HALLAZGO_LABEL,
 import { mensajeError } from '../../../utils/entregasCp';
 
 /** Tarjeta de KPI: ícono a la izquierda, en la misma fila que el valor (UX §18). */
-function Kpi({ icono, valor, etiqueta, nota, color }: { icono: ReactNode; valor: string | number; etiqueta: string; nota?: string; color?: string }) {
-  return (
-    <div style={{ background: 'white', borderRadius: 16, padding: '16px 18px', boxShadow: '0 8px 24px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', gap: 14 }}>
+function Kpi({ icono, valor, etiqueta, nota, color, a }: { icono: ReactNode; valor: string | number; etiqueta: string; nota?: string; color?: string; a?: string }) {
+  // La que abre una lista es un enlace y lo dice («Ver las hojas →»); las demás son solo cifras.
+  const estilo = { background: 'white', borderRadius: 16, padding: '16px 18px', boxShadow: '0 8px 24px rgba(0,0,0,0.06)', display: 'flex', alignItems: 'center', gap: 14 } as const;
+  const dentro = (
+    <>
       <div style={{ color: color ?? 'var(--azul-oscuro)', flexShrink: 0 }}>{icono}</div>
       <div style={{ minWidth: 0 }}>
         <div style={{ fontSize: '1.7rem', fontWeight: 800, color: color ?? 'var(--azul-oscuro)', lineHeight: 1.1 }}>{valor}</div>
         <div style={{ fontSize: '0.78rem', color: '#718096', textTransform: 'uppercase', letterSpacing: '0.04em' }}>{etiqueta}</div>
         {nota && <div style={{ fontSize: '0.75rem', color: '#a0aec0', marginTop: 2 }}>{nota}</div>}
+        {a && <div style={{ fontSize: '0.8rem', fontWeight: 700, color: '#2b6cb0', marginTop: 4, textDecoration: 'underline' }}>Ver las hojas →</div>}
       </div>
-    </div>
+    </>
+  );
+  return a ? (
+    <Link to={a} style={{ ...estilo, textDecoration: 'none', color: 'inherit', border: '1px solid #bee3f8' }}>{dentro}</Link>
+  ) : (
+    <div style={{ ...estilo, border: '1px solid transparent' }}>{dentro}</div>
   );
 }
 
@@ -87,6 +95,9 @@ export default function BitacorasResumen({ filtros }: { filtros: FiltrosBitacora
   const sinNovedad = datos.categorias.find((c) => c.codigo === 'SIN_NOVEDAD')?.cantidad ?? 0;
   const masRepetida = conNovedad[0];
   const diaPico = datos.diasConMasNovedades[0];
+  const enlaceHojas = (extra: Record<string, string> = {}) =>
+    `/operaciones/bitacoras?${new URLSearchParams({ desde: datos.desde, hasta: datos.hasta, ...(puestoId ? { puesto: String(puestoId) } : {}), ...extra })}`;
+  const enHojas = t.bitacorasConHallazgos ? `en ${t.bitacorasConHallazgos} ${t.bitacorasConHallazgos === 1 ? 'hoja' : 'hojas'} · ` : '';
 
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
@@ -95,7 +106,7 @@ export default function BitacorasResumen({ filtros }: { filtros: FiltrosBitacora
       </p>
 
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(210px, 1fr))', gap: 14 }}>
-        <Kpi icono={<FileText size={26} />} valor={t.bitacoras} etiqueta="Bitácoras" nota={`${t.conformes} conformes · ${t.aRevisar} a revisar · ${t.conErrores} con errores`} />
+        <Kpi a={enlaceHojas()} icono={<FileText size={26} />} valor={t.bitacoras} etiqueta="Bitácoras" nota={`${t.conformes} conformes · ${t.aRevisar} a revisar · ${t.conErrores} con errores`} />
         <Kpi
           icono={<ShieldCheck size={26} />}
           valor={t.cumplimiento === null ? '—' : `${t.cumplimiento}%`}
@@ -103,7 +114,7 @@ export default function BitacorasResumen({ filtros }: { filtros: FiltrosBitacora
           nota={t.sinComparar ? `${t.sinComparar} sin poder compararse` : 'de las que se compararon'}
           color={t.cumplimiento === null ? undefined : t.cumplimiento >= 90 ? '#276749' : t.cumplimiento >= 70 ? '#c05621' : '#c53030'}
         />
-        <Kpi icono={<AlertTriangle size={26} />} valor={t.hallazgosAbiertos} etiqueta="Hallazgos abiertos" nota={t.hallazgosAltos ? `${t.hallazgosAltos} de gravedad alta` : 'ninguno de gravedad alta'} color={t.hallazgosAltos ? '#c53030' : undefined} />
+        <Kpi icono={<AlertTriangle size={26} />} valor={t.hallazgosAbiertos} etiqueta="Hallazgos abiertos" a={t.hallazgosAbiertos ? enlaceHojas({ hallazgos: 'abiertos' }) : undefined} nota={`${enHojas}${t.hallazgosAltos ? `${t.hallazgosAltos} de gravedad alta` : 'ninguno de gravedad alta'}`} color={t.hallazgosAltos ? '#c53030' : undefined} />
         <Kpi icono={<ClipboardCheck size={26} />} valor={t.novedades} etiqueta="Novedades registradas" nota={sinNovedad ? `y ${sinNovedad} ${sinNovedad === 1 ? 'anotación' : 'anotaciones'} «sin novedad»` : undefined} />
       </div>
 
@@ -121,7 +132,8 @@ export default function BitacorasResumen({ filtros }: { filtros: FiltrosBitacora
         </div>
       )}
 
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(300px, 1fr))', gap: 16 }}>
+      {/* Rejilla de 3 con relleno (2026-12-29, «sin huecos»): si la última fila queda con una sola tarjeta de más, la última se estira. */}
+      <div className="dash-grid dash-grid--3 dash-grid--relleno">
         <Tarjeta titulo="Novedades por tipo">
           <DonutChart
             centerLabel="novedades"
@@ -174,7 +186,8 @@ export default function BitacorasResumen({ filtros }: { filtros: FiltrosBitacora
         </Tarjeta>
 
         <Tarjeta titulo="Novedades por día de la semana">
-          <Barras vacio="No hay novedades en este período." filas={datos.porDiaSemana.map((d) => ({ clave: d.dia, etiqueta: d.dia, cantidad: d.cantidad }))} />
+          {/* Sin novedades, siete barras en cero solo estiran la fila: se dice en una línea, como en las tarjetas vecinas. */}
+          <Barras vacio="No hay novedades en este período." filas={datos.porDiaSemana.some((d) => d.cantidad > 0) ? datos.porDiaSemana.map((d) => ({ clave: d.dia, etiqueta: d.dia, cantidad: d.cantidad })) : []} />
         </Tarjeta>
 
         <Tarjeta titulo="Puestos con más novedades">

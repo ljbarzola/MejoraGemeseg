@@ -69,3 +69,51 @@ describe('ProjectsService.findAll', () => {
     expect(where.status).toBe('ACTIVO');
   });
 });
+
+// Cifras de la cabecera de «Proyectos» (2026-12-29): deben usar EXACTAMENTE la misma visibilidad que la lista,
+// para que un no-ADMIN nunca vea cifras de proyectos ajenos y cada número coincida con lo que filtra la lista.
+describe('ProjectsService.getStats', () => {
+  let service: ProjectsService;
+  let prisma: {
+    project: { findMany: jest.Mock; count: jest.Mock; groupBy: jest.Mock };
+    task: { groupBy: jest.Mock };
+  };
+
+  beforeEach(() => {
+    prisma = {
+      project: {
+        findMany: jest.fn().mockResolvedValue([]),
+        count: jest.fn().mockResolvedValue(3),
+        groupBy: jest.fn().mockResolvedValue([{ status: 'ACTIVE', _count: { id: 3 } }]),
+      },
+      task: {
+        groupBy: jest.fn().mockResolvedValue([
+          { status: 'DONE', _count: { id: 1 } },
+          { status: 'TODO', _count: { id: 3 } },
+        ]),
+      },
+    };
+    service = new ProjectsService(prisma as unknown as PrismaService);
+  });
+
+  it.each([UserRole.EMPLOYEE, UserRole.MANAGER])('%s: cifras solo de sus proyectos (propios o donde es miembro) y de su empresa', async (rol) => {
+    await service.getStats(42, rol, 1);
+    const esperado = { OR: [{ createdById: 42 }, { members: { some: { userId: 42 } } }], createdBy: { companyId: 1 } };
+    expect(prisma.project.count.mock.calls[0][0].where).toEqual(esperado);
+    expect(prisma.project.groupBy.mock.calls[0][0].where).toEqual(esperado);
+    expect(prisma.task.groupBy.mock.calls[0][0].where).toEqual({ project: { is: esperado } });
+  });
+
+  it('la regla de las cifras es la misma que la de la lista', async () => {
+    await service.getStats(42, UserRole.EMPLOYEE, 1);
+    await service.findAll(42, UserRole.EMPLOYEE, 1, {});
+    expect(prisma.project.count.mock.calls[0][0].where).toEqual(prisma.project.findMany.mock.calls[0][0].where);
+  });
+
+  it('ADMIN: toda su empresa, sin filtro de membresía', async () => {
+    const r = await service.getStats(1, UserRole.ADMIN, 5);
+    expect(prisma.project.count.mock.calls[0][0].where).toEqual({ createdBy: { companyId: 5 } });
+    expect(r.totalProjects).toBe(3);
+    expect(r.tasks).toEqual(expect.objectContaining({ total: 4, completed: 1, completionRate: 25 }));
+  });
+});

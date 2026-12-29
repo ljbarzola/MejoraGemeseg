@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useRef, useState } from 'react';
 import { usePerm } from '../../../contexts/PermissionsContext';
 import { useToast } from '../../../contexts/ToastContext';
 import { getPadron, type PersonaPadron } from '../../../services/padron.service';
@@ -18,8 +18,8 @@ import { dia } from './util';
  * filtros y orden dentro de la cabecera de cada columna (un solo botón).
  */
 export default function TablaMovimientos({
-  tipo, filas, titulo, hint, vacio, plegable, onCambio,
-}: { tipo: 'ingresos' | 'salidas'; filas: FilaMovimiento[]; titulo: string; hint: string; vacio: string; plegable?: boolean; onCambio?: () => void }) {
+  tipo, filas, titulo, hint, vacio, plegable, onCambio, abrir = 0, irAqui,
+}: { tipo: 'ingresos' | 'salidas'; filas: FilaMovimiento[]; titulo: string; hint: string; vacio: string; plegable?: boolean; onCambio?: () => void; /** Cada vez que sube, la tabla plegada se abre. */ abrir?: number; /** La pantalla baja hasta esta. */ irAqui?: boolean }) {
   // Clic en el nombre (2026-12-10): abre la misma ficha única de Guardias (PersonaFichaModal)
   // para corregir a la persona sin salir del Dashboard. Solo quien puede editar RRHH.
   const { canWrite } = usePerm();
@@ -44,6 +44,12 @@ export default function TablaMovimientos({
   // Plegable (2026-12-10): en el Resumen del mes la tabla arranca cerrada para no recargar; se abre con un clic.
   const [abierta, setAbierta] = useState(!plegable);
   const esSalida = tipo === 'salidas';
+  const seccion = useRef<HTMLElement>(null);
+  useEffect(() => {
+    if (!abrir) return;
+    setAbierta(true);
+    if (irAqui) window.setTimeout(() => seccion.current?.scrollIntoView({ behavior: 'smooth', block: 'start' }), 50);
+  }, [abrir, irAqui]);
   const cf = useColumnFilters<FilaMovimiento>(filas, [
     { key: 'nombre', etiqueta: 'Nombre', tipo: 'texto', getValue: (f) => f.nombre },
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (f) => f.cedula },
@@ -171,7 +177,7 @@ export default function TablaMovimientos({
 
   if (plegable) {
     return (
-      <section className="dash-card">
+      <section className="dash-card" ref={seccion}>
         <button type="button" className="rd-plegable-cab" aria-expanded={abierta} onClick={() => setAbierta((v) => !v)}>
           <div style={{ flex: 1, minWidth: 0 }}>
             <h3>{titulo}<span className="rd-cuenta">{filas.length}</span></h3>

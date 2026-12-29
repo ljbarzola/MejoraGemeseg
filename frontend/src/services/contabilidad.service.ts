@@ -298,6 +298,8 @@ export interface FacturacionDashboard {
   clientes: { id: number; nombre: string }[];
   facturadoMes: number;
   cobradoMes: number;
+  /** Parte de lo cobrado en el periodo que viene de viajes de custodia. */
+  cobradoCustodiasMes: number;
   notasCreditoMes?: number;
   porCobrar: number;
   vencido: number;

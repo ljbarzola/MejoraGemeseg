@@ -27,6 +27,7 @@ import {
   verificarContrasena,
   type ClientePortal,
 } from './custodias-portal.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 /** La marca de la empresa para pintar el portal (mismos campos que la pantalla de entrada de la app). */
 export interface EmpresaPortal {
@@ -364,7 +365,7 @@ export class CustodiasPortalAuthService {
           nombre: u.nombre,
           empresa: u.empresa,
           enlace: enlaceDefinirContrasena(
-            process.env.FRONTEND_URL || '',
+            urlFrontend(),
             token,
             u.slug,
           ),

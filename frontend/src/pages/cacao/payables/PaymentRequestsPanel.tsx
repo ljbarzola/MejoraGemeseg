@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
 import {
   getPaymentRequests, authorizePaymentRequest, rejectPaymentRequest, cancelPaymentRequest, payPaymentRequest,
@@ -41,7 +42,7 @@ export default function PaymentRequestsPanel({ recargar, version }: { recargar: 
   const [solicitudes, setSolicitudes] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [filtro, setFiltro] = useState<string>('ABIERTAS');
+  const [filtro, setFiltro] = useEstadoRecordado<string>('filtro', 'ABIERTAS');
   const [accion, setAccion] = useState<Accion | null>(null);
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
 

@@ -11,6 +11,7 @@ import {
   TIPO_DOCUMENTO_ETIQUETA,
   documentosClaveFaltantes,
   periodosComoPersonas,
+  MOTIVO_SIN_REGISTRAR,
   PeriodoLaboralFila,
   porcentajeRotacion,
   rangoDeMes,
@@ -308,7 +309,9 @@ export class PadronDashboardService {
         porCompletar: {
           sinFechaIngreso: personas.filter((p) => p.activo && !p.fechaIngreso).length,
           bajasSinFechaSalida: personas.filter((p) => !p.activo && !p.fechaSalida).length,
-          salidasSinMotivo: filasPeriodo.filter((p) => p.fechaSalida && !p.motivoSalidaId).length, // por salida (periodo), igual que «Sin motivo registrado» de Altas y salidas
+          // Por salida (periodo), igual que «Sin motivo registrado» de Altas y salidas: cuenta el vacío y ese motivo de relleno.
+          salidasSinMotivo: filasPeriodo.filter((p) => p.fechaSalida
+            && (!p.motivoSalidaId || (motivoPorId.get(p.motivoSalidaId)?.nombre ?? MOTIVO_SIN_REGISTRAR) === MOTIVO_SIN_REGISTRAR)).length,
           sinCargo: personas.filter((p) => p.activo && !p.cargo).length,
         },
       };

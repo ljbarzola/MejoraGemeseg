@@ -9,7 +9,7 @@ Usuarios, perfil, preferencias personales, autenticación, seguridad de sesión 
 - `GET /users/me`: perfil con herramientas asignadas, `phone`, `hasPassword`, `debeCambiarContrasena`. El hash nunca sale.
 - `PATCH /users/me`: la persona cambia SU teléfono (punto 8).
 - `GET|PUT /users/me/preferences/:key`: preferencia personal (punto 3).
-- `GET /users/stats`, `GET|POST /users/locations`, `GET|PATCH|DELETE /users/:id`: solo ADMIN (el Gerente ve la lista de administración, solo lectura). `DELETE` = soft delete. `PATCH` incluye `locationId`.
+- `GET /users/stats`, `GET|POST /users/locations`, `GET|PATCH|DELETE /users/:id`: solo ADMIN (el Gerente ve la lista de administración, solo lectura). `DELETE` = eliminar DEFINITIVO (2026-12-29; desactivar es `PATCH isActive`): sin historial borra la fila; con historial marca `eliminadoEn` (columna creada al arrancar, `src/prisma/user-eliminado.schema.ts`), quita acceso, renombra el correo a `eliminado-<id>-…` y lo oculta de Usuarios, cifras y Permisos. Historial = FKs hacia "User" + columnas enteras con nombre de persona (`users/user-eliminar.util.ts`). No a uno mismo ni al último ADMIN activo. `PATCH` incluye `locationId`.
 
 **Auth (`/auth`)**
 - `POST /auth/login`: devuelve JWT (7 días). `GET /auth/profile`.
@@ -29,7 +29,7 @@ El guard (`section-permission.guard.ts`) y `usePermissions.ts` tratan «sin fila
 - Backfill: `npm run backfill:permissions` (en `backend/`, `prisma/backfill-user-permissions.js`) aplica lo mismo a usuarios de empresa con cero filas. Dry-run por defecto, `--apply` ejecuta. Es JS plano con su propia copia de `ALL_SECTION_KEYS`/`SECCIONES_SIEMPRE_VISIBLES`: si cambia `permissions.service.ts`, actualizarlo también.
 
 ## 2. Ubicación por usuario + catálogo `CompanyLocation`
-- Columna «Ubicación» en Administración → Gestionar usuarios (`AdminDashboardPage.tsx`), ordenable y filtrable, con el patrón de tabla de `ContratosList.tsx`.
+- Columna «Ubicación» en Administración → Usuarios (`AdminDashboardPage.tsx`, sin pestañas desde 2026-12-29), ordenable y filtrable, con el patrón de tabla de `ContratosList.tsx`.
 - `CompanyLocation`: catálogo por empresa (`@@unique([companyId, nombre])`). `User.locationId` nullable con `onDelete: SetNull`.
 - Alta desde el modal «Editar usuario» («+ Agregar nueva ubicación…» → `POST /users/locations`, queda seleccionada).
 - Duplicados (sin distinguir mayúsculas): 409 con mensaje entendible.

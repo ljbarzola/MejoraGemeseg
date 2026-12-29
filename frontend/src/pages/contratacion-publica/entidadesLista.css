@@ -14,3 +14,9 @@
 .ent-aviso-drive { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
 /* Con la fecha de sincronización debajo del botón, la cabecera deja un poco más de aire para que no toque el aviso de abajo. */
 .page-title-row:has(.ent-sync small) { margin-bottom: 20px; }
+.ent-total { margin: 0 0 10px; font-size: 0.85rem; color: #4a5568; }
+/* Con «$ del mes» y «Puestos», sector y provincia pueden bajar de línea para no deslizar de lado. */
+.tabla-entidades--cifras .ent-celda-nowrap { white-space: normal; }
+/* Menos aire en las celdas para que los títulos y el RUC se lean completos. */
+.resizable-table.tabla-entidades--cifras th, .resizable-table.tabla-entidades--cifras td { padding-left: 8px; padding-right: 8px; }
+.resizable-table.tabla-entidades--cifras thead th { white-space: normal; letter-spacing: 0; overflow: visible; text-overflow: clip; }

@@ -1,6 +1,8 @@
+import { useNavigate } from 'react-router-dom';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import SelectPropio from './SelectPropio';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import ErrorBanner from '../common/ErrorBanner';
 import FiltroFecha from '../common/FiltroFecha';
 import FilterField from '../common/FilterField';
@@ -42,12 +44,13 @@ const celdas = (a: { gastos: number; subtotal: number; iva: number; total: numbe
  * «resultado de gestión» de un mes: lo facturado sin IVA menos los gastos sin IVA. No es el estado de resultados contable.
  */
 export default function ReporteGastosTab({ recarga }: { recarga: number }) {
+  const navigate = useNavigate();
   // El filtro «Empresas» viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
   const { clave: claveEmpresas } = useEmpresasContab();
   const meses = useMemo(ultimosMeses, []);
-  const [mes, setMes] = useState(mesActual());
+  const [mes, setMes] = useEstadoRecordado('mes', mesActual());
   const [resultado, setResultado] = useState<ResultadoGestion | null>(null);
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', { atajo: '90', ...rangoDeAtajo('90') });
   const [datos, setDatos] = useState<ReporteGastos | null>(null);
   const [error, setError] = useState('');
   const valido = !!periodo.desde && !!periodo.hasta && periodo.desde <= periodo.hasta;
@@ -61,6 +64,27 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
       .catch((e) => setError(mensajeDe(e, 'No se pudo cargar el reporte. Inténtalo de nuevo.')));
   }, [periodo.desde, periodo.hasta, valido, recarga, claveEmpresas]);
 
+
+  // «Qué gasto creció»: el mes elegido contra el anterior, rubro por rubro. Si el mes aún no termina se avisa.
+  const [compara, setCompara] = useState<{ actual: ReporteGastos; antes: ReporteGastos } | null>(null);
+  const mesAnterior = useMemo(() => { const [a, m] = mes.split('-').map(Number); return new Date(Date.UTC(a, m - 2, 1)).toISOString().slice(0, 7); }, [mes]);
+  const diasDe = (m: string) => { const [a, n] = m.split('-').map(Number); return { desde: `${m}-01`, hasta: `${m}-${String(new Date(a, n, 0).getDate()).padStart(2, '0')}` }; };
+  useEffect(() => {
+    Promise.all([getReporteGastos(diasDe(mes)), getReporteGastos(diasDe(mesAnterior))])
+      .then(([actual, antes]) => setCompara({ actual, antes }))
+      .catch((e) => { setCompara(null); setError(mensajeDe(e, 'No se pudo comparar con el mes anterior.')); });
+  }, [mes, mesAnterior, recarga, claveEmpresas]);
+  const cambios = useMemo(() => {
+    if (!compara) return [];
+    const m = new Map<string, { categoria: string; etiqueta: string; antes: number; actual: number }>();
+    for (const c of compara.antes.categorias) m.set(c.categoria, { categoria: c.categoria, etiqueta: c.etiqueta, antes: c.total, actual: 0 });
+    for (const c of compara.actual.categorias) m.set(c.categoria, { categoria: c.categoria, etiqueta: c.etiqueta, antes: m.get(c.categoria)?.antes ?? 0, actual: c.total });
+    return [...m.values()].sort((a, b) => (b.actual - b.antes) - (a.actual - a.antes));
+  }, [compara]);
+  const verGastos = (categoria: string, m: string) => navigate(`/contabilidad/gastos?${new URLSearchParams({ ...diasDe(m), categoria })}`);
+  const enlace = (texto: string, al: () => void) => (
+    <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit' }} onClick={al}>{texto}</button>
+  );
 
   const r = resultado;
   return (
@@ -88,13 +112,38 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
               detalle={r.resultado >= 0 ? 'Facturado menos gastos: a favor' : 'Facturado menos gastos: los gastos fueron mayores'} />
           </KpiFila>
           <p className="gasto-ayuda" style={{ margin: 0 }}>
-            Es una cuenta rápida para gerencia (facturado menos gastos, sin IVA); no es lo mismo que «Cobrado menos pagado al personal» del Dashboard, que compara lo cobrado con lo pagado a los custodios. Tampoco es el estado de resultados contable: no incluye lo pagado al personal de custodias, la nómina ni las depreciaciones, y compara sin IVA porque el IVA no es ingreso ni gasto de la empresa.
+            Es una cuenta rápida para gerencia (facturado menos gastos, sin IVA); no es lo mismo que «Custodias: cobrado menos pagado al personal» del Dashboard, que compara lo cobrado por viajes de custodia con lo pagado a los custodios. Tampoco es el estado de resultados contable: no incluye lo pagado al personal de custodias, la nómina ni las depreciaciones, y compara sin IVA porque el IVA no es ingreso ni gasto de la empresa.
           </p>
         </>
       )}
 
+      {compara && (
+        <>
+          <h4 style={{ margin: '4px 0 0' }}>Qué rubro subió o bajó: {etiquetaMes(mes)} contra {etiquetaMes(mesAnterior)}</h4>
+          <p className="gasto-ayuda" style={{ margin: 0 }}>
+            Con IVA, de lo que más subió a lo que más bajó. Toca un monto para ver esos comprobantes.
+            {mes === mesActual() ? ' El mes elegido todavía no termina.' : ''}
+          </p>
+          <Tabla vacio={cambios.length === 0} cabeza={<tr><th>Rubro</th><th style={num}>{etiquetaMes(mesAnterior)}</th><th style={num}>{etiquetaMes(mes)}</th><th style={num}>Diferencia</th></tr>}>
+            {cambios.map((c) => {
+              const dif = c.actual - c.antes;
+              return (
+                <tr key={c.categoria}>
+                  <td>{c.etiqueta}</td>
+                  <td style={num}>{c.antes ? enlace(dinero(c.antes), () => verGastos(c.categoria, mesAnterior)) : '—'}</td>
+                  <td style={num}>{c.actual ? enlace(dinero(c.actual), () => verGastos(c.categoria, mes)) : '—'}</td>
+                  <td style={{ ...num, fontWeight: 700, color: dif > 0 ? '#c53030' : dif < 0 ? '#2f855a' : undefined }}>
+                    {dif > 0 ? '+' : ''}{dinero(dif)}{c.antes > 0 ? ` (${dif > 0 ? '+' : ''}${Math.round((dif / c.antes) * 100)} %)` : ' (nuevo)'}
+                  </td>
+                </tr>
+              );
+            })}
+          </Tabla>
+        </>
+      )}
+
       <div className="dash-barra" style={{ justifyContent: 'space-between', marginTop: 8 }}>
-        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
+        <FiltroFecha propio label="Periodo" valor={periodo} onChange={setPeriodo} sinVacio etiquetaPersonalizado="Personalizado" atajos={['quincena', 'mes', 'mes_pasado', '90', 'anio']} title="Fecha de emisión de los comprobantes" />
         <ExportTableButton
           etiqueta="Descargar"
           titulo="Reporte de gastos"

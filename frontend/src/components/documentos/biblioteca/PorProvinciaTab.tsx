@@ -1,29 +1,33 @@
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
-import { Plus, SlidersHorizontal } from 'lucide-react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
+import { Plus } from 'lucide-react';
+import AyudaTermino from '../../common/AyudaTermino';
+import RowActionsMenu from '../../common/RowActionsMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../common/ColumnFilter';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import ErrorBanner from '../../common/ErrorBanner';
 import FiltroTipoEntidad from '../../common/FiltroTipoEntidad';
 import { useTipoEntidad } from '../../../hooks/useTipoEntidad';
-import FormModal from '../../common/FormModal';
 import AvisoExito from '../../../pages/operaciones/inventario/AvisoExito';
 import { useColumnFilters } from '../../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../../hooks/useResizableColumns';
-import { getPorProvincia, getResponsablesDocumento, getTiposDocumento, guardarUmbralPuestos } from '../../../services/documentos.service';
-import type { FilaProvincia, ResponsableDocumento, ResumenDocumentoProvincia, TipoDocumento } from '../../../types/documentos';
+import { getPorProvincia, getResponsablesDocumento, getTiposDocumento } from '../../../services/documentos.service';
+import type { FilaProvincia, ResponsableDocumento, ResumenDocumentoProvincia, TipoDeProvincia, TipoDocumento } from '../../../types/documentos';
 import { ESTADO_LABEL } from '../../../types/documentos';
 import { PROVINCIAS } from '../../../utils/entidadClasificacion';
 import DocumentoFormModal from './DocumentoFormModal';
-import { COLOR_ESTADO, COLOR_NIVEL, ORDEN_NIVEL, formatoFecha, mensajeError } from './documentosUi';
+import TiposModal from './TiposModal';
+import { COLOR_ESTADO, COLOR_NIVEL, ORDEN_NIVEL, formatoFecha, mensajeError, textoPorPuestos } from './documentosUi';
 import { filtroDeValores } from '../../../utils/columnFilters';
 import type { NivelProvincia } from '../../../types/documentos';
 import './documentos.css';
 
 const sinTildes = (t: string) => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
-/** Estado del permiso de la provincia: «Vigente · 2 sep 2027» o «No cargado». */
-function CeldaPermiso({ p }: { p: ResumenDocumentoProvincia | null }) {
-  if (!p) return <span style={{ color: '#a0aec0', whiteSpace: 'nowrap' }}>No cargado</span>;
+/** Estado del permiso de la provincia: «Vigente · 2 sep 2027», «No cargado» o, si todavía no le toca, desde cuántos puestos. */
+function CeldaPermiso({ p, desde, cubiertoPor }: { p: ResumenDocumentoProvincia | undefined; desde: number | null; cubiertoPor?: string }) {
+  if (!p && cubiertoPor) return <span style={{ color: '#4a5568', fontSize: '0.82rem' }}>Cubierto por {cubiertoPor}</span>;
+  if (!p) return <span style={{ color: '#a0aec0', whiteSpace: 'nowrap' }}>{desde ? `Desde ${desde} puestos` : 'No cargado'}</span>;
   const c = COLOR_ESTADO[p.estado];
   return (
     <span style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
@@ -34,9 +38,9 @@ function CeldaPermiso({ p }: { p: ResumenDocumentoProvincia | null }) {
 }
 
 /**
- * «Por provincia»: una fila por provincia con puestos activos (públicos y privados) comparada con sus permisos de agencia y
- * sucursal. Rojo si hay puestos y falta un permiso vigente; amarillo si llega al límite de puestos y falta la sucursal.
- * El límite se puede cambiar (no es una regla de la ley).
+ * «Por provincia»: una fila por provincia con puestos activos (públicos y privados) y una columna por cada tipo de documento
+ * que aplica a Provincia, creado por quien sea. Rojo: falta uno que se exige siempre; ámbar: solo faltan de los que se exigen
+ * desde cierto número de puestos (se edita en cada tipo, en «Tipos»).
  */
 export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAccionAtendida, vistaControl }: {
   puedeEscribir: boolean;
@@ -47,26 +51,22 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
   accion?: 'nuevo' | 'tipos' | null;
   onAccionAtendida?: () => void;
 }) {
-  const tablaRef = useResizableColumns('documentos-por-provincia');
+  const [columnasTipo, setColumnasTipo] = useState<TipoDeProvincia[]>([]);
   const [filas, setFilas] = useState<FilaProvincia[]>([]);
-  const [umbral, setUmbral] = useState(10);
-  const [umbralTexto, setUmbralTexto] = useState('10');
+  const tablaRef = useResizableColumns('documentos-por-provincia', ['provincia', 'puestos', ...columnasTipo.map((t) => `t${t.id}`), 'nivel', 'acciones']);
   const [tipos, setTipos] = useState<TipoDocumento[]>([]);
   const [responsables, setResponsables] = useState<ResponsableDocumento[]>([]);
   const [loading, setLoading] = useState(true);
-  const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
   const [form, setForm] = useState<{ tipoId?: number; provincia?: string } | null>(null);
-  const [cambiandoLimite, setCambiandoLimite] = useState(false);
-  const [errorLimite, setErrorLimite] = useState('');
+  const [verTipos, setVerTipos] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
       const r = await getPorProvincia();
       setFilas(r.filas);
-      setUmbral(r.umbral);
-      setUmbralTexto(String(r.umbral));
+      setColumnasTipo(r.tipos);
       setError('');
     } catch (err) {
       console.error(err);
@@ -77,15 +77,20 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
   }, []);
 
   useEffect(() => { void cargar(); }, [cargar]);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   useEffect(() => {
-    if (accion !== 'nuevo') return;
-    if (puedeEscribir) setForm({ tipoId: tipos.find((t) => t.codigo === 'AGENCIA')?.id });
+    if (!accion) return;
+    if (accion === 'nuevo' && puedeEscribir) setForm({ tipoId: columnasTipo[0]?.id });
+    // «Tipos» de la cabecera: sin atenderlo aquí no pasaba nada y la ventana salía después, al volver a «Lista» (2026-12-29).
+    if (accion === 'tipos') setVerTipos(true);
     onAccionAtendida?.();
-  }, [accion, puedeEscribir, tipos, onAccionAtendida]);
+  }, [accion, puedeEscribir, columnasTipo, onAccionAtendida]);
+  const cargarTipos = useCallback(() => {
+    getTiposDocumento().then(setTipos).catch((err) => { console.error(err); setError(mensajeError(err, 'No se pudieron cargar los tipos de documento.')); });
+  }, []);
+  useEffect(() => { cargarTipos(); }, [cargarTipos]);
   useEffect(() => {
     if (!puedeEscribir) return;
-    getTiposDocumento().then(setTipos).catch((err) => console.error(err));
     getResponsablesDocumento().then(setResponsables).catch((err) => console.error(err));
   }, [puedeEscribir]);
 
@@ -94,35 +99,19 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
   const delTipo = !tipo ? filas : filas
     .map((f) => ({ ...f, puestos: tipo === 'PRIVADA' ? f.puestosPrivados ?? 0 : f.puestos - (f.puestosPrivados ?? 0) }))
     .filter((f) => f.puestos > 0);
+  const textoNivel: Record<NivelProvincia, string> = {
+    ROJO: COLOR_NIVEL.ROJO.texto, AMARILLO: textoPorPuestos(columnasTipo), VERDE: COLOR_NIVEL.VERDE.texto, GRIS: COLOR_NIVEL.GRIS.texto,
+  };
+  const conLimite = columnasTipo.filter((t) => t.desdePuestos !== null);
   const cf = useColumnFilters<FilaProvincia>(delTipo, [
     { key: 'provincia', etiqueta: 'Provincia', tipo: 'texto', getValue: (f) => f.provincia },
     { key: 'puestos', etiqueta: 'Puestos', tipo: 'numero', getValue: (f) => f.puestos },
-    { key: 'agencia', etiqueta: 'Permiso de agencia', tipo: 'valores', vacio: 'No cargado', getValues: (f) => (f.agencia ? { valor: f.agencia.estado, etiqueta: ESTADO_LABEL[f.agencia.estado] } : null) },
-    { key: 'sucursal', etiqueta: 'Permiso de sucursal', tipo: 'valores', vacio: 'No cargado', getValues: (f) => (f.sucursal ? { valor: f.sucursal.estado, etiqueta: ESTADO_LABEL[f.sucursal.estado] } : null) },
-    { key: 'nivel', etiqueta: 'Qué falta', tipo: 'valores', orden: ORDEN_NIVEL, getValues: (f) => ({ valor: f.nivel, etiqueta: COLOR_NIVEL[f.nivel].texto }) },
+    ...columnasTipo.map((t) => ({
+      key: `t${t.id}`, etiqueta: t.nombre, tipo: 'valores' as const, vacio: 'No cargado', etiquetasConocidas: ESTADO_LABEL,
+      getValues: (f: FilaProvincia) => (f.permisos[t.id] ? { valor: f.permisos[t.id].estado, etiqueta: ESTADO_LABEL[f.permisos[t.id].estado] } : null),
+    })),
+    { key: 'nivel', etiqueta: 'Qué falta', tipo: 'valores', orden: ORDEN_NIVEL, etiquetasConocidas: textoNivel, getValues: (f) => ({ valor: f.nivel, etiqueta: textoNivel[f.nivel] }) },
   ]);
-
-  const guardarUmbral = async () => {
-    const n = Number(umbralTexto);
-    if (umbralTexto.trim() === '' || !Number.isInteger(n) || n < 1 || n > 500) {
-      setErrorLimite('El límite debe ser un número entero entre 1 y 500.');
-      return;
-    }
-    setGuardando(true);
-    setErrorLimite('');
-    try {
-      await guardarUmbralPuestos(n);
-      setCambiandoLimite(false);
-      setAviso(`Listo: se revisa el permiso de sucursal desde ${n} puestos por provincia.`);
-      await cargar();
-      onCambio?.();
-    } catch (err) {
-      console.error(err);
-      setErrorLimite(mensajeError(err, 'No se pudo guardar el límite.'));
-    } finally {
-      setGuardando(false);
-    }
-  };
 
   const q = sinTildes(search);
   const visibles = cf.filas.filter((f) => !q || sinTildes(f.provincia).includes(q));
@@ -148,21 +137,20 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
     );
   };
 
-  const agregar = (f: FilaProvincia) => {
-    const codigo = f.nivel === 'AMARILLO' ? 'SUCURSAL' : 'AGENCIA';
-    const tipo = tipos.find((t) => t.codigo === codigo);
+  const agregar = (f: FilaProvincia, tipoId: number) => {
     const prov = PROVINCIAS.find((p) => sinTildes(p) === sinTildes(f.provincia));
-    setForm({ tipoId: tipo?.id, provincia: prov });
+    setForm({ tipoId, provincia: prov });
   };
+  const totalColumnas = columnasTipo.length + (puedeEscribir ? 4 : 3);
 
   return (
     <>
       {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
       <ErrorBanner mensaje={error} />
       <div className="dash-kpis doc-kpis" role="group" aria-label="Filtrar por lo que falta">
-        {kpiNivel(null, 'Provincias con puestos', filas.length, `${filas.reduce((n, f) => n + f.puestos, 0)} puestos activos`, '')}
+        {kpiNivel(null, 'Provincias con puestos', filas.length, `${filas.reduce((n, f) => n + f.puestos, 0)} puestos registrados`, '')}
         {kpiNivel('ROJO', 'Falta permiso', cuenta('ROJO'), cuenta('ROJO') ? 'Tienen puestos sin permiso vigente' : 'Ninguna sin permiso', 'rojo')}
-        {kpiNivel('AMARILLO', 'Revisar sucursal', cuenta('AMARILLO'), `Desde ${umbral} puestos se pide sucursal`, 'ambar')}
+        {conLimite.length > 0 && kpiNivel('AMARILLO', textoNivel.AMARILLO, cuenta('AMARILLO'), conLimite.length === 1 ? `Se exige desde ${conLimite[0].desdePuestos} puestos` : 'Permisos que se exigen por número de puestos', 'ambar')}
         {kpiNivel('VERDE', 'Al día', cuenta('VERDE'), 'Con sus permisos vigentes', '')}
       </div>
 
@@ -179,13 +167,6 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
           />
         </div>
         <div className="filter-bar-actions">
-          {puedeEscribir ? (
-            <button type="button" className="btn-secondary" onClick={() => { setUmbralTexto(String(umbral)); setErrorLimite(''); setCambiandoLimite(true); }} title="Desde cuántos puestos se pide también el permiso de sucursal">
-              <SlidersHorizontal size={15} /> Límite: {umbral} puestos
-            </button>
-          ) : (
-            <span className="doc-prov-limite">Límite: {umbral} puestos</span>
-          )}
           <ClearFiltersButton onClear={limpiarProv} disabled={!hayFiltrosProv} />
         </div>
       </div>
@@ -199,38 +180,44 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
           <div className="empty-state">Todavía no hay puestos activos con una provincia indicada.</div>
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table doc-tabla" ref={tablaRef} style={{ minWidth: 860 }}>
+            <table key={columnasTipo.map((t) => t.id).join('-')} className="tasks-table resizable-table doc-tabla" ref={tablaRef} style={{ minWidth: 650 + columnasTipo.length * 165 }}>
               <thead>
                 <tr>
-                  <th style={{ width: '150px' }}>Provincia <ColumnFilter cf={cf} col="provincia" orden={cf.ordenDe('provincia')} /></th>
-                  <th style={{ width: '120px' }}>Puestos <ColumnFilter cf={cf} col="puestos" orden={cf.ordenDe('puestos')} /></th>
-                  <th style={{ width: '210px' }}>Permiso de agencia <ColumnFilter cf={cf} col="agencia" orden={cf.ordenDe('agencia')} /></th>
-                  <th style={{ width: '220px' }}>Permiso de sucursal <ColumnFilter cf={cf} col="sucursal" orden={cf.ordenDe('sucursal')} /></th>
-                  <th style={{ width: '200px' }}>Qué falta <ColumnFilter cf={cf} col="nivel" orden={cf.ordenDe('nivel')} /></th>
+                  <th style={{ width: '130px' }}>Provincia <ColumnFilter cf={cf} col="provincia" orden={cf.ordenDe('provincia')} /></th>
+                  <th style={{ width: '170px', whiteSpace: 'normal' }}>Puestos registrados<AyudaTermino termino="Puestos registrados" texto="Puestos de todos los contratos sin finalizar, incluidas las órdenes sin fechas o por empezar. El Dashboard cuenta solo los de contratos vigentes hoy, por eso allí sale un número menor." /> <ColumnFilter cf={cf} col="puestos" orden={cf.ordenDe('puestos')} /></th>
+                  {columnasTipo.map((t) => (
+                    <th key={t.id} style={{ width: '165px', whiteSpace: 'normal' }} title={t.nombre}>{t.nombre} <ColumnFilter cf={cf} col={`t${t.id}`} orden={cf.ordenDe(`t${t.id}`)} /></th>
+                  ))}
+                  <th style={{ width: '180px' }}>Qué falta <ColumnFilter cf={cf} col="nivel" orden={cf.ordenDe('nivel')} /></th>
                   {puedeEscribir && <th className="col-acciones doc-col-acciones"><span className="visually-hidden">Acciones</span></th>}
                 </tr>
               </thead>
               <tbody>
-                {visibles.length === 0 && <FilaSinResultados columnas={puedeEscribir ? 6 : 5} mensaje="Nada coincide con los filtros." onLimpiar={hayFiltrosProv ? limpiarProv : undefined} />}
+                {visibles.length === 0 && <FilaSinResultados columnas={totalColumnas} mensaje="Nada coincide con los filtros." onLimpiar={hayFiltrosProv ? limpiarProv : undefined} />}
                 {visibles.map((f) => {
                   const n = COLOR_NIVEL[f.nivel];
+                  const porCargar = columnasTipo.filter((t) => f.faltan.includes(t.id));
                   return (
                     <tr key={f.provincia}>
                       <td style={{ fontWeight: 600 }}>{f.provincia}</td>
                       <td>{f.puestos}</td>
-                      <td><CeldaPermiso p={f.agencia} /></td>
-                      <td><CeldaPermiso p={f.sucursal} /></td>
+                      {columnasTipo.map((t) => {
+                        const cubre = columnasTipo.find((c) => c.cubreATipoId === t.id && ['VIGENTE', 'POR_RENOVAR', 'SIN_VENCIMIENTO'].includes(f.permisos[c.id]?.estado ?? ''));
+                        return <td key={t.id} style={{ whiteSpace: 'normal' }}><CeldaPermiso p={f.permisos[t.id]} desde={t.desdePuestos !== null && f.puestos < t.desdePuestos ? t.desdePuestos : null} cubiertoPor={cubre?.nombre} /></td>;
+                      })}
                       <td>
-                        <span className="status-badge" style={{ background: n.bg, color: n.fg }} title={f.nivel !== 'VERDE' ? f.mensaje : undefined}>{n.texto}</span>
+                        <span className="status-badge" style={{ background: n.bg, color: n.fg }} title={f.nivel !== 'VERDE' ? f.mensaje : undefined}>{textoNivel[f.nivel]}</span>
                       </td>
                       {puedeEscribir && (
                         <td className="col-acciones doc-col-acciones">
-                          {(f.nivel === 'ROJO' || f.nivel === 'AMARILLO') && (
+                          {porCargar.length > 0 && (
                             <div className="doc-acciones">
-                              <button type="button" className="btn-secondary btn-compacto doc-accion" onClick={() => agregar(f)} title={f.nivel === 'AMARILLO' ? 'Cargar el permiso de sucursal' : 'Cargar el permiso de agencia'}>
-                                <Plus size={14} /> {f.nivel === 'AMARILLO' ? 'Sucursal' : 'Agencia'}
+                              <button type="button" className="btn-secondary btn-compacto doc-accion" onClick={() => agregar(f, porCargar[0].id)} title={`Cargar: ${porCargar[0].nombre}`}>
+                                <Plus size={14} /> Cargar
                               </button>
-                              <span className="doc-accion-hueco" aria-hidden="true" />
+                              {porCargar.length > 1
+                                ? <RowActionsMenu actions={porCargar.slice(1).map((t) => ({ clave: String(t.id), label: `Cargar: ${t.nombre}`, icon: <Plus size={14} />, onClick: () => agregar(f, t.id) }))} />
+                                : <span className="doc-accion-hueco" aria-hidden="true" />}
                             </div>
                           )}
                         </td>
@@ -244,30 +231,13 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
         )}
       </div>
 
-      {cambiandoLimite && (
-        <FormModal
-          title="Límite de puestos"
-          descripcion="Desde cuántos puestos activos en una provincia se pide también el permiso de sucursal. Es un límite interno, se puede cambiar."
-          tamano="sm"
-          onClose={() => setCambiandoLimite(false)}
-          onSubmit={() => void guardarUmbral()}
-          submitLabel="Guardar"
-          saving={guardando}
-          error={errorLimite}
-        >
-          <div className="form-group">
-            <label htmlFor="doc-umbral">Puestos por provincia</label>
-            <input
-              id="doc-umbral"
-              type="number"
-              min={1}
-              max={500}
-              value={umbralTexto}
-              onChange={(e) => setUmbralTexto(e.target.value)}
-              style={{ minWidth: 120 }}
-            />
-          </div>
-        </FormModal>
+      {verTipos && (
+        <TiposModal
+          tipos={tipos}
+          puedeEscribir={puedeEscribir}
+          onClose={() => setVerTipos(false)}
+          onCambio={(t) => { if (t) setAviso(t); cargarTipos(); void cargar(); onCambio?.(); }}
+        />
       )}
 
       {form && (

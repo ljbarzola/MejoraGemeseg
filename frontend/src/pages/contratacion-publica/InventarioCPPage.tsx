@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
@@ -28,7 +28,7 @@ export default function InventarioCPPage() {
   // El resumen de armas es el mismo del Dashboard, aquí sin filtros de mes ni región; los enlaces llevan al contrato.
   const [tipo, setTipo] = useTipoEntidad();
   const nav: NavCP = { mes: '', tipo, region: '', horas: '', arma: '', tab: sinAccion, contratos: sinAccion, entidades: sinAccion, ruta: (r) => navigate(r) };
-  const [pestana, setPestana] = useState<Pestana>('resumen');
+  const [pestana, setPestana] = useEstadoRecordado<Pestana>('pestana', 'resumen');
 
   return (
     <div className="page-container" data-op-pagina="">

@@ -35,6 +35,7 @@ import {
   SaveCarpetaEntregasDto,
   UpdateEntregaDto,
   VincularSolicitudDto,
+  AtrasadosQueryDto,
 } from './dto/entregas.dto';
 
 const SECCION = 'CONTRATACION_PUBLICA';
@@ -132,6 +133,13 @@ export class EntregasController {
   @Section(SECCION, 'write')
   async pedidos(@Req() req: AuthedRequest) {
     return this.service.listarPedidos(await this.actor(req));
+  }
+
+  // Lo que no se entregó a tiempo, con la misma regla y los mismos filtros del Dashboard (periodo y tipo de entidad).
+  @Get('pedidos/atrasados')
+  @Section(SECCION, 'write')
+  async atrasados(@Query() q: AtrasadosQueryDto, @Req() req: AuthedRequest) {
+    return this.service.listarAtrasados(await this.actor(req), q);
   }
 
   @Get('por-revisar')

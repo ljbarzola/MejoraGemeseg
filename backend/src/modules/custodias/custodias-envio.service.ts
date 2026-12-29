@@ -28,6 +28,7 @@ import {
   type DestinatarioSugerido,
   type TipoDocumento,
 } from './custodias-documentos.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 const MAX_DESTINATARIOS = 20;
 const ENLACE_VIAJES = '/custodias/viajes';
@@ -297,7 +298,7 @@ export class CustodiasEnvioService {
       const cfg = await this.config.leerConfig(companyId);
       const enlace = await this.enlaces.crear(custodiaId, cfg.diasEnlaceFotos);
       if (enlace) {
-        const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+        const base = urlFrontend();
         return `${texto}\n\nFotos del recorrido (disponible hasta ${fechaEcuador(enlace.expiraEn)}):\n${base}/guia-fotos/${enlace.token}`;
       }
     } catch (err) {

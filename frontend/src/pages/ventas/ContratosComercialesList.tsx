@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, Eye, Pencil, RefreshCw, Trash2, Ban, PackageCheck } from 'lucide-react';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -79,7 +80,7 @@ export default function ContratosComercialesList() {
   const [clientes, setClientes] = useState<SalesClient[]>([]);
   const [servicios, setServicios] = useState<SalesServicio[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [modal, setModal] = useState<ModalState>(null);
   const [aCancelar, setACancelar] = useState<ContratoComercial | null>(null);
   const [aEliminar, setAEliminar] = useState<ContratoComercial | null>(null);
@@ -113,7 +114,7 @@ export default function ContratosComercialesList() {
     // «Vigente en»: el contrato cuenta si estuvo en pie en algún momento del periodo (así coincide con las cifras del Dashboard).
     { key: 'vigencia', etiqueta: 'Vigente en', tipo: 'fecha', soloDia: true, getValue: (c) => c.startDate, getFin: (c) => c.endDate },
     { key: 'valor', etiqueta: 'Valor', tipo: 'numero', formato: (n) => `$${n.toLocaleString('en-US', { maximumFractionDigits: 2 })}`, getValue: (c) => (c.kind === 'PRODUCTO' ? c.totalValue : c.monthlyValue) },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_CONTRATO_LABEL), getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_CONTRATO_LABEL[c.estado] }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_CONTRATO_LABEL), etiquetasConocidas: ESTADO_CONTRATO_LABEL, getValues: (c) => ({ valor: c.estado, etiqueta: ESTADO_CONTRATO_LABEL[c.estado] }) },
     { key: 'documentos', etiqueta: 'Documentos', tipo: 'numero', getValue: (c) => c.documentos },
     { key: 'gracia', etiqueta: 'Días de gracia', tipo: 'numero', getValue: (c) => c.graceDays },
     { key: 'motivoCierre', etiqueta: 'Motivo de cierre', tipo: 'valores', vacio: 'Sin motivo', getValues: (c) => c.motivoCierre },

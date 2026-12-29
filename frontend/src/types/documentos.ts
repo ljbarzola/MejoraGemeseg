@@ -34,6 +34,10 @@ export interface TipoDocumento {
   exigeArchivo: boolean;
   enlaceVerificar: string | null;
   esencial: boolean;
+  /** Tipos de provincia: se exige desde esta cantidad de puestos (null = siempre). */
+  desdePuestos: number | null;
+  /** Tipos de provincia: estando vigente, también cubre a este otro tipo. */
+  cubreATipoId: number | null;
   descripcion: string | null;
   activo: boolean;
   enUso: number;
@@ -49,6 +53,9 @@ export interface DatosTipo {
   exigeArchivo: boolean;
   enlaceVerificar?: string | null;
   descripcion?: string | null;
+  esencial?: boolean;
+  desdePuestos?: number | null;
+  cubreATipoId?: number | null;
 }
 
 export interface Documento {
@@ -178,8 +185,17 @@ export interface FilaProvincia {
   puestosPrivados?: number;
   nivel: NivelProvincia;
   mensaje: string;
-  agencia: ResumenDocumentoProvincia | null;
-  sucursal: ResumenDocumentoProvincia | null;
+  /** El documento de cada tipo de provincia, por id de tipo; sin entrada = no cargado. */
+  permisos: Record<number, ResumenDocumentoProvincia>;
+  /** Ids de los tipos que se le exigen y no tiene vigentes. */
+  faltan: number[];
+}
+
+export interface TipoDeProvincia {
+  id: number;
+  nombre: string;
+  desdePuestos: number | null;
+  cubreATipoId: number | null;
 }
 
 export interface ResumenDocumentos {

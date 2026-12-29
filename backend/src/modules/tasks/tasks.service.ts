@@ -35,6 +35,7 @@ import {
   papelesDeseados,
   permisosDeTarea,
 } from './tareas-permisos.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 export type { ActorTarea } from './tareas-permisos.util';
 
@@ -248,7 +249,7 @@ export class TasksService implements OnModuleInit {
               usuarios.map((u) => u.id),
               AVISOS_CLAVES.TAREAS,
             );
-      const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+      const base = urlFrontend();
       for (const u of usuarios) {
         if (conCorreo.has(u.id) && u.email) {
           try {

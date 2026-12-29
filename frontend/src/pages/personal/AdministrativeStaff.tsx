@@ -1,4 +1,5 @@
 import { useState, useEffect, useRef } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import ColumnPickerMenu from '../../components/common/ColumnPickerMenu';
@@ -68,7 +69,7 @@ export default function AdministrativeStaff() {
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS_ELEGIBLES.some((c) => c.key === k));
   const tablaRef = useResizableColumns(CLAVE_TABLA, ['nombre', ...visibles, 'acciones']);
   const esCelular = useEsCelular();
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [staff, setStaff] = useState<StaffRow[]>([]);
   const [loading, setLoading] = useState(true);
   const [syncing, setSyncing] = useState(false);

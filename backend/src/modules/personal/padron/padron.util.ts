@@ -643,6 +643,9 @@ export function analizarLectura(personas: PersonaAnalisis[], carpetas: CarpetaAn
   };
 }
 
+/** Motivo de relleno del catálogo: elegirlo es lo mismo que no tener motivo (queda como dato por completar). */
+export const MOTIVO_SIN_REGISTRAR = 'Sin motivo registrado';
+
 /** Un periodo laboral de una persona (ingreso y, si cerró, salida). Las fechas son «AAAA-MM-DD». */
 export interface PeriodoLaboralFila {
   personaId: number;

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import ErrorAviso from '../../components/marketing/ErrorAviso';
@@ -37,8 +38,8 @@ function diasDelMes(anio: number, mes: number): string[] {
 export default function MarketingCalendarioPage() {
   const navigate = useNavigate();
   const hoy = hoyEcuador();
-  const [anio, setAnio] = useState(() => Number(hoy.slice(0, 4)));
-  const [mes, setMes] = useState(() => Number(hoy.slice(5, 7)) - 1);
+  const [anio, setAnio] = useEstadoRecordado('anio', () => Number(hoy.slice(0, 4)));
+  const [mes, setMes] = useEstadoRecordado('mes', () => Number(hoy.slice(5, 7)) - 1);
   const [piezas, setPiezas] = useState<MarketingPiezaCalendario[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');

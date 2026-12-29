@@ -284,6 +284,11 @@
 .rd .dash-card-cab > div:first-child { flex: 1 1 170px; }
 .rd-chips { grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); }
 .rd-pie-linea { display: inline-flex; align-items: center; gap: 6px; }
+/* Resumen del mes: cuatro cifras en una sola fila; en pantallas medianas 2 y 2. El detalle admite dos renglones. */
+.dash-kpis.dash-kpis.rd-kpis4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 1100px) { .dash-kpis.dash-kpis.rd-kpis4 { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .dash-kpis.dash-kpis.rd-kpis4 { grid-template-columns: minmax(0, 1fr); } }
+.dash-kpis.rd-kpis4 > .dash-kpi > .dash-kpi-d { white-space: pre-line; }
 /* Seis cifras en una sola fila (a 1280 también); en pantallas chicas, tres por fila. */
 .dash-kpis.rd-kpis6 { grid-template-columns: repeat(6, minmax(0, 1fr)); }
 .rd-kpis6 .dash-kpi { padding-left: 14px; padding-right: 12px; }
@@ -305,3 +310,16 @@
   .dash-kpis.rd-kpis { display: flex; flex-wrap: wrap; }
   .dash-kpis.rd-kpis > .dash-kpi { flex: 1 1 300px; }
 }
+
+/* Barra o fila que abre la lista de esas personas (lleva «›» y se marca al pasar el ratón). */
+.rd button.rd-fila-ver, button.rd-fila-ver { display: block; width: 100%; background: none; border: 0; border-radius: 6px; padding: 0 4px; margin: 0 -4px; box-sizing: content-box; font: inherit; color: inherit; text-align: left; cursor: pointer; }
+button.rd-fila-ver:hover { background: #edf2f7; }
+button.rd-fila-ver:focus-visible { outline: 2px solid var(--azul-claro); outline-offset: 1px; }
+
+/* Rotación por entidad (Altas y salidas). */
+.rd-aviso-dato { display: flex; flex-wrap: wrap; align-items: baseline; gap: 6px 12px; margin: 0 0 12px; padding: 10px 12px; border: 1px solid #f6e05e; border-radius: 8px; background: #fffff0; color: #744210; font-size: 0.82rem; }
+.rd-rot-entidades { max-height: 420px; overflow: auto; }
+.rd-rot-entidades thead th { position: sticky; top: 0; z-index: 1; }
+/* Partes pulsables dentro de una cifra (Balance del año): se ven como enlace, la tarjeta en sí es plana. */
+.rd-kpi-enlace { border: 0; background: none; padding: 0; font: inherit; color: #2b6cb0; font-weight: 600; text-decoration: underline dotted; text-underline-offset: 3px; cursor: pointer; }
+.rd-kpi-enlace:hover { text-decoration-style: solid; }

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ListChecks, Send, Upload } from 'lucide-react';
 import { usePerm } from '../../contexts/PermissionsContext';
-import { getMisDocumentos, getPedidosCP, getPedidosMios } from '../../services/contratacion-publica.service';
+import { getMisDocumentos, getPedidosAtrasados, getPedidosCP, getPedidosMios } from '../../services/contratacion-publica.service';
 import { getTiposDocumento } from '../../services/documentos.service';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import PageHeader from '../../components/common/PageHeader';
@@ -25,6 +25,8 @@ import { avisarCambioDocumentos } from '../../utils/documentosEvento';
 import '../../components/documentos/biblioteca/documentos.css';
 
 type Pestana = 'entregar' | 'por-aprobar' | 'documentos';
+
+const nombreDeMes = (mes: string) => new Date(`${mes}-15T12:00:00Z`).toLocaleDateString('es-EC', { month: 'long', year: 'numeric', timeZone: 'UTC' });
 /** Lo que se pidió con un botón de la cabecera; lo atiende la pestaña abierta. */
 export type AccionCabecera = 'nuevo' | 'tipos' | null;
 
@@ -98,6 +100,32 @@ export default function DocumentosPage({ enCP = false }: {
   useEffect(() => { cargarEntregar(); cargarPedidos(); cargarCP(); }, [cargarEntregar, cargarPedidos, cargarCP]);
   useEffect(() => { getTiposDocumento().then(setTipos).catch((err) => console.error(err)); }, []);
 
+  const porTipo = useFiltroEntidad();
+
+  // Desde el Dashboard («Ver atrasados») «Por aprobar» llega filtrada a lo que no se entregó a tiempo en ese mes (y de esa
+  // entidad). La lista la da el servidor con la misma regla de la cifra, para que cuadren; el chip se puede quitar.
+  const mesPedido = searchParams.get('atrasados') ?? '';
+  const mesAtraso = esCP && pestana === 'por-aprobar' && /^\d{4}-\d{2}$/.test(mesPedido) ? mesPedido : null;
+  const entidadAtraso = mesAtraso ? searchParams.get('de') : null;
+  const [atrasados, setAtrasados] = useState<CPDocumentoBandeja[]>([]);
+  const [cargandoA, setCargandoA] = useState(true);
+  const cargarAtrasados = useCallback((silencioso = false) => {
+    if (!mesAtraso) return;
+    if (!silencioso) setCargandoA(true);
+    const [a, m] = mesAtraso.split('-').map(Number);
+    getPedidosAtrasados({
+      desde: `${mesAtraso}-01`,
+      hasta: `${mesAtraso}-${String(new Date(Date.UTC(a, m, 0)).getUTCDate()).padStart(2, '0')}`,
+      ...(porTipo.tipo ? { tipo: porTipo.tipo } : {}),
+    })
+      .then((r) => { setAtrasados(r); setError(''); })
+      .catch((err) => { console.error(err); setError(mensajeError(err, 'No se pudieron cargar los atrasados.')); })
+      .finally(() => setCargandoA(false));
+  }, [mesAtraso, porTipo.tipo]);
+  useEffect(() => { cargarAtrasados(); }, [cargarAtrasados]);
+  const atrasadosVistos = entidadAtraso === null ? atrasados : atrasados.filter((p) => (p.entidadId ?? 0) === Number(entidadAtraso));
+  const deQuien = entidadAtraso === null ? '' : entidadAtraso === '0' ? 'generales y procesos' : atrasadosVistos[0]?.entidadNombre ?? 'una entidad';
+
   const irA = (p: Pestana, extra?: Record<string, string>) =>
     setSearchParams(p === 'entregar' ? {} : { pestana: p, ...extra }, { replace: true });
   // «Por aprobar»: lo que pedí yo y, si trabajo en Contratación Pública, todo lo pedido desde CP (sin repetir los míos).
@@ -105,19 +133,23 @@ export default function DocumentosPage({ enCP = false }: {
     const vistos = new Set<number>();
     return [...pedidos, ...pedidosCP].filter((p) => (vistos.has(p.id) ? false : (vistos.add(p.id), true)));
   }, [pedidos, pedidosCP]);
-  const porAprobar = todosPedidos.filter((p) => p.estado === 'ENTREGADO' && !p.borrador && p.puedeRevisar);
 
   // Pedidos guardados sin enviar: se anuncian en las otras pestañas, para que no parezca que «no aparecen» (2026-12-24).
   const borradores = new Set(todosPedidos.filter((p) => p.borrador).map((p) => p.solicitudId)).size;
   const textoBorradores = borradores === 1 ? '1 borrador' : `${borradores} borradores`;
 
   // «Tipo» (públicos / privados): solo para quien ve CP u Operaciones. Lo general de la empresa no es ni uno ni otro.
-  const porTipo = useFiltroEntidad();
   const delTipo = (lista: CPDocumentoBandeja[]) =>
     verDocumentos && porTipo.tipo ? lista.filter((p) => porTipo.coincide({ id: p.entidadId, nombre: p.entidadId ? p.entidadNombre : null })) : lista;
+  // Las cifras de las pestañas cuentan lo mismo que muestran sus tablas.
+  const paraMi = delTipo(porEntregar);
+  const porAprobar = delTipo(todosPedidos).filter((p) => p.estado === 'ENTREGADO' && !p.borrador && p.puedeRevisar);
+  const sinDeTipo = verDocumentos && porTipo.tipo
+    ? `Nada de entidades ${porTipo.tipo === 'PUBLICA' ? 'públicas' : 'privadas'}. Cambia «Tipo» a «Públicos y privados» para ver todo.`
+    : null;
 
   const tabs: { key: Pestana; label: string }[] = [
-    { key: 'entregar', label: `Para mí${porEntregar.length ? ` (${porEntregar.length})` : ''}` },
+    { key: 'entregar', label: `Para mí${paraMi.length ? ` (${paraMi.length})` : ''}` },
     { key: 'por-aprobar', label: `Por aprobar${porAprobar.length ? ` (${porAprobar.length})` : ''}${borradores ? ` · ${textoBorradores}` : ''}` },
     ...(verDocumentos ? [{ key: 'documentos' as const, label: 'Documentos' }] : []),
   ];
@@ -140,6 +172,9 @@ export default function DocumentosPage({ enCP = false }: {
     setSearchParams(p, { replace: true });
   };
 
+  // «Tipo» va junto al buscador de cada tabla, como en Entidades y Contratos (2026-12-29).
+  const filtroTipo = verDocumentos ? <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} /> : undefined;
+
   const Cabecera = enCP ? CPPageHeader : PageHeader;
   return (
     <div className="page-container">
@@ -160,7 +195,6 @@ export default function DocumentosPage({ enCP = false }: {
 
       <div className="doc-pestanas">
         <PageTabs label="Documentos" value={pestana} onChange={(p) => irA(p)} tabs={tabs} />
-        {verDocumentos && !(pestana === 'documentos' && vista === 'provincia') && <FiltroTipoEntidad value={porTipo.tipo} onChange={porTipo.setTipo} />}
       </div>
       {verDocumentos && porTipo.tipo && !(pestana === 'documentos' && vista === 'provincia') && (
         <p className="doc-nota-tipo">Solo lo de entidades {porTipo.tipo === 'PUBLICA' ? 'públicas' : 'privadas'}. Lo general de la empresa (provincias, armas, permisos propios) se ve con «Públicos y privados».</p>
@@ -183,10 +217,10 @@ export default function DocumentosPage({ enCP = false }: {
       )}
 
       {pestana === 'entregar' && (
-        <PorEntregarTabla filas={delTipo(porEntregar)} loading={cargandoE} onRecargar={() => cargarEntregar(true)} />
+        <PorEntregarTabla filtroTipo={filtroTipo} filas={paraMi} vacio={porEntregar.length ? sinDeTipo : null} loading={cargandoE} onRecargar={() => cargarEntregar(true)} />
       )}
 
-      {pestana === 'por-aprobar' && (
+      {pestana === 'por-aprobar' && !mesAtraso && (
         <BorradoresPorEnviar
           filas={todosPedidos}
           onAbrir={esCP ? (f) => navigate(f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`) : undefined}
@@ -195,15 +229,21 @@ export default function DocumentosPage({ enCP = false }: {
       )}
       {pestana === 'por-aprobar' && (
         <PedidosTabla
-          filas={delTipo(todosPedidos)}
-          loading={cargandoP || cargandoCP}
-          onRecargar={() => { cargarPedidos(true); cargarCP(true); }}
+          filtroTipo={filtroTipo}
+          filas={mesAtraso ? atrasadosVistos : delTipo(todosPedidos)}
+          loading={mesAtraso ? cargandoA : cargandoP || cargandoCP}
+          onRecargar={() => { cargarPedidos(true); cargarCP(true); cargarAtrasados(true); }}
+          chip={mesAtraso ? {
+            etiqueta: 'Atrasados',
+            texto: `${nombreDeMes(mesAtraso)}${deQuien ? ` · ${deQuien}` : ''}`,
+            onQuitar: () => irA('por-aprobar'),
+          } : undefined}
           conPidio={esCP}
           conIA={esCP}
           claveTabla="doc-por-aprobar"
           sinAvisoRevisar
-          vacio="Todavía no has pedido documentos. Pulsa «Pedir documento»."
-          onAbrirPedido={esCP ? (f) => navigate(f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`) : undefined}
+          vacio={mesAtraso ? 'Nada atrasado en ese mes.' : (todosPedidos.length && sinDeTipo) || 'Todavía no has pedido documentos. Pulsa «Pedir documento».'}
+          onAbrirPedido={esCP ? (f) => navigate(f.entidadId === null ? `/contratacion-publica/mis-documentos?solicitud=${f.solicitudId}` : `/contratacion-publica/entidades/${f.entidadId}?solicitud=${f.solicitudId}`, { state: { volverA: `${window.location.pathname}${window.location.search}` } }) : undefined}
         />
       )}
 
@@ -216,6 +256,7 @@ export default function DocumentosPage({ enCP = false }: {
           accion={accion}
           onAccionAtendida={() => setAccion(null)}
           vistaControl={vistaControl}
+          filtroTipo={filtroTipo}
           recargar={recargarLista}
           entidadId={entidadFiltro}
           onQuitarEntidad={quitarEntidad}

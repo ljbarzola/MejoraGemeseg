@@ -1,5 +1,6 @@
 import '../../pages/contabilidad/contabilidad-ux.css';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate } from 'react-router-dom';
 import { ArrowDownToLine, Ban, Download, HandCoins, Paperclip, Pencil, Receipt, Trash2, Wallet, XCircle } from 'lucide-react';
 import PageHeader from '../common/PageHeader';
@@ -70,8 +71,8 @@ export default function CajaChicaDetalle({
   const navigate = useNavigate();
   const [caja, setCaja] = useState<Detalle | null>(null);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
-  const [vista, setVista] = useState<Vista>('movimientos');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
+  const [vista, setVista] = useEstadoRecordado<Vista>('vista', 'movimientos');
   const [nuevo, setNuevo] = useState(false);
   const [editando, setEditando] = useState(false);
   const [reponiendo, setReponiendo] = useState(false);

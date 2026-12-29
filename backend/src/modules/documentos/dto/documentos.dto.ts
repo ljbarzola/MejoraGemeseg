@@ -116,6 +116,18 @@ export class TipoDocumentoDto {
 
   @IsOptional() @IsBoolean()
   activo?: boolean;
+
+  /** Tipos generales: si no está cargado, sale en «Faltan». */
+  @IsOptional() @IsBoolean()
+  esencial?: boolean;
+
+  /** Tipos de provincia: se exige desde esta cantidad de puestos (null = siempre). */
+  @IsOptional() @IsInt({ message: 'Los puestos deben ser un número entero.' }) @Min(1) @Max(500)
+  desdePuestos?: number | null;
+
+  /** Tipos de provincia: si este está vigente, el otro tipo no cuenta como faltante (null = ninguno). */
+  @IsOptional() @IsInt({ message: 'Elige un tipo válido en «También cubre a».' }) @Min(1)
+  cubreATipoId?: number | null;
 }
 
 /** Lo que se movió al eliminar un tipo, para «Deshacer». */
@@ -133,9 +145,4 @@ export class MovidoTipoDto {
 export class RestaurarDocumentoDto {
   @IsOptional() @IsArray() @ArrayMaxSize(100) @IsInt({ each: true })
   reglas?: number[];
-}
-
-export class UmbralPuestosDto {
-  @IsInt({ message: 'El límite debe ser un número entero.' }) @Min(1) @Max(500)
-  umbral: number;
 }

@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { getPuntualidadResumen } from '../../../services/llegadas.service';
 import type { FilaPuntualidadGuardia, PuntualidadResumen } from '../../../types/llegadas';
 import ClearFiltersButton from '../../../components/common/ClearFiltersButton';
@@ -37,12 +38,12 @@ const n = (v: number) => (v > 0 ? v : cero);
 export default function PuntualidadGuardiasTab() {
   const tablaRef = useResizableColumns('op-puntualidad-guardias');
   const columnPrefs = useColumnPreferences('op-puntualidad-guardias', DEFAULT_VISIBLE);
-  const [hasta, setHasta] = useState(() => hoyEcuador());
-  const [desde, setDesde] = useState(() => sumarDias(hoyEcuador(), -6));
+  const [hasta, setHasta] = useEstadoRecordado('hasta', () => hoyEcuador());
+  const [desde, setDesde] = useEstadoRecordado('desde', () => sumarDias(hoyEcuador(), -6));
   const [datos, setDatos] = useState<PuntualidadResumen | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const pedido = useRef(0);
   const [tipo, setTipo] = useTipoEntidad();
 

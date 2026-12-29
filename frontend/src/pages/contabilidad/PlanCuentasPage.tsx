@@ -1,6 +1,7 @@
 import './contabilidad-ux.css';
 import SelectPropio from '../../components/contabilidad/SelectPropio';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { ChevronRight, FolderPlus, ListTree, Pencil, Plus, Power, Tags, Undo2, Upload } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -58,7 +59,7 @@ export default function PlanCuentasPage() {
   const [plan, setPlan] = useState<PlanCuentas | null>(null);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [abiertos, setAbiertos] = useState<Set<number>>(new Set());
   const [formulario, setFormulario] = useState<{ cuenta?: Cuenta | null; padre?: Cuenta | null } | null>(null);
   const [importando, setImportando] = useState(false);

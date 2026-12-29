@@ -399,7 +399,7 @@ export interface MesMovimientos {
   porMotivo: Record<string, number>;
   porSexo: Record<string, number>;
 }
-export interface EventoMovimiento { mes: string; tipo: 'alta' | 'salida'; personaId: number; fecha: string; reingreso: boolean; motivo: string; cuentaRotacion: boolean | null }
+export interface EventoMovimiento { mes: string; tipo: 'alta' | 'salida'; personaId: number; fecha: string; reingreso: boolean; motivo: string; cuentaRotacion: boolean | null; entidades?: string[] }
 export type EstadoPerfil = 'activos' | 'inactivos' | 'todos';
 export interface PerfilRrhh {
   generadoEn: string;
@@ -419,6 +419,8 @@ export interface PerfilRrhh {
     meses: MesMovimientos[];
     eventos: EventoMovimiento[];
     motivos: { nombre: string; cuentaRotacion: boolean; total: number }[];
+    /** Desde qué día (AAAA-MM-DD) se guarda la entidad al registrar una salida. */
+    entidadDesde?: string | null;
     anual: { altas: number; reingresos: number; salidas: number; salidasQueCuentan: number; activosInicio: number; activosCierre: number; rotacionBruta: number | null; rotacionNeta: number | null;
       /** Rotación por sexo: salidas del año de ese sexo ÷ promedio de personas de ese sexo en servicio. */
       porSexo: { sexo: string; salidas: number; activosInicio: number; activosCierre: number; rotacionBruta: number | null }[];

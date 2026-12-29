@@ -5,6 +5,7 @@ import { ArchiveRestore, ExternalLink, FolderOpen, Pencil, Trash2 } from 'lucide
 import {
   getCamposEntidad,
   getEntidadResumen,
+  getInformeEconomista,
   reactivarEntidadPublica,
   type CPEntidadResumen,
 } from '../../../services/contratacion-publica.service';
@@ -13,6 +14,7 @@ import { MESES_ES } from '../../../types/contratacion-publica';
 import EliminarEntidadModal from './EliminarEntidadModal';
 import DocumentosDeEntidad from '../../../components/documentos/biblioteca/DocumentosDeEntidad';
 import EntidadFormModal from '../../../components/entidades/EntidadFormModal';
+import AyudaTermino from '../../../components/common/AyudaTermino';
 import ChipTipoEntidad from '../../../components/entidades/ChipTipoEntidad';
 import { dinero, formatoDia } from '../../../components/ventas/dashboard/DashboardBits';
 import { mensajeError } from '../../../utils/entregasCp';
@@ -63,6 +65,19 @@ export default function EntidadResumen({
   const [error, setError] = useState('');
   const [editando, setEditando] = useState(false);
   const [eliminando, setEliminando] = useState(false);
+
+  // «$ del mes»: la misma cuenta del Dashboard y de la lista de Entidades (prorrateado de las órdenes con servicio).
+  const [delMes, setDelMes] = useState<number | null>(null);
+  const hoyMes = new Date().toLocaleDateString('en-CA', { timeZone: 'America/Guayaquil' }).slice(0, 7);
+  const nombreMes = new Date(`${hoyMes}-15T12:00:00Z`).toLocaleDateString('es-EC', { month: 'long', timeZone: 'UTC' });
+  useEffect(() => {
+    let vivo = true;
+    setDelMes(null);
+    getInformeEconomista({ mes: hoyMes, tipo: '' })
+      .then((inf) => { if (vivo) setDelMes(Math.round(inf.resumenMes.activos.filter((a) => a.entidadId === entidadId).reduce((s, a) => s + a.prorrateado, 0) * 100) / 100); })
+      .catch((err) => console.error(err));
+    return () => { vivo = false; };
+  }, [entidadId, hoyMes]);
 
   const cargar = useCallback(() => {
     setError('');
@@ -155,7 +170,8 @@ export default function EntidadResumen({
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
           <h3 style={{ margin: 0 }}>
             Contratos <span style={{ fontWeight: 400, fontSize: '0.82rem', color: '#718096' }}>
-              {activos.length === 1 ? '1 vigente' : `${activos.length} vigentes`}{valorVigente > 0 ? ` · ${dinero(valorVigente)}` : ''}
+              {activos.length === 1 ? '1 vigente' : `${activos.length} vigentes`}{valorVigente > 0 ? ` · ${dinero(valorVigente)} en total` : ''}
+              {delMes !== null && delMes > 0 && <> · <strong style={{ color: '#1a365d' }}>{dinero(delMes)} en {nombreMes}</strong><AyudaTermino termino={`$ de ${nombreMes}`} texto="La parte de cada orden que corresponde a los días de este mes. Es la misma cuenta del Dashboard y de la lista de Entidades." /></>}
             </span>
           </h3>
           <button type="button" className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.8rem' }} onClick={() => navigate('/contratacion-publica/contratos')}>Ver todos los contratos →</button>

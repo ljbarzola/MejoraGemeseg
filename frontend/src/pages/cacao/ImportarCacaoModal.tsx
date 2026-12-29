@@ -103,6 +103,7 @@ export default function ImportarCacaoModal(p: Props) {
   const filas = r?.filas ?? [];
 
   const { tabla, selectorColumnas, buscador, botonExportar, limpiarBusqueda, hayBusqueda } = useTablaCacao<FilaImportacion>({
+    recordar: false, // ventana: cada vez puede ser de otra cosa
     clave: p.clave,
     filas,
     idFila: (f) => f.fila,

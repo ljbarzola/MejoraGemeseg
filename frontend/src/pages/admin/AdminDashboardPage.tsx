@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import {
   getUsers,
   getUserStats,
-  getProjectStats,
   createUser,
   updateUser,
   deleteUser,
   getCompanyLocations,
   createCompanyLocation,
 } from '../../services/user.service';
-import { getProjects } from '../../services/project.service';
-import type { AdminUser, UserStats, AdminProjectStats, CompanyLocation } from '../../services/user.service';
+import type { AdminUser, UserStats, CompanyLocation } from '../../services/user.service';
 import { errorTelefono } from '../../utils/telefono';
-import type { Project } from '../../types/project';
 import { getUser } from '../../services/auth.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import PasswordInput from '../../components/common/PasswordInput';
@@ -29,6 +26,9 @@ import RowActionsMenu from '../../components/common/RowActionsMenu';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useSortableTable } from '../../hooks/useSortableTable';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
+import { Ban, Pencil, Plus, Power, Trash2 } from 'lucide-react';
+import { KpiFila, Contador } from '../../components/ventas/dashboard/DashboardBits';
+import PageHeader from '../../components/common/PageHeader';
 
 const NUEVA_UBICACION = '__nueva__';
 // Una sola regla de clave en todo el sistema (crear, restablecer y cambiar): 8 caracteres. El login no la exige.
@@ -61,35 +61,13 @@ const ROLE_COLORS: Record<string, string> = {
   EMPLOYEE: '#3b82f6',
 };
 
-const STATUS_COLORS: Record<string, string> = {
-  ACTIVE: '#22c55e',
-  ON_HOLD: '#f59e0b',
-  COMPLETED: '#3b82f6',
-  CANCELLED: '#ef4444',
-};
-
-const STATUS_LABELS: Record<string, string> = {
-  ACTIVE: 'Activo',
-  ON_HOLD: 'En pausa',
-  COMPLETED: 'Completado',
-  CANCELLED: 'Cancelado',
-  TODO: 'Por hacer',
-  IN_PROGRESS: 'En progreso',
-  IN_REVIEW: 'En revisión',
-  DONE: 'Completado',
-};
-
 export default function AdminDashboardPage() {
-  const navigate = useNavigate();
   const { showToast } = useToast();
-  const [tab, setTab] = useState<'users' | 'projects'>('users');
   const [users, setUsers] = useState<AdminUser[]>([]);
   const [userStats, setUserStats] = useState<UserStats | null>(null);
-  const [projectStats, setProjectStats] = useState<AdminProjectStats | null>(null);
-  const [allProjects, setAllProjects] = useState<Project[]>([]);
   const [locations, setLocations] = useState<CompanyLocation[]>([]);
   const [loading, setLoading] = useState(true);
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [showForm, setShowForm] = useState(false);
   const [editingUser, setEditingUser] = useState<AdminUser | null>(null);
   const [formData, setFormData] = useState({
@@ -124,6 +102,8 @@ export default function AdminDashboardPage() {
   }, [formData]);
   const [formLoading, setFormLoading] = useState(false);
   const [confirmandoDesactivar, setConfirmandoDesactivar] = useState<{ id: number; name: string } | null>(null);
+  // Eliminar es definitivo (desactivar es lo temporal): su propio diálogo, con el texto claro.
+  const [confirmandoEliminar, setConfirmandoEliminar] = useState<{ id: number; name: string } | null>(null);
   const [showAddLocation, setShowAddLocation] = useState(false);
   const [newLocationName, setNewLocationName] = useState('');
   const [addLocationLoading, setAddLocationLoading] = useState(false);
@@ -154,17 +134,13 @@ export default function AdminDashboardPage() {
   const loadData = async () => {
     setLoading(true);
     try {
-      const [usersData, statsData, projStats, projectsData, locationsData] = await Promise.all([
+      const [usersData, statsData, locationsData] = await Promise.all([
         getUsers(),
         getUserStats(),
-        esAdmin ? getProjectStats() : Promise.resolve(null),
-        esAdmin ? getProjects() : Promise.resolve(null),
         getCompanyLocations().catch(() => []),
       ]);
       setUsers(usersData);
       setUserStats(statsData);
-      if (projStats) setProjectStats(projStats);
-      if (projectsData) setAllProjects(projectsData.data);
       setLocations(locationsData);
     } catch {
       // silent
@@ -361,7 +337,7 @@ export default function AdminDashboardPage() {
   };
 
   const handleDelete = (userId: number, userName: string) => {
-    setConfirmandoDesactivar({ id: userId, name: userName });
+    setConfirmandoEliminar({ id: userId, name: userName });
   };
 
   const confirmarDesactivar = async () => {
@@ -369,31 +345,48 @@ export default function AdminDashboardPage() {
     const { id: userId } = confirmandoDesactivar;
     setConfirmandoDesactivar(null);
     try {
-      await deleteUser(userId);
+      await updateUser(userId, { isActive: false });
       loadData();
+      showToast('Usuario desactivado. Puedes volver a activarlo cuando quieras.', 'success');
     } catch {
-      // silent
+      showToast('No pudimos desactivar a este usuario. Inténtalo de nuevo en unos segundos.', 'error');
+    }
+  };
+
+  const confirmarEliminar = async () => {
+    if (!confirmandoEliminar) return;
+    const { id: userId } = confirmandoEliminar;
+    setConfirmandoEliminar(null);
+    try {
+      const r = await deleteUser(userId);
+      loadData();
+      showToast(r?.message || 'Usuario eliminado.', 'success');
+    } catch (e) {
+      // Los 400 del servidor ya son frases para la persona (no eliminarse a sí mismo, último administrador).
+      const res = (e as { response?: { status?: number; data?: { message?: unknown } } }).response;
+      const msg = res?.status === 400 && typeof res.data?.message === 'string' ? res.data.message : '';
+      showToast(msg || 'No pudimos eliminar a este usuario. Inténtalo de nuevo en unos segundos.', 'error');
     }
   };
 
   const handleToggleActive = async (user: AdminUser) => {
+    // Desactivar deja a la persona sin entrar: se confirma con el diálogo propio. Activar va directo.
+    if (user.isActive) {
+      setConfirmandoDesactivar({ id: user.id, name: user.fullName });
+      return;
+    }
     try {
-      await updateUser(user.id, { isActive: !user.isActive });
+      await updateUser(user.id, { isActive: true });
       loadData();
     } catch {
-      // silent
+      showToast('No pudimos activar a este usuario. Inténtalo de nuevo en unos segundos.', 'error');
     }
   };
 
 
   return (
     <div className="page-container">
-      <div className="page-header-row">
-        <div>
-          <p className="page-eyebrow">Panel de administración</p>
-          <h1>Administración del sistema</h1>
-        </div>
-      </div>
+      <PageHeader eyebrow="Panel de administración" title="Administración del sistema" />
 
       {soloLectura && (
         <div className="auth-info-banner" style={{ marginBottom: 16 }}>
@@ -402,272 +395,136 @@ export default function AdminDashboardPage() {
         </div>
       )}
 
-      {userStats && (!esAdmin || projectStats) && (
-        <div className="admin-stats-grid">
-          <div className="admin-stat-card">
-            <span className="admin-stat-number">{userStats.active}</span>
-            <span className="admin-stat-label">Usuarios activos</span>
-          </div>
-          <div className="admin-stat-card">
-            <span className="admin-stat-number">{userStats.inactive}</span>
-            <span className="admin-stat-label">Usuarios inactivos</span>
-          </div>
-          {projectStats && (<>
-          <div className="admin-stat-card">
-            <span className="admin-stat-number">{projectStats.totalProjects}</span>
-            <span className="admin-stat-label">Proyectos totales</span>
-          </div>
-          <div className="admin-stat-card">
-            <span className="admin-stat-number">{projectStats.tasks.completionRate}%</span>
-            <span className="admin-stat-label">Tareas completadas</span>
-          </div>
-          </>)}
-        </div>
+      {userStats && (
+        // Franja estándar (2026-12-29). Las cifras de proyectos y tareas viven solo en «Proyectos».
+        <KpiFila className="admin-kpis">
+          <Contador titulo="Usuarios activos" valor={userStats.active} color="#2f855a" />
+          <Contador titulo="Usuarios inactivos" valor={userStats.inactive} color="#718096" />
+        </KpiFila>
       )}
 
-      <div className="admin-tabs">
-        <button
-          className={`admin-tab ${tab === 'users' ? 'active' : ''}`}
-          onClick={() => setTab('users')}
-        >
-          {soloLectura ? 'Usuarios' : 'Gestionar usuarios'}
-        </button>
-        {esAdmin && (
-          <button
-            className={`admin-tab ${tab === 'projects' ? 'active' : ''}`}
-            onClick={() => setTab('projects')}
-          >
-            Panel de proyectos
-          </button>
-        )}
-      </div>
-
-      {tab === 'users' && (
-        <div className="admin-section">
-          <div className="filter-bar filter-bar--apilable">
-            <div className="filter-bar-fields">
-              <input
-                type="text"
-                placeholder="Buscar por nombre o email..."
-                value={search}
-                onChange={(e) => setSearch(e.target.value)}
-                className="admin-search"
-              />
-            </div>
-            <div className="filter-bar-actions">
-              <ColumnPickerMenu
-                columns={COLUMNAS_USUARIO}
-                visible={columnPrefs.visible}
-                pinned={columnPrefs.pinned}
-                maxPinned={columnPrefs.maxPinned}
-                fixedLabel="Nombre"
-                onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
-              />
-              <ClearFiltersButton onClear={limpiarFiltrosUsuarios} disabled={!hayFiltrosUsuarios} />
-              <button
-                className="auth-btn"
-                onClick={soloAdmin('cree el usuario nuevo', openCreateForm)}
-              >
-                + Nuevo usuario
-              </button>
-            </div>
+      {/* Solo Usuarios, sin pestañas (2026-12-29): el «Panel de proyectos» pasó a la cabecera de «Proyectos». */}
+      <div className="admin-section">
+        <div className="filter-bar filter-bar--apilable">
+          <div className="filter-bar-fields">
+            <input
+              type="text"
+              placeholder="Buscar por nombre o email..."
+              value={search}
+              onChange={(e) => setSearch(e.target.value)}
+              className="admin-search"
+            />
           </div>
-
-          <ChipsFiltros cf={cf} />
-
-          {loading ? (
-            <div className="loading-state">Cargando...</div>
-          ) : (
-            <>
-            <div className="tasks-table-wrapper solo-escritorio">
-              <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
-                <thead>
-                  <tr>
-                    <th {...thProps('fullName')} style={{ width: 230 }}>Nombre <ColumnFilter cf={cf} col="fullName" orden={ordenDe('fullName')} /></th>
-                    {columnasVisibles.map((k) => (
-                      <th key={k} {...thProps(k)} style={{ width: ANCHO_USUARIO[k] }}>
-                        {COLUMNAS_USUARIO.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
-                      </th>
-                    ))}
-                    <th className="col-acciones" title="Acciones"><span className="visually-hidden">Acciones</span></th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {filasUsuarios.length === 0 && (
-                    <FilaSinResultados
-                      columnas={columnasVisibles.length + 2}
-                      mensaje="No se encontraron usuarios"
-                      onLimpiar={hayFiltrosUsuarios ? limpiarFiltrosUsuarios : undefined}
-                    />
-                  )}
-                  {filasUsuarios.map((u) => (
-                    <tr key={u.id} className="tasks-table-row">
-                      <td className="tasks-table-title"><span className="truncate" title={u.fullName}>{u.fullName}</span></td>
-                      {columnasVisibles.map((k) => <td key={k}>{celdaUsuario(k, u)}</td>)}
-                      <td className="col-acciones">
-                        <RowActionsMenu
-                          actions={[
-                            { label: 'Editar', onClick: soloAdmin('edite este usuario', () => openEditForm(u)) },
-                            {
-                              label: u.isActive ? 'Desactivar' : 'Activar',
-                              onClick: soloAdmin(u.isActive ? 'desactive este usuario' : 'active este usuario', () => handleToggleActive(u)),
-                            },
-                            ...(u.role !== 'ADMIN'
-                              ? [{ label: 'Eliminar', danger: true, onClick: soloAdmin('elimine este usuario', () => handleDelete(u.id, u.fullName)) }]
-                              : []),
-                          ]}
-                        />
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-            {/* Celular: cada persona es una tarjeta (la tabla de 9 columnas no cabe en 390 px). */}
-            <div className="tarjetas-movil solo-movil">
-              {filasUsuarios.length === 0 && <div className="tarjeta-movil-vacia">No se encontraron usuarios</div>}
-              {filasUsuarios.map((u) => (
-                <div key={u.id} className="tarjeta-movil">
-                  <div className="tarjeta-movil-cab">
-                    <div className="tarjeta-movil-titulo">{u.fullName}</div>
-                    <RowActionsMenu
-                      actions={[
-                        { label: 'Editar', onClick: soloAdmin('edite este usuario', () => openEditForm(u)) },
-                        {
-                          label: u.isActive ? 'Desactivar' : 'Activar',
-                          onClick: soloAdmin(u.isActive ? 'desactive este usuario' : 'active este usuario', () => handleToggleActive(u)),
-                        },
-                        ...(u.role !== 'ADMIN'
-                          ? [{ label: 'Eliminar', danger: true, onClick: soloAdmin('elimine este usuario', () => handleDelete(u.id, u.fullName)) }]
-                          : []),
-                      ]}
-                    />
-                  </div>
-                  <div className="tarjeta-movil-sub">{u.email}</div>
-                  <div className="tarjeta-movil-fichas">
-                    <span className="kanban-priority" style={{ backgroundColor: ROLE_COLORS[u.role] }}>{ROLE_LABELS[u.role]}</span>
-                    <span className="status-badge" style={{ backgroundColor: u.isActive ? '#dcfce7' : '#fee2e2', color: u.isActive ? '#16a34a' : '#dc2626' }}>
-                      {u.isActive ? 'Activo' : 'Inactivo'}
-                    </span>
-                  </div>
-                  <dl className="tarjeta-movil-datos">
-                    {u.position && <><dt>Cargo</dt><dd>{u.position}</dd></>}
-                    {u.phone && <><dt>Teléfono</dt><dd>{u.phone}</dd></>}
-                    {u.location?.nombre && <><dt>Ubicación</dt><dd>{u.location.nombre}</dd></>}
-                    <dt>Proyectos</dt><dd>{u._count.createdProjects + u._count.projectMemberships}</dd>
-                  </dl>
-                </div>
-              ))}
-            </div>
-            </>
-          )}
-        </div>
-      )}
-
-      {esAdmin && tab === 'projects' && projectStats && (
-        <div className="admin-section">
-          <div className="admin-project-health">
-            <h3>Salud global de proyectos</h3>
-            <div className="admin-health-grid">
-              {projectStats.byStatus.map((s) => (
-                <div key={s.status} className="admin-health-card">
-                  <div
-                    className="admin-health-indicator"
-                    style={{ backgroundColor: STATUS_COLORS[s.status] }}
-                  />
-                  <div>
-                    <span className="admin-health-count">{s.count}</span>
-                    <span className="admin-health-label">{STATUS_LABELS[s.status] || s.status}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-          </div>
-
-          <div className="admin-project-health" style={{ marginTop: '24px' }}>
-            <h3>Resumen de tareas</h3>
-            <div className="admin-health-grid">
-              {projectStats.tasks.byStatus.map((s) => (
-                <div key={s.status} className="admin-health-card">
-                  <div
-                    className="admin-health-indicator"
-                    style={{ backgroundColor: STATUS_COLORS[s.status] || '#6b7280' }}
-                  />
-                  <div>
-                    <span className="admin-health-count">{s.count}</span>
-                    <span className="admin-health-label">{STATUS_LABELS[s.status] || s.status}</span>
-                  </div>
-                </div>
-              ))}
-            </div>
-            <div className="admin-completion-bar">
-              <div className="admin-completion-track">
-                <div
-                  className="admin-completion-fill"
-                  style={{ width: `${projectStats.tasks.completionRate}%` }}
-                />
-              </div>
-              <span className="admin-completion-text">
-                {projectStats.tasks.completionRate}% completado ({projectStats.tasks.completed}/{projectStats.tasks.total})
-              </span>
-            </div>
-          </div>
-
-          <div style={{ marginTop: '24px' }}>
-            <button className="auth-btn" onClick={() => navigate('/projects')}>
-              Ver todos los proyectos
+          <div className="filter-bar-actions">
+            <ColumnPickerMenu
+              columns={COLUMNAS_USUARIO}
+              visible={columnPrefs.visible}
+              pinned={columnPrefs.pinned}
+              maxPinned={columnPrefs.maxPinned}
+              fixedLabel="Nombre"
+              onApply={(keys, fijas) => columnPrefs.set(keys, fijas)}
+            />
+            <ClearFiltersButton onClear={limpiarFiltrosUsuarios} disabled={!hayFiltrosUsuarios} />
+            <button
+              className="auth-btn"
+              onClick={soloAdmin('cree el usuario nuevo', openCreateForm)}
+            >
+              <Plus size={16} aria-hidden="true" /> Nuevo usuario
             </button>
           </div>
-
-          <div className="admin-project-health" style={{ marginTop: '24px' }}>
-            <h3>Listado de proyectos</h3>
-            <div className="tasks-table-wrapper">
-              <table className="tasks-table">
-                <thead>
-                  <tr>
-                    <th>Nombre</th>
-                    <th>Estado</th>
-                    <th>Creado por</th>
-                    <th>Tareas</th>
-                    <th>Miembros</th>
-                    <th>Acción</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {allProjects.map((p) => (
-                    <tr key={p.id} className="tasks-table-row">
-                      <td className="tasks-table-title">{p.name}</td>
-                      <td>
-                        <span
-                          className="status-badge"
-                          style={{
-                            backgroundColor: STATUS_COLORS[p.status] + '20',
-                            color: STATUS_COLORS[p.status],
-                          }}
-                        >
-                          {STATUS_LABELS[p.status]}
-                        </span>
-                      </td>
-                      <td>{p.createdBy.fullName}</td>
-                      <td>{p._count.tasks}</td>
-                      <td>{p._count.members}</td>
-                      <td>
-                        <button
-                          className="btn-secondary"
-                          style={{ padding: '6px 12px', fontSize: '0.8rem' }}
-                          onClick={() => navigate(`/projects/${p.id}`)}
-                        >
-                          Ver detalle
-                        </button>
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
         </div>
-      )}
+
+        <ChipsFiltros cf={cf} />
+
+        {loading ? (
+          <div className="loading-state">Cargando...</div>
+        ) : (
+          <>
+          <div className="tasks-table-wrapper solo-escritorio">
+            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+              <thead>
+                <tr>
+                  <th {...thProps('fullName')} style={{ width: 230 }}>Nombre <ColumnFilter cf={cf} col="fullName" orden={ordenDe('fullName')} /></th>
+                  {columnasVisibles.map((k) => (
+                    <th key={k} {...thProps(k)} style={{ width: ANCHO_USUARIO[k] }}>
+                      {COLUMNAS_USUARIO.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={ordenDe(k)} />
+                    </th>
+                  ))}
+                  <th className="col-acciones" title="Acciones"><span className="visually-hidden">Acciones</span></th>
+                </tr>
+              </thead>
+              <tbody>
+                {filasUsuarios.length === 0 && (
+                  <FilaSinResultados
+                    columnas={columnasVisibles.length + 2}
+                    mensaje="No se encontraron usuarios"
+                    onLimpiar={hayFiltrosUsuarios ? limpiarFiltrosUsuarios : undefined}
+                  />
+                )}
+                {filasUsuarios.map((u) => (
+                  <tr key={u.id} className="tasks-table-row">
+                    <td className="tasks-table-title"><span className="truncate" title={u.fullName}>{u.fullName}</span></td>
+                    {columnasVisibles.map((k) => <td key={k}>{celdaUsuario(k, u)}</td>)}
+                    <td className="col-acciones">
+                      <RowActionsMenu
+                        actions={[
+                          { label: 'Editar', icon: <Pencil size={14} />, onClick: soloAdmin('edite este usuario', () => openEditForm(u)) },
+                          {
+                            label: u.isActive ? 'Desactivar' : 'Activar',
+                            icon: u.isActive ? <Ban size={14} /> : <Power size={14} />,
+                            onClick: soloAdmin(u.isActive ? 'desactive este usuario' : 'active este usuario', () => handleToggleActive(u)),
+                          },
+                          ...(u.id !== currentUser?.id && (u.role !== 'ADMIN' || esAdmin)
+                            ? [{ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: soloAdmin('elimine este usuario', () => handleDelete(u.id, u.fullName)) }]
+                            : []),
+                        ]}
+                      />
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+          {/* Celular: cada persona es una tarjeta (la tabla de 9 columnas no cabe en 390 px). */}
+          <div className="tarjetas-movil solo-movil">
+            {filasUsuarios.length === 0 && <div className="tarjeta-movil-vacia">No se encontraron usuarios</div>}
+            {filasUsuarios.map((u) => (
+              <div key={u.id} className="tarjeta-movil">
+                <div className="tarjeta-movil-cab">
+                  <div className="tarjeta-movil-titulo">{u.fullName}</div>
+                  <RowActionsMenu
+                    actions={[
+                      { label: 'Editar', icon: <Pencil size={14} />, onClick: soloAdmin('edite este usuario', () => openEditForm(u)) },
+                      {
+                        label: u.isActive ? 'Desactivar' : 'Activar',
+                            icon: u.isActive ? <Ban size={14} /> : <Power size={14} />,
+                        onClick: soloAdmin(u.isActive ? 'desactive este usuario' : 'active este usuario', () => handleToggleActive(u)),
+                      },
+                      ...(u.id !== currentUser?.id && (u.role !== 'ADMIN' || esAdmin)
+                        ? [{ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, onClick: soloAdmin('elimine este usuario', () => handleDelete(u.id, u.fullName)) }]
+                        : []),
+                    ]}
+                  />
+                </div>
+                <div className="tarjeta-movil-sub">{u.email}</div>
+                <div className="tarjeta-movil-fichas">
+                  <span className="kanban-priority" style={{ backgroundColor: ROLE_COLORS[u.role] }}>{ROLE_LABELS[u.role]}</span>
+                  <span className="status-badge" style={{ backgroundColor: u.isActive ? '#dcfce7' : '#fee2e2', color: u.isActive ? '#16a34a' : '#dc2626' }}>
+                    {u.isActive ? 'Activo' : 'Inactivo'}
+                  </span>
+                </div>
+                <dl className="tarjeta-movil-datos">
+                  {u.position && <><dt>Cargo</dt><dd>{u.position}</dd></>}
+                  {u.phone && <><dt>Teléfono</dt><dd>{u.phone}</dd></>}
+                  {u.location?.nombre && <><dt>Ubicación</dt><dd>{u.location.nombre}</dd></>}
+                  <dt>Proyectos</dt><dd>{u._count.createdProjects + u._count.projectMemberships}</dd>
+                </dl>
+              </div>
+            ))}
+          </div>
+          </>
+        )}
+      </div>
 
       {showForm && (
         <FormModal
@@ -829,6 +686,27 @@ export default function AdminDashboardPage() {
           danger
           onConfirm={confirmarDesactivar}
           onCancel={() => setConfirmandoDesactivar(null)}
+        />
+      )}
+      {confirmandoEliminar && (
+        <ConfirmDialog
+          title="Eliminar usuario"
+          message={
+            <>
+              <p style={{ margin: '0 0 8px' }}>
+                ¿Eliminar a <strong>{confirmandoEliminar.name}</strong>? <strong>Es definitivo: no se puede deshacer.</strong>
+              </p>
+              <p style={{ margin: 0 }}>
+                Ya no podrá entrar ni aparecerá en las listas, y su correo quedará libre para crear otra cuenta. Si tiene
+                historial (tareas, documentos…), esos registros conservan su nombre. Si solo quieres quitarle el acceso por
+                un tiempo, usa «Desactivar».
+              </p>
+            </>
+          }
+          confirmLabel="Eliminar definitivamente"
+          danger
+          onConfirm={confirmarEliminar}
+          onCancel={() => setConfirmandoEliminar(null)}
         />
       )}
     </div>

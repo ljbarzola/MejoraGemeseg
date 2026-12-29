@@ -290,7 +290,7 @@ function ProductsTab({
     { key: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', getValue: (p) => p.description },
     { key: 'notas', etiqueta: 'Notas', tipo: 'texto', getValue: (p) => p.notes },
     { key: 'actualizado', etiqueta: 'Actualizado', tipo: 'fecha', soloDia: true, getValue: (p) => diaEc(p.updatedAt) },
-  ]);
+  ], { recordar: false });
   const prefs = useColumnPreferences('cotizador-catalogo', DEF_PROD);
   // Una columna oculta con filtro activo se muestra igual, para que se vea qué está filtrando.
   const visibles = useMemo(() => {
@@ -332,7 +332,7 @@ function ProductsTab({
     [],
   );
   const ordenados = useMemo(() => [...filtrados].sort((a, b) => compareCodes(a.code, b.code)), [filtrados]);
-  const { filas, thProps, ordenDe } = useSortableTable(ordenados, campos, 'codigo');
+  const { filas, thProps, ordenDe } = useSortableTable(ordenados, campos, 'codigo', undefined, { recordar: false });
 
   const th = (key: string, label: string) => (
     <th {...thProps(key)} className={`sortable-th${NUMERICAS.has(key) ? ' cot-num' : ''}`} style={{ width: ANCHO_PROD[key] }}>
@@ -515,7 +515,7 @@ function InstallsTab({
     { key: 'costo', etiqueta: 'Costo', tipo: 'numero', getValue: (i) => i.unitCost, formato: money },
     { key: 'notas', etiqueta: 'Notas', tipo: 'texto', getValue: (i) => i.notes },
     { key: 'actualizado', etiqueta: 'Actualizado', tipo: 'fecha', soloDia: true, getValue: (i) => diaEc(i.updatedAt) },
-  ]);
+  ], { recordar: false });
   const prefs = useColumnPreferences('cotizador-instalaciones', DEF_INST);
   const visibles = useMemo(() => {
     const elegidas = prefs.visible.filter((k) => COLS_INST.some((c) => c.key === k));
@@ -546,7 +546,7 @@ function InstallsTab({
     }),
     [],
   );
-  const { filas, thProps, ordenDe } = useSortableTable(filtradas, campos, 'codigo');
+  const { filas, thProps, ordenDe } = useSortableTable(filtradas, campos, 'codigo', undefined, { recordar: false });
   const th = (key: string, label: string) => (
     <th {...thProps(key)} className={`sortable-th${NUMERICAS.has(key) ? ' cot-num' : ''}`} style={{ width: ANCHO_INST[key] }}>
       {label} <ColumnFilter cf={cf} col={key} orden={ordenDe(key)} />

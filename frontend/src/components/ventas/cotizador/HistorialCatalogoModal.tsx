@@ -96,7 +96,7 @@ export default function HistorialCatalogoModal({ onClose }: { onClose: () => voi
     },
     { key: 'antes', etiqueta: 'Antes', tipo: 'texto', getValue: (c) => valorTexto(c, c.valorAntes) },
     { key: 'despues', etiqueta: 'Después', tipo: 'texto', getValue: (c) => valorTexto(c, c.valorDespues) },
-  ]);
+  ], { recordar: false });
 
   const prefs = useColumnPreferences(CLAVE_COLUMNAS, DEF_COLS);
   // Una columna oculta con filtro activo se muestra igual, para que se vea qué está filtrando.

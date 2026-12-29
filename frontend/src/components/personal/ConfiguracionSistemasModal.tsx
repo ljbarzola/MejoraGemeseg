@@ -105,7 +105,7 @@ export default function ConfiguracionSistemasModal({ open, onClose }: Props) {
           <div>
             <h3>Configuración de Sistemas de Ingreso/Salida</h3>
             <p style={{ margin: '2px 0 0', color: '#718096', fontSize: '0.8rem' }}>
-              Sistemas externos (IsyPlus, IESS, SUT, SICOSEP...) que se marcan al ingresar o sacar a un guardia. Esta lista define el checklist de cada caso nuevo.
+              Sistemas externos (IESS, SUT, SICOSEP…) que se marcan al ingresar o sacar a un guardia. Esta lista define el checklist de cada caso nuevo.
             </p>
           </div>
           <button className="modal-close" onClick={onClose}><X size={16} /></button>
@@ -125,7 +125,7 @@ export default function ConfiguracionSistemasModal({ open, onClose }: Props) {
                     type="text"
                     value={form.nombre}
                     onChange={(e) => setForm({ ...form, nombre: e.target.value })}
-                    placeholder="Ej: IsyPlus, IESS, SUT, SICOSEP..."
+                    placeholder="Ej: IESS, SUT, SICOSEP..."
                   />
                 </div>
                 <div className="form-group">
@@ -156,7 +156,7 @@ export default function ConfiguracionSistemasModal({ open, onClose }: Props) {
           {loading ? (
             <div className="loading-state">Cargando sistemas...</div>
           ) : sistemas.length === 0 ? (
-            <div className="empty-state">No hay sistemas configurados todavía. Agrega IsyPlus, IESS, SUT y SICOSEP para empezar.</div>
+            <div className="empty-state">No hay sistemas configurados todavía. Agrega IESS, SUT y SICOSEP para empezar.</div>
           ) : (
             <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
               {sistemas.map((s) => (

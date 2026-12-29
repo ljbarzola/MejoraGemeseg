@@ -5,6 +5,7 @@ import { FileText, Landmark, Receipt, Truck } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs, { type PageTab } from '../../components/common/PageTabs';
 import FiltroFecha from '../../components/common/FiltroFecha';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import { SEGMENTO_VACIO, SelectFiltro, type OpcionesSegmento, type Segmento } from '../../components/contabilidad/dashboardComun';
 import { getCamposClientesContab } from '../../services/contabilidad.service';
@@ -43,7 +44,7 @@ export default function ContabilidadDashboard() {
   const irA = (t: Pestana) => setParams(t === 'resumen' ? {} : { pestana: t }, { replace: true });
 
   // Público/privado y tipo de negocio: datos del cliente del Directorio (configurados en Ventas). Valen para las tres pestañas.
-  const [segmento, setSegmento] = useState<Segmento>(SEGMENTO_VACIO);
+  const [segmento, setSegmento] = useEstadoRecordado<Segmento>('segmento', SEGMENTO_VACIO);
   const [opciones, setOpciones] = useState<OpcionesSegmento>({ sector: [], tipoNegocio: [] });
   useEffect(() => {
     getCamposClientesContab()
@@ -54,9 +55,9 @@ export default function ContabilidadDashboard() {
       .catch(() => undefined);
   }, []);
 
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>(PERIODO_INICIAL);
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', PERIODO_INICIAL);
   // Mientras se escribe un rango incompleto se sigue midiendo el último periodo completo.
-  const [valido, setValido] = useState({ desde: PERIODO_INICIAL.desde, hasta: PERIODO_INICIAL.hasta });
+  const [valido, setValido] = useEstadoRecordado('valido', { desde: PERIODO_INICIAL.desde, hasta: PERIODO_INICIAL.hasta });
   const cambiar = (v: FiltroFechaValor) => {
     setPeriodo(v);
     if (v.desde && v.hasta && v.desde <= v.hasta) setValido({ desde: v.desde, hasta: v.hasta });
@@ -66,6 +67,7 @@ export default function ContabilidadDashboard() {
     const q = new URLSearchParams({ pestana: 'facturas', todas: '1' });
     if (filtros.cobro) q.set('cobro', filtros.cobro.join(','));
     if (filtros.estado) q.set('estado', filtros.estado.join(','));
+    for (const k of ['cliente', 'origen', 'desde', 'hasta', 'atraso'] as const) if (filtros[k]) q.set(k, filtros[k]!);
     navigate(`/contabilidad/facturas?${q.toString()}`);
   };
   const porFacturar = () => navigate('/contabilidad/facturas?pestana=por-facturar');
@@ -85,7 +87,7 @@ export default function ContabilidadDashboard() {
       <div className="dash-barra">
         <FiltroFecha propio
           label="Periodo" valor={periodo} onChange={cambiar} sinVacio etiquetaPersonalizado="Personalizado"
-          atajos={['semana', 'mes', 'mes_pasado', '90', 'anio']}
+          atajos={['semana', 'quincena', 'mes', 'mes_pasado', '90', 'anio']}
           title="Un solo periodo para todas las pestañas. Lo que se debe y lo vencido son de hoy y no lo usan"
         />
         <SelectFiltro etiqueta="Público / Privado" valor={segmento.sector} onChange={(v) => setSegmento((s) => ({ ...s, sector: v }))}
@@ -107,7 +109,7 @@ export default function ContabilidadDashboard() {
         </div>
       )}
       {pestana === 'resumen' && (
-        <ResumenGeneral {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} onDetalle={irA} onGastos={() => navigate('/contabilidad/gastos')} />
+        <ResumenGeneral {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onDetalle={irA} onGastos={() => navigate(`/contabilidad/gastos?desde=${valido.desde}&hasta=${valido.hasta}`)} />
       )}
       {pestana === 'facturacion' && <ResumenFacturacion {...valido} segmento={segmento} opciones={opciones} onVerLista={verFacturas} onPorFacturar={porFacturar} />}
       {pestana === 'custodias' && <ResumenCustodias {...valido} segmento={segmento} />}

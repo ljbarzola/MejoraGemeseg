@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { getMaterialRastrillo, getRastrilloCP } from '../../../services/inventario.service';
 import type { ArmaRastrillo, MaterialRastrillo } from '../../../types/inventario';
 import { CATEGORIA_ARMA_LABEL, CLASE_ARMA_LABEL, ESTADO_PERMISO_LABEL, SITUACION_MANTENIMIENTO_LABEL, TIPO_ARTICULO_LABEL } from '../../../types/inventario';
@@ -44,7 +45,7 @@ export default function RastrilloTab() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [errorPrefs, setErrorPrefs] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
 
   useEffect(() => {
     Promise.all([getRastrilloCP(), getMaterialRastrillo()])

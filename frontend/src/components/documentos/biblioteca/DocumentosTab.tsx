@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { ExternalLink, Eye, History, Pencil, Plus, RefreshCw, ShieldCheck, Trash2, Upload, X } from 'lucide-react';
 import ClearFiltersButton from '../../common/ClearFiltersButton';
 import FiltrarOrdenarMovil from '../../common/FiltrarOrdenarMovil';
@@ -151,6 +152,7 @@ export default function DocumentosTab({
   accion,
   onAccionAtendida,
   vistaControl,
+  filtroTipo,
   recargar,
   entidadId,
   onQuitarEntidad,
@@ -158,6 +160,8 @@ export default function DocumentosTab({
   puedeEscribir: boolean;
   /** «Lista / Por provincia»: va en la barra de filtros. */
   vistaControl?: ReactNode;
+  /** «Tipo: públicos / privados», junto al buscador. */
+  filtroTipo?: ReactNode;
   /** Cambia cuando se creó algo desde «Subir/Pedir documento» de la cabecera: la lista se vuelve a cargar. */
   recargar?: number;
   /** Llegó desde la ficha de una entidad («Ver todo en Documentos»): solo los de esa entidad. */
@@ -184,7 +188,7 @@ export default function DocumentosTab({
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [aviso, setAviso] = useState('');
-  const [search, setSearch] = useState(buscarInicial ?? '');
+  const [search, setSearch] = useEstadoRecordado('search', buscarInicial ?? '');
   const [verPdf, setVerPdf] = useState<Documento | null>(null);
   const [verVersiones, setVerVersiones] = useState<Documento | null>(null);
   const [verTipos, setVerTipos] = useState(false);
@@ -261,7 +265,7 @@ export default function DocumentosTab({
     { key: 'venceEl', etiqueta: 'Vence', tipo: 'fecha', soloDia: true, getValue: (f) => f.venceEl },
     { key: 'renovarDesde', etiqueta: 'Renovar desde', tipo: 'fecha', soloDia: true, getValue: (f) => f.renovarDesde },
     { key: 'dias', etiqueta: 'Días para vencer', tipo: 'numero', getValue: (f) => f.dias },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO, getValues: (f) => ({ valor: f.estado, etiqueta: ESTADO_LABEL[f.estado] }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ORDEN_ESTADO, etiquetasConocidas: ESTADO_LABEL, getValues: (f) => ({ valor: f.estado, etiqueta: ESTADO_LABEL[f.estado] }) },
     { key: 'responsable', etiqueta: 'Responsable', tipo: 'valores', vacio: 'Sin asignar', getValues: (f) => f.responsableNombre },
     { key: 'archivo', etiqueta: 'Archivo', tipo: 'valores', getValues: (f) => f.contenido || null, vacio: 'Falta' },
     { key: 'actualizadoEl', etiqueta: 'Actualizado', tipo: 'fecha', soloDia: true, getValue: (f) => f.actualizadoEl?.slice(0, 10) ?? null },
@@ -431,6 +435,7 @@ export default function DocumentosTab({
             aria-label="Buscar documentos"
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: 10, fontSize: '0.9rem' }}
           />
+          {filtroTipo}
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu
@@ -467,7 +472,7 @@ export default function DocumentosTab({
         {loading ? (
           <div className="loading-state">Cargando documentos...</div>
         ) : filas.length === 0 ? (
-          <div className="empty-state">Todavía no hay documentos. Pulsa «Subir documento» para cargar el primero.</div>
+          <div className="empty-state">{tipoEntidad && documentos.length > 0 ? `Ningún documento de entidades ${tipoEntidad === 'PUBLICA' ? 'públicas' : 'privadas'}. Cambia «Tipo» a «Públicos y privados» para ver todo.` : 'Todavía no hay documentos. Pulsa «Subir documento» para cargar el primero.'}</div>
         ) : (
           <div className="tasks-table-wrapper">
             <table className="tasks-table resizable-table doc-tabla" ref={tablaRef} data-fijas={columnPrefs.fijas}>

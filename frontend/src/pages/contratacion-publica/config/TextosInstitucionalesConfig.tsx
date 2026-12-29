@@ -15,7 +15,9 @@ import ConfirmDialog from '../../../components/common/ConfirmDialog';
 
 export default function TextosInstitucionalesConfig() {
   const navigate = useNavigate();
-  const { canWrite } = usePerm();
+  const { canWrite, canView } = usePerm();
+  // Quien no entra a Operaciones ve los mismos contratos desde Contratación Pública (nunca un enlace a un módulo sin permiso).
+  const baseContratos = canView('OPERACIONES') ? '/operaciones/contratos' : '/contratacion-publica/contratos';
   const canEdit = canWrite('CONTRATACION_PUBLICA');
 
   const [textos, setTextos] = useState<CPTextoInstitucional[]>([]);
@@ -121,7 +123,7 @@ export default function TextosInstitucionalesConfig() {
   return (
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
-        <button className="cacao-back-btn" onClick={() => navigate('/operaciones/contratos')} style={{ alignSelf: 'flex-start' }}>
+        <button className="cacao-back-btn" onClick={() => navigate(baseContratos)} style={{ alignSelf: 'flex-start' }}>
           <ArrowLeft size={16} strokeWidth={2.4} /> Volver
         </button>
         <div className="page-title-row">

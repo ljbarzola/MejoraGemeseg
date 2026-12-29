@@ -233,6 +233,15 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
   const cuenta = (lista: unknown[] | null, error: boolean) => (lista === null ? '…' : error ? '—' : String(lista.length));
 
   const conWhatsapp = (oportunidades ?? []).filter((o) => o.whatsapp);
+  // Resumen comercial de esta empresa o persona, de sus oportunidades; cada cifra abre esas mismas en Oportunidades.
+  const ganadas = (oportunidades ?? []).filter((o) => o.outcome === 'GANADA');
+  const abiertasCotizadas = (oportunidades ?? []).filter((o) => o.abierta && (o.quotedAmount ?? 0) > 0);
+  const suma = (lista: Oportunidad[]) => `$${lista.reduce((t, o) => t + (o.quotedAmount ?? 0), 0).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
+  const resumenComercial = [
+    { titulo: 'Ganadas', valor: String(ganadas.length), estado: 'aceptadas', hay: ganadas.length > 0 },
+    { titulo: 'Total vendido', valor: suma(ganadas), estado: 'aceptadas', hay: ganadas.length > 0 },
+    { titulo: 'Cotizado abierto', valor: suma(abiertasCotizadas), estado: 'abiertas', extra: { conMonto: '1' }, hay: abiertasCotizadas.length > 0 },
+  ];
   const dato = (label: string, value?: string | null) =>
     value ? (
       <div className="form-group">
@@ -411,8 +420,9 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
         onClick={(e) => e.stopPropagation()}
         style={{ width: 'min(560px, 100vw)', height: '100%', background: '#fff', boxShadow: '-8px 0 30px rgba(0,0,0,0.15)', display: 'flex', flexDirection: 'column' }}
       >
-        <div style={{ padding: '18px 22px', borderBottom: '1px solid #edf2f7', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
-          <div style={{ flex: 1, minWidth: 0 }}>
+        <div style={{ padding: '18px 22px', borderBottom: '1px solid #edf2f7', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 10 }}>
+          {/* En el celular los botones bajan: el nombre no se parte letra por letra. */}
+          <div style={{ flex: '1 1 180px', minWidth: 0 }}>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: '#a0aec0', textTransform: 'uppercase' }}>Ficha</p>
             <h2 style={{ margin: '2px 0 0', fontSize: '1.25rem', wordBreak: 'break-word' }}>{client.name}</h2>
           </div>
@@ -455,6 +465,28 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
             );
           })}
         </div>
+
+        {oportunidades !== null && !oportunidadesError && oportunidades.length > 0 && (
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8, padding: '10px 22px 0' }}>
+            {resumenComercial.map((r) => {
+              const contenido = (
+                <>
+                  <span style={{ display: 'block', fontSize: 11.5, color: '#718096' }}>{r.titulo}{r.hay && ' →'}</span>
+                  <strong style={{ display: 'block', fontSize: 14, color: 'var(--azul-oscuro)', overflowWrap: 'anywhere' }}>{r.valor}</strong>
+                </>
+              );
+              return r.hay ? (
+                <button key={r.titulo} type="button" title="Ver esas oportunidades"
+                  onClick={() => navigate(`/ventas/oportunidades?${new URLSearchParams({ cliente: String(client.id), estado: r.estado, ...r.extra })}`)}
+                  style={{ ...tarjetaStyle, marginBottom: 0, padding: '7px 10px', textAlign: 'left', cursor: 'pointer', font: 'inherit' }}>
+                  {contenido}
+                </button>
+              ) : (
+                <div key={r.titulo} style={{ padding: '7px 10px' }}>{contenido}</div>
+              );
+            })}
+          </div>
+        )}
 
         <div role="tabpanel" style={{ flex: 1, overflowY: 'auto', padding: '16px 22px 24px' }}>
           {pestana === 'resumen' && (
@@ -533,6 +565,16 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
                   <button type="button" className="btn-secondary btn-compacto"
                     onClick={() => navigate(`/ventas/contratos?nuevo=1&clienteId=${client.id}`)}>
                     Nuevo contrato
+                  </button>
+                </div>
+                <div style={{ ...tarjetaStyle, marginBottom: 0, display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <div style={{ flex: 1, minWidth: 140 }}>
+                    <strong style={{ fontSize: 13.5 }}>Cotizaciones</strong>
+                    <div style={tenue}>Con su estado y total, en el historial del Cotizador.</div>
+                  </div>
+                  <button type="button" className="btn-secondary btn-compacto"
+                    onClick={() => navigate(`/ventas/cotizador?historial=${encodeURIComponent(client.name)}`)}>
+                    Ver
                   </button>
                 </div>
               </div>

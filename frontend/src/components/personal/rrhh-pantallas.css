@@ -149,3 +149,7 @@ body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6
 .page-container:has(.rrhh-marca) { padding-bottom: 96px; }
 .page-container:has(.rrhh-marca) .tasks-table td button { white-space: nowrap; }
 .page-container:has(.rrhh-marca) .cand-tabla .status-badge { white-space: normal; line-height: 1.25; }
+
+/* Cifra de una tabla que abre la lista de esas personas. */
+button.rrhh-cifra-enlace { background: none; border: 0; padding: 0; margin: 0; font: inherit; font-weight: 700; color: var(--azul-claro); cursor: pointer; text-decoration: underline dotted; text-underline-offset: 3px; }
+button.rrhh-cifra-enlace:hover { color: var(--azul-oscuro); }

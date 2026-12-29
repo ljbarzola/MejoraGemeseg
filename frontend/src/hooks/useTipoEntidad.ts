@@ -48,15 +48,19 @@ interface EntidadTipo { id: number; nombre: string; tipo: string | null }
 
 const clave = (s: string) => s.normalize('NFD').replace(/[\u0300-\u036f]/g, '').trim().toLowerCase();
 
+/** Última lista de entidades leída: así el filtro se aplica al instante y no «carga después» de haberlo elegido. */
+let listaEntidades: EntidadTipo[] | null = null;
+
 /** Para las listas que solo traen la entidad (por número o por nombre): dice si una fila pasa el filtro elegido. */
 export function useFiltroEntidad() {
   const [tipo, setTipo] = useTipoEntidad();
-  const [lista, setLista] = useState<EntidadTipo[] | null>(null);
+  const [lista, setLista] = useState<EntidadTipo[] | null>(listaEntidades);
   useEffect(() => {
-    if (!tipo) return;
+    // Se lee al entrar (aunque no haya filtro) y se refresca al elegirlo. Sin permiso para la lista, el error
+    // queda en la consola y el filtro no descarta nada, como antes.
     let vivo = true;
     api.get<EntidadTipo[]>('/contratacion-publica/entidades/tipos')
-      .then((r) => { if (vivo) setLista(r.data); })
+      .then((r) => { listaEntidades = r.data; if (vivo) setLista(r.data); })
       .catch((err) => console.error(err));
     return () => { vivo = false; };
   }, [tipo]);

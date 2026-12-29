@@ -1,13 +1,17 @@
 import { useCallback, useEffect, useState } from 'react';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import PageHeader from '../../components/common/PageHeader';
 import CustodiasComoFunciona from '../../components/custodias/CustodiasComoFunciona';
 import SelectorMes, { mesDeHoy, nombreMes } from '../../components/custodias/listas/SelectorMes';
 import CifraGerencia from '../../components/evolucion/CifraGerencia';
 import { usePerm } from '../../contexts/PermissionsContext';
-import { getCustodiasDashboard } from '../../services/custodia.service';
+import { getCustodiasDashboard, getMonitoreo } from '../../services/custodia.service';
+import { agruparAlertas } from '../../components/custodias/monitoreo/agruparAlertas';
 import { ETIQUETA_CLAVE_ESTADO_VIAJE, type ClaveEstadoViaje } from '../../utils/estadoViaje';
-import { BarraApilada, AreaGrafico, Dona } from '../../components/ventas/dashboard/DashboardGraficos';
+import { BarraApilada, Dona } from '../../components/ventas/dashboard/DashboardGraficos';
+import LineasGrafico from '../../components/ventas/dashboard/LineasGrafico';
 import { BarraH, Cargando, Contador, KpiFila, SinDatos, Tarjeta } from '../../components/ventas/dashboard/DashboardBits';
+import '../../components/custodias/listas/listas.css';
 
 const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
 const TIPO_COLOR: Record<string, string> = { HACIENDA: '#2f855a', PUERTO: '#2b6cb0', VIP: '#6b46c1' };
@@ -20,7 +24,15 @@ const ESTADO_COLOR: Record<string, string> = { PROGRAMADO: '#12375f', LISTO: '#b
  */
 export default function CustodiasDashboard({ incrustado = false }: { incrustado?: boolean }) {
   const { canView } = usePerm();
-  const [mes, setMes] = useState(mesDeHoy());
+  const navigate = useNavigate();
+  // El mes vive en la dirección (?mes=): al ir a la lista y volver, el tablero sigue en el mismo mes.
+  const [params, setParams] = useSearchParams();
+  const pedido = params.get('mes');
+  const mes = pedido && /^\d{4}-(0[1-9]|1[0-2])$/.test(pedido) ? pedido : mesDeHoy();
+  const setMes = (m: string) => setParams(m === mesDeHoy() ? {} : { mes: m }, { replace: true });
+  const [todosClientes, setTodosClientes] = useState(false);
+  // Cada cifra lleva a «Viajes» con el mismo mes (y sin anulados), para que la lista cuadre con el número.
+  const verViajes = (extra: Record<string, string> = {}) => navigate(`/custodias/viajes?${new URLSearchParams({ mes, ...extra })}`);
   const [data, setData] = useState<any>(null);
   const [error, setError] = useState(false);
 
@@ -33,6 +45,13 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
     }
   }, [mes]);
   useEffect(() => { setData(null); cargar(); }, [cargar]);
+  // Las alertas son de ahora (no del mes) y se cuentan igual que en Monitoreo: los reavisos de una marcación, una sola vez.
+  const [alertas, setAlertas] = useState<number | null>(null);
+  useEffect(() => {
+    getMonitoreo()
+      .then((d) => setAlertas(agruparAlertas(d.alertas ?? []).length))
+      .catch((err) => { console.error(err); setAlertas(null); });
+  }, []);
 
   const k = data?.kpis;
   const maxCliente = Math.max(1, ...(data?.por_cliente ?? []).map((c: any) => c.viajes));
@@ -58,12 +77,13 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
         <Cargando error={error} onReintentar={cargar} />
       ) : (
         <div className="dash-pila">
-          <KpiFila>
-            <Contador titulo="Viajes del mes" valor={k.total_viajes} color="#100F31" detalle="Registrados en el mes" />
-            <Contador titulo="Finalizados" valor={k.viajes_finalizados} color="#2f855a" detalle="Llegaron a su destino" />
-            <Contador titulo="En camino" valor={k.en_camino} color="#2b6cb0" detalle="Salieron y aún no llegan" />
+          <KpiFila className="cus-kpis-seis">
+            <Contador titulo="Viajes del mes" valor={k.total_viajes} color="#100F31" detalle="Registrados en el mes" onClick={() => verViajes()} />
+            <Contador titulo="Finalizados" valor={k.viajes_finalizados} color="#2f855a" detalle="Llegaron a su destino" onClick={() => verViajes({ estado: 'LLEGO' })} />
+            <Contador titulo="En camino" valor={k.en_camino} color="#2b6cb0" detalle="Salieron y aún no llegan" onClick={() => verViajes({ estado: 'EN_CAMINO' })} />
             <Contador titulo="Clientes atendidos" valor={k.clientes_atendidos} color="#6b46c1" detalle="Con al menos un viaje" />
             <Contador titulo="Personal activo" valor={k.empleados_activos} color="#d97706" detalle="Choferes y custodios con viajes" />
+            <Contador titulo="Alertas abiertas" valor={alertas ?? '—'} color={alertas ? '#c53030' : '#475569'} detalle="Ahora, en Monitoreo" onClick={() => navigate('/custodias/monitoreo')} />
           </KpiFila>
 
           {canView('GERENCIA') && (
@@ -74,9 +94,13 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
 
           <div className="dash-grid">
             <Tarjeta titulo="Viajes por mes" hint="Los últimos 6 meses, todos los tipos" className="dash-span2">
-              <AreaGrafico
-                puntos={data.por_mes.map((m: any) => ({ etiqueta: m.etiqueta, valor: m.total }))}
+              {/* LineasGrafico y no AreaGrafico (2026-12-29): el de área es un dibujo de 360 px que en esta tarjeta ancha se
+                  agrandaba al doble, con letras de 22 px. Este mantiene el tamaño de letra de los otros tableros. */}
+              <LineasGrafico
                 aria="Viajes registrados por mes"
+                etiquetas={data.por_mes.map((m: any) => m.etiqueta)}
+                series={[{ nombre: 'Viajes', color: '#2b6cb0', valores: data.por_mes.map((m: any) => m.total) }]}
+                formato={(n) => String(n)} formatoLargo={(n) => `${n} ${n === 1 ? 'viaje' : 'viajes'}`}
               />
             </Tarjeta>
 
@@ -100,13 +124,22 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
               />
             </Tarjeta>
 
-            <Tarjeta titulo="Clientes con más viajes" hint={k.clientes_atendidos > data.por_cliente.length ? `Los ${data.por_cliente.length} primeros de ${k.clientes_atendidos} clientes atendidos, en ${nombreMes(mes)}` : `En ${nombreMes(mes)}`}>
+            <Tarjeta titulo="Viajes por cliente" hint={`En ${nombreMes(mes)}. Toca un cliente para ver sus viajes.`}>
               {data.por_cliente.length === 0 ? (
                 <SinDatos texto="No hay viajes en este mes." />
               ) : (
-                data.por_cliente.map((c: any) => (
-                  <BarraH key={c.cliente} etiqueta={c.cliente} valor={c.viajes} max={maxCliente} color="#6b46c1" detalle={`${c.viajes}`} />
-                ))
+                <>
+                  {(todosClientes ? data.por_cliente : data.por_cliente.slice(0, 6)).map((c: any) => (
+                    <button key={c.cliente} type="button" className="cus-barra-enlace" title={`Ver los viajes de ${c.cliente}`} onClick={() => verViajes({ cliente: c.cliente })}>
+                      <BarraH etiqueta={c.cliente} valor={c.viajes} max={maxCliente} color="#6b46c1" detalle={`${c.viajes}`} />
+                    </button>
+                  ))}
+                  {data.por_cliente.length > 6 && (
+                    <button type="button" className="sv-link enlace-tabla cus-barra-mas" onClick={() => setTodosClientes((v) => !v)}>
+                      {todosClientes ? 'Ver menos' : `Ver los ${data.por_cliente.length} clientes`}
+                    </button>
+                  )}
+                </>
               )}
             </Tarjeta>
 
@@ -115,7 +148,9 @@ export default function CustodiasDashboard({ incrustado = false }: { incrustado?
                 <SinDatos texto="No hay viajes en este mes." />
               ) : (
                 data.por_persona.map((p: any) => (
-                  <BarraH key={p.nombre} etiqueta={p.nombre} valor={p.viajes} max={maxPersona} color="#d97706" detalle={`${p.viajes}`} />
+                  <button key={p.nombre} type="button" className="cus-barra-enlace" title={`Ver los viajes de ${p.nombre}`} onClick={() => verViajes({ personal: p.nombre })}>
+                    <BarraH etiqueta={p.nombre} valor={p.viajes} max={maxPersona} color="#d97706" detalle={`${p.viajes}`} />
+                  </button>
                 ))
               )}
             </Tarjeta>

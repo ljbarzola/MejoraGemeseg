@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { BadgeDollarSign, Eye, FilePlus2, FileText } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -90,13 +91,13 @@ export default function ViajesFacturarTab({
   onCambio: () => void;
 }) {
   const [params] = useSearchParams();
-  const [periodo, setPeriodo] = useState<FiltroFechaValor>({ atajo: '90', ...rangoDeAtajo('90') });
+  const [periodo, setPeriodo] = useEstadoRecordado<FiltroFechaValor>('periodo', { atajo: '90', ...rangoDeAtajo('90') });
   const [filas, setFilas] = useState<FilaCobro[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
   // Desde el aviso de una novedad se llega con `?guia=GEM-…`: la búsqueda arranca con esa guía.
-  const [busqueda, setBusqueda] = useState(params.get('guia') ?? '');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', params.get('guia') ?? '');
   const [modal, setModal] = useState<'precio' | 'facturar' | null>(null);
   const [soloUno, setSoloUno] = useState<FilaCobro | null>(null);
   const [detalle, setDetalle] = useState<FilaCobro | null>(null);

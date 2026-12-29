@@ -59,6 +59,7 @@ import {
   insertarFirmasCliente,
   unirMarcadoresPartidos,
 } from './ventas-marcadores.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 /** Reemplaza las variables del asunto/cuerpo de la plantilla, igual que la vista previa de la ficha. */
 function renderEmailText(
@@ -719,7 +720,7 @@ export class VentasContratosService {
       }
     }
 
-    const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+    const base = urlFrontend();
     if (!base) {
       throw new BadRequestException('No se pudo armar el enlace del cliente. Avisa a Sistemas.');
     }

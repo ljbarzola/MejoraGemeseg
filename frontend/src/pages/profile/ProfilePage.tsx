@@ -7,6 +7,9 @@ import ChangePasswordModal from './ChangePasswordModal';
 import Selector from '../../components/common/Selector';
 import { errorTelefono } from '../../utils/telefono';
 import { usePerm } from '../../contexts/PermissionsContext';
+import PageHeader from '../../components/common/PageHeader';
+import { KpiFila, Contador } from '../../components/ventas/dashboard/DashboardBits';
+import { KeyRound, Wrench } from 'lucide-react';
 
 // Cómo llegan los avisos de cada tipo. POR DEFECTO solo la notificación en la app: el correo hay que
 // pedirlo (valor 'correo'). Mismas claves y valores que el backend (common/utils/avisos-correo.util.ts).
@@ -135,11 +138,12 @@ export default function ProfilePage() {
 
   return (
     <div className="page-container">
-      <button className="btn-back" onClick={() => navigate('/dashboard')}>
-        &larr; Volver al inicio
-      </button>
+      {/* Ancho completo en dos columnas (2026-12-29): antes era una tarjeta de 640 px centrada con mucho espacio
+          vacío a los lados y un «Volver al inicio» que ya no llevan las pantallas que se abren desde el menú. */}
+      <PageHeader title="Mi perfil" description="Tus datos, cómo quieres recibir los avisos y tu contraseña." />
 
-      <div className="page-card" style={{ maxWidth: '640px' }}>
+      <div className="dash-grid dash-grid--2 perfil-rejilla">
+      <section className="dash-card perfil-col">
         <div className="profile-header">
           <div className="profile-avatar">{profile.fullName.charAt(0)}</div>
           <div>
@@ -234,20 +238,11 @@ export default function ProfilePage() {
           </div>
         </div>
 
-        <div className="profile-stats-row">
-          <div className="profile-stat">
-            <span className="profile-stat-number">{profile._count.createdProjects}</span>
-            <span className="profile-stat-label">Proyectos creados</span>
-          </div>
-          <div className="profile-stat">
-            <span className="profile-stat-number">{profile._count.projectMemberships}</span>
-            <span className="profile-stat-label">Proyectos asignados</span>
-          </div>
-          <div className="profile-stat">
-            <span className="profile-stat-number">{profile._count.taskAssignees}</span>
-            <span className="profile-stat-label">Tareas asignadas</span>
-          </div>
-        </div>
+        <KpiFila className="perfil-cifras">
+          <Contador titulo="Proyectos creados" valor={profile._count.createdProjects} color="#2b6cb0" />
+          <Contador titulo="Proyectos asignados" valor={profile._count.projectMemberships} color="#2b6cb0" />
+          <Contador titulo="Tareas asignadas" valor={profile._count.taskAssignees} color="#2b6cb0" />
+        </KpiFila>
 
         <div className="profile-tools-section">
           <h2 className="profile-tools-title">Equipos y programas asignados ({profile.toolAssignments.length})</h2>
@@ -257,7 +252,7 @@ export default function ProfilePage() {
             <div className="profile-tools-grid">
               {profile.toolAssignments.map((ta) => (
                 <div key={ta.id} className="profile-tool-card">
-                  <div className="profile-tool-icon">🛠</div>
+                  <div className="profile-tool-icon"><Wrench size={16} aria-hidden="true" /></div>
                   <div className="profile-tool-info">
                     <span className="profile-tool-name">{ta.tool.name}</span>
                     {ta.tool.category && <span className="tools-category">{ta.tool.category}</span>}
@@ -269,7 +264,26 @@ export default function ProfilePage() {
           )}
         </div>
 
-        <div className="profile-password-section" id="avisos">
+        <div className="profile-password-section">
+          <h2 className="profile-tools-title">Seguridad</h2>
+          {profile.hasPassword ? (
+            <div>
+              {/* Con borde y color de acción: el gris liso se leía como un botón apagado. */}
+              <button className="btn-contorno" onClick={() => setShowPasswordModal(true)}>
+                <KeyRound size={15} aria-hidden="true" /> Cambiar contraseña
+              </button>
+            </div>
+          ) : (
+            <div className="auth-info-banner">
+              Tu cuenta entra con Google y todavía no tiene contraseña. Si quieres crear una, usa
+              «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión.
+            </div>
+          )}
+        </div>
+      </section>
+
+      <section className="dash-card perfil-col" data-tablas-vivas="off">
+        <div className="perfil-bloque-avisos" id="avisos">
           <h2 className="profile-tools-title">Avisos: app o correo</h2>
           <p className="profile-option-hint">
             Todos los avisos te llegan en las notificaciones de la app. Aquí eliges, para cada tipo, si además quieres recibirlos por correo a {profile.email}.
@@ -313,22 +327,7 @@ export default function ProfilePage() {
           )}
         </div>
 
-        <div className="profile-password-section">
-          <h2 className="profile-tools-title">Seguridad</h2>
-          {profile.hasPassword ? (
-            <div>
-              {/* Con borde y color de acción: el gris liso se leía como un botón apagado. */}
-              <button className="btn-contorno" onClick={() => setShowPasswordModal(true)}>
-                Cambiar contraseña
-              </button>
-            </div>
-          ) : (
-            <div className="auth-info-banner">
-              Tu cuenta entra con Google y todavía no tiene contraseña. Si quieres crear una, usa
-              «¿Olvidaste tu contraseña?» en la pantalla de inicio de sesión.
-            </div>
-          )}
-        </div>
+      </section>
       </div>
 
       {showPasswordModal && <ChangePasswordModal onClose={() => setShowPasswordModal(false)} />}

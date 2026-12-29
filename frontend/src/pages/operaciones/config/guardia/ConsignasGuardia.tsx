@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../../../hooks/useEstadoRecordado';
 import { Archive, Pencil, Plus, RotateCcw } from 'lucide-react';
 import { crearConsigna, editarConsigna, getConsignas, getPuestosApp, type ConsignaForm } from '../../../../services/guardiaOficina.service';
 import type { ConsignaOficina, PuestoApp } from '../../../../types/guardia';
@@ -23,7 +24,7 @@ export default function ConsignasGuardia({ puedeEscribir, puestoInicial }: { pue
   const [consignas, setConsignas] = useState<ConsignaOficina[] | null>(null);
   const [puestos, setPuestos] = useState<PuestoApp[]>([]);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [editando, setEditando] = useState<ConsignaOficina | 'nueva' | null>(null);
   const [archivando, setArchivando] = useState<ConsignaOficina | null>(null);
   const [lecturasDe, setLecturasDe] = useState<ConsignaOficina | null>(null);
@@ -47,7 +48,7 @@ export default function ConsignasGuardia({ puedeEscribir, puestoInicial }: { pue
       { key: 'titulo', etiqueta: 'Título', tipo: 'texto', getValue: (c) => c.titulo },
       { key: 'puesto', etiqueta: 'Puesto', tipo: 'valores', getValues: (c) => ({ valor: String(c.puestoId), etiqueta: puestoDe(c) }), etiquetasConocidas: Object.fromEntries([...nombrePuesto].map(([k, v]) => [String(k), v])) },
       { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', getValues: (c) => ({ valor: c.tipo, etiqueta: c.tipo === 'FIJA' ? 'Fija' : 'Eventual' }) },
-      { key: 'activa', etiqueta: 'Estado', tipo: 'valores', orden: ['SI', 'NO'], getValues: (c) => (c.activa ? { valor: 'SI', etiqueta: 'Activa' } : { valor: 'NO', etiqueta: 'Archivada' }) },
+      { key: 'activa', etiqueta: 'Estado', tipo: 'valores', orden: ['SI', 'NO'], etiquetasConocidas: { SI: 'Activa', NO: 'Archivada' }, getValues: (c) => (c.activa ? { valor: 'SI', etiqueta: 'Activa' } : { valor: 'NO', etiqueta: 'Archivada' }) },
       { key: 'leida', etiqueta: 'Leída por', tipo: 'numero', getValue: (c) => c.lecturas.length },
     ],
     { inicial: { activa: filtroDeValores(['SI']), ...(puestoInicial ? { puesto: filtroDeValores([String(puestoInicial)]) } : {}) } },

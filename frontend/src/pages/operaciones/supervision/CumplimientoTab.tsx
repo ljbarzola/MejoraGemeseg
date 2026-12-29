@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { MapPin, Settings } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import SelectorPropio from '../../../components/common/SelectorPropio';
@@ -58,7 +59,7 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
   const [cargando, setCargando] = useState(true);
   const [ajustes, setAjustes] = useState(false);
   const [todosSup, setTodosSup] = useState(false);
-  const [vista, setVista] = useState<Vista>('faltas');
+  const [vista, setVista] = useEstadoRecordado<Vista>('vista', 'faltas');
   const detalleRef = useRef<HTMLDivElement>(null);
 
   const cargar = () => {
@@ -87,7 +88,7 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'valores', getValues: (v) => ({ valor: String(v.puestoId), etiqueta: v.puestoNombre }) },
     { key: 'supervisor', etiqueta: 'Supervisor', tipo: 'valores', getValues: (v) => ({ valor: v.supervisorNombre, etiqueta: v.supervisorNombre }) },
     { key: 'presente', etiqueta: 'Guardia', tipo: 'valores', orden: ['SI', 'NO', 'NO_APLICA'], getValues: (v) => ({ valor: v.guardiaPresente, etiqueta: PRESENTE_TEXTO[v.guardiaPresente] }) },
-    { key: 'ubicacion', etiqueta: 'Ubicación', tipo: 'valores', orden: ORDEN_UBIC, getValues: (v) => ({ valor: v.ubicacion, etiqueta: UBICACION_ESTILO[v.ubicacion].texto }) },
+    { key: 'ubicacion', etiqueta: 'Ubicación', tipo: 'valores', orden: ORDEN_UBIC, etiquetasConocidas: Object.fromEntries(Object.entries(UBICACION_ESTILO).map(([k, v]) => [k, v.texto])), getValues: (v) => ({ valor: v.ubicacion, etiqueta: UBICACION_ESTILO[v.ubicacion].texto }) },
   ]);
   const cfSin = useColumnFilters<PuestoSinVisita>((c?.puestosSinVisita.lista ?? []).filter((p) => porTipo.coincide({ nombre: p.entidad })), [
     { key: 'puesto', etiqueta: 'Puesto', tipo: 'texto', getValue: (p) => p.puesto },

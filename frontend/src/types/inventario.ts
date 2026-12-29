@@ -377,6 +377,8 @@ export interface ResumenInventario {
     permisoVence: string | null;
     permiso: EstadoPermiso;
     diasParaVencer: number | null;
+    /** Guardia y puesto que la tienen, o «En el rastrillo». */
+    tiene: string;
   }[];
 }
 

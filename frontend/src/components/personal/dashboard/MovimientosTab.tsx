@@ -1,9 +1,11 @@
 import { useState } from 'react';
 import { ChevronDown, HelpCircle } from 'lucide-react';
+import { Link } from 'react-router-dom';
 import type { EventoMovimiento, PerfilRrhh } from '../../../services/padron.service';
 import { Contador, KpiFila, SinDatos, Tarjeta } from '../../ventas/dashboard/DashboardBits';
 import LineasGrafico from '../../ventas/dashboard/LineasGrafico';
 import { EvolucionPlantilla, Ranking, RotacionSexo, SeccionRd, TextoVariacion, variacionRotacion } from './GraficosRrhh';
+import RotacionEntidades from './RotacionEntidades';
 import { AMBAR, AZUL, GRIS, MORADO, ROJO, VERDE, filasDeMovimientos, type ListaAbierta } from './perfil';
 import { botonPeq, conSigno, mesCorto, mesLegible, mesLegibleCapital, num1, plural, porcentaje } from './util';
 import './rrhh-dashboard.css';
@@ -38,10 +40,19 @@ export default function MovimientosTab({ perfil, onAbrir }: { perfil: PerfilRrhh
 
   return (
     <div className="dash-pila rd">
-      <KpiFila className="rd-kpis6">
-        <Contador titulo="Altas del año" valor={a.altas} color={a.altas > 0 ? AZUL : GRIS} detalle={`${a.reingresos} de ellas reingresos`} onClick={() => abrir(`Altas de ${m.anio}`, 'alta', todos)} />
-        <Contador titulo="Salidas del año" valor={a.salidas} color={a.salidas > 0 ? ROJO : GRIS} detalle={`${a.salidasQueCuentan} cuentan para la rotación`} onClick={() => abrir(`Salidas de ${m.anio}`, 'salida', todos)} />
-        <Contador titulo="Balance" valor={conSigno(balance)} color={balance > 0 ? VERDE : balance < 0 ? ROJO : GRIS} detalle="Altas menos salidas" />
+      <KpiFila className="rd-kpis4">
+        {/* Balance reúne altas y salidas (máximo 4 cifras): no es un botón entero porque cada parte abre su propia lista. */}
+        <div className="dash-kpi" style={{ ['--kpi' as string]: balance > 0 ? VERDE : balance < 0 ? ROJO : GRIS }}>
+          <span className="dash-kpi-t">Balance del año</span>
+          <span className="dash-kpi-v">{conSigno(balance)}</span>
+          <span className="dash-kpi-d">
+            <button type="button" className="rd-kpi-enlace" title={`Ver las altas de ${m.anio}`}
+              onClick={() => abrir(`Altas de ${m.anio}`, 'alta', todos, `Año ${m.anio}${alcance}. ${plural(a.reingresos, 'reingreso', 'reingresos')} entre ellas.`)}>{plural(a.altas, 'alta', 'altas')}</button>
+            {' · '}
+            <button type="button" className="rd-kpi-enlace" title={`Ver las salidas de ${m.anio}`} onClick={() => abrir(`Salidas de ${m.anio}`, 'salida', todos)}>{plural(a.salidas, 'salida', 'salidas')}</button>
+            {`\n${a.salidasQueCuentan} ${a.salidasQueCuentan === 1 ? 'cuenta' : 'cuentan'} para la rotación`}
+          </span>
+        </div>
         <Contador titulo="Activos al cierre" valor={a.activosCierre} color={AZUL} detalle={`Al empezar ${m.anio} eran ${a.activosInicio}`} />
         <Contador titulo="Rotación neta del año" valor={porcentaje(a.rotacionNeta)} color={colorRot} detalle={`Rotación bruta ${porcentaje(a.rotacionBruta)}`} />
         <Contador titulo="Mujeres que salieron" valor={mujeres?.salidas ?? 0} color={(mujeres?.salidas ?? 0) > 0 ? MORADO : GRIS}
@@ -54,6 +65,7 @@ export default function MovimientosTab({ perfil, onAbrir }: { perfil: PerfilRrhh
           <HelpCircle size={14} /> {ayuda ? 'Ocultar' : 'Cómo se calcula'}
         </button>
         <span>Pulsa cualquier cifra, barra o número para ver las personas.</span>
+        <Link className="enlace-tabla" to="/rrhh/historial" title="Entradas y salidas de cada persona, con los sistemas que faltan por marcar">Trámites de cada persona</Link>
       </div>
       {ayuda && (
         <div className="rd-ayuda">
@@ -117,6 +129,8 @@ export default function MovimientosTab({ perfil, onAbrir }: { perfil: PerfilRrhh
           </Tarjeta>
         </div>
       </SeccionRd>
+
+      <RotacionEntidades perfil={perfil} onAbrir={onAbrir} />
 
       <section className="dash-card">
         <button type="button" className="rd-plegable-cab" aria-expanded={tabla} onClick={() => setTabla((v) => !v)}>

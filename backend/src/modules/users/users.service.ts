@@ -15,6 +15,7 @@ import { limpiarTelefono } from './phone.const';
 import { PREFERENCE_KEY_PATTERN } from './dto/set-preference.dto';
 import { USER_PREFERENCE_DDL } from './user-preference.schema';
 import { CLAVE_CAMBIO_CONTRASENA } from '../auth/password-rotation.service';
+import { columnasQueApuntanAUsuarios, correoEliminado, historialDe, sqlBorrarPersonales } from './user-eliminar.util';
 import * as bcrypt from 'bcryptjs';
 import { Prisma } from '@prisma/client';
 import {
@@ -126,7 +127,8 @@ export class UsersService implements OnModuleInit {
     query?: { role?: string; isActive?: string; search?: string },
     viewerRole?: string,
   ) {
-    const where: any = {};
+    // Los eliminados (con historial) no salen en ninguna lista ni selector.
+    const where: any = { eliminadoEn: null };
 
     if (companyId) {
       where.companyId = companyId;
@@ -219,7 +221,8 @@ export class UsersService implements OnModuleInit {
   // sí mismo no, para no sacarlo de la app en medio del formulario.
   async update(id: number, dto: UpdateUserDto, actorId?: number) {
     const user = await this.prisma.user.findUnique({ where: { id } });
-    if (!user) {
+    // Un eliminado no se edita ni se vuelve a activar: es definitivo.
+    if (!user || user.eliminadoEn) {
       throw new NotFoundException(`Usuario con id ${id} no encontrado`);
     }
 
@@ -298,18 +301,60 @@ export class UsersService implements OnModuleInit {
     }
   }
 
-  async remove(id: number) {
+  /**
+   * Eliminar es DEFINITIVO (desactivar es lo temporal, 2026-12-29). Sin historial se borra la fila; con historial
+   * queda «eliminado»: sin acceso, fuera de las listas y con el correo libre, y sus registros conservan el nombre.
+   * Qué es historial: ver user-eliminar.util.ts.
+   */
+  async remove(id: number, actorId?: number) {
     const user = await this.prisma.user.findUnique({ where: { id } });
-    if (!user) {
+    if (!user || user.eliminadoEn) {
       throw new NotFoundException(`Usuario con id ${id} no encontrado`);
+    }
+    if (actorId === id) {
+      throw new BadRequestException('No puedes eliminar tu propia cuenta.');
+    }
+    if (user.role === 'ADMIN' && user.companyId) {
+      const otrosAdmins = await this.prisma.user.count({
+        where: { companyId: user.companyId, role: 'ADMIN', isActive: true, eliminadoEn: null, id: { not: id } },
+      });
+      if (otrosAdmins === 0) {
+        throw new BadRequestException(
+          'Es el único administrador activo de la empresa. Nombra a otro administrador antes de eliminarlo.',
+        );
+      }
+    }
+
+    const refs = await columnasQueApuntanAUsuarios(this.prisma);
+    const historial = await historialDe(this.prisma, id, refs);
+
+    if (historial.length === 0) {
+      try {
+        await this.prisma.$transaction(async (tx) => {
+          for (const sql of sqlBorrarPersonales(refs)) await tx.$executeRawUnsafe(sql, id);
+          await tx.user.delete({ where: { id } });
+        });
+        return { modo: 'borrado' as const, message: 'Usuario eliminado definitivamente.' };
+      } catch (err) {
+        // Algo lo referencia y no lo vimos (p. ej. una tabla nueva con FK): se elimina sin borrar la fila.
+        this.logger.warn(`No se pudo borrar la fila del usuario ${id}; queda como eliminado: ${(err as Error).message}`);
+      }
+    } else {
+      this.logger.log(
+        `Usuario ${id} con historial (${historial.map((h) => `${h.tabla}.${h.columna}=${h.n}`).join(', ')}): queda como eliminado`,
+      );
     }
 
     await this.prisma.user.update({
       where: { id },
-      data: { isActive: false },
+      data: { isActive: false, eliminadoEn: new Date(), email: correoEliminado(id, user.email), password: null },
     });
-
-    return { message: 'Usuario desactivado correctamente' };
+    await this.cerrarSesionesDe(id);
+    return {
+      modo: 'eliminado' as const,
+      message:
+        'Usuario eliminado. Tenía historial, así que su nombre se conserva en esos registros, pero ya no puede entrar ni aparece en las listas.',
+    };
   }
 
   // Lo que una persona puede cambiar de SU propio perfil: solo el teléfono.
@@ -409,7 +454,7 @@ export class UsersService implements OnModuleInit {
   }
 
   async getStats(companyId?: number | null) {
-    const where = companyId ? { companyId } : {};
+    const where = companyId ? { companyId, eliminadoEn: null } : { eliminadoEn: null };
 
     const [total, active, byRole] = await Promise.all([
       this.prisma.user.count({ where }),

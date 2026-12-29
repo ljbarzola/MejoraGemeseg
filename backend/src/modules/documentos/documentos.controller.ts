@@ -30,7 +30,7 @@ import { PrismaService } from '../../prisma/prisma.service';
 import { PermissionsService } from '../permissions/permissions.service';
 import { TraducirErroresSubidaInterceptor } from '../custodias/custodias-procedimientos.controller';
 import { contentDisposition } from '../custodias/custodias-procedimientos.util';
-import { ActualizarDocumentoDto, CrearDocumentoDto, MovidoTipoDto, RestaurarDocumentoDto, TipoDocumentoDto, UmbralPuestosDto } from './dto/documentos.dto';
+import { ActualizarDocumentoDto, CrearDocumentoDto, MovidoTipoDto, RestaurarDocumentoDto, TipoDocumentoDto } from './dto/documentos.dto';
 import { DocumentosAvisosService } from './documentos-avisos.service';
 import { type ActorDocumentos, DocumentosService } from './documentos.service';
 import { MAX_ARCHIVO_BYTES } from './documentos.util';
@@ -159,11 +159,6 @@ export class DocumentosController {
   @Get('por-provincia')
   async porProvincia(@Req() req: PeticionDocumentos) {
     return this.documentos.porProvincia(await this.acceso(req, 'view'));
-  }
-
-  @Put('umbral-puestos')
-  async guardarUmbral(@Req() req: PeticionDocumentos, @Body() dto: UmbralPuestosDto) {
-    return this.documentos.guardarUmbral(await this.acceso(req, 'write'), dto.umbral);
   }
 
   @Get('por-entidad/:entidadId')

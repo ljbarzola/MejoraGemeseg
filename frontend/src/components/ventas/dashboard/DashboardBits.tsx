@@ -54,10 +54,14 @@ const TONO_KPI: Record<string, string> = {
   '#2b6cb0': '#1e4fa3', '#2f855a': '#1f7a4d', '#276749': '#1f7a4d', '#c53030': '#c0392b', '#b7791f': '#a86b12', '#d97706': '#a86b12',
 };
 
-/** Una celda de la franja de cifras: nombre, número y una línea de detalle. */
+/**
+ * Una celda de la franja de cifras: nombre, número y una línea de detalle.
+ * Con `onClick` es un botón y se ve CLICABLE (flecha, hover y foco; ver general-ux.css). Si filtra la tabla de al lado
+ * en vez de llevar a otra pantalla, pasa `activo` (true/false): sale un embudo y, activo, queda marcada.
+ */
 export function Contador({
-  titulo, valor, color, detalle, onClick,
-}: { titulo: string; valor: ReactNode; color: string; detalle?: string; onClick?: () => void }) {
+  titulo, valor, color, detalle, onClick, activo,
+}: { titulo: string; valor: ReactNode; color: string; detalle?: string; onClick?: () => void; activo?: boolean }) {
   const contenido = (
     <>
       <span className="dash-kpi-t">{titulo}</span>
@@ -70,19 +74,24 @@ export function Contador({
   const texto = typeof valor === 'string' ? valor : '';
   const clase = `dash-kpi${texto.includes('$') ? ' dash-kpi--monto' : texto.length >= 7 ? ' dash-kpi--ancho' : ''}`;
   return onClick ? (
-    <button type="button" className={clase} style={estilo} onClick={onClick}>{contenido}</button>
+    <button type="button" className={clase} style={estilo} onClick={onClick} aria-pressed={activo}>{contenido}</button>
   ) : (
     <div className={clase} style={estilo}>{contenido}</div>
   );
 }
 
+/** Con `onClick` el nombre se ve como enlace y toda la fila abre la lista que hay detrás de la barra. */
 export function BarraH({
-  etiqueta, valor, max, color = '#2b6cb0', detalle,
-}: { etiqueta: string; valor: number; max: number; color?: string; detalle?: string }) {
+  etiqueta, valor, max, color = '#2b6cb0', detalle, onClick, titulo,
+}: { etiqueta: string; valor: number; max: number; color?: string; detalle?: string; onClick?: () => void; titulo?: string }) {
   return (
-    <div style={{ marginBottom: 8 }}>
+    <div
+      style={{ marginBottom: 8, cursor: onClick ? 'pointer' : undefined }} onClick={onClick} title={onClick ? titulo : undefined}
+      role={onClick ? 'button' : undefined} tabIndex={onClick ? 0 : undefined}
+      onKeyDown={onClick ? (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onClick(); } } : undefined}
+    >
       <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, fontSize: 12.5, marginBottom: 2 }}>
-        <span style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{etiqueta}</span>
+        <span className={onClick ? 'enlace-tabla' : undefined} style={{ overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{etiqueta}{onClick ? ' ›' : ''}</span>
         <strong style={{ whiteSpace: 'nowrap' }}>{detalle ?? valor}</strong>
       </div>
       <div style={{ height: 8, background: '#edf2f7', borderRadius: 4 }}>

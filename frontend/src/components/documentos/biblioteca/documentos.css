@@ -5,9 +5,6 @@
 .doc-acciones { display: flex; align-items: center; gap: 6px; justify-content: flex-end; flex-wrap: nowrap; }
 .doc-ayuda { margin: 0 0 14px; font-size: 0.88rem; color: var(--v-suave); line-height: 1.5; }
 .doc-chip { display: inline-block; margin-left: 6px; padding: 1px 8px; border-radius: 10px; font-size: 0.7rem; font-weight: 700; background: #ebf8ff; color: #2a4365; white-space: nowrap; }
-.doc-umbral { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin: 0 0 14px; font-size: 0.9rem; }
-.doc-umbral input { width: 110px; box-sizing: border-box; padding: 8px 12px; border: 2px solid var(--borde-input, #e2e8f0); border-radius: 10px; font: inherit; }
-.doc-umbral small { color: var(--v-suave); }
 .doc-parecidos { margin-top: 6px; padding: 8px 10px; border-radius: 8px; background: #fffaf0; border: 1px solid #fbd38d; font-size: 0.82rem; color: #744210; }
 .doc-parecidos button { margin: 4px 6px 0 0; }
 .doc-renovar-desde { font-size: 0.8rem; color: var(--v-suave); margin-top: 4px; }
@@ -22,7 +19,6 @@
 /* «Por provincia» (ronda 2): una sola línea de contexto y, a la derecha, limpiar filtros. */
 .doc-prov-barra { display: flex; align-items: center; justify-content: space-between; gap: 12px; margin: 0 0 12px; }
 .doc-prov-linea { margin: 0; font-size: 0.88rem; color: var(--v-suave); }
-.doc-prov-limite { margin-left: 12px; font-size: 0.82rem; color: #4a5568; }
 .doc-enlace-boton { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: #2b6cb0; cursor: pointer; text-decoration: underline; }
 .doc-enlace-boton:hover { color: var(--azul-oscuro); }
 .doc-enlace-boton:focus-visible { outline: 2px solid var(--azul-claro, #4299e1); outline-offset: 2px; border-radius: 3px; }

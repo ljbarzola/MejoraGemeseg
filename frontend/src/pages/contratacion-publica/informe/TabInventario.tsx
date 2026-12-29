@@ -1,4 +1,5 @@
 import { useEffect, useState, type CSSProperties } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { SinDatos, Tarjeta } from '../../../components/ventas/dashboard/DashboardBits';
 import { type ColumnaTabla, type FilaDetalle } from '../../../components/contratacion-publica/TablaFiltrable';
 import TablaFiltrableColumnas from '../../../components/contratacion-publica/TablaFiltrableColumnas';
@@ -57,7 +58,7 @@ export function TabInventario({ nav, completo = false }: { nav: NavCP; completo?
   const [dotacion, setDotacion] = useState<number | null>(null);
   // Las mismas fichas y columnas, vistas por tipo (revólver, pistola, escopeta) o por clase (letal, fogueo, traumática…).
   // Primero «Por clase» y abierta por defecto (Leidy, 2026-12-21).
-  const [vista, setVista] = useState<Vista>('clase');
+  const [vista, setVista] = useEstadoRecordado<Vista>('vista', 'clase');
 
   useEffect(() => {
     let vigente = true;

@@ -258,7 +258,6 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                   className="form-textarea"
                   ref={descripcionRef}
                   rows={3}
-                  style={{ resize: 'none' }}
                   disabled={!puedeEditarCampos}
                 />
               </div>

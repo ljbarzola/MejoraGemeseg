@@ -8,6 +8,15 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 - La regla vive en `.dash-kpi` (`styles/vistas.css`): usar `KpiFila` + `Contador` (o `dash-kpi-t/-v/-d` con `--kpi`). Fuera de la franja, para una mini-cifra, usar `.cifra-caja`. La Bitácora, Administración, Puestos por jornada, Inventario (`.inv-cifra`) e Importar guardias siguen la misma forma.
 - **Excepción, montos grandes (quedan apiladas):** Dashboard de CP (`cp3-kpis`), Dashboard de Contabilidad (`conta-kpis-*`) y cualquier franja con dinero (`dash-kpi--monto`; `Contador` la pone si el valor es texto con «$»; en marcado a mano hay que ponerla).
 - Ancho: seis cifras van en 3 y 3 por debajo de 1700 px; en el celular, una por fila. El recuadro usa margen negativo para no estirar las filas: el texto queda junto y centrado con él.
+- **Clicable ≠ informativa (2026-12-29, Leidy: «confunde mucho al usuario»).** La informativa es un `div.dash-kpi`: plana, sin hover ni marca. La clicable es SIEMPRE un `<button type="button" class="dash-kpi">` (`Contador` con `onClick` ya lo hace) y `styles/general-ux.css` le da sola: flecha «›» a la derecha si lleva a otra pantalla o lista; embudo si filtra la tabla de al lado; fondo tintado del color de la cifra al pasar el ratón y anillo de foco con teclado. **Si filtra en el sitio** lleva `aria-pressed={activo}` (en `Contador`, prop `activo`); activa queda con fondo tintado + borde de 2 px del color de la cifra + embudo lleno. Nunca un `div` con `onClick` ni una tarjeta clicable sin la señal; nunca marcar la activa solo con una rayita abajo. El Dashboard de CP (`.cp3-ver`/`.cp3-ir`, «Ver…» escrito) no lleva flecha extra.
+
+## Tableros: sin huecos, sin scroll interno, «Ver todas» (2026-12-29, Leidy: «abajo hay espacio en blanco que no hace nada»)
+- **Sin huecos.** Antes de entregar un dashboard o resumen, mirarlo entero a 1530×740: ninguna tarjeta corta al lado de una alta con un hueco debajo, ningún tercio vacío al final de una fila, ningún gráfico o tarjeta estirada sin contenido.
+- Herramientas (`styles/vistas.css`): **`.dash-cols` + `.dash-col`** (ancha 2/3 + angosta 1/3; `--mitades` = 1/2 + 1/2) cuando las tarjetas miden muy distinto: cada columna apila a su alto natural y se reparten a mano para que terminen parejas (Contabilidad Resumen y Facturación, Ventas → Embudo). **`.dash-grid--3.dash-grid--relleno`**: si la última fila queda incompleta, la última tarjeta se estira (Sistemas, Operaciones → Bitácoras). **`.dash-par`/`--3`**: dos o tres piezas cortas lado a lado dentro de una tarjeta ancha en vez de varias tarjetas chicas (Contabilidad «Lo facturado…»).
+- Una lista vacía o toda en cero se dice en una línea («No hay … en este período»), no con siete barras en cero que estiran la fila.
+- Gráficos: `AreaGrafico` es un dibujo de 360 px pensado para tarjetas angostas; en una tarjeta ancha (`dash-span2`) usar `LineasGrafico`, que mantiene el tamaño de letra. La dona apilada no reserva alto vacío bajo la leyenda.
+- **Sin scroll interno en tarjetas de tablero:** nada de `max-height` + `overflow` dentro de una tarjeta, y nunca scroll horizontal; una lista larga muestra las primeras filas y «Ver todas (N)» la despliega en la página. (Las tablas de listado siguen las «Tablas vivas».)
+- Una tarjeta sola en su fila va a ancho completo (sin `maxWidth` que deje un tercio vacío).
 
 ## Selector «Columnas»
 - Panel de altura contenida: la lista muestra unas 9 filas como máximo (`min(320px, 50vh)`) y se desplaza dentro; cabecera y «Aplicar» quedan fijos y la rueda no mueve la página. Nunca crecer hasta mostrar todas las columnas. Si no cabe debajo ni encima del botón, lo tapa. Se dice «ícono de fijar».
@@ -80,3 +89,21 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 
 ### Gráficos mensuales (2026-12-15)
 - Todo gráfico de evolución mes a mes usa `components/evolucion/LineaMensual.tsx` (vía `GraficoEvolucion`), no un SVG nuevo: selector 6/12/24 meses, unidad, comparación con el mes y el año anterior, tooltip, vacío y exportar. Tramo punteado = meses reconstruidos o mes en curso. Detalle: `evolucion.md`.
+
+## Filtros de columna con claves internas (2026-12-29)
+- Columna `valores` cuya clave es un codigo (AMARILLO, VENCIDO, ACTIVA...) lleva `etiquetasConocidas`: sin eso el chip muestra la clave cuando una tarjeta o un enlace filtra por un valor que hoy no tiene filas.
+
+## Las listas recuerdan dónde estabas (2026-12-29, Leidy: «el filtro se había borrado»)
+- Filtros, búsqueda, orden, página, pestaña y scroll se conservan al volver de un detalle. Se guarda en `sessionStorage` por usuario, ruta y tabla (`utils/memoriaVista.ts`); `components/layout/MemoriaVista.tsx` (antes de las rutas) anota cómo se llegó y repone el scroll.
+- **Gratis** con `useColumnFilters`, `useSortableTable`, `TablaFiltrable` y `useTablaCacao`. Lo que sea estado propio de la pantalla (buscador, periodo, pestaña, página) va con `useEstadoRecordado('nombre', inicial)`, nunca `useState`.
+- **Tabla o buscador dentro de una ventana:** `{ recordar: false }` (cada vez que se abre puede ser de otra cosa).
+- Dos tablas en la misma ruta con las mismas primeras columnas: darles `clave` distinta.
+- Columnas que llegan tarde sin `clave`: `useSortableTable` fija el nombre al montar y copia el orden al nombre completo (`useColumnFilters` aún no).
+- **Manda el enlace:** una URL con filtros (o `location.state`) gana a lo guardado, y un enlace suelto desde un tablero abre la lista limpia. El menú, las pestañas, «Volver», «atrás» y F5 recuperan.
+- No reiniciar la página en un efecto que corre al montar (`setPagina(1)`): comparar contra los filtros anteriores (ver `BitacorasPage`).
+
+## Ningún enlace a un módulo sin permiso (2026-12-29, Leidy)
+- Los módulos son de personas distintas (solo Operaciones y Custodias van juntos). **Ningún enlace, botón, atajo o aviso lleva a un módulo que el usuario no puede ver:** no se pinta, queda como texto o lleva a una vista equivalente de su propio módulo.
+- Enlace fijo: `components/common/EnlaceModulo.tsx` (`sinPermiso` = texto de reemplazo). Botón, menú o ruta que llega del servidor (avisos, pendientes): `hooks/usePuedeIr.ts` → `puedeIr(ruta)`. No repetir `canView('X')` a mano junto a cada ruta.
+- La sección de cada ruta sale de `utils/seccionDeRuta.ts`, espejo de los `SectionRoute` de `App.tsx`: ruta nueva o que cambia de sección se actualiza en los dos.
+- Campana: un aviso de un módulo sin permiso se marca como leído y no navega.

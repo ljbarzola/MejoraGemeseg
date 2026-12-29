@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { ClipboardList, Gauge, Plus, Route, Truck, Users, X, AlertTriangle, MapPin, CheckCircle2, ChevronDown } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
@@ -166,8 +167,8 @@ function NuevoCronogramaModal({
   const errorRef = useRef<HTMLDivElement>(null);
   const [contratos, setContratos] = useState<CPContrato[]>([]);
   const [contratoId, setContratoId] = useState('');
-  const [desde, setDesde] = useState('');
-  const [hasta, setHasta] = useState('');
+  const [desde, setDesde] = useEstadoRecordado('desde', '');
+  const [hasta, setHasta] = useEstadoRecordado('hasta', '');
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
   const [propuesta, setPropuesta] = useState<PropuestaCronograma | null>(null);
@@ -470,7 +471,7 @@ function MisVisitasHoyVista({
 /** «Cronogramas»: la lista con filtros por columna y, plegados, los puntos con días sin visita. */
 function CronogramasVista({ crons, sin, puedeEditar, onAbrir }: { crons: CronogramaResumen[]; sin: SinVisita | null; puedeEditar: boolean; onAbrir: (id: number) => void }) {
   const [verSin, setVerSin] = useState(false);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const hoy = new Date(Date.now() - 5 * 3600_000).toISOString().slice(0, 10);
   const estado = (c: CronogramaResumen) => (c.fechaFin < hoy ? 'TERMINADO' : c.fechaInicio > hoy ? 'PROXIMO' : 'VIGENTE');
   const ESTADO = { VIGENTE: { t: 'Vigente', f: '#c6f6d5', c: '#276749' }, PROXIMO: { t: 'Próximo', f: '#bee3f8', c: '#2b6cb0' }, TERMINADO: { t: 'Terminado', f: '#edf2f7', c: '#4a5568' } } as const;

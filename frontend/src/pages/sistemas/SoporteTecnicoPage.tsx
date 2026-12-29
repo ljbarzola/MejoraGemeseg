@@ -1,4 +1,5 @@
 import { useState, useEffect, useMemo, useRef, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { Settings, ExternalLink, X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -68,7 +69,7 @@ export default function SoporteTecnicoPage() {
   const [showConfig, setShowConfig] = useState(false);
   const [detalleId, setDetalleId] = useState<number | null>(null);
 
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   // El dashboard de Sistemas manda aquí con ?estado=ABIERTO, ?tipo=ERROR o ?ticket=<id>. Estado y tipo se vuelven
   // el filtro de su columna (chip visible) y salen de la URL; el ticket se abre una sola vez.
   const [params, setParams] = useSearchParams();
@@ -78,8 +79,8 @@ export default function SoporteTecnicoPage() {
   // Los filtros viven en la cabecera de cada columna.
   const cf = useColumnFilters<TicketSoporte>(tickets, [
     { key: 'titulo', etiqueta: 'Título', tipo: 'texto', getValue: (t) => t.titulo },
-    { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: Object.keys(TIPO_LABEL), getValues: (t) => ({ valor: t.tipo, etiqueta: TIPO_LABEL[t.tipo] || t.tipo }) },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (t) => ({ valor: t.estado, etiqueta: ESTADO_LABEL[t.estado] }) },
+    { key: 'tipo', etiqueta: 'Tipo', tipo: 'valores', orden: Object.keys(TIPO_LABEL), etiquetasConocidas: TIPO_LABEL, getValues: (t) => ({ valor: t.tipo, etiqueta: TIPO_LABEL[t.tipo] || t.tipo }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), etiquetasConocidas: ESTADO_LABEL, getValues: (t) => ({ valor: t.estado, etiqueta: ESTADO_LABEL[t.estado] }) },
     { key: 'descripcion', etiqueta: 'Descripción', tipo: 'texto', getValue: (t) => t.descripcion },
     {
       key: 'reportadoPor', etiqueta: 'Reportado por', tipo: 'valores', vacio: 'Sin dato',

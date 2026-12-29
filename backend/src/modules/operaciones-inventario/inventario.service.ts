@@ -2058,13 +2058,15 @@ export class InventarioService {
     const vigentes = armas.filter((a) => a.estado !== 'BAJA');
     // Permisos de tenencia y de porte vencidos o por vencer (cada permiso es una fila).
     const porVencer = (e: string) => e === 'VENCIDO' || e === 'POR_VENCER';
+    // Quién tiene el arma: se lee en la misma lista, sin abrir cada ficha.
+    const tieneDe = (a: (typeof armas)[number]) => (a.estado === 'ASIGNADA' ? [a.guardiaNombre, a.puestoNombre].filter(Boolean).join(' · ') : 'En el rastrillo');
     const permisos = vigentes
       .flatMap((a) => [
         ...(porVencer(a.permiso)
-          ? [{ tipo: 'TENENCIA' as const, id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, permisoNumero: a.permisoNumero, permisoVence: a.permisoVence, permiso: a.permiso, diasParaVencer: a.diasParaVencer }]
+          ? [{ tipo: 'TENENCIA' as const, id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, permisoNumero: a.permisoNumero, permisoVence: a.permisoVence, permiso: a.permiso, diasParaVencer: a.diasParaVencer, tiene: tieneDe(a) }]
           : []),
         ...(porVencer(a.permisoPorte)
-          ? [{ tipo: 'PORTE' as const, id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, permisoNumero: a.permisoPorteNumero, permisoVence: a.permisoPorteVence, permiso: a.permisoPorte, diasParaVencer: a.diasParaVencerPorte }]
+          ? [{ tipo: 'PORTE' as const, id: a.id, serie: a.serie, clase: a.clase, marca: a.marca, modelo: a.modelo, estado: a.estado, permisoNumero: a.permisoPorteNumero, permisoVence: a.permisoPorteVence, permiso: a.permisoPorte, diasParaVencer: a.diasParaVencerPorte, tiene: tieneDe(a) }]
           : []),
       ])
       .sort((a, b) => (a.diasParaVencer ?? 0) - (b.diasParaVencer ?? 0));

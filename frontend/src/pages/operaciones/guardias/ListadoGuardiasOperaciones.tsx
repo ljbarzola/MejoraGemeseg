@@ -1,4 +1,5 @@
 import { useEffect, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useLocation } from 'react-router-dom';
 import { Pencil, RotateCcw, UserMinus, Workflow } from 'lucide-react';
 import OperacionesPageHeader from '../../../components/operaciones/OperacionesPageHeader';
@@ -80,7 +81,7 @@ export default function ListadoGuardiasOperaciones() {
   const puedeEscribir = usePerm().canWrite(enCustodias ? 'CUSTODIAS' : 'OPERACIONES');
   const [guardias, setGuardias] = useState<GuardiaListado[] | null>(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   // `editando` = ficha de esa persona (clic en su nombre o «Editar»); null = «Nueva persona».
   const [formulario, setFormulario] = useState<{ editando: GuardiaListado | null } | null>(null);
   const [dandoBaja, setDandoBaja] = useState<GuardiaListado | null>(null);
@@ -106,12 +107,12 @@ export default function ListadoGuardiasOperaciones() {
     { key: 'cedula', etiqueta: 'Cédula', tipo: 'texto', getValue: (g) => g.cedula ?? '' },
     { key: 'cargo', etiqueta: 'Cargo', tipo: 'valores', vacio: 'Sin cargo', getValues: (g) => g.cargo },
     { key: 'telefono', etiqueta: 'Teléfono', tipo: 'texto', getValue: (g) => g.telefono ?? '' },
-    { key: 'custodio', etiqueta: 'Custodio', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (g.esCustodio ? { valor: 'SI', etiqueta: 'Sí' } : { valor: 'NO', etiqueta: 'No' }) },
+    { key: 'custodio', etiqueta: 'Custodio', tipo: 'valores', orden: ['SI', 'NO'], etiquetasConocidas: { SI: 'Sí', NO: 'No' }, getValues: (g) => (g.esCustodio ? { valor: 'SI', etiqueta: 'Sí' } : { valor: 'NO', etiqueta: 'No' }) },
     { key: 'puestos', etiqueta: 'Puesto actual', tipo: 'valores', vacio: 'Sin puesto', getValues: (g) => g.puestos },
     { key: 'pin', etiqueta: 'PIN app', tipo: 'valores', orden: ['SI', 'NO'], getValues: (g) => (tienePinAlguno(g) ? { valor: 'SI', etiqueta: 'Tiene PIN' } : { valor: 'NO', etiqueta: 'Sin PIN' }) },
     { key: 'ingreso', etiqueta: 'Fecha de ingreso', tipo: 'fecha', soloDia: true, getValue: (g) => g.fechaIngreso },
     {
-      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVO', 'BAJA'],
+      key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: ['ACTIVO', 'BAJA'], etiquetasConocidas: { ACTIVO: 'Activo', BAJA: 'De baja' },
       getValues: (g) => (g.activo ? { valor: 'ACTIVO', etiqueta: 'Activo' } : { valor: 'BAJA', etiqueta: 'De baja' }),
     },
   ], { inicial: filtrosIniciales });

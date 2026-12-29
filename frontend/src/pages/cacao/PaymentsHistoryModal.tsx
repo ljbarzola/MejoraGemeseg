@@ -37,6 +37,7 @@ export default function PaymentsHistoryModal({ title, noun, payments, canVoid, n
 
   // Movimientos con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho. Una clave por tipo (pagos / cobros).
   const t = useTablaCacao<any>({
+    recordar: false, // ventana: cada vez puede ser de otra cosa
     clave: `historial-${noun}`,
     filas: payments,
     idFila: (p) => p.id,

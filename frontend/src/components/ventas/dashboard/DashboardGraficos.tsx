@@ -80,6 +80,8 @@ export interface SegmentoDona {
   valor: number;
   color: string;
   onClick?: () => void;
+  /** Si la leyenda FILTRA algo en la misma pantalla: true/false marca el filtro aplicado (aria-pressed; estilo en general-ux.css). */
+  activo?: boolean;
 }
 
 /**
@@ -163,7 +165,7 @@ export function Dona({
           );
           return (
             <li key={s.key}>
-              {s.onClick ? <button type="button" onClick={s.onClick}>{fila}</button> : <div>{fila}</div>}
+              {s.onClick ? <button type="button" onClick={s.onClick} aria-pressed={s.activo} style={{ ['--kpi' as string]: s.color }}>{fila}</button> : <div>{fila}</div>}
             </li>
           );
         })}

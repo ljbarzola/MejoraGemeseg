@@ -5,6 +5,8 @@ import type { DashboardRrhh } from '../../../services/padron.service';
 import { BarraH, Contador, KpiFila, SinDatos, Tarjeta } from '../../ventas/dashboard/DashboardBits';
 import { BarraApilada } from '../../ventas/dashboard/DashboardGraficos';
 import { botonPeq, fechaHora, num1, plural } from './util';
+import { FILTRO_GUARDIAS, estadoGuardias } from './enlacesGuardias';
+import './rrhh-dashboard.css';
 
 const resumenDetalles = { cursor: 'pointer', fontWeight: 600, fontSize: '0.88rem', color: 'var(--azul-oscuro)', padding: '4px 0' } as const;
 
@@ -66,6 +68,9 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
   const maxFalta = Math.max(1, ...doc.faltantesPorTipo.map((f) => f.faltan));
   // Con pocas personas revisadas, «0 vencidos» no es una buena noticia: queda en gris y dice cuántas se revisaron.
   const pocaCobertura = !!venc && venc.revisadas < doc.activos * 0.8;
+  const verGuardias = (filtros: Parameters<typeof estadoGuardias>[0]) => navigate('/rrhh/guardias', estadoGuardias(filtros));
+  const faltantes = doc.faltantesPorTipo.map((f) => f.etiqueta);
+  const verVencidos = () => navigate('/rrhh/cumplimiento', { state: { filtroAlertas: ['VENCIDO', 'POR_VENCER'] } });
 
   return (
     <div className="dash-pila">
@@ -77,20 +82,20 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
       )}
 
       <KpiFila className="rd-kpis6">
-        <Contador titulo="Personal en servicio" valor={doc.activos} color="#2b6cb0" detalle="Guardias y supervisores; deberían tener carpeta" />
+        <Contador titulo="Personal en servicio" valor={doc.activos} color="#2b6cb0" detalle="Guardias y supervisores" />
         <Contador
           titulo="Avance documental" valor={pct === null ? '—' : `${num1(pct)}%`}
           color={pct === null ? '#718096' : pct >= 80 ? '#2f855a' : pct >= 50 ? '#b7791f' : '#c53030'}
           detalle={pct === null ? 'Sin lectura de Drive aún' : `${doc.conCarpeta} de ${doc.activos} en servicio con carpeta`}
         />
-        <Contador titulo="Carpeta completa" valor={doc.leida ? completas : '—'} color={completas > 0 ? '#2f855a' : '#718096'} detalle="Cédula, contrato y certificados" />
-        <Contador titulo="Con faltantes" valor={doc.leida ? conFaltantes : '—'} color={conFaltantes > 0 ? '#b7791f' : '#718096'} detalle="Les falta algún documento" />
-        <Contador titulo="Sin carpeta" valor={doc.leida ? doc.sinCarpeta : '—'} color={doc.leida && doc.sinCarpeta > 0 ? '#c53030' : '#718096'} detalle="No se encontró su carpeta" />
+        <Contador titulo="Carpeta completa" valor={doc.leida ? completas : '—'} color={completas > 0 ? '#2f855a' : '#718096'} detalle="Cédula, contrato y certificados" onClick={doc.leida && completas > 0 ? () => verGuardias(FILTRO_GUARDIAS.conCarpetaCompleta) : undefined} />
+        <Contador titulo="Con faltantes" valor={doc.leida ? conFaltantes : '—'} color={conFaltantes > 0 ? '#b7791f' : '#718096'} detalle="Les falta algún documento" onClick={doc.leida && conFaltantes > 0 ? () => verGuardias(FILTRO_GUARDIAS.conFaltantes(faltantes)) : undefined} />
+        <Contador titulo="Sin carpeta" valor={doc.leida ? doc.sinCarpeta : '—'} color={doc.leida && doc.sinCarpeta > 0 ? '#c53030' : '#718096'} detalle="No se encontró su carpeta" onClick={doc.leida && doc.sinCarpeta > 0 ? () => verGuardias(FILTRO_GUARDIAS.sinCarpeta) : undefined} />
         <Contador
           titulo="Vencidos o por vencer" valor={venc ? totalVenc : '—'}
           color={!venc ? '#718096' : venc.vencidos > 0 ? '#c53030' : venc.porVencer > 0 ? '#b7791f' : pocaCobertura ? '#718096' : '#2f855a'}
           detalle={venc ? `${venc.vencidos} vencidos · ${venc.porVencer} por vencer${pocaCobertura ? ` · Revisados ${venc.revisadas} de ${doc.activos}` : ''}` : errorVenc ? 'No se pudo leer Cumplimiento' : 'Cargando…'}
-          onClick={() => navigate('/rrhh/cumplimiento')}
+          onClick={totalVenc > 0 ? verVencidos : () => navigate('/rrhh/cumplimiento')}
         />
       </KpiFila>
 
@@ -117,16 +122,20 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
             <SinDatos texto="Ninguna persona tiene carpeta todavía." />
           ) : (
             <>
-              {[...doc.faltantesPorTipo].sort((a, b) => b.faltan - a.faltan).map((f) => (
-                <BarraH
-                  key={f.tipo}
-                  etiqueta={f.etiqueta}
-                  valor={f.faltan}
-                  max={maxFalta}
-                  color={f.faltan > 0 ? '#d97706' : '#2f855a'}
-                  detalle={f.faltan === 0 ? 'Nadie lo debe' : `Lo debe${f.faltan === 1 ? '' : 'n'} ${plural(f.faltan, 'persona', 'personas')} de ${doc.conCarpeta}`}
-                />
-              ))}
+              {[...doc.faltantesPorTipo].sort((a, b) => b.faltan - a.faltan).map((f) => {
+                const barra = (
+                  <BarraH
+                    etiqueta={f.etiqueta}
+                    valor={f.faltan}
+                    max={maxFalta}
+                    color={f.faltan > 0 ? '#d97706' : '#2f855a'}
+                    detalle={f.faltan === 0 ? 'Nadie lo debe' : `Lo debe${f.faltan === 1 ? '' : 'n'} ${plural(f.faltan, 'persona', 'personas')} de ${doc.conCarpeta} ›`}
+                  />
+                );
+                return f.faltan > 0
+                  ? <button key={f.tipo} type="button" className="rd-fila-ver" title="Ver quiénes son en Guardias" onClick={() => verGuardias(FILTRO_GUARDIAS.conFaltantes([f.etiqueta]))}>{barra}</button>
+                  : <div key={f.tipo}>{barra}</div>;
+              })}
             </>
           )}
         </Tarjeta>
@@ -159,7 +168,10 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
                 <strong style={{ color: '#c53030' }}>{venc.vencidos}</strong> vencidos · <strong style={{ color: '#b7791f' }}>{venc.porVencer}</strong> por vencer · {plural(venc.personas, 'guardia afectado', 'guardias afectados')}
               </p>
               {venc.porRequisito.slice(0, 6).map((x) => (
-                <BarraH key={x.nombre} etiqueta={x.nombre} valor={x.vencidos + x.porVencer} max={maxVenc} color={x.vencidos > 0 ? '#c53030' : '#d97706'} detalle={`${x.vencidos} vencidos · ${x.porVencer} por vencer`} />
+                <button key={x.nombre} type="button" className="rd-fila-ver" title="Ver quiénes son en Cumplimiento"
+                  onClick={() => navigate('/rrhh/cumplimiento', { state: { filtroAlertas: ['VENCIDO', 'POR_VENCER'], buscar: x.nombre } })}>
+                  <BarraH etiqueta={x.nombre} valor={x.vencidos + x.porVencer} max={maxVenc} color={x.vencidos > 0 ? '#c53030' : '#d97706'} detalle={`${x.vencidos} vencidos · ${x.porVencer} por vencer ›`} />
+                </button>
               ))}
               <Cobertura revisadas={venc.revisadas} activos={doc.activos} />
             </>
@@ -176,6 +188,7 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
           ) : (
             <details>
               <summary style={resumenDetalles}>Ver {plural(doc.personasSinCarpeta.length, 'nombre', 'nombres')}</summary>
+              <button type="button" className="btn-secondary" style={{ ...botonPeq, marginTop: 6 }} onClick={() => verGuardias(FILTRO_GUARDIAS.sinCarpeta)}>Abrir en Guardias →</button>
               <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.6 }}>
                 {doc.personasSinCarpeta.map((p) => <li key={p.id}>{p.nombre}</li>)}
               </ul>
@@ -190,6 +203,7 @@ export default function DocumentosTab({ data }: { data: DashboardRrhh }) {
           ) : (
             <details>
               <summary style={resumenDetalles}>Ver {plural(conFaltantes, 'persona', 'personas')}</summary>
+              <button type="button" className="btn-secondary" style={{ ...botonPeq, marginTop: 6 }} onClick={() => verGuardias(FILTRO_GUARDIAS.conFaltantes(faltantes))}>Abrir en Guardias →</button>
               <ul style={{ margin: '6px 0 0', paddingLeft: 20, fontSize: 13, lineHeight: 1.6 }}>
                 {doc.personasConFaltantes.map((p) => <li key={p.id}><strong>{p.nombre}</strong>: falta {p.faltan.join(', ')}</li>)}
               </ul>

@@ -1,6 +1,6 @@
 import { useState, useEffect } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { Activity, BookOpen, Building2, FileText, MessagesSquare, Trash2, Pencil, Bot } from 'lucide-react';
+import { Activity, BookOpen, Building2, FileText, MessagesSquare, Trash2, Pencil, Bot, Plus } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import PageTabs from '../../components/common/PageTabs';
 import {
@@ -178,7 +178,7 @@ export default function AgentsPage() {
         description={soloOficina
           ? 'Qué está haciendo ahora cada agente de IA de la empresa, por área.'
           : 'Qué agentes hay, quién los ve (quien tiene el módulo ve sus agentes), qué se les ha preguntado, su prompt real, qué han hecho los que trabajan solos y qué hacen ahora en la oficina.'}
-        actions={!soloOficina && pestana !== 'oficina' ? <button className="auth-btn" onClick={openCreateModal}>+ Nuevo agente</button> : undefined}
+        actions={!soloOficina && pestana !== 'oficina' ? <button className="auth-btn" onClick={openCreateModal}><Plus size={16} aria-hidden="true" /> Nuevo agente</button> : undefined}
       />
 
       {!soloOficina && (

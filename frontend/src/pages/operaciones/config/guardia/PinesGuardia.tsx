@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { useEstadoRecordado } from '../../../../hooks/useEstadoRecordado';
 import { KeyRound, Trash2 } from 'lucide-react';
 import { crearPinGuardia, getGuardiasParaPin, quitarPinGuardia } from '../../../../services/guardiaOficina.service';
 import type { GuardiaParaPin } from '../../../../types/guardia';
@@ -16,7 +17,7 @@ import { Buscador } from './comun';
 export default function PinesGuardia({ puedeEscribir }: { puedeEscribir: boolean }) {
   const [guardias, setGuardias] = useState<GuardiaParaPin[] | null>(null);
   const [error, setError] = useState('');
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [dando, setDando] = useState<GuardiaParaPin | null>(null);
   const [mostrado, setMostrado] = useState<{ nombre: string; pin: string } | null>(null);
   const [quitando, setQuitando] = useState<GuardiaParaPin | null>(null);

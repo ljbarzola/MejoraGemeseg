@@ -283,7 +283,13 @@ function ResumenTab({
 
         {verPermisos && (
           <div id="resumen-permisos" style={{ display: 'grid' }}>
-            <Tarjeta titulo="Permisos que vencen" hint="Tenencia y porte vencidos o que vencen en los próximos 90 días.">
+            <Tarjeta
+              titulo="Permisos que vencen"
+              hint="Tenencia y porte vencidos o que vencen en los próximos 90 días, y dónde está cada arma."
+              accion={datos.permisos.length > 0 && datos.permisos.every((p) => p.tipo === 'TENENCIA') ? (
+                <button type="button" className="btn-secondary" style={botonTarjeta} onClick={() => onIr('armas', { filtro: r.permisosVencidos > 0 && r.permisosPorVencer === 0 ? 'permisoVencido' : r.permisosVencidos === 0 ? 'permisoPorVencer' : 'permisoEnRiesgo' })}>Ver armas</button>
+              ) : undefined}
+            >
               {datos.permisos.length === 0 ? (
                 <p style={tranquilo}>
                   Ningún permiso vence en los próximos 90 días.
@@ -293,7 +299,11 @@ function ResumenTab({
                 <ul style={lista}>
                   {datos.permisos.map((p) => (
                     <li key={`${p.id}-${p.tipo}`} style={filaLista}>
-                      <span className="inv-arma"><span className="inv-serie">{p.serie}</span><small>{CLASE_ARMA_LABEL[p.clase]}, {p.tipo === 'PORTE' ? 'permiso de porte' : 'permiso de tenencia'}</small></span>
+                      <span className="inv-arma">
+                        <button type="button" className="inv-serie enlace-tabla" style={{ border: 0, background: 'none', padding: 0, cursor: 'pointer', textAlign: 'left' }} title="Ver esta arma" onClick={() => onIr('armas', { buscar: p.serie })}>{p.serie}</button>
+                        <small>{p.tiene}</small>
+                        <small>{CLASE_ARMA_LABEL[p.clase]}, {p.tipo === 'PORTE' ? 'permiso de porte' : 'permiso de tenencia'}</small>
+                      </span>
                       <span className="status-badge" style={{ background: COLOR_PERMISO[p.permiso].bg, color: COLOR_PERMISO[p.permiso].fg, whiteSpace: 'nowrap' }}>
                         {ESTADO_PERMISO_LABEL[p.permiso]} · {formatoFecha(p.permisoVence)}
                       </span>

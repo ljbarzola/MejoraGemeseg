@@ -140,3 +140,9 @@
   .contab-pagina .tabla-tarjetas .tasks-table td:has(> * + *) .truncate { max-width: 100%; display: block; }
   .contab-pagina .tabla-tarjetas .tasks-table td:has(> * + *) > div[style*='flex'] { justify-content: flex-end; }
 }
+
+/* Resumen y Facturación (2026-12-29, Leidy: «las fichas están como desalineadas»): filas parejas, cada tarjeta se estira a la
+   más alta de su fila para que bordes de arriba y de abajo coincidan; las tarjetas se emparejan por alto parecido, así que el
+   estirón es corto, y la dona se centra en el alto que gana. */
+.contab-pagina .dash-grid.dash-grid--parejo { align-items: stretch; }
+.contab-pagina .dash-grid--parejo > .dash-card > .dash-dona { flex: 1 1 auto; align-items: center; }

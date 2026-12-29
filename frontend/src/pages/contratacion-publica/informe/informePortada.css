@@ -51,8 +51,11 @@
 .cp3-avisos button:hover { text-decoration: underline; }
 
 /* Gráficos */
-.cp3-graf { display: flex; flex-direction: column; gap: 6px; }
+.cp3-graf { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
 .cp3-svg { display: block; overflow: visible; }
+/* En celular (2026-12-29): los gráficos con mínimo de 420 px se achican al ancho de la tarjeta en vez de empujar la página hacia los
+   lados. En PC el SVG ya mide lo que su caja, así que no cambia nada. */
+.cp3-svg { max-width: 100%; height: auto; }
 .cp3-clic { cursor: pointer; outline: none; }
 .cp3-clic:hover rect:nth-of-type(2), .cp3-clic:focus-visible rect:nth-of-type(2) { filter: brightness(1.12); }
 .cp3-pie { margin: 8px 0 0; font-size: 0.78rem; color: var(--v-suave); line-height: 1.5; }
@@ -228,3 +231,13 @@
 .cp3-kpis button.dash-kpi:hover .cp3-ver { text-decoration: underline; }
 .cp3-kpis button.dash-kpi--activo .cp3-ver { color: var(--v-tinta, #1a2340); }
 .cp3-kpis button.dash-kpi--activo { box-shadow: 0 2px 8px rgba(26, 35, 64, 0.14); }
+
+/* Celular (2026-12-29): la cabecera de la tarjeta baja de línea; así el selector «De / a» y los botones largos
+   («Ver el inventario completo») pasan debajo del título en vez de salirse de la pantalla. En PC sigue en una línea. */
+@media (max-width: 720px) {
+  .cp3-sec .dash-card-cab { flex-wrap: wrap; }
+  .cp3-sec .dash-card-cab > * { min-width: 0; max-width: 100%; }
+  .cp3-rango { flex-wrap: wrap; }
+  .cp3-rango > * { min-width: 0; }
+  .cp3-boton-ir { white-space: normal; text-align: left; }
+}

@@ -1,8 +1,11 @@
 import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
+import { useNavigate, useSearchParams } from 'react-router-dom';
 import { AlertTriangle, BadgeCheck, FileText, Scale, Pencil, Tag, Undo2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
+import FormModal from '../../components/common/FormModal';
+import { filtroDeFecha, filtroDeValores } from '../../utils/columnFilters';
 import ErrorBanner from '../../components/common/ErrorBanner';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import FiltrarOrdenarMovil from '../../components/common/FiltrarOrdenarMovil';
@@ -97,7 +100,7 @@ export default function PagosPage() {
   const [pagos, setPagos] = useState<Pago[]>(SIN_PAGOS);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [rolAbierto, setRolAbierto] = useState(false);
   const navigate = useNavigate();
   const { canWrite } = usePermissions();
@@ -151,6 +154,31 @@ export default function PagosPage() {
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
+
+  // Desde las cifras de «Pagos de custodia» del Dashboard: ?desde=&hasta=&estado=&persona=&cliente= (una vez).
+  const [params, setParams] = useSearchParams();
+  const { fijarVarios, limpiar } = cf;
+  useEffect(() => {
+    const d = params.get('desde');
+    const h = params.get('hasta');
+    if (!d || !h) return;
+    const estado = params.get('estado');
+    const persona = params.get('persona');
+    const cliente = params.get('cliente');
+    limpiar();
+    fijarVarios({
+      fecha: filtroDeFecha({ atajo: 'personalizado', desde: d, hasta: h }),
+      ...(estado ? { estado: filtroDeValores([estado]) } : {}),
+      ...(persona ? { persona: filtroDeValores([persona]) } : {}),
+      ...(cliente ? { cliente: filtroDeValores([cliente]) } : {}),
+    });
+    setBusqueda('');
+    setParams({}, { replace: true });
+  }, [params, setParams, fijarVarios, limpiar, setBusqueda]);
+  const filtroEstado = cf.filtro('estado');
+  const soloEstado = filtroEstado?.tipo === 'valores' && filtroEstado.incluir.length === 1 ? filtroEstado.incluir[0] : null;
+  const alternarEstado = (e: 'Pendiente' | 'Pagado') => cf.fijar('estado', soloEstado === e ? null : filtroDeValores([e]));
+  const [verPorPersona, setVerPorPersona] = useState(false);
 
   // Los filtros de columna ya se aplicaron (cf.filas); aquí solo falta el buscador general.
   const filas = useMemo(() => {
@@ -286,9 +314,9 @@ export default function PagosPage() {
       <div style={{ marginTop: 16 }}>
         <KpiFila>
           <Contador titulo="Total de lo que ves" valor={dinero(resumen.total)} color="#2f855a" detalle={hayFiltros ? 'Con los filtros aplicados' : 'Todos los pagos'} />
-          <Contador titulo="Por pagar" valor={dinero(resumen.porPagar)} color="#d97706" detalle={resumen.porAsignarN > 0 ? `+ ${dinero(resumen.porAsignarTotal)} por asignar` : `${resumen.pendientes.length} ${plural(resumen.pendientes.length, 'pago')} ${plural(resumen.pendientes.length, 'pendiente')}`} />
-          <Contador titulo="Pagado" valor={dinero(resumen.pagado)} color="#2b6cb0" detalle="Ya registrado como pagado" />
-          <Contador titulo="Personas" valor={resumen.personas} color="#d97706" detalle="Choferes y custodios" />
+          <Contador titulo="Por pagar" valor={dinero(resumen.porPagar)} color="#d97706" activo={soloEstado === 'Pendiente'} onClick={() => alternarEstado('Pendiente')} detalle={resumen.porAsignarN > 0 ? `+ ${dinero(resumen.porAsignarTotal)} por asignar` : `${resumen.pendientes.length} ${plural(resumen.pendientes.length, 'pago')} ${plural(resumen.pendientes.length, 'pendiente')}`} />
+          <Contador titulo="Pagado" valor={dinero(resumen.pagado)} color="#2b6cb0" detalle="Ya registrado como pagado" activo={soloEstado === 'Pagado'} onClick={() => alternarEstado('Pagado')} />
+          <Contador titulo="Personas" valor={resumen.personas} color="#d97706" detalle="Ver cuánto va a cada una" onClick={() => setVerPorPersona(true)} />
           <Contador titulo="Viajes" valor={resumen.viajes} color="#6b46c1" detalle="Que llegaron a su destino" />
           {resumen.sinTarifa > 0 && <Contador titulo="Sin tarifa" valor={resumen.sinTarifa} color="#c53030" detalle="Valen $0 hasta definir su tarifa (ver aviso)" />}
         </KpiFila>
@@ -410,6 +438,13 @@ export default function PagosPage() {
         )}
       </div>
 
+      {verPorPersona && (
+        <PorPersonaModal
+          filas={filas}
+          onClose={() => setVerPorPersona(false)}
+          onElegir={(valor) => { setVerPorPersona(false); cf.fijar('persona', filtroDeValores([valor])); }}
+        />
+      )}
       {rolAbierto && <RolDePagoModal pagos={pagos} onClose={() => setRolAbierto(false)} />}
 
       {ajustando && (
@@ -440,5 +475,43 @@ export default function PagosPage() {
         />
       )}
     </div>
+  );
+}
+
+/** «A quién hay que pagar y cuánto»: lo que se ve en la lista, sumado por persona, de la que más se le debe a la que menos. */
+function PorPersonaModal({ filas, onClose, onElegir }: { filas: Pago[]; onClose: () => void; onElegir: (valor: string) => void }) {
+  const personas = new Map<string, { valor: string; persona: string; viajes: number; porPagar: number; pagado: number; sinTarifa: number }>();
+  for (const p of filas) {
+    const valor = p.cedula || p.persona;
+    const a = personas.get(valor) ?? { valor, persona: p.persona, viajes: 0, porPagar: 0, pagado: 0, sinTarifa: 0 };
+    a.viajes++;
+    if (p.pagado) a.pagado += p.total;
+    else if (p.sinTarifa) a.sinTarifa++;
+    else a.porPagar += p.total;
+    personas.set(valor, a);
+  }
+  const lista = [...personas.values()].sort((a, b) => b.porPagar - a.porPagar || a.persona.localeCompare(b.persona, 'es'));
+  const num = { textAlign: 'right' as const, fontFamily: 'monospace' };
+  return (
+    <FormModal title="Por persona" descripcion="Suma lo que se ve en la lista (respeta los filtros). Toca un nombre para ver sus viajes." onClose={onClose} onSubmit={onClose} submitLabel="Cerrar" sinCancelar tamano="lg">
+      <div className="tasks-table-wrapper" data-tablas-vivas="off">
+        <table className="tasks-table">
+          <thead><tr><th>Persona</th><th style={num}>Viajes</th><th style={num}>Por pagar</th><th style={num}>Pagado</th></tr></thead>
+          <tbody>
+            {lista.map((x) => (
+              <tr key={x.valor}>
+                <td>
+                  <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left' }} onClick={() => onElegir(x.valor)}>{x.persona}</button>
+                  {x.sinTarifa > 0 && <div style={{ fontSize: 11, color: '#c53030' }}>{x.sinTarifa} sin tarifa</div>}
+                </td>
+                <td style={num}>{x.viajes}</td>
+                <td style={{ ...num, fontWeight: 700 }}>{dinero(x.porPagar)}</td>
+                <td style={num}>{dinero(x.pagado)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </FormModal>
   );
 }

@@ -1,4 +1,5 @@
-import { Link, useNavigate } from 'react-router-dom';
+import { useNavigate } from 'react-router-dom';
+import EnlaceModulo from '../common/EnlaceModulo';
 import type { ResumenEvolucion, SerieEvolucion } from '../../services/evolucion.service';
 import { etiquetaMes, indiceComparable, ultimoConDato, serieTotal, valorCompleto, valorCorto, variacion } from './formato';
 import { MODULOS_EVOLUCION } from './modulos';
@@ -51,7 +52,7 @@ export default function MiniEvolucion({ datos }: { datos: ResumenEvolucion }) {
       )}
       <div className="evo-mini-pie">
         <span>Máximo {valorCorto(datos.unidad, max)}</span>
-        <Link to={modulo?.ruta ?? datos.ruta} onClick={(e) => e.stopPropagation()}>Abrir {modulo?.label ?? 'módulo'} →</Link>
+        <EnlaceModulo to={modulo?.ruta ?? datos.ruta} onClick={(e) => e.stopPropagation()}>Abrir {modulo?.label ?? 'módulo'} →</EnlaceModulo>
       </div>
     </div>
   );

@@ -1,5 +1,6 @@
 import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { Ban, CalendarCheck, Download, Eye, FilePlus2, ListChecks, Receipt, FileText, Landmark, Truck, Send, Trash2, Wallet } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -26,7 +27,7 @@ import RegistrarCobroModal from '../../components/contabilidad/RegistrarCobroMod
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { dinero } from '../../components/ventas/dashboard/DashboardBits';
-import { rangoDeAtajo } from '../../utils/rangoFechas';
+import { diaEcuador, rangoDeAtajo } from '../../utils/rangoFechas';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
@@ -73,6 +74,7 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'identificacion', label: 'Identificación' },
   { key: 'emision', label: 'Emisión' },
   { key: 'vence', label: 'Vence' },
+  { key: 'atraso', label: 'Días de atraso' },
   { key: 'subtotal', label: 'Subtotal' },
   { key: 'iva', label: 'IVA' },
   { key: 'total', label: 'Total' },
@@ -84,13 +86,17 @@ const COLUMNAS: { key: string; label: string }[] = [
   { key: 'correo', label: 'Correo' },
 ];
 const COLUMNAS_POR_DEFECTO = ['cliente', 'emision', 'total', 'saldo', 'estado', 'cobro'];
-const ANCHO: Record<string, number> = { empresa: 120, cliente: 180, identificacion: 125, emision: 120, vence: 120, subtotal: 105, iva: 90, total: 105, cobrado: 105, saldo: 105, estado: 100, cobro: 110, origen: 105, correo: 100 };
+const ANCHO: Record<string, number> = { atraso: 125, empresa: 120, cliente: 180, identificacion: 125, emision: 120, vence: 120, subtotal: 105, iva: 90, total: 105, cobrado: 105, saldo: 105, estado: 100, cobro: 110, origen: 105, correo: 100 };
 // Con la columna «Empresa» (varias empresas marcadas) las demás se estrechan para que la tabla siga cabiendo a 1530 px sin scroll.
-const ANCHO_CON_EMPRESA: Record<string, number> = { ...ANCHO, empresa: 105, cliente: 140, identificacion: 115, emision: 105, vence: 105, subtotal: 95, iva: 80, total: 95, cobrado: 95, saldo: 95, estado: 95, cobro: 100, origen: 95, correo: 90 };
-const NUMERICAS = ['subtotal', 'iva', 'total', 'cobrado', 'saldo'];
+const ANCHO_CON_EMPRESA: Record<string, number> = { ...ANCHO, atraso: 110, empresa: 105, cliente: 140, identificacion: 115, emision: 105, vence: 105, subtotal: 95, iva: 80, total: 95, cobrado: 95, saldo: 95, estado: 95, cobro: 100, origen: 95, correo: 90 };
+const NUMERICAS = ['atraso', 'subtotal', 'iva', 'total', 'cobrado', 'saldo'];
 const COLUMNAS_EXPORTAR = [{ key: 'numero', label: 'Número' }, ...COLUMNAS];
 
 const numeroTexto = (f: Factura) => f.numero ?? 'Borrador';
+const haceDias = (dia: string) => {
+  const d = Math.round((Date.parse(diaEcuador()) - Date.parse(dia.slice(0, 10))) / 86400000);
+  return d > 0 ? `hace ${d} ${d === 1 ? 'día' : 'días'}` : '';
+};
 
 function valorExportar(f: Factura, key: string): string | number {
   switch (key) {
@@ -100,6 +106,7 @@ function valorExportar(f: Factura, key: string): string | number {
     case 'identificacion': return f.clienteIdentificacion;
     case 'emision': return textoDia(f.fechaEmision);
     case 'vence': return textoDia(f.fechaVencimiento);
+    case 'atraso': return f.diasVencida ?? '';
     case 'subtotal': return f.subtotalBruto;
     case 'iva': return f.iva;
     case 'total': return f.total;
@@ -138,7 +145,7 @@ export default function FacturasPage() {
   const [facturas, setFacturas] = useState<Factura[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   // Sube cada vez que algo cambia: las pestañas que cargan sus propios datos se recargan.
   const [version, setVersion] = useState(0);
 
@@ -179,12 +186,18 @@ export default function FacturasPage() {
   }, [showToast]);
 
   const columnPrefs = useColumnPreferences('contabilidad-facturas', COLUMNAS_POR_DEFECTO);
+  const [mirandoDeuda, setMirandoDeuda] = useState(false);
+  const [mirandoAtraso, setMirandoAtraso] = useState(false);
   // Con más de una empresa marcada cada factura dice de cuál es: la columna «Empresa» sale sola (con una sola se pide en «Columnas»).
   const visibles = useMemo(() => {
     const lista = columnPrefs.visible.filter((k) => COLUMNAS.some((c) => c.key === k));
     if (variasMarcadas && !lista.includes('empresa')) lista.splice(Math.max(0, lista.indexOf('cliente') + 1), 0, 'empresa');
+    // Mirando lo que se debe o venció, la fecha de vencimiento tiene que verse en la lista (no solo al abrir la factura).
+    if (mirandoDeuda && !lista.includes('vence')) lista.splice(lista.includes('emision') ? lista.indexOf('emision') + 1 : lista.length, 0, 'vence');
+    // Filtrando por días de atraso (tramos de «Antigüedad de la cartera») la columna se ve sola.
+    if (mirandoAtraso && !lista.includes('atraso')) lista.splice(lista.includes('vence') ? lista.indexOf('vence') + 1 : lista.length, 0, 'atraso');
     return lista;
-  }, [columnPrefs.visible, variasMarcadas]);
+  }, [columnPrefs.visible, variasMarcadas, mirandoDeuda, mirandoAtraso]);
   const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-facturas', ['numero', ...visibles, 'acciones']);
 
@@ -195,6 +208,8 @@ export default function FacturasPage() {
     { key: 'identificacion', etiqueta: 'Identificación', tipo: 'texto', getValue: (f) => f.clienteIdentificacion },
     { key: 'emision', etiqueta: 'Emisión', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaEmision.slice(0, 10) },
     { key: 'vence', etiqueta: 'Vence', tipo: 'fecha', soloDia: true, getValue: (f) => f.fechaVencimiento?.slice(0, 10) },
+    // Solo tiene dato la factura vencida y con saldo (lo calcula el servidor); las demás quedan vacías.
+    { key: 'atraso', etiqueta: 'Días de atraso', tipo: 'numero', getValue: (f) => f.diasVencida, formato: (n) => `${n} ${plural(n, 'día')}` },
     { key: 'subtotal', etiqueta: 'Subtotal', tipo: 'numero', getValue: (f) => f.subtotalBruto, formato: (n) => dinero(n) },
     { key: 'iva', etiqueta: 'IVA', tipo: 'numero', getValue: (f) => f.iva, formato: (n) => dinero(n) },
     { key: 'total', etiqueta: 'Total', tipo: 'numero', getValue: (f) => f.total, formato: (n) => dinero(n) },
@@ -210,15 +225,26 @@ export default function FacturasPage() {
   ], { inicial: { emision: periodoInicial() } });
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
+  const filtroCobro = cf.filtro('cobro');
+  const soloDeuda = filtroCobro?.tipo === 'valores' && filtroCobro.incluir.some((v) => v !== 'COBRADA');
+  useEffect(() => { setMirandoDeuda(!!soloDeuda); }, [soloDeuda]);
+  const hayFiltroAtraso = !!cf.filtro('atraso');
+  useEffect(() => { setMirandoAtraso(hayFiltroAtraso); }, [hayFiltroAtraso]);
 
   const filas = useMemo(() => {
     const q = sinTildes(busqueda.trim());
     if (!q) return cf.filas;
     return cf.filas.filter((f) => sinTildes([f.numero, f.clienteNombre, f.clienteIdentificacion].filter(Boolean).join(' ')).includes(q));
   }, [cf.filas, busqueda]);
+  // Cuánto suma lo que se ve (p. ej. «cuánto nos debe este cliente»). Sin borradores ni anuladas.
+  const sumas = useMemo(() => {
+    const emitidas = filas.filter((f) => f.estado === 'EMITIDA');
+    return { total: emitidas.reduce((s, f) => s + f.total, 0), saldo: emitidas.reduce((s, f) => s + f.saldo, 0) };
+  }, [filas]);
 
   // Los KPI del Dashboard abren esta lista ya filtrada: ?cobro=PENDIENTE,VENCIDA&estado=BORRADOR&todas=1 (todas = sin límite de fechas,
   // porque lo que se debe o está en borrador es de hoy, no del periodo). Se aplican una vez y se quitan de la URL.
+  // También ?cliente= (barras «Clientes que más deben»), ?origen= y ?desde=&hasta= (cifra «Facturado» de un periodo).
   useEffect(() => {
     const cobro = params.get('cobro');
     const estado = params.get('estado');
@@ -226,8 +252,21 @@ export default function FacturasPage() {
     cf.limpiar();
     if (cobro) cf.fijar('cobro', filtroDeValores(cobro.split(',')));
     if (estado) cf.fijar('estado', filtroDeValores(estado.split(',')));
+    const cliente = params.get('cliente');
+    if (cliente) cf.fijar('cliente', filtroDeValores([cliente]));
+    // ?atraso=31-60 (o «91-») viene de las barras de «Antigüedad de la cartera».
+    const atraso = params.get('atraso');
+    if (atraso) {
+      const [min = '', max = ''] = atraso.split('-');
+      cf.fijar('atraso', { tipo: 'numero', min, max });
+    }
+    const origen = params.get('origen');
+    if (origen) cf.fijar('origen', filtroDeValores([origen]));
+    const desde = params.get('desde');
+    const hasta = params.get('hasta');
+    if (desde && hasta) cf.fijar('emision', filtroDeFecha({ atajo: 'personalizado', desde, hasta }));
     // Sin «todas» se conserva el periodo con el que abre la lista (últimos 90 días de emisión).
-    if (params.get('todas') !== '1') cf.fijar('emision', periodoInicial());
+    else if (params.get('todas') !== '1') cf.fijar('emision', periodoInicial());
     setBusqueda('');
     setParams({}, { replace: true });
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -349,6 +388,11 @@ export default function FacturasPage() {
           </div>
 
           <ChipsFiltros cf={cf} />
+          {hayFiltros && filas.length > 0 && (
+            <p style={{ margin: '0 0 10px', fontSize: 13, color: '#4a5568' }}>
+              De las emitidas que ves: facturado <strong>{dinero(sumas.total)}</strong> · por cobrar <strong>{dinero(sumas.saldo)}</strong>
+            </p>
+          )}
 
           {puedeEscribir && <AccionesLoteFacturas visibles={filas} seleccion={seleccion} onSeleccion={setSeleccion} onCambio={cambio} />}
 
@@ -403,7 +447,13 @@ export default function FacturasPage() {
                             case 'empresa': return <td key={k}><span className="truncate" title={f.emisorNombre ?? ''}>{empresaCorta(f.emisorNombre) || '—'}</span></td>;
                             case 'identificacion': return <td key={k} style={{ fontFamily: 'monospace' }} title={TIPO_ID_LABEL[f.clienteTipoId]}>{f.clienteIdentificacion || '—'}</td>;
                             case 'emision': return <td key={k}>{textoDia(f.fechaEmision)}</td>;
-                            case 'vence': return <td key={k}>{f.fechaVencimiento ? textoDia(f.fechaVencimiento) : '—'}</td>;
+                            case 'vence': return (
+                              <td key={k}>
+                                {f.fechaVencimiento ? textoDia(f.fechaVencimiento) : '—'}
+                                {f.estadoCobro === 'VENCIDA' && f.fechaVencimiento && <div style={{ fontSize: 11, color: '#c53030' }}>{haceDias(f.fechaVencimiento)}</div>}
+                              </td>
+                            );
+                            case 'atraso': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', color: f.diasVencida ? '#c53030' : '#a0aec0' }}>{f.diasVencida ?? '—'}</td>;
                             case 'subtotal': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace' }}>{dinero(f.subtotalBruto)}</td>;
                             case 'iva': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace' }}>{dinero(f.iva)}</td>;
                             case 'total': return <td key={k} style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 700 }}>{dinero(f.total)}</td>;
@@ -497,7 +547,7 @@ function PorFacturarTabla({
   const [filasBase, setFilasBase] = useState<PorFacturar[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda2', '');
   const [creando, setCreando] = useState<number | null>(null);
   const [aMano, setAMano] = useState<PorFacturar | null>(null);
   const [detalleOp, setDetalleOp] = useState<PorFacturar | null>(null);

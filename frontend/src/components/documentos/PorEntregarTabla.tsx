@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Search, Upload } from 'lucide-react';
 import type { CPDocumentoBandeja } from '../../types/contratacion-publica';
 import ClearFiltersButton from '../common/ClearFiltersButton';
@@ -45,14 +46,20 @@ export default function PorEntregarTabla({
   filas: pendientes,
   loading,
   onRecargar,
+  vacio,
+  filtroTipo,
 }: {
+  /** «Tipo: públicos / privados», junto al buscador. */
+  filtroTipo?: ReactNode;
   filas: CPDocumentoBandeja[];
   loading: boolean;
   onRecargar: () => void;
+  /** Mensaje cuando la tabla quedó vacía por un filtro de la página (no porque no haya nada). */
+  vacio?: string | null;
 }) {
   const tablaRef = useResizableColumns('doc-para-mi');
   // «Entregados (esperando revisión)» (ronda 12): lo que ya entregaste, para ver si está por revisar o aprobado.
-  const [vista, setVista] = useState<'pendientes' | 'entregados'>('pendientes');
+  const [vista, setVista] = useEstadoRecordado<'pendientes' | 'entregados'>('vista', 'pendientes');
   const [entregados, setEntregados] = useState<CPDocumentoBandeja[]>([]);
   const [cargandoEnt, setCargandoEnt] = useState(false);
   const cargarEntregados = useCallback(() => {
@@ -62,7 +69,7 @@ export default function PorEntregarTabla({
   useEffect(() => { cargarEntregados(); }, [cargarEntregados]);
   const verEntregados = vista === 'entregados';
   const filas = verEntregados ? entregados : pendientes;
-  const [search, setSearch] = useState('');
+  const [search, setSearch] = useEstadoRecordado('search', '');
   const [foco, setFoco] = useState<Foco>(null);
   const [entregando, setEntregando] = useState<CPDocumentoBandeja | null>(null);
   const [aviso, setAviso] = useState('');
@@ -141,6 +148,7 @@ export default function PorEntregarTabla({
             aria-label="Buscar en lo que te pidieron"
             style={{ flex: '1 1 280px', minWidth: 0, padding: '10px 14px', border: '2px solid #e2e8f0', borderRadius: '10px', fontSize: '0.9rem' }}
           />
+          {filtroTipo}
         </div>
         <div className="filter-bar-actions">
           <ColumnPickerMenu
@@ -167,6 +175,8 @@ export default function PorEntregarTabla({
           <div className="loading-state">Cargando tus documentos...</div>
         ) : verEntregados && filas.length === 0 ? (
           <div className="empty-state">Todavía no has entregado nada. Lo que entregues aparecerá aquí mientras lo revisan.</div>
+        ) : filas.length === 0 && vacio ? (
+          <div className="empty-state">{vacio}</div>
         ) : filas.length === 0 ? (
           <div className="empty-state">
             No tienes documentos por entregar. Cuando alguien te pida uno, aparecerá aquí con su fecha límite.

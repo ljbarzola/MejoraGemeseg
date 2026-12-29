@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
-import { Sparkles, CalendarDays, Plug, Radar, TrendingUp } from 'lucide-react';
+import { Sparkles, CalendarDays, Plug, Radar, TrendingUp, Plus } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
 import CifraGerencia from '../../components/evolucion/CifraGerencia';
@@ -93,7 +93,7 @@ export default function MarketingInicioPage() {
         title="Inicio"
         description="Tu equipo de marketing con IA: propone campañas, crea los textos, imágenes y videos, los publica y mide hasta el contrato firmado."
         actions={
-          <button className="auth-btn" onClick={() => setNueva(true)}>+ Nueva campaña</button>
+          <button className="auth-btn" onClick={() => setNueva(true)}><Plus size={16} aria-hidden="true" /> Nueva campaña</button>
         }
       />
       <ErrorAviso mensaje={error} />

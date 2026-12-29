@@ -2,6 +2,7 @@
 import { PrismaClient } from '@prisma/client';
 import { PrismaPg } from '@prisma/adapter-pg';
 import { USER_PHONE_DDL } from './user-phone.schema';
+import { USER_ELIMINADO_DDL } from './user-eliminado.schema';
 import { SALES_CLIENT_FISCAL_DDL } from './sales-client-fiscal.schema';
 import { CP_CODIGO_TURNO_HORAS_DDL } from './cp-codigo-turno-horas.schema';
 import { CP_BITACORA_TURNO_DDL } from './cp-bitacora-turno.schema';
@@ -102,6 +103,7 @@ export class PrismaService
   private async asegurarColumnas() {
     for (const ddl of [
       ...USER_PHONE_DDL,
+      ...USER_ELIMINADO_DDL,
       ...SALES_CLIENT_FISCAL_DDL,
       ...CP_CODIGO_TURNO_HORAS_DDL,
       ...CP_BITACORA_TURNO_DDL,

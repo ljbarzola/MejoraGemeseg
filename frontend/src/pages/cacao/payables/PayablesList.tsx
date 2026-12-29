@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useIrAlPrimerError } from '../irAlPrimerError';
 import { ListChecks, Wallet } from 'lucide-react';
 import PageHeader from '../../../components/common/PageHeader';
@@ -56,7 +57,7 @@ function PayablesView({ exigeAutorizacion }: { exigeAutorizacion: boolean }) {
   const puedeRegistrar = rol === 'ADMIN';
   const puedeSolicitar = rol === 'ADMIN' || rol === 'MANAGER';
   // Si la empresa exige autorización, «Pagar» pasa a ser «Solicitar pago» y aparece la pestaña de solicitudes.
-  const [pestana, setPestana] = useState<Pestana>('cuentas');
+  const [pestana, setPestana] = useEstadoRecordado<Pestana>('pestana', 'cuentas');
   const [versionSolicitudes, setVersionSolicitudes] = useState(0);
   const [soloAdmin, setSoloAdmin] = useState<string | null>(null);
 

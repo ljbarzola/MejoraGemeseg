@@ -16,6 +16,7 @@ import {
   AVISOS_CLAVES,
   personasConCorreo,
 } from '../../common/utils/avisos-correo.util';
+import { urlFrontend } from '../../common/utils/frontend-url.util';
 
 const CORREO_REMITENTE_TAREAS = 'sistemas@gemeseg.com';
 const NOMBRE_REMITENTE_TAREAS = 'Tareas GEMESEG';
@@ -228,7 +229,7 @@ export class TaskRemindersService {
     if (!porCorreo) return usuario.companyId == null ? true : llego;
 
     try {
-      const base = (process.env.FRONTEND_URL || '').replace(/\/$/, '');
+      const base = urlFrontend();
       await this.mail.sendMail({
         to: usuario.email,
         subject: `${PREFIJO_ASUNTO_TAREAS} ${titulo}`,

@@ -1,0 +1,9 @@
+/* Faltas y «puestos por jornada» (2026-12-29): en el celular, una tarjeta por fila con el nombre de cada dato. */
+@media (max-width: 700px) {
+  .op-tarjetas { overflow: visible; }
+  .op-tarjetas .tasks-table, .op-tarjetas .tasks-table tbody, .op-tarjetas .tasks-table tr, .op-tarjetas .tasks-table td { display: block; width: auto !important; min-width: 0 !important; max-width: none !important; }
+  .op-tarjetas .tasks-table thead, .op-tarjetas .tasks-table colgroup { display: none; }
+  .op-tarjetas .tasks-table tbody tr { border: 1px solid #e2e8f0; border-radius: 12px; margin-bottom: 10px; padding: 6px 12px; }
+  .op-tarjetas .tasks-table td[data-label] { display: flex; justify-content: space-between; gap: 12px; padding: 5px 0; border: 0; text-align: right; white-space: normal; overflow: visible; }
+  .op-tarjetas .tasks-table td[data-label]::before { content: attr(data-label); color: #718096; font-size: 0.8rem; text-align: left; flex: 0 0 auto; }
+}

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import { Plus, UserPlus, UserMinus, XCircle, ClipboardList, ArrowRightCircle, MessageCircle, Link2, Copy, Maximize2 } from 'lucide-react';
 import ClicsWhatsappModal from '../../components/ventas/ClicsWhatsappModal';
@@ -116,7 +117,7 @@ export default function LeadsPage() {
   const [leads, setLeads] = useState<LeadEntrante[]>([]);
   const [servicios, setServicios] = useState<SalesServicio[]>([]);
   const [cargando, setCargando] = useState(true);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   // Los filtros viven en la cabecera de cada columna (useColumnFilters). Abre mostrando solo los pendientes
   // (sin procesar y contactados): se ve como el chip «Estado» y se cambia o se quita desde ahí.
   const cf = useColumnFilters<LeadEntrante>(leads, [
@@ -127,7 +128,7 @@ export default function LeadsPage() {
       key: 'motivo', etiqueta: 'Tipo de contacto', tipo: 'valores', vacio: 'Sin clasificar', orden: Object.keys(MOTIVO_CONTACTO_LABEL),
       getValues: (l) => (l.contactReason ? { valor: l.contactReason, etiqueta: MOTIVO_CONTACTO_LABEL[l.contactReason] } : null),
     },
-    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), getValues: (l) => ({ valor: l.status, etiqueta: ESTADO_LABEL[l.status] }) },
+    { key: 'estado', etiqueta: 'Estado', tipo: 'valores', orden: Object.keys(ESTADO_LABEL), etiquetasConocidas: ESTADO_LABEL, getValues: (l) => ({ valor: l.status, etiqueta: ESTADO_LABEL[l.status] }) },
     {
       key: 'responsable', etiqueta: 'Responsable', tipo: 'valores', vacio: 'Sin asignar',
       getValues: (l) => (l.assignedUserId ? { valor: String(l.assignedUserId), etiqueta: l.assignedUserName || `Usuario ${l.assignedUserId}` } : null),

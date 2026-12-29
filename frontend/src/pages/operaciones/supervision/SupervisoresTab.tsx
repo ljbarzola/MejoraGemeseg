@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { Check, Users } from 'lucide-react';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../../components/common/ColumnFilter';
 import ColumnPickerMenu from '../../../components/common/ColumnPickerMenu';
@@ -40,7 +41,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
   const [personas, setPersonas] = useState<PersonaSupervisor[]>([]);
   const [cargando, setCargando] = useState(true);
   const [error, setError] = useState('');
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [abierto, setAbierto] = useState<number | null>(null);
 
   const cargar = () => {

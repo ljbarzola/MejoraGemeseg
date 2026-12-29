@@ -23,3 +23,21 @@
 @media (max-width: 600px) {
   .dash-kpis.conta-kpis-siete { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+
+/* 5 cifras del Resumen (2026-12-29, Leidy: «muy pegado todo, mucho texto»): una fila pareja con aire, la cifra grande y una
+   nota de una sola línea corta. En pantallas medianas 3 + 2; en el celular, una debajo de otra. */
+.dash-kpis.conta-kpis-cinco { grid-template-columns: repeat(5, minmax(0, 1fr)); }
+.dash-kpis.conta-kpis-cinco > .dash-kpi { padding: 18px 22px 16px; gap: 6px; }
+.dash-kpis.conta-kpis-cinco > .dash-kpi > .dash-kpi-t { font-size: 0.8rem; }
+.dash-kpis.conta-kpis-cinco > .dash-kpi > .dash-kpi-v { font-size: 1.65rem; line-height: 1.1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dash-kpis.conta-kpis-cinco > .dash-kpi > .dash-kpi-d { font-size: 0.8rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+@media (max-width: 1250px) {
+  .dash-kpis.conta-kpis-cinco { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+}
+@media (max-width: 600px) {
+  .dash-kpis.conta-kpis-cinco { grid-template-columns: 1fr; }
+}
+@media (max-width: 600px) {
+  .dash-kpis.conta-kpis-cinco > .dash-kpi { padding: 12px 18px; gap: 2px; }
+  .dash-kpis.conta-kpis-cinco > .dash-kpi > .dash-kpi-v { font-size: 1.45rem; }
+}

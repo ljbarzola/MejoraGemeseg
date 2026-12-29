@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useState } from 'react';
 import SelectorPropio from '../../components/common/SelectorPropio';
 import { Navigate, useSearchParams } from 'react-router-dom';
-import { ClipboardList, Layers, ShieldCheck, Timer } from 'lucide-react';
+import { ClipboardList, Layers, ShieldCheck, Timer, UserX } from 'lucide-react';
 import PageTabs from '../../components/common/PageTabs';
 import { getOpcionesBitacora } from '../../services/bitacoras.service';
 import type { FiltrosBitacoras, OpcionPuestoBitacora } from '../../types/bitacoras';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import OperacionesPageHeader from '../../components/operaciones/OperacionesPageHeader';
 import ClearFiltersButton from '../../components/common/ClearFiltersButton';
 import DateInput from '../../components/common/DateInput';
@@ -15,9 +16,10 @@ import AvisoHorasCodigos from '../../components/operaciones/AvisoHorasCodigos';
 import AvisoDatosPendientes from '../../components/datos-pendientes/AvisoDatosPendientes';
 import PuntualidadVista from './puntualidad/PuntualidadVista';
 import PuestosTurnoVista from './PuestosTurnoVista';
+import FaltasVista from './FaltasVista';
 import FactorSupervisores from '../../components/operaciones/FactorSupervisores';
 
-type Vista = 'hoy' | 'bitacoras' | 'puntualidad' | 'puestos';
+type Vista = 'hoy' | 'faltas' | 'bitacoras' | 'puntualidad' | 'puestos';
 
 /**
  * Resumen de Operaciones, la primera pantalla del módulo. Tres pestañas: «Hoy» (solo lo de hoy: quién debe
@@ -29,9 +31,10 @@ type Vista = 'hoy' | 'bitacoras' | 'puntualidad' | 'puestos';
 export default function OperacionesResumenPage() {
   const [params, setParams] = useSearchParams();
   const pedida = params.get('vista');
-  const vista: Vista = pedida === 'bitacoras' || pedida === 'puntualidad' || pedida === 'puestos' ? pedida : 'hoy';
+  const vista: Vista = pedida === 'faltas' || pedida === 'bitacoras' || pedida === 'puntualidad' || pedida === 'puestos' ? pedida : 'hoy';
   const [opciones, setOpciones] = useState<OpcionPuestoBitacora[]>([]);
-  const [filtros, setFiltros] = useState<FiltrosBitacoras>({});
+  // Los filtros de «Bitácoras» se recuerdan: al abrir una hoja y volver, siguen puestos.
+  const [filtros, setFiltros] = useEstadoRecordado<FiltrosBitacoras>('bitacoras-resumen', {});
 
   useEffect(() => {
     getOpcionesBitacora().then(setOpciones).catch(() => setOpciones([]));
@@ -52,13 +55,14 @@ export default function OperacionesResumenPage() {
       <OperacionesPageHeader
         pantalla="resumen"
         title="Resumen"
-        description="Hoy: cómo está cada puesto ahora. Bitácoras: lo que dejan las hojas en un período. Puntualidad: quién llegó a tiempo, tarde o no llegó. Puestos: cuántos puestos hay de 8, 12 y 24 horas y el factor de supervisores."
+        description="Hoy: cómo está cada puesto ahora. Faltas: quién no llegó y quién lo cubrió. Bitácoras: lo que dejan las hojas en un período. Puntualidad: quién llegó a tiempo, tarde o no llegó. Puestos: cuántos puestos hay de 8, 12 y 24 horas y el factor de supervisores."
       />
 
       <PageTabs<Vista>
         label="Resumen de Operaciones"
         tabs={[
           { key: 'hoy', label: 'Hoy', icon: ShieldCheck },
+          { key: 'faltas', label: 'Faltas', icon: UserX },
           { key: 'bitacoras', label: 'Bitácoras', icon: ClipboardList },
           { key: 'puntualidad', label: 'Puntualidad', icon: Timer },
           { key: 'puestos', label: 'Puestos', icon: Layers },
@@ -77,6 +81,8 @@ export default function OperacionesResumenPage() {
       <PuestosHoy />
       </>
       )}
+
+      {vista === 'faltas' && <FaltasVista />}
 
       {vista === 'bitacoras' && (
       <>

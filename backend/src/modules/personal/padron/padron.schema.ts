@@ -8,6 +8,7 @@
  *  - RrhhPersonaConflicto: lo que la unión de listados (OpGuardia + carpetas de RRHH) no quiso pisar. Se revisa a mano.
  *  - RrhhDriveCarpeta: índice de las carpetas de Drive leídas (solo nombres y metadatos, nunca contenido).
  *  - RrhhDriveLectura: cada corrida de la lectura de Drive (progreso, resultado, llamadas hechas).
+ *  - RrhhMarcaFecha: desde qué día se guarda un dato nuevo (para avisar que lo anterior está incompleto).
  *  - PersonaPeriodoLaboral: cada paso de una persona por la empresa (ingreso → salida), para los reingresos (2026-12-14).
  */
 export const PADRON_DDL: string[] = [
@@ -113,4 +114,9 @@ export const PADRON_DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS "PersonaPeriodoLaboral_persona_idx" ON "PersonaPeriodoLaboral"("personaId", "fechaIngreso")`,
   `CREATE INDEX IF NOT EXISTS "PersonaPeriodoLaboral_company_idx" ON "PersonaPeriodoLaboral"("companyId")`,
+  // 2026-12-29: entidad y puesto que tenía la persona AL SALIR (lista de {entidad, contrato, puesto}), para la rotación por entidad:
+  // al salir se le puede quitar el puesto y el dato se perdía. Las salidas anteriores quedan en nulo.
+  `ALTER TABLE "PersonaPeriodoLaboral" ADD COLUMN IF NOT EXISTS "puestosSalida" JSONB`,
+  `CREATE TABLE IF NOT EXISTS "RrhhMarcaFecha" ("clave" TEXT PRIMARY KEY, "fecha" DATE NOT NULL)`,
+  `INSERT INTO "RrhhMarcaFecha" ("clave", "fecha") VALUES ('ENTIDAD_AL_SALIR', (now() AT TIME ZONE 'America/Guayaquil')::date) ON CONFLICT DO NOTHING`,
 ];

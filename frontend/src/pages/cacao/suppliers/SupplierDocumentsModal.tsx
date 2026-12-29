@@ -93,6 +93,7 @@ export default function SupplierDocumentsModal({
 
   // Documentos guardados con el botón «Columnas»: cada persona elige qué ve, en qué orden y de qué ancho.
   const t = useTablaCacao<SupplierDocument>({
+    recordar: false, // ventana: cada vez puede ser de otra cosa
     clave: 'proveedor-documentos',
     filas: docs,
     idFila: (d) => d.id,

@@ -92,7 +92,7 @@ export default function FichasTab({ products, pedir }: Props) {
     { key: 'aprobadaPor', etiqueta: 'Aprobada por', tipo: 'valores', vacio: 'Sin aprobar', getValues: (f) => f.aprobadaPorNombre },
     { key: 'aprobadaEn', etiqueta: 'Aprobada el', tipo: 'fecha', soloDia: true, getValue: (f) => diaEc(f.aprobadaEn) },
     { key: 'actualizado', etiqueta: 'Actualizada', tipo: 'fecha', soloDia: true, getValue: (f) => diaEc(f.updatedAt) },
-  ]);
+  ], { recordar: false });
   const prefs = useColumnPreferences('cotizador-fichas', DEF_COLS);
   // Una columna oculta con filtro activo se muestra igual, para que se vea qué está filtrando.
   const visibles = useMemo(() => {
@@ -125,7 +125,7 @@ export default function FichasTab({ products, pedir }: Props) {
     }),
     [],
   );
-  const { filas, thProps, ordenDe } = useSortableTable(filtradas, campos, 'ficha');
+  const { filas, thProps, ordenDe } = useSortableTable(filtradas, campos, 'ficha', undefined, { recordar: false });
   const th = (key: string, label: string) => (
     <th {...thProps(key)} className="sortable-th" style={{ width: ANCHO[key] }}>
       {label} <ColumnFilter cf={cf} col={key} orden={ordenDe(key)} />

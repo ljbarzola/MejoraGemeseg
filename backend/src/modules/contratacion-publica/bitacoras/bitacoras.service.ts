@@ -1700,7 +1700,7 @@ export class BitacorasService {
       }),
       this.prisma.cPBitacoraHallazgo.findMany({
         where: { bitacora: filtroBitacora },
-        select: { tipo: true, severidad: true, estado: true },
+        select: { tipo: true, severidad: true, estado: true, bitacoraId: true },
       }),
     ]);
 
@@ -1788,6 +1788,7 @@ export class BitacorasService {
           : null,
         novedades: conNovedad.length,
         hallazgosAbiertos: abiertos.length,
+        bitacorasConHallazgos: new Set(abiertos.map((h) => h.bitacoraId)).size,
         hallazgosAltos: abiertos.filter((h) => h.severidad === 'ALTA').length,
       },
       categorias,

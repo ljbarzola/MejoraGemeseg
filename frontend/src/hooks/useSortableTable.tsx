@@ -1,4 +1,6 @@
-import { useMemo, useState, type ReactNode } from 'react';
+import { useEffect, useMemo, useState, type ReactNode } from 'react';
+import { claveDeVista, guardarVista } from '../utils/memoriaVista';
+import { useEstadoRecordado } from './useEstadoRecordado';
 
 export type SortDirection = 'asc' | 'desc';
 
@@ -49,9 +51,22 @@ export function useSortableTable<T>(
   campos: Record<string, (fila: T) => string | number | null | undefined>,
   campoInicial?: string,
   direccionInicial: SortDirection = 'asc',
+  /** `clave` distingue dos tablas de una misma pantalla; `recordar: false` en tablas dentro de una ventana. */
+  { clave, recordar = true }: { clave?: string; recordar?: boolean } = {},
 ) {
-  const [campo, setCampo] = useState<string | null>(campoInicial ?? null);
-  const [direccion, setDireccion] = useState<SortDirection>(direccionInicial);
+  // El nombre con que se recuerda se fija al montar: si unas columnas llegan tarde, cambiarlo dejaba de guardar el orden.
+  const actual = clave ?? Object.keys(campos).slice(0, 4).join(',');
+  const [nombre] = useState(actual);
+  const [ruta] = useState(() => window.location.pathname);
+  const [campo, setCampo] = useEstadoRecordado<string | null>(`campo:${nombre}`, campoInicial ?? null, { recordar });
+  const [direccion, setDireccion] = useEstadoRecordado<SortDirection>(`dir:${nombre}`, direccionInicial, { recordar });
+
+  // Y se copia al nombre con las columnas completas, por si al volver ya están cargadas desde el primer momento.
+  useEffect(() => {
+    if (!recordar || actual === nombre || window.location.pathname !== ruta) return;
+    guardarVista(claveDeVista(`campo:${actual}`), campo);
+    guardarVista(claveDeVista(`dir:${actual}`), direccion);
+  }, [recordar, actual, nombre, ruta, campo, direccion]);
 
   const ordenar = (nuevo: string) => {
     if (campo === nuevo) {

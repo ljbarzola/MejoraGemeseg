@@ -1,3 +1,4 @@
+import type { PuestoSalida } from './padron-puestos-salida.util';
 import { BadRequestException, Injectable, InternalServerErrorException, Logger } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
 import { provinciaDeNombreEntidad } from '../utils/entidad-folder-format.util';
@@ -88,9 +89,17 @@ export interface EventoMovimiento {
   reingreso: boolean;
   motivo: string;
   cuentaRotacion: boolean | null;
+  /** Solo salidas: entidades donde estaba al salir (vacío = no se sabe). */
+  entidades?: string[];
 }
 
-interface PeriodoFila { personaId: number; fechaIngreso: string | null; fechaSalida: string | null; motivoSalidaId: number | null }
+interface PeriodoFila {
+  personaId: number; fechaIngreso: string | null; fechaSalida: string | null; motivoSalidaId: number | null;
+  /** Entidad y puesto que tenía al salir (se guarda desde 2026-12-29). */
+  puestosSalida?: PuestoSalida[] | null;
+}
+
+const entidadesDe = (lista: PuestoSalida[] | null | undefined) => [...new Set((lista ?? []).map((x) => x.entidad).filter(Boolean))];
 
 const etiquetaTipo = (t: string | null | undefined) => (t === 'PUBLICA' ? 'Público' : t === 'PRIVADA' ? 'Privado' : SIN);
 const limpiarTexto = (v: string | null | undefined) => (v ?? '').replace(/\s+/g, ' ').trim();
@@ -120,7 +129,7 @@ export class PadronPerfilService {
     const provinciaFiltro = limpiarTexto(q.provincia);
 
     try {
-      const [{ personas: padron }, motivos, asignaciones, periodosBd] = await Promise.all([
+      const [{ personas: padron }, motivos, asignaciones, periodosBd, marca] = await Promise.all([
         this.padron.listar(companyId),
         this.core.listarMotivos(companyId),
         this.prisma.asignacionGuardia.findMany({
@@ -128,8 +137,10 @@ export class PadronPerfilService {
           select: { cedula: true, entidad: { select: { nombre: true, tipo: true } } },
         }),
         this.prisma.$queryRaw<PeriodoFila[]>`
-          SELECT "personaId", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", to_char("fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", "motivoSalidaId"
+          SELECT "personaId", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso", to_char("fechaSalida", 'YYYY-MM-DD') AS "fechaSalida", "motivoSalidaId", "puestosSalida"
             FROM "PersonaPeriodoLaboral" WHERE "companyId" = ${companyId}`,
+        this.prisma.$queryRaw<{ fecha: string }[]>`
+          SELECT to_char("fecha", 'YYYY-MM-DD') AS "fecha" FROM "RrhhMarcaFecha" WHERE "clave" = 'ENTIDAD_AL_SALIR'`,
       ]);
       const motivoPorId = new Map(motivos.map((m) => [m.id, m]));
       const asigPorClave = new Map(asignaciones.map((a) => [a.cedula, a.entidad]));
@@ -141,7 +152,7 @@ export class PadronPerfilService {
         if (!periodosDe.has(p.id)) periodosDe.set(p.id, [{ personaId: p.id, fechaIngreso: p.fechaIngreso, fechaSalida: p.fechaSalida, motivoSalidaId: p.motivoSalidaId }]);
       }
 
-      const todas = padron.map((p) => this.armarPersona(p, hoy, asigPorClave, periodosDe.get(p.id)?.length ?? 1));
+      const todas = padron.map((p) => this.armarPersona(p, hoy, asigPorClave, periodosDe.get(p.id) ?? []));
 
       // Opciones de los filtros: salen de TODO el personal (no cambian al filtrar).
       const entidades = [...new Set(todas.flatMap((p) => p.g.entidad).filter((e) => e !== SIN))].sort((a, b) => a.localeCompare(b, 'es'));
@@ -163,7 +174,7 @@ export class PadronPerfilService {
         resumen,
         tarjetas,
         personas: enAlcance,
-        movimientos,
+        movimientos: { ...movimientos, entidadDesde: marca?.[0]?.fecha ?? null },
       };
     } catch (err) {
       if (err instanceof BadRequestException) throw err;
@@ -175,12 +186,14 @@ export class PadronPerfilService {
   // ───────────────────────────── Una persona ─────────────────────────────
 
   private armarPersona(
-    p: PersonaFila, hoy: string, asigPorClave: Map<string, { nombre: string; tipo: string }>, periodos: number,
+    p: PersonaFila, hoy: string, asigPorClave: Map<string, { nombre: string; tipo: string }>, periodos: PeriodoFila[],
   ): PerfilPersona {
     const asig = [p.clave, p.cedula].map((k) => (k ? asigPorClave.get(k) : undefined)).find(Boolean);
     // Entidad y puesto: los de sus puestos en contratos activos; sin puesto, la asignación vieja de RRHH.
     const entidades = [...new Set(p.puestos.map((u) => u.entidad))];
     if (!entidades.length && asig) entidades.push(asig.nombre);
+    // Quien ya salió y no conserva puesto: la entidad que tenía al salir.
+    if (!entidades.length && !p.activo) entidades.push(...entidadesDe(periodos.find((x) => x.fechaSalida === p.fechaSalida)?.puestosSalida));
     const puestos = [...new Set(p.puestos.map((u) => `${u.puesto} (${u.entidad})`))];
     const provincia = p.provincia || (asig ? provinciaDeNombreEntidad(asig.nombre) : null) || SIN;
     const tipo = etiquetaTipo(p.asignacion?.tipo ?? asig?.tipo);
@@ -223,7 +236,7 @@ export class PadronPerfilService {
       entrenamientoVence: cuentaEntr ? p.entrenamientoVence : null,
       cuentaEntrenamiento: cuentaEntr,
       activo: p.activo,
-      periodos,
+      periodos: periodos.length || 1,
       g: {
         sexo: [sexo],
         edad: [rangoEdad(edad)],
@@ -317,6 +330,7 @@ export class PadronPerfilService {
     motivoPorId: Map<number, { nombre: string; cuentaRotacion: boolean }>,
   ) {
     const sexoDe = new Map(personas.map((p) => [p.id, p.sexo]));
+    const personaDe = new Map(personas.map((p) => [p.id, p]));
     const ultimoMes = anio === anioActual ? Number(hoy.slice(5, 7)) : 12;
 
     // Todos los periodos de las personas en alcance, con su orden por persona (el primero NO es reingreso, los siguientes sí).
@@ -361,7 +375,11 @@ export class PadronPerfilService {
         motivosUsados.set(nombre, u);
         const sx = sexoDe.get(s.personaId) ?? SIN;
         porSexo[sx] = (porSexo[sx] ?? 0) + 1;
-        eventos.push({ mes, tipo: 'salida', personaId: s.personaId, fecha: s.fechaSalida as string, reingreso: false, motivo: nombre, cuentaRotacion: cuenta(s.motivoSalidaId) });
+        // La guardada al salir; en salidas antiguas solo sirve la que la persona aún conserve (si es su salida vigente).
+        const per = personaDe.get(s.personaId);
+        let entidades = entidadesDe(s.puestosSalida);
+        if (!entidades.length && per && !per.activo && per.fechaSalida === s.fechaSalida) entidades = per.g.entidad.filter((e) => e !== SIN);
+        eventos.push({ mes, tipo: 'salida', personaId: s.personaId, fecha: s.fechaSalida as string, reingreso: false, motivo: nombre, cuentaRotacion: cuenta(s.motivoSalidaId), entidades });
       }
       for (const a of altas) {
         eventos.push({ mes, tipo: 'alta', personaId: a.personaId, fecha: a.fechaIngreso as string, reingreso: a.reingreso, motivo: '', cuentaRotacion: null });

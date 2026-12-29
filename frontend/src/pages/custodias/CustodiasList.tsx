@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
 import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy, Ban, RotateCcw } from 'lucide-react';
 import { getCustodias, updateCustodiaEstado, descargarOrdenCustodia, reactivarCustodia } from '../../services/custodia.service';
@@ -22,7 +23,7 @@ import ExportTableButton from '../../components/common/ExportTableButton';
 import RowActionsMenu, { type RowAction } from '../../components/common/RowActionsMenu';
 import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../../components/common/ColumnFilter';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
-import { filtroDeValores } from '../../utils/columnFilters';
+import { filtroDeFecha, filtroDeValores, VACIO, type FiltrosColumna } from '../../utils/columnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { usePermissions } from '../../hooks/usePermissions';
@@ -168,7 +169,7 @@ export default function CustodiasList() {
   const [confirmandoVolver, setConfirmandoVolver] = useState<any>(null);
   // «Salió»/«Llegó» abren una ventana para elegir la hora real.
   const [marcando, setMarcando] = useState<{ custodia: any; estado: 'EN_CAMINO' | 'LLEGO' } | null>(null);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
 
   const load = useCallback(() => {
     setLoading(true);
@@ -217,13 +218,26 @@ export default function CustodiasList() {
   const hayFiltros = !!busqueda || cf.hayFiltros;
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
 
-  // «Ver sus viajes» desde Operaciones › Clientes llega con ?cliente=Nombre: se aplica como filtro de la columna Cliente.
+  // Enlaces desde «Clientes» (?cliente=) y desde el Resumen (?mes=, ?estado=, ?cliente=, ?personal=): quedan como filtros de columna.
   const { fijarVarios } = cf;
   useEffect(() => {
     const cliente = params.get('cliente');
-    if (!cliente) return;
-    fijarVarios({ cliente: filtroDeValores([cliente]) });
-    params.delete('cliente');
+    const mes = params.get('mes');
+    const estado = params.get('estado');
+    const personal = params.get('personal');
+    if (!cliente && !mes && !estado && !personal) return;
+    const filtros: FiltrosColumna = {};
+    if (cliente) filtros.cliente = filtroDeValores([cliente === 'Sin cliente' ? VACIO : cliente]);
+    if (personal) filtros.personal = { tipo: 'texto', texto: personal };
+    if (mes && /^\d{4}-(0[1-9]|1[0-2])$/.test(mes)) {
+      const ultimo = new Date(Number(mes.slice(0, 4)), Number(mes.slice(5, 7)), 0).getDate();
+      filtros.salida = filtroDeFecha({ atajo: 'personalizado', desde: `${mes}-01`, hasta: `${mes}-${ultimo}` });
+      // El Resumen no cuenta los anulados: la lista del enlace tampoco.
+      filtros.estado = filtroDeValores(['PROGRAMADO', 'LISTO', 'EN_CAMINO', 'LLEGO']);
+    }
+    if (estado) filtros.estado = filtroDeValores([estado]);
+    fijarVarios(filtros);
+    ['cliente', 'mes', 'estado', 'personal'].forEach((k) => params.delete(k));
     setParams(params, { replace: true });
   }, [params, setParams, fijarVarios]);
 

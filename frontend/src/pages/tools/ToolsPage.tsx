@@ -1,4 +1,5 @@
 import { useState, useEffect } from 'react';
+import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import {
   getTools,
   createTool,
@@ -25,7 +26,7 @@ export default function ToolsPage() {
   const [tools, setTools] = useState<Tool[]>([]);
   const [assignments, setAssignments] = useState<ToolAssignment[]>([]);
   const [loading, setLoading] = useState(true);
-  const [busqueda, setBusqueda] = useState('');
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', '');
   const [showAssignModal, setShowAssignModal] = useState(false);
   const [showToolModal, setShowToolModal] = useState(false);
   const [showEditModal, setShowEditModal] = useState(false);

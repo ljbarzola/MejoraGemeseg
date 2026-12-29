@@ -6,6 +6,7 @@ import type {
   DocumentoVigente,
   EntidadOpcion,
   FilaProvincia,
+  TipoDeProvincia,
   ListaDocumentos,
   ResponsableDocumento,
   ResumenDocumentos,
@@ -68,8 +69,7 @@ export const getEntidadesDocumento = (): Promise<EntidadOpcion[]> => api.get(`${
 export const getArmasDocumento = (): Promise<ArmaOpcion[]> => api.get(`${BASE}/armas`).then((r) => r.data);
 export const getResumenDocumentos = (): Promise<ResumenDocumentos> => api.get(`${BASE}/resumen`).then((r) => r.data);
 export const getDocumentosDeEntidad = (entidadId: number): Promise<Documento[]> => api.get(`${BASE}/por-entidad/${entidadId}`).then((r) => r.data);
-export const getPorProvincia = (): Promise<{ umbral: number; filas: FilaProvincia[] }> => api.get(`${BASE}/por-provincia`).then((r) => r.data);
-export const guardarUmbralPuestos = (umbral: number): Promise<{ umbral: number }> => api.put(`${BASE}/umbral-puestos`, { umbral }).then((r) => r.data);
+export const getPorProvincia = (): Promise<{ tipos: TipoDeProvincia[]; filas: FilaProvincia[] }> => api.get(`${BASE}/por-provincia`).then((r) => r.data);
 
 export const crearDocumento = (d: DatosDocumento, archivo: File | null): Promise<Documento> =>
   api.post(BASE, formulario(d, archivo), MULTIPART).then((r) => r.data);
