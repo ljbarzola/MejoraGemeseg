@@ -8,12 +8,13 @@ import CodigosRetencionPanel from '../../components/contabilidad/CodigosRetencio
 import RecordatoriosConfigPanel from '../../components/contabilidad/RecordatoriosConfigPanel';
 import CorreoEnvioPanel from '../../components/personal/CorreoEnvioPanel';
 import TarifasPage from './TarifasPage';
+import CustodiaTarifasSection from '../../components/ventas/CustodiaTarifasSection';
 import { usePermissions } from '../../hooks/usePermissions';
 
 type Pestana = 'empresas' | 'tarifas' | 'retenciones' | 'recordatorios' | 'correo';
 const PESTANAS: PageTab<Pestana>[] = [
   { key: 'empresas', label: 'Empresas', icon: Building2, title: 'Las empresas que emiten documentos: RUC, numeración, certificado para el SRI y logo' },
-  { key: 'tarifas', label: 'Tarifas', icon: Tag, title: 'Lo que se paga a chofer y custodios por cada viaje' },
+  { key: 'tarifas', label: 'Tarifas de custodia', icon: Tag, title: 'Pago por viaje a chofer y custodios, y costos del cotizador' },
   { key: 'retenciones', label: 'Retenciones', icon: Percent, title: 'Códigos de las retenciones que se emiten a proveedores y su próximo número por empresa' },
   { key: 'recordatorios', label: 'Recordatorios', icon: BellRing, title: 'Aviso al cliente cuando una factura está por vencer o vencida' },
   { key: 'correo', label: 'Correo', icon: Mail, title: 'Desde qué dirección salen las facturas y los recordatorios' },
@@ -32,7 +33,9 @@ export default function ContabilidadConfiguracionPage() {
   const conCustodias = tieneModulo('CUSTODIAS');
   const pestanasVisibles = PESTANAS.filter((t) => t.key !== 'tarifas' || conCustodias);
 
-  const pestana: Pestana = (p === 'tarifas' && conCustodias) || p === 'retenciones' || p === 'recordatorios' || p === 'correo' ? p : 'empresas';
+  // `custodia-movil` era una pestaña aparte; ahora todo está en «Tarifas de custodia».
+  const pedida = p === 'custodia-movil' ? 'tarifas' : p;
+  const pestana: Pestana = pedida === 'tarifas' && conCustodias ? 'tarifas' : p === 'retenciones' || p === 'recordatorios' || p === 'correo' ? p : 'empresas';
   const irA = (k: Pestana) => setParams({ pestana: k }, { replace: true });
 
   return (
@@ -44,7 +47,12 @@ export default function ContabilidadConfiguracionPage() {
       />
       <PageTabs tabs={pestanasVisibles} value={pestana} onChange={irA} label="Secciones de Configuración" compacto style={{ display: 'flex', flexWrap: 'nowrap', width: 'fit-content' }} />
       {pestana === 'empresas' && <EmpresasEmisorasPanel />}
-      {pestana === 'tarifas' && <TarifasPage embebida />}
+      {pestana === 'tarifas' && (
+        <>
+          <TarifasPage embebida />
+          <CustodiaTarifasSection origen="contabilidad" puedeEditar={canWrite('CONTABILIDAD')} />
+        </>
+      )}
       {pestana === 'retenciones' && <CodigosRetencionPanel puedeEscribir={canWrite('CONTABILIDAD')} />}
       {pestana === 'recordatorios' && <RecordatoriosConfigPanel puedeEscribir={canWrite('CONTABILIDAD')} />}
       {pestana === 'correo' && <div style={{ marginTop: 16 }}><CorreoEnvioPanel modulo="CONTABILIDAD" /></div>}

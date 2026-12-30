@@ -96,7 +96,7 @@ export default function PanelPendientes({
       )}
       {lista && lista.length > maxVisibles && (
         <button type="button" className="btn-secondary" onClick={() => setTodos((v) => !v)} style={{ marginTop: 10, display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-          {todos ? <><ChevronUp size={14} /> Ver menos</> : <><ChevronDown size={14} /> Ver los {lista.length - maxVisibles} restantes</>}
+          {todos ? <><ChevronUp size={14} /> Ver menos</> : <><ChevronDown size={14} /> {lista.length - maxVisibles === 1 ? 'Ver el restante' : `Ver los ${lista.length - maxVisibles} restantes`}</>}
         </button>
       )}
     </Tarjeta>

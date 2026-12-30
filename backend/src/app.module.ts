@@ -31,6 +31,7 @@ import { CustodiasPortalModule } from './modules/custodias-portal/custodias-port
 import { NotificationsModule } from './modules/notifications/notifications.module';
 import { BitacoraModule } from './modules/bitacora/bitacora.module';
 import { ContabilidadModule } from './modules/contabilidad/contabilidad.module';
+import { GuiasContabilidadModule } from './modules/contabilidad/guias.controller';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { IaLlamadasModule } from './modules/ai/ia-llamadas/ia-llamadas.module';
 import { EvolucionModule } from './modules/evolucion/evolucion.module';
@@ -67,6 +68,7 @@ import { EvolucionModule } from './modules/evolucion/evolucion.module';
     NotificationsModule,
     BitacoraModule,
     ContabilidadModule,
+    GuiasContabilidadModule,
     MarketingModule,
     IaLlamadasModule,
     EvolucionModule,

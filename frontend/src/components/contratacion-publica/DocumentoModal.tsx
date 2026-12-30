@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { X } from 'lucide-react';
 import type { AdminUser } from '../../services/user.service';
@@ -71,6 +72,7 @@ export default function DocumentoModal({
   onCancel: () => void;
   onGuardar: (payload: DocumentoPayload) => Promise<void>;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const sugerida = ultimoDiaDelMes(anio, mes);
   const [nombre, setNombre] = useState(editando?.nombre ?? '');
   const [descripcion, setDescripcion] = useState(editando?.descripcion ?? '');
@@ -134,6 +136,7 @@ export default function DocumentoModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onCancel}>
       <div className="modal" style={{ maxWidth: 560 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -196,10 +199,11 @@ export default function DocumentoModal({
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onCancel}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={guardando || bloqueado}>{guardando ? 'Guardando...' : textoGuardar}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || guardando || bloqueado}>{guardando ? 'Guardando...' : textoGuardar}</button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

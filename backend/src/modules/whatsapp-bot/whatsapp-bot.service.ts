@@ -836,7 +836,7 @@ export class WhatsappBotService implements OnModuleInit {
     if (pedido.tipo === 'CUSTODIA') {
       let entrada;
       try {
-        // El margen y los imprevistos NO los decide el modelo: salen de la configuración de la empresa.
+        // El recargo de ganancia y los imprevistos NO los decide el modelo: salen de la configuración de la empresa.
         entrada = limpiarEntrada({ ...datos, imprevistosPct: null, margenPct: ajustes.cotizacion.margenCustodiaPct });
       } catch (err) {
         return { ok: false, faltantes: [String((err as Error).message || 'datos de la custodia no válidos')] };

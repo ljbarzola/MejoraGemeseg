@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useState, useEffect, useRef } from 'react';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -58,6 +59,7 @@ interface Props {
  * completa por ahora (no se tocaron, fuera del pedido original).
  */
 export default function CreateTaskModal({ projectId, onClose, onCreated }: Props) {
+  const fechasMalas = useFechasInvalidas();
   // Borrador: solo en el formulario general de Inicio (sin proyecto fijo).
   const [borrador] = useState(() => (projectId ? null : leerBorrador()));
   const [recuperado, setRecuperado] = useState(
@@ -267,6 +269,7 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-tarea" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -505,12 +508,13 @@ export default function CreateTaskModal({ projectId, onClose, onCreated }: Props
             <button type="button" className="btn-secondary" onClick={cancelar}>
               Cancelar
             </button>
-            <button type="submit" className="auth-btn" disabled={loading}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || loading}>
               {loading ? 'Creando...' : proyectoNuevo ? 'Crear proyecto y tarea' : 'Crear tarea'}
             </button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

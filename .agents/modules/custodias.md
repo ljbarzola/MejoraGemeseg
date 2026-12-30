@@ -33,7 +33,7 @@ Viajes operativos de custodia (rutas y transporte), sin dinero. Dinero (tarifas,
 - Solo avanza al paso siguiente (botón «Salió»/«Llegó» de la fila) o vuelve al inicio («Volver al inicio» en «⋯», desde En camino o Llegó). No salta pasos ni retrocede de a uno; el servidor lo valida (`TRANSICIONES` en `custodias.service.ts`, 400). Volver desde «Llegó» pide confirmación (deja de contar como pago). Al volver al inicio se borra la hora de llegada; la de salida queda (se corrige con «Editar»).
 - «Salió»/«Llegó» abren `MarcarEstadoModal` con la hora de ahora, editable. El servidor guarda esa hora en `fechaHoraSalida/Llegada`, rechaza horas futuras (margen 5 min) y llegada anterior a la salida. Esa hora decide el día y mes en Contabilidad. El calendario no se abre solo al enfocar (ver `RECOMENDACIONES_UX_UI.md`).
 - Editar: la guía no se repite con otro viaje; chofer y custodios deben ser personas distintas. Editar un viaje ya llegado puede cambiar lo que se paga (el formulario avisa).
-- Viaje con pagos registrados en Contabilidad: no se elimina, no vuelve al inicio, no cambia de tipo ni personal (sí cliente, placa, direcciones, horas, observaciones). Primero se deshacen los pagos (`CustodiasService.exigirSinPagos`); el 400 se muestra tal cual.
+- Viaje facturado (factura no anulada, incluida en borrador) o con pagos al personal (2026-12-29): no vuelve al inicio, no se anula ni se elimina, y no cambia tipo, cliente, personal ni fechas de salida y llegada. Sí se corrigen observaciones, guía, placa y direcciones. Regla y textos en `custodias-bloqueo.util.ts`; la lista y el detalle devuelven `bloqueo` (motivo o null) y la pantalla apaga acciones y campos con ese texto. Pendiente en Contabilidad: «vincular cliente» (`cobro-viajes.service.ts`) no revisa esta regla. El aviso de novedad u observación del custodio abre `/custodias/viajes?ver=<guía>`.
 
 ## Pantallas
 - «Viajes» (`CustodiasList`): listado estándar (`PageHeader`, buscador, «Columnas», limpiar filtros, «Exportar», filtros y orden en la cabecera). Acción visible por fila = siguiente paso; el resto en «⋯» (Ver detalle, Orden en PDF, Enviar al cliente, Duplicar, Editar, Volver al inicio, Eliminar). La columna «Personal» muestra solo al custodio a cargo y un «+N» con el resto del equipo (el detalle sale al pasar el cursor y en el detalle del viaje); el filtro «Personal (nombre o cédula)» sigue buscando entre todos. Chip de estado (2026-12-08): la píldora dice solo el estado («Programado») y la hora de salida va debajo en texto pequeño («sale 22:19»), campo `detalle` de `utils/estadoViaje.ts` (`texto`/`corto` sin cambios); columna Estado de 160 px; igual en el detalle y en `/campo`.
@@ -436,3 +436,29 @@ Regla: el servidor responde con mensajes cortos en español (nunca texto de Pris
 ## Resumen de Custodias: cada cifra abre su lista (2026-12-29, local)
 - El mes del Resumen vive en `?mes=`. «Viajes del mes», «Finalizados», «En camino», cada cliente y cada persona abren Viajes con `?mes&estado&cliente&personal` (sin anulados).
 - `por_cliente` trae todos los clientes del mes; la pantalla muestra 6 y «Ver los N».
+
+## Orden de Custodia: pie de acciones y RUC del cliente (2026-12-30, local)
+- Ventana «Orden de Custodia»: en la cabecera solo título, número y ✕; pie fijo (`detalleCabecera.css`, `.cdm-pie`) con «Enviar al cliente» y «Novedad para cobrar» a la izquierda y «Descargar guía» y «Descargar reporte de trazabilidad» (abre la ventana de siempre) a la derecha. Sin botón «Cerrar» (Leidy). Celular: dos filas.
+- La guía y el reporte de trazabilidad imprimen bajo el nombre del cliente «RUC: …», «Cédula: …» o «RUC: no registrado» (`custodias-cliente-id.util.ts`, del Directorio de Ventas). Viaje antiguo sin cliente enlazado: por nombre exacto y solo si no hay dos identificaciones distintas. Vale para descarga, correo y portal. Prueba: `custodias-pdf-ruc.spec.ts`. Verificar también en producción tras el deploy.
+
+## Direcciones de salida por cliente (2026-12-30, solo local)
+
+Pedido de un cliente (reunión de Operaciones), para cualquier cliente. Solo la SALIDA.
+- Ficha del cliente (Custodias › Clientes) › «Direcciones de salida»: nombre corto, dirección escrita y punto opcional (mapa o coordenadas pegadas), una por defecto, ordenar, quitar con «Deshacer». Editan quienes escriben en Custodias; el resto las ve.
+- Viaje nuevo (o al cambiar de cliente): la salida se llena con la de por defecto; se puede elegir otra o escribir encima solo en ese viaje. Los viajes guardados no cambian solos. No pisa un texto escrito a mano.
+- Datos: tabla `CustodiaClienteDireccion` y columnas `Custodia.salidaDireccionId/salidaLat/salidaLng` (sin modelo Prisma, `custodias-direcciones.schema.ts`, al arrancar). El texto sigue en `Custodia.direccionSalida`.
+- API `/custodias-direcciones`: `cliente/:id` (GET, POST, PUT `/orden`), `:id` (PATCH, `/por-defecto`, `/quitar`, `/restaurar`), `viaje/:id`, `buscar-lugar`.
+- Reportes (guía y trazabilidad): dirección escrita, «Punto de salida» y, aparte, «Salida marcada en» (GPS del celular), con enlace al mapa. El celular nunca escribe en la dirección. Sin dirección ni punto el reporte queda como antes.
+- El formulario del viaje permite administrar las direcciones del cliente sin salir (enlace bajo «Dirección de salida»).
+
+## Simplificaciones pedidas por Leidy (2026-12-30)
+- «Novedades para cobrar» ya no corrige hora solicitada ni observaciones para Contabilidad (la hora es la planificada). «Llegó la guía firmada en papel» es una opción de «Registrar novedad»: guarda `guiaFirmadaManual` (no cuenta como cobro). El endpoint `PUT /custodias/:id/cobro-hechos` se conserva.
+- Se quitó «Supervisor» del formulario, del detalle y de la guía; en trazabilidad la tarjeta es «A cargo / patrulla». `guia.supervisor` de viajes viejos se conserva sin mostrarse. La custodia es del chofer custodio.
+
+## Salida libre, custodio a cargo y avisos del celular (2026-12-30)
+
+- Selector de salida: incluye «Escribir otra dirección»; el punto del mapa es opcional y va en el viaje (sin direccionId).
+- «Custodio a cargo» toma al chofer si está vacío (nuevo o viaje antiguo sin nadie); una elección manual no se pisa.
+- Novedad para cobrar (oficina): aparece en «Viajes por cobrar», avisa a Contabilidad y marca «nueva» si llega después del precio. Solo KM_ADICIONALES cambia el borrador del cotizador (y solo sin precio); la espera y los demás tipos no.
+- Novedades y observaciones del celular: avisan a Custodias, no a Contabilidad, no cambian precio ni marcan «nueva». Se ven (solo lectura) en «Cobro del viaje».
+- App del custodio: si el viaje no tiene lugar de salida, lo elige en /campo (tarjeta y una pregunta al tocar «Salimos», se puede saltar). Va por la cola de carga como operación SALIDA_LUGAR; nunca pisa lo de la oficina; la dirección debe ser del cliente del viaje.

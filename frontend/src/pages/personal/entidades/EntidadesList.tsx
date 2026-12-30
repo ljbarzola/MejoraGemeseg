@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import { useState, useEffect, useMemo, useRef } from 'react';
 import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { useNavigate, useLocation } from 'react-router-dom';
@@ -537,7 +538,7 @@ export default function EntidadesList() {
             })}
             {visibleEntidades.length > verHasta && (
               <button type="button" className="btn-secondary" onClick={() => setVerHasta((n) => n + 15)} style={{ alignSelf: 'center' }}>
-                Ver más ({visibleEntidades.length - verHasta} restantes)
+                Ver más ({conUnidad(visibleEntidades.length - verHasta, 'restante', 'restantes')})
               </button>
             )}
           </div>

@@ -102,8 +102,8 @@ export default function ConfiguracionVentasPage() {
       : pestana === 'custodia'
         ? {
           titulo: 'Tarifas de custodia',
-          ayuda: 'Los costos con los que el Cotizador calcula una custodia móvil. El margen y el IVA se eligen en cada cotización.',
-          detalle: 'Son costos internos: solo los cambia un administrador o gerente. Las cotizaciones ya hechas no cambian.',
+          ayuda: 'Costos del cotizador de custodia móvil y del borrador de precio.',
+          detalle: 'Aquí los cambia un administrador o gerente; también se editan desde Contabilidad. Las cotizaciones ya hechas no cambian.',
         }
       : pestana === 'bot'
         ? {

@@ -1,0 +1,114 @@
+/* «Cobro del viaje» a dos columnas (2026-12-29): los datos a la izquierda, la guía a la derecha y facturar en el pie. */
+.modal.hc-modal { width: min(1240px, 96vw); max-width: 96vw; height: 92vh; max-height: 92vh; display: flex; flex-direction: column; overflow: hidden; }
+.hc-columnas { flex: 1; min-height: 0; display: grid; grid-template-columns: minmax(0, 380px) minmax(0, 1fr); }
+.hc-columnas > .hc-datos { min-height: 0; max-height: none; overflow: auto; }
+.hc-guia { min-height: 0; display: flex; flex-direction: column; border-left: 1px solid #e2e8f0; }
+.hc-guia .modal-actions { margin: 0; }
+.hc-pie { flex-wrap: wrap; align-items: center; }
+.hc-cerrar { margin-right: auto; }
+.hc-descarga:empty { display: none; }
+.hc-motivo { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; color: #975a16; }
+@media (max-width: 900px) {
+  .hc-columnas { display: block; overflow: auto; }
+  .hc-columnas > .hc-datos { overflow: visible; }
+  .hc-guia { border-left: 0; border-top: 1px solid #e2e8f0; }
+  .hc-guia-plegar { margin: 10px 16px; }
+  .hc-guia > div:not(.modal-actions) { height: 60vh; flex: none; }
+}
+/* Sin esto, la tabla de la bitácora ensancha la columna y en el celular la ventana queda cortada. */
+.hc-datos { grid-template-columns: minmax(0, 1fr); }
+.hc-datos > * { min-width: 0; overflow-x: auto; }
+.hc-datos { display: grid; gap: 14px; align-content: start; }
+.hc-bloque { display: grid; gap: 4px; padding: 12px; background: #f8fafc; border-radius: 10px; font-size: 0.88rem; }
+.hc-nombre { font-weight: 700; color: #1e3a5f; }
+.hc-chico { font-size: 0.78rem; color: #718096; }
+.hc-fila { display: flex; justify-content: space-between; align-items: center; gap: 12px; }
+.hc-suma { border-top: 1px solid #e2e8f0; padding-top: 4px; }
+.hc-total { font-weight: 800; font-size: 1.05rem; color: #1e3a5f; }
+.hc-sin-precio { font-weight: 700; color: #975a16; }
+.hc-ajustar { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 0.8rem; }
+.hc-mas summary { cursor: pointer; font-size: 0.82rem; color: #4a5568; margin-bottom: 8px; }
+
+/* «Precio sugerido» en la ventana de precio de un viaje (2026-12-30): de dónde sale cada sugerencia, con etiqueta de color
+   por fuente, y las líneas de una misma cotización agrupadas en filas compactas (descripción a la izquierda, precio a la derecha). */
+.pc-fuentes { display: grid; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.pc-fuentes-cab { display: flex; align-items: center; justify-content: space-between; gap: 10px; }
+.pc-rotulo { font-size: 0.74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--azul-oscuro, #0f1c3f); }
+.pc-cotizador { display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; font-size: 0.8rem; }
+.pc-vacio { font-size: 0.84rem; color: #9c4221; font-weight: 600; }
+.pc-tag { display: inline-block; flex: none; padding: 1px 8px; border-radius: 999px; font-size: 0.7rem; font-weight: 700; line-height: 1.5; white-space: nowrap; }
+.pc-tag--cotizacion { background: #e8ecf5; color: #0f1c3f; }
+.pc-tag--cliente { background: #e6f4ea; color: #276749; }
+.pc-tag--ruta { background: #edf2f7; color: #4a5568; }
+.pc-tag--cotizador { background: #fdebe7; color: #b8321a; }
+.pc-unica { display: grid; gap: 2px; font-size: 0.86rem; color: #2d3748; }
+.pc-unica-linea { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; }
+.pc-unica strong { color: var(--azul-oscuro, #0f1c3f); }
+.pc-unica small, .pc-op small { font-size: 0.76rem; color: #718096; }
+.pc-grupo { display: grid; gap: 4px; }
+.pc-grupo-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 6px 8px; font-size: 0.86rem; color: #2d3748; }
+.pc-ayuda { font-size: 0.78rem; color: #718096; margin-bottom: 2px; }
+.pc-op { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; align-items: center; gap: 10px; margin: 0; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 10px; cursor: pointer; font-weight: 400; transition: border-color .12s, background .12s; }
+.pc-op:hover { border-color: #cbd5e0; background: #f8fafc; }
+.pc-op--sel, .pc-op--sel:hover { border-color: var(--naranja, #ee3b1b); background: #fff6f3; }
+.pc-op-texto { display: flex; flex-wrap: wrap; align-items: center; gap: 2px 8px; min-width: 0; font-size: 0.85rem; color: #2d3748; }
+.pc-op-titulo { overflow-wrap: anywhere; }
+.pc-op-texto small { flex-basis: 100%; }
+.pc-op-monto { font-size: 0.9rem; color: var(--azul-oscuro, #0f1c3f); font-variant-numeric: tabular-nums; white-space: nowrap; }
+@media (max-width: 640px) {
+  .pc-fuentes-cab { flex-wrap: wrap; }
+}
+/* Insignia «Borrador» del precio sugerido: gris, como el «borrador» de la lista de Viajes por cobrar (antes amarilla). */
+.status-badge.pc-badge-borrador { background: #edf2f7; color: #4a5568; }
+/* De qué registro sale cada sugerencia (2026-12-30): «De: Cotización N · fecha · cliente» o «Precio de GEM-00xx…», con enlace. */
+.pc-proc { flex-basis: 100%; display: flex; flex-wrap: wrap; align-items: center; gap: 2px 10px; font-size: 0.76rem; color: #4a5568; }
+.pc-enlace { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; color: var(--azul-claro, #2b6cb0); text-decoration: underline; cursor: pointer; }
+.pc-param { padding: 0 8px; border-radius: 999px; background: #fdebe7; color: #b8321a; font-weight: 600; font-size: 0.7rem; }
+/* Borrador automatico con el cotizador (2026-12-30): que falta para calcularlo y su desglose plegable. */
+.pc-falta { padding: 8px 10px; border-radius: 8px; background: #fffaf0; border: 1px solid #fbd38d; color: #975a16; font-size: 0.8rem; }
+.pc-calculo { flex-basis: 100%; list-style: none; margin: 6px 0 0; padding: 6px 0 0; border-top: 1px dashed #cbd5e0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 18px; font-size: 0.74rem; color: #4a5568; }
+.pc-calculo li { display: flex; justify-content: space-between; gap: 8px; }
+.pc-calculo li b { font-weight: 600; color: #2d3748; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.pc-calculo li.pc-calculo-final { font-weight: 700; color: var(--azul-oscuro, #0f1c3f); }
+@media (max-width: 640px) { .pc-calculo { grid-template-columns: 1fr; } }
+.pc-calculo { display: block; }
+.pc-calculo .dp { margin-top: 6px; }
+.pc-partes { display: block; font-size: 0.7rem; font-weight: 500; color: #718096; white-space: nowrap; }
+.hc-solo-lectura { background: #f7fafc !important; color: #4a5568; }
+
+/* «Cobro del viaje» compacto (2026-12-30): el bloque grande es la guía; a la izquierda, el cobro y una línea por dato. */
+.hc-pie { justify-content: flex-end; }
+.hc-pie .hc-motivo { margin-right: auto; }
+.hc-fuente { font-size: 0.74rem; font-weight: 600; color: #718096; }
+.hc-lineas { display: grid; grid-template-columns: minmax(0, 1fr); border-top: 1px solid #edf2f7; }
+.hc-linea { border-bottom: 1px solid #edf2f7; font-size: 0.84rem; }
+.hc-linea:not(details), .hc-linea > summary { display: flex; align-items: baseline; gap: 10px; padding: 8px 2px; min-width: 0; }
+.hc-linea > summary { cursor: pointer; list-style: none; border-radius: 6px; }
+.hc-linea > summary::-webkit-details-marker { display: none; }
+.hc-linea > summary:hover { background: #f7fafc; }
+.hc-linea > summary:focus-visible { outline: 2px solid #1e3a5f; outline-offset: 1px; }
+.hc-linea-nombre { flex: none; color: #4a5568; }
+.hc-linea-valor { flex: 1; min-width: 0; text-align: right; font-weight: 600; color: #1e3a5f; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hc-linea-aviso { color: #975a16; }
+.hc-linea-flecha { flex: none; align-self: center; color: #a0aec0; transition: transform .15s; }
+.hc-linea[open] .hc-linea-flecha { transform: rotate(90deg); }
+.hc-linea[open] .hc-linea-valor { white-space: normal; }
+.hc-linea-detalle { display: grid; gap: 6px; padding: 0 2px 10px; overflow-x: auto; }
+@media (prefers-reduced-motion: reduce) { .hc-linea-flecha { transition: none; } }
+
+/* Novedades en una línea cada una; el detalle completo y quién la registró, al desplegar (2026-12-30). */
+.pc-nov { border-bottom: 1px solid #f6e6c8; font-size: 0.84rem; }
+.pc-nov:first-child { border-top: 1px solid #f6e6c8; }
+.pc-nov > summary { padding: 6px 4px; cursor: pointer; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: #4a5568; }
+.pc-nov > summary b { color: #1e3a5f; font-weight: 700; }
+.pc-nov > summary:hover { background: #fffaf0; }
+.pc-nov[open] > summary { white-space: normal; }
+.pc-nov-detalle { display: grid; gap: 2px; padding: 0 4px 8px 18px; white-space: pre-wrap; overflow-wrap: anywhere; }
+.pc-nov-detalle small { font-size: 0.72rem; color: #718096; }
+.pc-calculo-datos { display: block; font-size: 0.74rem; color: #718096; margin-bottom: 4px; }
+/* «Ver detalle» en «Cobro del viaje»: botón azul de acción. */
+.hc-ver-detalle { padding: 6px 14px; font-size: 0.8rem; min-height: 0; width: auto; }
+.hc-precio-partes { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 8px; }
+.hc-enlace-calculo { justify-self: start; font-size: 0.78rem; }
+.hc-calculo-modal { max-width: 860px; width: calc(100vw - 32px); }
+.hc-calculo-modal .dp { margin-top: 0; padding-top: 0; border-top: 0; font-size: 0.82rem; }

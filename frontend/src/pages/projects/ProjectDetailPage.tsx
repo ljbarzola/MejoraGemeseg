@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useEffect, useState, useRef, type ReactNode } from 'react';
 import { useParams, useNavigate, useSearchParams } from 'react-router-dom';
 import { getProject, addMember, removeMember, updateMemberRole, updateProject, deleteProject } from '../../services/project.service';
@@ -67,6 +68,7 @@ const MEMBER_ROLE_LABELS: Record<string, string> = {
 const MEMBER_ROLE_OPTIONS = ['OWNER', 'MEMBER', 'VIEWER'];
 
 export default function ProjectDetailPage() {
+  const fechasMalas = useFechasInvalidas();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const [project, setProject] = useState<any>(null);
@@ -381,6 +383,7 @@ export default function ProjectDetailPage() {
   });
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <button className="btn-back" onClick={() => navigate('/projects')}>
         &larr; Volver a proyectos
@@ -740,10 +743,10 @@ export default function ProjectDetailPage() {
               <button className="btn-secondary" onClick={() => setShowEditModal(false)}>
                 Cancelar
               </button>
-              <button
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined}
                 className="auth-btn"
                 onClick={handleUpdateProject}
-                disabled={!editForm.name.trim() || editLoading}
+                disabled={fechasMalas.hay || !editForm.name.trim() || editLoading}
               >
                 {editLoading ? 'Guardando...' : 'Guardar cambios'}
               </button>
@@ -774,5 +777,6 @@ export default function ProjectDetailPage() {
         />
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

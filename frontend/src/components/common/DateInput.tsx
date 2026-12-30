@@ -1,6 +1,7 @@
-import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'react';
+import { useCallback, useContext, useEffect, useId, useLayoutEffect, useRef, useState } from 'react';
 import { createPortal } from 'react-dom';
 import { Calendar } from 'lucide-react';
+import { RegistroFechasContext } from './fechasInvalidas';
 
 const MESES = [
   'Enero', 'Febrero', 'Marzo', 'Abril', 'Mayo', 'Junio',
@@ -53,6 +54,19 @@ function displayToIso(display: string): string | null {
   return `${String(year).padStart(4, '0')}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
 }
 
+export const AVISO_FECHA = 'Fecha no válida';
+
+/**
+ * Lo que vale el texto escrito: vacío, un día real (`iso`) o nada válido (imposible o a medias). En el último caso el
+ * valor del formulario es '' y queda marcado como inválido: nunca se conserva la fecha anterior (2026-12-29, se guardaba
+ * un pago con otra fecha al escribir 31/02/2026).
+ */
+export function interpretarFecha(texto: string): { iso: string; invalida: boolean } {
+  if (texto === '') return { iso: '', invalida: false };
+  const iso = displayToIso(texto);
+  return iso ? { iso, invalida: false } : { iso: '', invalida: true };
+}
+
 /** Inserta las barras del formato dd/mm/aaaa mientras el usuario escribe solo dígitos. */
 function maskDigits(raw: string): string {
   const digits = raw.replace(/\D/g, '').slice(0, 8);
@@ -73,10 +87,12 @@ interface Props {
   style?: React.CSSProperties;
   placeholder?: string;
   /**
-   * Avisa si lo escrito NO es un día real o está a medias (31/02/2026, 12/0). Mientras tanto `onChange` no se llama
-   * y el valor anterior sigue vigente, así que el formulario debe impedir guardar («Revisar: …»).
+   * Avisa si lo escrito NO es un día real o está a medias (31/02/2026, 12/0). Mientras tanto el valor es '' (`onChange('')`).
+   * Dentro de `FormModal` no hace falta: el botón de guardar se desactiva solo con «Revisar: …».
    */
   onInvalidoChange?: (invalido: boolean) => void;
+  /** No pinta «Fecha no válida» debajo, porque la pantalla ya muestra su propio aviso. */
+  sinAviso?: boolean;
 }
 
 /**
@@ -86,8 +102,25 @@ interface Props {
  * y emite el valor en ISO (yyyy-mm-dd) para que el resto del formulario
  * no cambie.
  */
-export default function DateInput({ value, onChange, id, name, required, disabled, min, max, className, style, placeholder = 'dd/mm/aaaa', onInvalidoChange }: Props) {
+export default function DateInput({ value, onChange, id, name, required, disabled, min, max, className, style, placeholder = 'dd/mm/aaaa', onInvalidoChange, sinAviso }: Props) {
   const [text, setText] = useState(() => isoToDisplay(value));
+  const [invalida, setInvalida] = useState(false);
+  const [enfocado, setEnfocado] = useState(false);
+  const invalidaRef = useRef(false);
+  const inputRef = useRef<HTMLInputElement>(null);
+  const avisarRef = useRef(onInvalidoChange);
+  avisarRef.current = onInvalidoChange;
+  const propio = useId();
+  const inputId = id ?? `fecha${propio}`;
+  const registrar = useContext(RegistroFechasContext);
+
+  const marcar = useCallback((mala: boolean) => {
+    invalidaRef.current = mala;
+    setInvalida(mala);
+    avisarRef.current?.(mala);
+  }, []);
+  // Si el campo desaparece (p. ej. cambia la forma de pago) deja de bloquear el formulario.
+  useEffect(() => () => { if (invalidaRef.current) avisarRef.current?.(false); }, []);
   const [open, setOpen] = useState(false);
   const [viewYear, setViewYear] = useState(() => {
     const [y] = value ? value.split('-') : [String(new Date().getFullYear())];
@@ -117,13 +150,16 @@ export default function DateInput({ value, onChange, id, name, required, disable
   }, [open, recolocar]);
 
   useEffect(() => {
+    // El '' que sale de un texto imposible no borra lo escrito; tampoco un valor de relleno mientras se sigue escribiendo.
+    if (invalidaRef.current && (value === '' || document.activeElement === inputRef.current)) return;
     setText(isoToDisplay(value));
+    if (invalidaRef.current) marcar(false);
     if (value) {
       const [y, m] = value.split('-');
       setViewYear(+y);
       setViewMonth(+m - 1);
     }
-  }, [value]);
+  }, [value, marcar]);
 
   useEffect(() => {
     if (!open) return;
@@ -136,16 +172,28 @@ export default function DateInput({ value, onChange, id, name, required, disable
     return () => document.removeEventListener('mousedown', onClickOutside);
   }, [open]);
 
+  const bloquea = invalida && !disabled;
+  useLayoutEffect(() => {
+    inputRef.current?.setCustomValidity(bloquea ? AVISO_FECHA : '');
+    if (!registrar || !bloquea) return;
+    const etiqueta = inputRef.current?.closest('.form-group')?.querySelector('label')?.textContent?.replace(/\*|\(opcional\)/g, '').trim();
+    registrar(propio, { id: inputId, etiqueta: etiqueta || 'Fecha', tipo: 'revisar' });
+    return () => registrar(propio, null);
+  }, [bloquea, registrar, propio, inputId]);
+
   const commitText = (next: string) => {
     setText(next);
-    if (next === '') {
-      onInvalidoChange?.(false);
-      onChange('');
-      return;
-    }
-    const iso = displayToIso(next);
-    onInvalidoChange?.(!iso);
-    if (iso) onChange(iso);
+    const { iso, invalida: mala } = interpretarFecha(next);
+    marcar(mala);
+    if (!mala || value !== '') onChange(iso);
+  };
+
+  // Escape cierra primero el calendario y no la ventana que lo contiene.
+  const cerrarConEscape = (e: React.KeyboardEvent) => {
+    if (e.key !== 'Escape' || !open) return;
+    e.preventDefault();
+    e.stopPropagation();
+    setOpen(false);
   };
 
   const inRange = (iso: string) => (!min || iso >= min) && (!max || iso <= max);
@@ -153,11 +201,14 @@ export default function DateInput({ value, onChange, id, name, required, disable
   const pickDay = (day: number) => {
     const iso = `${viewYear}-${String(viewMonth + 1).padStart(2, '0')}-${String(day).padStart(2, '0')}`;
     if (!inRange(iso)) return;
-    onInvalidoChange?.(false);
+    marcar(false);
     onChange(iso);
     setText(isoToDisplay(iso));
     setOpen(false);
   };
+
+  // A medias no se regaña mientras se escribe: el aviso sale con los 10 caracteres o al salir del campo.
+  const marcada = bloquea && (text.length === 10 || !enfocado);
 
   const firstWeekday = (new Date(viewYear, viewMonth, 1).getDay() + 6) % 7; // lunes=0
   const daysInMonth = new Date(viewYear, viewMonth + 1, 0).getDate();
@@ -167,9 +218,13 @@ export default function DateInput({ value, onChange, id, name, required, disable
     <div ref={wrapperRef} style={{ position: 'relative', display: 'inline-block', width: '100%' }}>
       <div style={{ position: 'relative' }}>
         <input
+          ref={inputRef}
           type="text"
           inputMode="numeric"
-          id={id}
+          id={inputId}
+          aria-invalid={bloquea || undefined}
+          onFocus={() => setEnfocado(true)}
+          onBlur={() => setEnfocado(false)}
           name={name}
           required={required}
           disabled={disabled}
@@ -177,9 +232,10 @@ export default function DateInput({ value, onChange, id, name, required, disable
           value={text}
           onChange={(e) => commitText(maskDigits(e.target.value))}
           onClick={() => !disabled && setOpen(true)}
-          onKeyDown={(e) => { if (e.key === 'Escape') setOpen(false); else if (e.key === 'ArrowDown') setOpen(true); }}
+          onKeyDown={(e) => { if (e.key === 'ArrowDown') setOpen(true); else cerrarConEscape(e); }}
+          aria-expanded={open}
           className={className}
-          style={{ width: '100%', paddingRight: 30, boxSizing: 'border-box', ...style }}
+          style={{ width: '100%', paddingRight: 30, boxSizing: 'border-box', ...style, ...(marcada ? { borderColor: '#c53030' } : {}) }}
           maxLength={10}
         />
         <button
@@ -196,10 +252,13 @@ export default function DateInput({ value, onChange, id, name, required, disable
           <Calendar size={15} />
         </button>
       </div>
+      {marcada && !sinAviso && <span className="field-error" role="alert" style={{ display: 'block', marginTop: 2 }}>{AVISO_FECHA}</span>}
 
       {open && !disabled && pos && createPortal(
         <div
           ref={popupRef}
+          aria-expanded="true"
+          onKeyDown={cerrarConEscape}
           style={{
             position: 'fixed', zIndex: 100000, top: pos.top, left: pos.left,
             background: '#fff', border: '1px solid #e2e8f0', borderRadius: 8,

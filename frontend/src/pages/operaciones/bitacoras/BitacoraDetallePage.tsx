@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import HoraInput, { HORA_VALIDA } from '../../../components/operaciones/HoraInput';
 import { useNavigate, useParams } from 'react-router-dom';
@@ -99,6 +100,7 @@ const ESTADO_HALLAZGO_LABEL: Record<EstadoHallazgo, string> = {
 };
 
 export default function BitacoraDetallePage() {
+  const fechasMalas = useFechasInvalidas();
   const { id } = useParams();
   const bitacoraId = Number(id);
   const navigate = useNavigate();
@@ -677,7 +679,7 @@ export default function BitacoraDetallePage() {
             {puedeEscribir && (
               <div style={{ display: 'flex', justifyContent: 'flex-end', alignItems: 'center', gap: 12, marginTop: 18, flexWrap: 'wrap' }}>
                 {sucio && <span style={{ fontSize: '0.82rem', color: '#c05621' }}>Hay cambios sin guardar.</span>}
-                <button type="button" className="auth-btn" disabled={!sucio || ocupado !== null} onClick={() => void guardar()}>
+                <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" disabled={fechasMalas.hay || !sucio || ocupado !== null} onClick={() => void guardar()}>
                   <Save size={16} /> {ocupado === 'guardar' ? 'Guardando…' : 'Guardar y revisar de nuevo'}
                 </button>
               </div>
@@ -701,6 +703,7 @@ export default function BitacoraDetallePage() {
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
         <button className="cacao-back-btn" onClick={() => navigate('/operaciones/bitacoras?vista=lista')} style={{ alignSelf: 'flex-start' }}>
@@ -847,6 +850,7 @@ export default function BitacoraDetallePage() {
         />
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

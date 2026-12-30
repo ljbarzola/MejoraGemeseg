@@ -129,8 +129,25 @@ function hojaDetalle(wb: ExcelJS.Workbook, empleados: any[], varias: boolean) {
       });
       if (v.sin_tarifa) marcarSinTarifa(fila.getCell('monto'));
     }
+    // Extras y descuentos de la persona (2026-12-29): así el total es el neto a pagar, igual que el resumen.
+    for (const a of e.ajustes ?? []) {
+      const monto = a.tipo === 'DESCUENTO' ? -a.monto : a.monto;
+      total += monto;
+      ws.addRow({
+        nombre: e.nombre,
+        cedula: e.cedula,
+        fecha: diaTexto(a.fecha),
+        guia: a.numeroGuia ?? '',
+        rol: a.tipo === 'DESCUENTO' ? 'Descuento' : 'Extra',
+        tipo: '',
+        cliente: a.concepto,
+        placa: '',
+        empresa: a.emisorNombre ?? '',
+        monto,
+      });
+    }
   }
-  ws.addRow({ nombre: 'TOTAL', monto: total }).font = negrita;
+  ws.addRow({ nombre: 'TOTAL NETO', monto: total }).font = negrita;
   ws.getColumn('monto').numFmt = '#,##0.00';
 }
 
@@ -208,7 +225,11 @@ function hojaRol(wb: ExcelJS.Workbook, emp: any, varias: boolean) {
   ws.getColumn('monto').numFmt = '#,##0.00';
 }
 
-/** «Matriz»: una fila por viaje y una columna por persona (con el monto de cada una). Igual que el PDF cronológico. */
+/**
+ * «Matriz»: una fila por viaje y una columna por persona con lo que cobra en ese viaje (tarifa + su extra o descuento
+ * de ese viaje; la nota de la celda lo desglosa). Los ajustes que no son de un viaje van en la fila «Extras y
+ * descuentos» antes del total, así el total de cada persona es su neto (igual que el PDF y el resumen).
+ */
 function hojaMatriz(wb: ExcelJS.Workbook, matriz: any) {
   const ws = wb.addWorksheet('Matriz');
   const personas: string[] = matriz?.columnas_trabajadores ?? [];
@@ -216,18 +237,43 @@ function hojaMatriz(wb: ExcelJS.Workbook, matriz: any) {
     { header: 'Fecha', key: 'fecha', width: 12 },
     { header: 'Guía', key: 'guia', width: 14 },
     ...personas.map((p, i) => ({ header: p, key: `p${i}`, width: 16 })),
+    { header: 'Total', key: 'total', width: 13 },
   ];
   encabezado(ws);
+  const totalDe = (c: any) => Number(c?.total ?? c?.monto ?? 0);
   for (const f of matriz?.filas ?? []) {
     const fila: Record<string, unknown> = { fecha: f.fecha, guia: f.numero_guia };
-    personas.forEach((p, i) => { if (f.celdas?.[p]) fila[`p${i}`] = f.celdas[p].sin_tarifa ? SIN_TARIFA : f.celdas[p].monto; });
+    let totalFila = 0;
+    personas.forEach((p, i) => {
+      const c = f.celdas?.[p];
+      if (!c) return;
+      totalFila += totalDe(c);
+      fila[`p${i}`] = c.sin_tarifa && !c.ajuste ? SIN_TARIFA : totalDe(c);
+    });
+    fila.total = totalFila;
     const r = ws.addRow(fila);
-    personas.forEach((p, i) => { if (f.celdas?.[p]?.sin_tarifa) marcarSinTarifa(r.getCell(`p${i}`)); });
+    personas.forEach((p, i) => {
+      const c = f.celdas?.[p];
+      if (c?.sin_tarifa) marcarSinTarifa(r.getCell(`p${i}`));
+      if (c?.ajuste) {
+        const partes = (c.ajustes_detalle ?? []).map((a: any) => `${a.tipo === 'DESCUENTO' ? 'Descuento' : 'Extra'} ${a.tipo === 'DESCUENTO' ? '-' : '+'}${Number(a.monto).toFixed(2)}: ${a.concepto}`);
+        r.getCell(`p${i}`).note = [`Tarifa ${Number(c.monto ?? 0).toFixed(2)}`, ...partes].join('\n');
+      }
+    });
   }
-  const total: Record<string, unknown> = { fecha: 'TOTAL' };
+  const sueltos: Record<string, number> = matriz?.ajustes_sueltos ?? {};
+  if (Object.values(sueltos).some((v) => v)) {
+    const fila: Record<string, unknown> = { fecha: 'Extras y descuentos' };
+    let t = 0;
+    personas.forEach((p, i) => { if (sueltos[p]) { fila[`p${i}`] = sueltos[p]; t += sueltos[p]; } });
+    fila.total = t;
+    ws.addRow(fila).font = { italic: true };
+  }
+  const total: Record<string, unknown> = { fecha: 'TOTAL', total: matriz?.gran_total ?? 0 };
   personas.forEach((p, i) => { total[`p${i}`] = matriz?.totales_por_trabajador?.[p] ?? 0; });
   ws.addRow(total).font = negrita;
   personas.forEach((_, i) => { ws.getColumn(`p${i}`).numFmt = '#,##0.00'; });
+  ws.getColumn('total').numFmt = '#,##0.00';
 }
 
 /**

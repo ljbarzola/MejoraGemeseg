@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState, type FormEvent, type ReactNode } fr
 import ConfirmDialog from './ConfirmDialog';
 import ErrorBanner from './ErrorBanner';
 import FaltaLista, { type FaltaFormulario } from './FaltaLista';
+import { conFechasInvalidas, RegistroFechasContext, useFechasInvalidas } from './fechasInvalidas';
 
 export type { FaltaFormulario };
 
@@ -36,6 +37,11 @@ interface FormModalProps {
   /** Otro texto para «Cancelar» (p. ej. «Volver» en un aviso antes de continuar). */
   cancelarTexto?: string;
   /**
+   * «Cancelar» a la izquierda de la barra y las acciones juntas a la derecha (2026-12-30, Leidy: «Cancelar en medio de
+   * los dos Descargar no tiene sentido»). Para ventanas con una acción secundaria en `resumen` además del botón principal.
+   */
+  cancelarALaIzquierda?: boolean;
+  /**
    * Si la persona ya escribió o eligió algo, cerrar (Esc, ✕, Cancelar o clic fuera) pregunta «¿Descartar lo que escribiste?»
    * con el diálogo de la app. Es opt-in: las demás pantallas se comportan como siempre (Contabilidad lo activa en todas sus ventanas).
    */
@@ -60,7 +66,7 @@ interface FormModalProps {
  * error aparece dentro de la ventana. Los campos van dentro como `.form-group` / `.form-row`.
  */
 export default function FormModal({
-  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, cancelarTexto, avisarAlDescartar = false, conCambios = false, className, resumen, children,
+  title, descripcion, onClose, onSubmit, submitLabel = 'Guardar', saving = false, error = '', ancho = 520, tamano, faltan = [], onIrACampo, alineado = false, soloLectura = false, sinCancelar = false, cancelarTexto, cancelarALaIzquierda = false, avisarAlDescartar = false, conCambios = false, className, resumen, children,
 }: FormModalProps) {
   const titleId = useId();
   const cuerpoRef = useRef<HTMLDivElement>(null);
@@ -69,6 +75,9 @@ export default function FormModal({
   // «Sucio» = la persona tocó algo (el evento `input` sube desde campos, casillas y listas propias). Solo se mira si el modal lo pide.
   const [sucio, setSucio] = useState(false);
   const [descartando, setDescartando] = useState(false);
+  // Fechas imposibles o a medias dentro de esta ventana: desactivan el botón principal como cualquier otro «Revisar: …».
+  const fechas = useFechasInvalidas();
+  const pendientes = conFechasInvalidas(faltan, fechas.malas);
   const pedirCierre = () => {
     if (saving) return;
     if (((avisarAlDescartar && sucio) || conCambios) && !soloLectura) setDescartando(true);
@@ -98,7 +107,7 @@ export default function FormModal({
 
   const alEnviar = (e: FormEvent) => {
     e.preventDefault();
-    if (!saving && faltan.length === 0) onSubmit();
+    if (!saving && pendientes.length === 0) onSubmit();
   };
 
   return (
@@ -113,13 +122,16 @@ export default function FormModal({
           <div className={alineado ? 'modal-body form-alineado' : 'modal-body'} ref={cuerpoRef}>
             {descripcion && <p style={{ margin: 0, color: '#718096', fontSize: '13px' }}>{descripcion}</p>}
             <ErrorBanner mensaje={error} />
-            {children}
+            <RegistroFechasContext.Provider value={fechas.registrar}>{children}</RegistroFechasContext.Provider>
           </div>
           <div className="modal-actions">
-            {resumen && <div className="form-modal-resumen">{resumen}</div>}
-            <FaltaLista faltan={faltan} onIrACampo={onIrACampo} />
-            {!sinCancelar && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{cancelarTexto ?? (soloLectura ? 'Cerrar' : 'Cancelar')}</button>}
-            {!soloLectura && <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>}
+            {cancelarALaIzquierda && !sinCancelar && (
+              <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving} style={{ marginRight: 'auto' }}>{cancelarTexto ?? (soloLectura ? 'Cerrar' : 'Cancelar')}</button>
+            )}
+            {resumen && <div className="form-modal-resumen" style={cancelarALaIzquierda ? { marginRight: 0 } : undefined}>{resumen}</div>}
+            <FaltaLista faltan={pendientes} onIrACampo={onIrACampo} />
+            {!sinCancelar && !cancelarALaIzquierda && <button type="button" className="btn-secondary" onClick={pedirCierre} disabled={saving}>{cancelarTexto ?? (soloLectura ? 'Cerrar' : 'Cancelar')}</button>}
+            {!soloLectura && <button type="submit" className="auth-btn" disabled={saving || pendientes.length > 0}>{saving ? 'Guardando…' : submitLabel}</button>}
           </div>
         </form>
       </div>

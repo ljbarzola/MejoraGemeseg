@@ -394,10 +394,63 @@ describe('CustodiasService', () => {
       expect(prisma.custodia.update).not.toHaveBeenCalled();
     });
 
-    it('sí deja corregir lo que no mueve el pago (cliente, placa, direcciones)', async () => {
+    it('sí deja corregir lo que no mueve el pago (placa, direcciones, observaciones)', async () => {
       prisma.custodia.update.mockResolvedValue(makeCustodia());
-      await service.update(1, { cliente: 'Nuevo cliente', placa: 'ZZZ-1' }, 1);
+      await service.update(1, { placa: 'ZZZ-1', direccionLlegada: 'Otro destino', observaciones: 'nota' }, 1);
       expect(prisma.custodia.update).toHaveBeenCalledTimes(1);
+    });
+  });
+
+  describe('viaje facturado (2026-12-29)', () => {
+    const facturado = (numero: string | null) => {
+      prisma.custodia.findFirst.mockResolvedValue(makeCustodia({ estado: 'LLEGO' }));
+      prisma.custodia.update.mockResolvedValue(makeCustodia());
+      prisma.$queryRaw.mockImplementation((sql: TemplateStringsArray) =>
+        Promise.resolve(sql.join('').includes('ContabFacturaViaje') ? [{ custodiaId: 1, numero, estado: 'EMITIDA' }] : [{ n: 0 }]),
+      );
+    };
+
+    it('no vuelve al inicio, no se anula ni se elimina, y dice qué factura', async () => {
+      facturado('001-001-000000012');
+      const motivo = /ya está facturado \(Factura 001-001-000000012\)\. Para cambiarlo, primero anula la factura/;
+      await expect(service.updateEstado(1, 'LISTO_PARA_CUSTODIAR', 1)).rejects.toThrow(motivo);
+      await expect(service.anular(1, 1, 1, 'motivo de prueba')).rejects.toThrow(motivo);
+      await expect(service.remove(1, 1, 'G-001')).rejects.toThrow(motivo);
+      expect(prisma.custodia.update).not.toHaveBeenCalled();
+      expect(prisma.custodia.delete).not.toHaveBeenCalled();
+    });
+
+    it('no cambia tipo, cliente, personal ni fechas', async () => {
+      facturado('001-001-000000012');
+      for (const dto of [
+        { tipoCustodia: 'VIP' },
+        { cliente: 'Otro cliente' },
+        { clienteId: 99 },
+        { custodio1Name: 'Otra Persona' },
+        { fechaHoraSalida: '2026-08-01T11:00:00Z' },
+        { fechaHoraLlegada: undefined },
+      ]) {
+        await expect(service.update(1, dto, 1)).rejects.toBeInstanceOf(BadRequestException);
+      }
+      expect(prisma.custodia.update).not.toHaveBeenCalled();
+    });
+
+    it('guarda el formulario completo si solo cambian datos sin dinero, sin mover la hora ni el cliente', async () => {
+      facturado('001-001-000000012');
+      await service.update(1, {
+        tipoCustodia: 'HACIENDA', cliente: 'Cliente X', choferName: 'Juan Chofer', custodio1Name: 'Ana Custodio',
+        fechaHoraSalida: '2026-08-01T10:00:00.000Z', fechaHoraLlegada: '2026-08-01T14:00:00.000Z', observaciones: 'corregido',
+      }, 1);
+      const data = prisma.custodia.update.mock.calls[0][0].data;
+      expect(data.observaciones).toBe('corregido');
+      expect(data).not.toHaveProperty('fechaHoraSalida');
+      expect(data).not.toHaveProperty('fechaHoraLlegada');
+      expect(data).not.toHaveProperty('cliente');
+    });
+
+    it('en borrador pide quitarlo del borrador', async () => {
+      facturado(null);
+      await expect(service.anular(1, 1, 1, 'motivo de prueba')).rejects.toThrow(/borrador/);
     });
   });
 

@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useState } from 'react';
 import { X } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -65,6 +66,7 @@ const TIPOS_IDENTIFICACION = [
 const aDiaLocal = (d: Date) => d.toLocaleDateString('en-CA');
 
 export default function ClienteFormModal({ client, fields, yaEsCliente = false, soloDatos = false, nombreInicial = '', guardar, onClose, onSaved }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const { showToast } = useToast();
   // Alta de solo datos: sin «Servicio requerido» (ni sus subopciones). Al editar una ficha que ya lo
   // tiene sí se muestra, para no dejar un dato guardado sin poder corregirlo.
@@ -216,6 +218,7 @@ export default function ClienteFormModal({ client, fields, yaEsCliente = false, 
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className={`modal ${soloDatos && !client ? 'modal-ventas-sm' : 'modal-ventas-md'}`} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -276,12 +279,13 @@ export default function ClienteFormModal({ client, fields, yaEsCliente = false, 
         </div>
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onClose}>Cancelar</button>
-          <button className="auth-btn" onClick={handleSave} disabled={saving}>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={handleSave} disabled={fechasMalas.hay || saving}>
             {saving ? 'Guardando...' : 'Guardar'}
           </button>
         </div>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

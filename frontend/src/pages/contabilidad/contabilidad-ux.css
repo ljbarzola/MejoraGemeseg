@@ -146,3 +146,22 @@
    estirón es corto, y la dona se centra en el alto que gana. */
 .contab-pagina .dash-grid.dash-grid--parejo { align-items: stretch; }
 .contab-pagina .dash-grid--parejo > .dash-card > .dash-dona { flex: 1 1 auto; align-items: center; }
+
+/* Pagar en grupo (2026-12-29): barra fija abajo mientras hay pagos marcados. En escritorio deja libre la esquina de los
+   botones flotantes; en el celular va por encima de ellos. */
+.pagos-barra { position: sticky; bottom: 8px; z-index: 30; display: flex; flex-wrap: wrap; align-items: center; gap: 10px; margin: 12px 120px 0 0; padding: 10px 14px; border: 1px solid #bee3f8; border-radius: 10px; background: #ebf8ff; color: #2c5282; font-size: 13px; box-shadow: 0 6px 20px rgba(16, 15, 49, 0.16); }
+.pagos-barra > span { flex: 1 1 220px; }
+.pagos-todas-movil { display: none; }
+@media (max-width: 768px) {
+  .pagos-barra { bottom: 84px; margin-right: 0; gap: 8px; }
+  .pagos-barra button { flex: 1 1 130px; justify-content: center; }
+  .pagos-todas-movil { display: flex; align-items: center; gap: 8px; margin-top: 12px; font-size: 13px; font-weight: 600; color: #2d3748; }
+  .contab-pagina .tabla-tarjetas .tasks-table td:first-child .lote-celda { white-space: normal; }
+}
+
+/* «Viajes por cobrar» en el celular (2026-12-29): tarjetas sin desplazar de lado; la casilla va sola arriba y la guía debajo. */
+@media (max-width: 768px) {
+  .contab-pagina .viajes-cobro.tabla-tarjetas .tasks-table tr { min-width: 0; }
+  .contab-pagina .viajes-cobro.tabla-tarjetas .tasks-table td { min-width: 0; }
+  .contab-pagina .viajes-cobro.tabla-tarjetas .tasks-table td > * { min-width: 0; max-width: 100%; }
+}

@@ -18,6 +18,7 @@ import {
   validarCedulaIngresada,
   validarCorreoContacto,
 } from '../utils/identidad-persona.util';
+import { aplicarContactoListado, cambiosDeContacto, guardarContacto } from '../utils/contacto-persona.util';
 
 export interface UpdateGuardiaFichaPersonalInput {
   telefono?: string | null;
@@ -112,6 +113,8 @@ export class GuardiaFichaPersonalService {
       });
       if (contacto?.email) campos.email = contacto.email;
     }
+    // Correo y teléfono: manda el listado compartido.
+    await aplicarContactoListado(this.prisma, companyId, cedula, campos);
     const cedulaVisible = cedulaMostrable(cedula);
     if (ficha) {
       return { ...ficha, camposPersonalizados: campos, activo, cedulaVisible };
@@ -149,16 +152,25 @@ export class GuardiaFichaPersonalService {
       data.camposPersonalizados,
       actual?.camposPersonalizados as Record<string, any> | undefined,
     );
-    const correoDesdeCampos =
-      data.cedulaIngresada !== undefined
-        ? validarCorreoContacto(String(camposGuardados.email ?? ''))
-        : undefined;
+    // Correo y teléfono: solo cuenta lo que se cambió respecto de lo que la ficha mostraba.
+    const enviados = (data.camposPersonalizados ?? {}) as Record<string, unknown>;
+    const visible =
+      'email' in enviados || 'telefono' in enviados
+        ? (await this.get(companyId, cedula)).camposPersonalizados
+        : {};
+    const cambios = cambiosDeContacto(
+      enviados,
+      visible,
+      actual?.camposPersonalizados as Record<string, unknown> | undefined,
+      camposGuardados,
+    );
+    if (cambios.correo !== undefined && data.cedulaIngresada !== undefined) {
+      cambios.correo = validarCorreoContacto(cambios.correo ?? '') ?? '';
+    }
     const payload = {
-      telefono: data.telefono?.trim() || null,
-      email:
-        correoDesdeCampos !== undefined
-          ? correoDesdeCampos
-          : data.email?.trim() || null,
+      // Sin dato en la petición, las columnas de correo y teléfono no se tocan.
+      telefono: data.telefono === undefined ? undefined : data.telefono?.trim() || null,
+      email: data.email === undefined ? undefined : data.email?.trim() || null,
       direccion: data.direccion?.trim() || null,
       fechaNacimiento: data.fechaNacimiento
         ? new Date(data.fechaNacimiento)
@@ -179,6 +191,9 @@ export class GuardiaFichaPersonalService {
       create: { companyId, cedula, ...payload },
       update: payload,
     });
+
+    // Lo que se cambió aquí queda también en el listado y en Cumplimiento.
+    await guardarContacto(this.prisma, companyId, cedula, cambios);
 
     if (data.cedulaIngresada !== undefined) {
       const cedulaFinal = await this.aplicarIdentidad(
@@ -295,19 +310,6 @@ export class GuardiaFichaPersonalService {
       await this.prisma.employeeDocument.updateMany({
         where: { companyId, cedula: cedulaFinal },
         data: { employeeName },
-      });
-    }
-
-    const correo = validarCorreoContacto(String(campos.email || ''));
-    if (correo) {
-      await this.prisma.guardiaContacto.upsert({
-        where: { companyId_cedula: { companyId, cedula: cedulaFinal } },
-        create: { companyId, cedula: cedulaFinal, email: correo },
-        update: { email: correo },
-      });
-    } else {
-      await this.prisma.guardiaContacto.deleteMany({
-        where: { companyId, cedula: cedulaFinal },
       });
     }
 

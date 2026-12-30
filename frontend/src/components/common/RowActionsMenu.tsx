@@ -32,8 +32,11 @@ export default function RowActionsMenu({
   actions,
   label = 'Más acciones',
   boton,
+  nota,
 }: {
   actions: RowAction[];
+  /** Aviso corto arriba del menú (ej. por qué hay acciones apagadas). */
+  nota?: string;
   label?: string;
   /**
    * Por defecto el menú se abre con el botón «⋯». Con `boton` se abre con un botón con texto y una flecha
@@ -145,6 +148,11 @@ export default function RowActionsMenu({
             visibility: coords ? 'visible' : 'hidden',
           }}
         >
+          {nota && (
+            <div role="note" style={{ maxWidth: 260, margin: '2px 2px 4px', padding: '8px 10px', borderRadius: 7, background: '#fffaf0', color: '#8a4b12', fontSize: '0.76rem', lineHeight: 1.4 }}>
+              {nota}
+            </div>
+          )}
           {actions.map((a, i) => (
             <Fragment key={a.label}>
             {a.separadorAntes && <div role="separator" style={{ height: 1, background: '#e2e8f0', margin: '4px 6px' }} />}

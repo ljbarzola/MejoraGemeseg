@@ -24,7 +24,13 @@ export class CotizadorCustodiaController {
   @Roles(UserRole.ADMIN, UserRole.MANAGER)
   @Section('VENTAS', 'write')
   guardarTarifas(@Req() req: any, @Body() body: unknown) {
-    return this.custodia.guardarTarifas(req.user.companyId, req.user.userId, body);
+    return this.custodia.guardarTarifas(req.user.companyId, req.user.userId, body, 'Ventas');
+  }
+
+  @Get('tarifas/historial')
+  @Section('VENTAS', 'view')
+  historial(@Req() req: any) {
+    return this.custodia.historial(req.user.companyId);
   }
 
   @Post('calcular')

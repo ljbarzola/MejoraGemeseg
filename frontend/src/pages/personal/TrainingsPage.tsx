@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useState, useEffect, useRef, forwardRef, useImperativeHandle } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Plus, X, CheckCircle2, RotateCcw, Paperclip, Trash2, FolderOpen, FolderPlus } from 'lucide-react';
@@ -133,6 +134,7 @@ const COLUMNAS_POR_DEFECTO = ['tipo', 'fecha', 'estado'];
 const ANCHO_COLUMNA: Record<string, number> = { tipo: 190, fecha: 170, estado: 130 };
 
 export default function TrainingsPage() {
+  const fechasMalas = useFechasInvalidas();
   const { canWrite } = usePerm();
   const canEdit = canWrite('RRHH');
 
@@ -578,6 +580,7 @@ export default function TrainingsPage() {
   const editEvidencia = (editingTraining?.attachments || []).filter((a) => a.kind === 'EVIDENCIA');
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <RrhhPageHeader
         title="Capacitaciones"
@@ -913,7 +916,7 @@ export default function TrainingsPage() {
             </div>
             <div className="modal-actions">
               <button className="btn-secondary" onClick={intentarCerrarModal}>Cancelar</button>
-              <button className="auth-btn" onClick={handleSave} disabled={saving || !form.name.trim() || (form.type === 'OTRO' && !form.customType.trim())}>
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={handleSave} disabled={fechasMalas.hay || saving || !form.name.trim() || (form.type === 'OTRO' && !form.customType.trim())}>
                 {saving ? 'Guardando...' : editingTraining ? 'Guardar' : 'Crear'}
               </button>
             </div>
@@ -1047,5 +1050,6 @@ export default function TrainingsPage() {
         </div>
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

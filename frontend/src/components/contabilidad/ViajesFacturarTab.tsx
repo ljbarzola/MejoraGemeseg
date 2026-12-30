@@ -13,13 +13,17 @@ import ColumnFilter, { ChipsFiltros, FilaSinResultados } from '../common/ColumnF
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import { ETIQUETA_NOVEDAD_COBRO, tituloNovedad } from '../../services/custodiaCobro.service';
-import { descargarDetalleCobro, getViajesPorCobrar, TEXTO_AVISO, type FilaCobro } from '../../services/contabilidad-cobro-viajes.service';
+import { descargarDetalleCobro, getViajesPorCobrar, guardarPreciosCobro, TEXTO_AVISO, type FilaCobro } from '../../services/contabilidad-cobro-viajes.service';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { rangoDeAtajo, type FiltroFechaValor } from '../../utils/rangoFechas';
 import { nombreSeguro } from '../../utils/archivos';
 import { mensajeDe, textoDia, plural } from '../../utils/facturacion';
 import { fechaHoraEC } from '../../utils/formatoCampo';
+import { useToast } from '../../contexts/ToastContext';
+import ConfirmDialog from '../common/ConfirmDialog';
+import { borradorDe, pagoDeBorrador, totalBorrador, motivoConBorrador } from './borradorPrecio';
 import HojaCobroDetalleModal from './HojaCobroDetalleModal';
 import { FacturarViajesModal, PrecioCobroModal } from './HojaCobroModales';
 
@@ -58,7 +62,7 @@ const COLOR_ESTADO: Record<EstadoCobro, { color: string; fondo: string }> = {
   FACTURADO: { color: '#2f855a', fondo: '#2f855a1f' },
 };
 const estadoDe = (f: FilaCobro): EstadoCobro =>
-  f.facturaId ? 'FACTURADO' : f.novedadesNuevas > 0 ? 'NOVEDAD' : f.precioBase === null ? 'SIN_PRECIO' : 'LISTO';
+  f.facturaId ? 'FACTURADO' : f.novedadesNuevas > 0 ? 'NOVEDAD' : !((f.precioBase ?? 0) > 0) ? 'SIN_PRECIO' : 'LISTO';
 type FilaTabla = FilaCobro & { estadoCobro: EstadoCobro; clienteClave: string };
 
 const AYUDA: AyudaContenido = {
@@ -97,10 +101,12 @@ export default function ViajesFacturarTab({
   const [error, setError] = useState('');
   const [elegidos, setElegidos] = useState<Set<number>>(new Set());
   // Desde el aviso de una novedad se llega con `?guia=GEM-…`: la búsqueda arranca con esa guía.
-  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda', params.get('guia') ?? '');
+  // Nombre propio: «busqueda» es el de la lista de facturas, que comparte la ruta con esta pestaña y pisaba la guía.
+  const [busqueda, setBusqueda] = useEstadoRecordado('busqueda-viajes', '');
   const [modal, setModal] = useState<'precio' | 'facturar' | null>(null);
   const [soloUno, setSoloUno] = useState<FilaCobro | null>(null);
   const [detalle, setDetalle] = useState<FilaCobro | null>(null);
+  const { showToast } = useToast();
   const { clave: claveEmpresas, variasMarcadas } = useEmpresasContab();
 
   const cargar = useCallback(() => {
@@ -121,6 +127,7 @@ export default function ViajesFacturarTab({
   const columnas = COLUMNAS.filter((c) => c.key !== 'empresa' || variasMarcadas);
   const columnPrefs = useColumnPreferences('contabilidad-viajes-por-cobrar', POR_DEFECTO, { columnasBase: 2 });
   const visibles = columnPrefs.visible.filter((k) => columnas.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-viajes-por-cobrar', ['marca', 'guia', ...visibles, 'acciones']);
 
   const cf = useColumnFilters<FilaTabla>(datos, [
@@ -137,6 +144,15 @@ export default function ViajesFacturarTab({
     },
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
+  // El enlace de un aviso llega con ?guia=: se ve ese viaje aunque haya filtros recordados o sea de hace meses.
+  const guiaPedida = params.get('guia');
+  const { limpiar: limpiarColumnas } = cf;
+  useEffect(() => {
+    if (!guiaPedida) return;
+    setBusqueda(guiaPedida);
+    setPeriodo({ atajo: '', desde: '', hasta: '' });
+    limpiarColumnas();
+  }, [guiaPedida, setBusqueda, setPeriodo, limpiarColumnas]);
   const limpiarTodo = () => { setBusqueda(''); cf.limpiar(); };
   const filasVisibles = useMemo(() => {
     const q = busqueda.trim().toLowerCase();
@@ -173,6 +189,31 @@ export default function ViajesFacturarTab({
   };
   const viajesModal = soloUno ? [soloUno] : pendientesElegidos;
 
+  const conBorrador = pendientesElegidos.filter((f) => borradorDe(f));
+  const [porConfirmar, setPorConfirmar] = useState(false);
+  const [confirmando, setConfirmando] = useState(false);
+  async function confirmarBorradores() {
+    if (confirmando) return;
+    setConfirmando(true);
+    const fallidos: string[] = [];
+    for (const f of conBorrador) {
+      const b = borradorDe(f)!;
+      try {
+        await guardarPreciosCobro({ custodiaIds: [f.id], ...pagoDeBorrador(b), motivo: motivoConBorrador('', b, true) });
+      } catch (e) {
+        console.error(e);
+        fallidos.push(`${f.numeroGuia}: ${mensajeDe(e, 'no se pudo guardar')}`);
+      }
+    }
+    setConfirmando(false);
+    setPorConfirmar(false);
+    setElegidos(new Set());
+    onCambio();
+    cargar();
+    if (fallidos.length) showToast(`No se confirmaron: ${fallidos.join('; ')}`, 'error');
+    else showToast('Precios confirmados', 'success');
+  }
+
   const celda = (k: string, f: FilaTabla) => {
     switch (k) {
       case 'cliente':
@@ -203,9 +244,19 @@ export default function ViajesFacturarTab({
       case 'firmada': return f.firmada
         ? <span className="status-badge" style={{ background: '#2f855a1f', color: '#2f855a' }} title={f.firmaOrigen === 'DIGITAL' ? 'Firma digital del cliente' : 'Confirmada por Operaciones'}>Sí</span>
         : <span className="status-badge" style={{ background: '#b7791f1f', color: '#b7791f' }} title="Es solo un aviso: no impide cobrar">Falta</span>;
-      case 'base': return usd(f.precioBase);
-      case 'extras': return f.precioExtras > 0 ? <span title={f.extrasDetalle}>{usd(f.precioExtras)}</span> : '—';
-      case 'total': return <strong>{usd(f.total)}</strong>;
+      case 'base': {
+        const b = borradorDe(f);
+        return b ? <span title={b.texto} style={{ color: '#718096' }}>{usd(b.monto)} <small>borrador</small></span> : usd(f.precioBase);
+      }
+      case 'extras': {
+        const b = borradorDe(f);
+        if (b?.adicionales) return <span title={b.adicionales.detalle} style={{ color: '#718096' }}>{usd(b.adicionales.monto)} <small>borrador</small></span>;
+        return f.precioExtras > 0 ? <span title={f.extrasDetalle}>{usd(f.precioExtras)}</span> : '—';
+      }
+      case 'total': {
+        const b = borradorDe(f);
+        return b ? <span title={b.texto} style={{ color: '#718096' }}>{usd(totalBorrador(b))} <small>borrador</small></span> : <strong>{usd(f.total)}</strong>;
+      }
       case 'estado': {
         const c = COLOR_ESTADO[f.estadoCobro];
         return (
@@ -282,6 +333,11 @@ export default function ViajesFacturarTab({
               <BadgeDollarSign size={16} /> Poner precio ({pendientesElegidos.length})
             </button>
           )}
+          {puedeEscribir && conBorrador.length > 0 && (
+            <button type="button" className="btn-secondary" onClick={() => setPorConfirmar(true)}>
+              Confirmar borradores ({conBorrador.length})
+            </button>
+          )}
           {puedeEscribir && (
             <button type="button" className="auth-btn" disabled={pendientesElegidos.length === 0} onClick={() => abrirFacturar()} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
               title={variosClientes ? 'Una factura es de un solo cliente' : undefined}>
@@ -311,7 +367,7 @@ export default function ViajesFacturarTab({
         ) : filas.length === 0 ? (
           <div className="empty-state"><div>No hay viajes que hayan llegado en estas fechas.</div></div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas viajes-cobro" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
@@ -372,6 +428,11 @@ export default function ViajesFacturarTab({
 
       {modal === 'precio' && viajesModal.length > 0 && (
         <PrecioCobroModal viajes={viajesModal} onClose={() => setModal(null)} onGuardado={() => { setModal(null); onCambio(); cargar(); }} />
+      )}
+      {porConfirmar && (
+        <ConfirmDialog title="Confirmar borradores de precio" confirmLabel={confirmando ? 'Confirmando…' : 'Confirmar'}
+          message={`${conBorrador.map((f) => `${f.numeroGuia}: ${usd(totalBorrador(borradorDe(f)!))}`).join(' · ')}. Sin IVA.`}
+          onConfirm={() => void confirmarBorradores()} onCancel={() => setPorConfirmar(false)} />
       )}
       {modal === 'facturar' && viajesModal.length > 0 && (
         <FacturarViajesModal

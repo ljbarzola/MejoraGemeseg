@@ -1,4 +1,5 @@
 import { BadRequestException, Injectable, Logger, NotFoundException } from '@nestjs/common';
+import { esFechaReal } from '../../common/utils/fecha-real';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { PermissionsService } from '../permissions/permissions.service';
@@ -189,7 +190,8 @@ export class CustodiasCobroHechosService {
     if ('horaProgramada' in b) {
       let hora: Date | null = null;
       if (b.horaProgramada !== null && b.horaProgramada !== '') {
-        hora = new Date(String(b.horaProgramada));
+        if (!esFechaReal(b.horaProgramada)) throw new BadRequestException('La hora solicitada no es válida.');
+        hora = new Date(b.horaProgramada);
         if (Number.isNaN(hora.getTime())) throw new BadRequestException('La hora solicitada no es válida.');
       }
       await this.prisma.$executeRaw`

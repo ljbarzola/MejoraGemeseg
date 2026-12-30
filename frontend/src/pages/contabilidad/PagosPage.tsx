@@ -2,7 +2,7 @@ import './contabilidad-ux.css';
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
-import { AlertTriangle, BadgeCheck, FileText, Scale, Pencil, Tag, Undo2, Wallet } from 'lucide-react';
+import { AlertTriangle, BadgeCheck, FileText, Scale, Pencil, Tag, Undo2, Wallet, X } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
 import FormModal from '../../components/common/FormModal';
 import { filtroDeFecha, filtroDeValores } from '../../utils/columnFilters';
@@ -16,6 +16,8 @@ import RolDePagoModal from '../../components/contabilidad/RolDePagoModal';
 import AjusteFormModal from '../../components/contabilidad/AjusteFormModal';
 import AjustesModal from '../../components/contabilidad/AjustesModal';
 import RegistrarPagoModal from '../../components/contabilidad/RegistrarPagoModal';
+import GuiaEnlace from '../../components/contabilidad/GuiaPreview';
+import '../../components/contabilidad/acciones-lote.css';
 import FiltroEmpresas from '../../components/contabilidad/FiltroEmpresas';
 import { empresaCorta, useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import ConfirmDialog from '../../components/common/ConfirmDialog';
@@ -67,6 +69,7 @@ function causaSinTarifa(p: Pago): string {
 }
 const textoDia = (dia: string | null) => (dia ? dia.split('-').reverse().join('/') : '');
 const ESTADO_PAGO = (p: Pago) => (p.pagado ? 'Pagado' : 'Pendiente');
+const sePuedePagar = (p: Pago) => !p.pagado && !p.sinTarifa;
 /** Un viaje todavía sin pagar no tiene empresa: se elige al registrar el pago. */
 const POR_ASIGNAR = 'Por asignar';
 
@@ -112,6 +115,8 @@ export default function PagosPage() {
   const [registrando, setRegistrando] = useState<Pago[] | null>(null);
   const [corrigiendo, setCorrigiendo] = useState<Pago | null>(null);
   const [deshaciendo, setDeshaciendo] = useState<Pago | null>(null);
+  // Pagar en grupo (2026-12-29): filas marcadas. Solo se pueden marcar las pendientes con tarifa.
+  const [marcados, setMarcados] = useState<Set<string>>(new Set());
 
   // Filtro «Empresas» (arriba a la derecha): viaja solo en la consulta; aquí se vuelve a cargar cuando cambia.
   const { clave: claveEmpresas, variasMarcadas, todas, ids, emisores } = useEmpresasContab();
@@ -221,6 +226,26 @@ export default function PagosPage() {
   }, [pagos]);
   const definirTarifa = (tipo: string, desde: string) =>
     navigate(`/contabilidad/configuracion?pestana=tarifas&nueva=1&tipo=${encodeURIComponent(tipo)}&desde=${encodeURIComponent(desde)}`);
+
+  const elegidos = useMemo(() => pagos.filter((p) => marcados.has(p.id) && sePuedePagar(p)), [pagos, marcados]);
+  const marcables = useMemo(() => filas.filter(sePuedePagar), [filas]);
+  const todosMarcados = marcables.length > 0 && marcables.every((p) => marcados.has(p.id));
+  const algunoMarcado = marcables.some((p) => marcados.has(p.id));
+  const elegidosOcultos = elegidos.length - marcables.filter((p) => marcados.has(p.id)).length;
+  const marcarTodos = () => setMarcados((antes) => {
+    const sig = new Set(antes);
+    for (const p of marcables) { if (todosMarcados) sig.delete(p.id); else sig.add(p.id); }
+    return sig;
+  });
+  const marcar = (id: string) => setMarcados((antes) => {
+    const sig = new Set(antes);
+    if (!sig.delete(id)) sig.add(id);
+    return sig;
+  });
+  const casillaTodas = (etiqueta: string) => (
+    <input type="checkbox" className="lote-check" checked={todosMarcados} disabled={marcables.length === 0} aria-label={etiqueta} title={etiqueta}
+      ref={(el) => { if (el) el.indeterminate = !todosMarcados && algunoMarcado; }} onChange={marcarTodos} />
+  );
 
   async function confirmarDeshacer() {
     if (!deshaciendo?.pagoId) return;
@@ -354,6 +379,11 @@ export default function PagosPage() {
 
       <ChipsFiltros cf={cf} />
 
+      {/* En el celular no hay cabecera de tabla: la casilla «todas» va aquí. */}
+      {puedeEscribir && marcables.length > 0 && (
+        <label className="pagos-todas-movil">{casillaTodas('Marcar todas las visibles')} Marcar todas las visibles ({marcables.length})</label>
+      )}
+
       <div className="admin-section">
         {loading && pagos.length === 0 ? (
           <div className="loading-state">Cargando pagos...</div>
@@ -366,7 +396,9 @@ export default function PagosPage() {
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
-                  <th style={{ width: 240 }}>Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></th>
+                  <th style={{ width: 240 }}>
+                    <span className="lote-celda">{puedeEscribir && casillaTodas('Marcar todas las visibles')}Persona <ColumnFilter cf={cf} col="persona" orden={cf.ordenDe('persona')} /></span>
+                  </th>
                   {visibles.map((k) => (
                     <th key={k} style={{ width: ANCHO[k], textAlign: ['monto', 'ajuste', 'total'].includes(k) ? 'right' : undefined }}>
                       {COLUMNAS.find((c) => c.key === k)!.label} <ColumnFilter cf={cf} col={k} orden={cf.ordenDe(k)} />
@@ -381,7 +413,16 @@ export default function PagosPage() {
                 )}
                 {filas.map((p) => (
                   <tr key={p.id}>
-                    <td><span className="truncate" style={{ fontWeight: 600 }}>{p.persona || '—'}</span></td>
+                    <td>
+                      <span className="lote-celda" style={{ maxWidth: '100%' }}>
+                        {puedeEscribir && (
+                          <input type="checkbox" className="lote-check" checked={sePuedePagar(p) && marcados.has(p.id)} disabled={!sePuedePagar(p)} onChange={() => marcar(p.id)}
+                            aria-label={`Marcar el pago de ${p.persona}, guía ${p.numeroGuia}`}
+                            title={p.pagado ? 'Ya está pagado' : p.sinTarifa ? 'Sin tarifa: primero se define cuánto vale' : undefined} />
+                        )}
+                        <span className="truncate" style={{ fontWeight: 600 }} title={p.persona}>{p.persona || '—'}</span>
+                      </span>
+                    </td>
                     {visibles.map((k) => {
                       switch (k) {
                         case 'estado':
@@ -405,7 +446,7 @@ export default function PagosPage() {
                         case 'referencia': return <td key={k}><span className="truncate">{p.referencia || '—'}</span></td>;
                         case 'cedula': return <td key={k} style={{ fontFamily: 'monospace' }}>{p.cedula || '—'}</td>;
                         case 'fecha': return <td key={k}>{formatoDia(p.fecha)}</td>;
-                        case 'guia': return <td key={k} style={{ fontFamily: 'monospace' }}>{p.numeroGuia}</td>;
+                        case 'guia': return <td key={k}><GuiaEnlace custodiaId={p.custodiaId} numero={p.numeroGuia} /></td>;
                         case 'rol': return <td key={k}>{p.rol}</td>;
                         case 'tipo': return <td key={k}>{TIPO_LABEL[p.tipo] ?? p.tipo}</td>;
                         case 'cliente': return <td key={k}><span className="truncate">{p.cliente || '—'}</span></td>;
@@ -438,9 +479,25 @@ export default function PagosPage() {
         )}
       </div>
 
+      {puedeEscribir && elegidos.length > 0 && (
+        <div className="pagos-barra" role="region" aria-label="Pagos elegidos">
+          <span>
+            <strong>{elegidos.length} {plural(elegidos.length, 'seleccionado')}</strong> · <strong>{dinero(elegidos.reduce((s, p) => s + p.total, 0))}</strong>
+            {elegidosOcultos > 0 && <em> ({elegidosOcultos} no {elegidosOcultos === 1 ? 'se ve' : 'se ven'} con los filtros)</em>}
+          </span>
+          <button type="button" className="auth-btn" onClick={() => setRegistrando(elegidos)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Wallet size={15} /> Registrar pago
+          </button>
+          <button type="button" className="btn-secondary" onClick={() => setMarcados(new Set())} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <X size={14} /> Quitar selección
+          </button>
+        </div>
+      )}
+
       {verPorPersona && (
         <PorPersonaModal
           filas={filas}
+          onPagar={puedeEscribir ? (lista) => { setVerPorPersona(false); setRegistrando(lista); } : undefined}
           onClose={() => setVerPorPersona(false)}
           onElegir={(valor) => { setVerPorPersona(false); cf.fijar('persona', filtroDeValores([valor])); }}
         />
@@ -459,7 +516,7 @@ export default function PagosPage() {
       {ajustesAbierto && <AjustesModal pagos={pagos} onClose={() => setAjustesAbierto(false)} onCambio={cargar} />}
 
       {registrando && (
-        <RegistrarPagoModal pagos={registrando} onClose={() => setRegistrando(null)} onHecho={() => { setRegistrando(null); cargar(); }} />
+        <RegistrarPagoModal pagos={registrando} onClose={() => setRegistrando(null)} onHecho={() => { setRegistrando(null); setMarcados(new Set()); cargar(); }} />
       )}
       {corrigiendo && (
         <RegistrarPagoModal editar={corrigiendo} onClose={() => setCorrigiendo(null)} onHecho={() => { setCorrigiendo(null); cargar(); }} />
@@ -479,15 +536,15 @@ export default function PagosPage() {
 }
 
 /** «A quién hay que pagar y cuánto»: lo que se ve en la lista, sumado por persona, de la que más se le debe a la que menos. */
-function PorPersonaModal({ filas, onClose, onElegir }: { filas: Pago[]; onClose: () => void; onElegir: (valor: string) => void }) {
-  const personas = new Map<string, { valor: string; persona: string; viajes: number; porPagar: number; pagado: number; sinTarifa: number }>();
+function PorPersonaModal({ filas, onClose, onElegir, onPagar }: { filas: Pago[]; onClose: () => void; onElegir: (valor: string) => void; onPagar?: (pendientes: Pago[]) => void }) {
+  const personas = new Map<string, { valor: string; persona: string; cedula: string; viajes: number; porPagar: number; pagado: number; sinTarifa: number; pendientes: Pago[] }>();
   for (const p of filas) {
     const valor = p.cedula || p.persona;
-    const a = personas.get(valor) ?? { valor, persona: p.persona, viajes: 0, porPagar: 0, pagado: 0, sinTarifa: 0 };
+    const a = personas.get(valor) ?? { valor, persona: p.persona, cedula: p.cedula, viajes: 0, porPagar: 0, pagado: 0, sinTarifa: 0, pendientes: [] };
     a.viajes++;
     if (p.pagado) a.pagado += p.total;
     else if (p.sinTarifa) a.sinTarifa++;
-    else a.porPagar += p.total;
+    else { a.porPagar += p.total; a.pendientes.push(p); }
     personas.set(valor, a);
   }
   const lista = [...personas.values()].sort((a, b) => b.porPagar - a.porPagar || a.persona.localeCompare(b.persona, 'es'));
@@ -496,17 +553,27 @@ function PorPersonaModal({ filas, onClose, onElegir }: { filas: Pago[]; onClose:
     <FormModal title="Por persona" descripcion="Suma lo que se ve en la lista (respeta los filtros). Toca un nombre para ver sus viajes." onClose={onClose} onSubmit={onClose} submitLabel="Cerrar" sinCancelar tamano="lg">
       <div className="tasks-table-wrapper" data-tablas-vivas="off">
         <table className="tasks-table">
-          <thead><tr><th>Persona</th><th style={num}>Viajes</th><th style={num}>Por pagar</th><th style={num}>Pagado</th></tr></thead>
+          <thead><tr><th>Persona</th><th style={num}>Viajes</th><th style={num}>Por pagar</th><th style={num}>Pagado</th>{onPagar && <th><span className="visually-hidden">Pagar</span></th>}</tr></thead>
           <tbody>
             {lista.map((x) => (
               <tr key={x.valor}>
                 <td>
                   <button type="button" className="enlace-tabla" style={{ border: 'none', background: 'none', padding: 0, cursor: 'pointer', font: 'inherit', textAlign: 'left' }} onClick={() => onElegir(x.valor)}>{x.persona}</button>
+                  {x.cedula && <div style={{ fontSize: 11, color: '#718096', fontFamily: 'monospace' }}>C.I. {x.cedula}</div>}
                   {x.sinTarifa > 0 && <div style={{ fontSize: 11, color: '#c53030' }}>{x.sinTarifa} sin tarifa</div>}
                 </td>
                 <td style={num}>{x.viajes}</td>
                 <td style={{ ...num, fontWeight: 700 }}>{dinero(x.porPagar)}</td>
                 <td style={num}>{dinero(x.pagado)}</td>
+                {onPagar && (
+                  <td style={{ textAlign: 'right' }}>
+                    {x.pendientes.length > 0 && (
+                      <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => onPagar(x.pendientes)}>
+                        Pagar todo lo de esta persona
+                      </button>
+                    )}
+                  </td>
+                )}
               </tr>
             ))}
           </tbody>

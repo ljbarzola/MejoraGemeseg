@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { buildCatalogMap, computeQuote } from './pricing';
 import type { CotCustodiaLine } from './custodia';
+import { descripcionCustodia } from './custodia';
 import { addOrReplaceCustodia } from './quoteState';
 
 // Línea de custodia con el precio ya congelado (como la guarda la cotización).
@@ -14,10 +15,10 @@ const custodia = (id: string, precioSinIva: number, qty = 1): CotCustodiaLine =>
     precioSinIva,
     costoDirecto: 0,
     imprevistos: 0,
-    costoTotal: precioSinIva * 0.7,
-    utilidad: precioSinIva * 0.3,
+    costoTotal: precioSinIva / 1.3,
+    utilidad: precioSinIva - precioSinIva / 1.3,
     margenPct: 30,
-    margenEfectivoPct: 30,
+    margenEfectivoPct: 23.08,
     kmServicio: 100,
     kmVehiculo: 200,
     horasTotales: 0,
@@ -56,5 +57,13 @@ describe('totales con custodia móvil', () => {
     expect(items).toHaveLength(1);
     expect(items[0]).toBe(nueva);
     expect(addOrReplaceCustodia(items, custodia('b', 10))).toHaveLength(2);
+  });
+});
+
+describe('descripción de la línea', () => {
+  const datos = { origen: 'Machala', destino: 'Puerto Bolívar' } as CotCustodiaLine['entrada'];
+  it('lleva el tipo de custodia; sin tipo queda como antes', () => {
+    expect(descripcionCustodia({ ...datos, tipo: 'VIP' }, 12)).toBe('Custodia VIP: Machala → Puerto Bolívar (12 km)');
+    expect(descripcionCustodia(datos, 12)).toBe('Servicio de custodia móvil: Machala → Puerto Bolívar (12 km)');
   });
 });

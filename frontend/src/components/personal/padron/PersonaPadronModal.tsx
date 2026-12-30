@@ -128,6 +128,8 @@ export default function PersonaPadronModal({
     ...((persona ? persona.telefono : inicial?.telefono) ? { telefono: (persona ? persona.telefono : inicial?.telefono) as string } : {}),
     ...((persona ? persona.correo : inicial?.correo) ? { email: (persona ? persona.correo : inicial?.correo) as string } : {}),
   }));
+  // Lo que la ventana mostraba de correo y teléfono: al editar solo se envían al listado si la persona los cambia.
+  const contactoMostrado = useRef({ telefono: (persona?.telefono ?? '').trim(), correo: (persona?.correo ?? '').trim() });
   const [fieldDefs, setFieldDefs] = useState<PersonalFieldDefinition[]>([]);
   // Datos propios de la ficha que la empresa ocultó en «Configurar campos» (Sexo, Estado civil, Lugar de residencia, Notas).
   // Ocultar no borra: lo ya guardado se conserva y se vuelve a guardar igual.
@@ -174,6 +176,7 @@ export default function PersonaPadronModal({
             const sig: Record<string, string> = { ...guardados };
             if (!sig.telefono && prev.telefono) sig.telefono = prev.telefono;
             if (!sig.email && prev.email) sig.email = prev.email;
+            contactoMostrado.current = { telefono: (sig.telefono ?? '').trim(), correo: (sig.email ?? '').trim() };
             return sig;
           });
           if (guardados.apellidos?.trim() && guardados.nombres?.trim()) {
@@ -315,7 +318,14 @@ export default function PersonaPadronModal({
           setCedulaPuesta(true);
           window.dispatchEvent(new CustomEvent(EVENTO_PERSONA_ACTUALIZADA, { detail: { name: r.nombre, cedula: r.cedula ?? cedula.trim(), nombreAnterior: persona.nombre } }));
         }
-        await editarPersonaPadron(persona.id, { nombre, ...datosPadron, notas: notas.trim() || null });
+        const { telefono: tel, correo: mail, ...resto } = datosPadron;
+        await editarPersonaPadron(persona.id, {
+          nombre,
+          ...resto,
+          ...(telefono !== contactoMostrado.current.telefono ? { telefono: tel } : {}),
+          ...(correo !== contactoMostrado.current.correo ? { correo: mail } : {}),
+          notas: notas.trim() || null,
+        });
         if (fichaDisponible) await guardarFicha(persona.clave);
       } else {
         let alta = creada;

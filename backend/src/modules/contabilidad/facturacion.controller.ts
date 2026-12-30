@@ -83,6 +83,12 @@ export class FacturacionController {
     return this.service.buscarClientes(this.empresa(req), q);
   }
 
+  @Get('clientes/lista')
+  @Section('CONTABILIDAD', 'view')
+  async listaClientes(@Req() req: any, @Query('emisores') emisores?: string) {
+    return this.service.listarClientes(this.empresa(req), await this.ids(req, emisores));
+  }
+
   @Get('clientes/campos')
   @Section('CONTABILIDAD', 'view')
   camposClientes(@Req() req: any) {
@@ -176,6 +182,12 @@ export class FacturacionController {
       const msg = conocido ? err.message : 'No se pudo generar el PDF. Inténtalo de nuevo.';
       res.status(err?.status === 404 ? 404 : 400).json({ error: msg, message: msg });
     }
+  }
+
+  @Post('facturas/:id/viajes/:custodiaId/quitar')
+  @Section('CONTABILIDAD', 'write')
+  quitarViaje(@Req() req: any, @Param('id', ParseIntPipe) id: number, @Param('custodiaId', ParseIntPipe) custodiaId: number) {
+    return this.service.quitarViaje(this.empresa(req), id, custodiaId);
   }
 
   @Get('facturas/:id/bases-retencion')

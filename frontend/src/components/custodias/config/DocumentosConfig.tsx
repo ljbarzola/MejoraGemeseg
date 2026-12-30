@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../common/fechasInvalidas';
 import { useEffect, useState } from 'react';
 import { FileCheck, Mail } from 'lucide-react';
 import { updateConfigCustodias } from '../../../services/custodia.service';
@@ -67,6 +68,7 @@ export default function DocumentosConfig({
   soloLectura: boolean;
   onConfig: (c: ConfigCustodias) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const [form, setForm] = useState<FormDocs>(() => formDe(config));
   const [guardando, setGuardando] = useState(false);
   const [error, setError] = useState('');
@@ -116,6 +118,7 @@ export default function DocumentosConfig({
   const trazabilidadAuto = form.documentos.includes('TRAZABILIDAD');
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <BloqueConfig
       id="documentos" titulo="Documentos para el cliente" icono={FileCheck}
       descripcion="Cómo se identifican la guía y el reporte de trazabilidad en el control de documentos de la empresa, y si se envían solos al cliente cuando el viaje llega."
@@ -194,11 +197,12 @@ export default function DocumentosConfig({
 
       {!soloLectura && (
         <div style={{ display: 'flex', alignItems: 'center', gap: 12 }}>
-          <button type="button" className="auth-btn" disabled={!cambio || guardando || faltan.length > 0} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" disabled={fechasMalas.hay || !cambio || guardando || faltan.length > 0} onClick={guardar}>{guardando ? 'Guardando…' : 'Guardar'}</button>
           <FaltaLista faltan={faltan} />
           {aviso && !cambio && <span style={{ fontSize: '0.82rem', color: '#276749' }}>{aviso}</span>}
         </div>
       )}
     </BloqueConfig>
+    </RegistroFechasContext.Provider>
   );
 }

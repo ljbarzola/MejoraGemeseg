@@ -186,7 +186,6 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   const [importando, setImportando] = useState(false);
   const camposExtra = useMemo(() => fieldDefs.filter((d) => !CAMPOS_FICHA_RETIRADOS.includes(d.key) && d.key !== 'fecha_ingreso'), [fieldDefs]);
   const fichaPorCedula = useMemo(() => new Map(fichas.map((f) => [f.cedula, f])), [fichas]);
-  const valorCampoExtra = (cedula: string, key: string): string => fichaPorCedula.get(cedula)?.camposPersonalizados?.[key] ?? '';
   const columnasElegibles = useMemo(
     () => modoOperaciones
       ? [{ key: 'nombres', label: 'Nombres' }, { key: 'cedula', label: 'Cédula' }, { key: 'ingreso', label: 'Fecha de ingreso' }, { key: 'situacion', label: 'Estado' }]
@@ -218,6 +217,13 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
   // Modo Operaciones: el padrón viejo (getGuardias). Modo RRHH: el padrón único (getPadron).
   const [guardias, setGuardias] = useState<GuardiaPadron[]>([]);
   const [personas, setPersonas] = useState<PersonaPadron[]>([]);
+  const personaPorClave = useMemo(() => new Map(personas.map((x) => [x.clave, x])), [personas]);
+  // Correo y teléfono son los del listado compartido; la ficha queda de respaldo si ahí están vacíos.
+  const valorCampoExtra = (cedula: string, key: string): string => {
+    const persona = key === 'email' || key === 'telefono' ? personaPorClave.get(cedula) : undefined;
+    const delListado = key === 'email' ? persona?.correo : persona?.telefono;
+    return delListado || (fichaPorCedula.get(cedula)?.camposPersonalizados?.[key] ?? '');
+  };
   const [asignaciones, setAsignaciones] = useState<AsignacionGuardia[]>([]);
   const [entidades, setEntidades] = useState<Entidad[]>([]);
   const [loading, setLoading] = useState(true);
@@ -819,8 +825,8 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
           tipo: r.ubic ? TIPO_LABEL[r.ubic.tipo] : '',
           estado: r.fuera ? (modoOperaciones ? 'Inactivo' : 'Fuera') : 'Activo',
           fechaIngreso: r.fechaIngreso ? diaLegible(r.fechaIngreso) : '',
-          telefono: ficha?.telefono || r.persona?.telefono || '',
-          email: ficha?.email || r.persona?.correo || '',
+          telefono: valorCampoExtra(r.cedula, 'telefono') || ficha?.telefono || '',
+          email: valorCampoExtra(r.cedula, 'email') || ficha?.email || '',
           direccion: ficha?.direccion || '',
           fechaNacimiento: ficha?.fechaNacimiento ? fechaDia(ficha.fechaNacimiento) : '',
           contactoEmergenciaNombre: ficha?.contactoEmergenciaNombre || '',
@@ -832,7 +838,7 @@ export default function GuardiasList({ modoOperaciones = false }: { modoOperacio
         }
         return row;
       }),
-    [filtered, fichaPorCedula, fieldDefs, modoOperaciones],
+    [filtered, fichaPorCedula, personaPorClave, fieldDefs, modoOperaciones],
   );
 
   // Botón «Sincronizar Drive»: muestra el avance de la lectura sin bloquear la pantalla.

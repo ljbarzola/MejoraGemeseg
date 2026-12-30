@@ -115,3 +115,14 @@ export function sumaDe(n: NovedadCobro[], tipo: TipoNovedadCobro): number | null
   const de = n.filter((x) => x.tipo === tipo && x.cantidad !== null);
   return de.length ? Math.round(de.reduce((s, x) => s + (x.cantidad ?? 0), 0) * 100) / 100 : null;
 }
+
+/** Tipos de novedad que el custodio registra desde el celular, en palabras. */
+export const ETIQUETA_NOVEDAD: Record<string, string> = {
+  TRAFICO: 'Tráfico',
+  RETEN: 'Retén',
+  DESVIO: 'Desvío',
+  AVERIA: 'Avería',
+  ACCIDENTE: 'Accidente',
+  OTRO: 'Otra novedad',
+  PARADA: 'Parada',
+};

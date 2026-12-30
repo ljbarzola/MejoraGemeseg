@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import ChipTipoEntidad from '../../../components/entidades/ChipTipoEntidad';
 import { useEffect, useMemo, useState } from 'react';
 import AyudaTermino from '../../../components/common/AyudaTermino';
@@ -183,7 +184,7 @@ export function TabCartera({ inf, nav }: { inf: InformeEconomista; nav: NavCP })
                       {o.entidad} <small style={{ color: '#94a3b8' }}>{o.numero}</small>
                     </button>
                     <span className="cp3-lista-v">{dinero(o.mensual)}/mes</span>
-                    <span className={`cp3-lista-d ${o.dias <= 30 ? 'cp3-d30' : 'cp3-d90'}`}>{o.dias === 0 ? 'hoy' : `${o.dias} días`} · {diaMes(o.fin)}</span>
+                    <span className={`cp3-lista-d ${o.dias <= 30 ? 'cp3-d30' : 'cp3-d90'}`}>{o.dias === 0 ? 'hoy' : conUnidad(o.dias, 'día', 'días')} · {diaMes(o.fin)}</span>
                   </li>
                 ))}
               </ul>

@@ -7,6 +7,8 @@ import {
 } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CustodiasGuiaService } from './custodias-guia.service';
+import { guardarPuntoSalida, type EntradaPuntoSalida } from './custodias-direcciones.util';
+import { FacturaDeViaje, mismoMinuto, motivoBloqueo } from './custodias-bloqueo.util';
 import { CustodiasDispositivosService } from './custodias-dispositivos.service';
 import { CustodiaArchivosService } from './custodia-archivos.storage';
 import { CustodiasNumeracionService } from './custodias-numeracion.service';
@@ -175,6 +177,7 @@ export class CustodiasService {
           tx.custodia.create({ data: { ...datos, numeroGuia } }),
         );
     await this.guardarHoraProgramada(creada.id, creada.fechaHoraSalida);
+    await this.anotarPuntoSalida(companyId, creada.id, creada.clienteId, dto);
     return creada;
   }
 
@@ -187,6 +190,15 @@ export class CustodiasService {
       await this.prisma.$executeRaw`UPDATE "Custodia" SET "horaProgramadaSalida" = ${fecha}::timestamptz WHERE "id" = ${id}`;
     } catch (err) {
       this.logger.warn(`No se pudo guardar la hora programada del viaje ${id}: ${(err as Error).message}`);
+    }
+  }
+
+  // Punto de salida (columnas sin modelo de Prisma). Un fallo aquí no debe impedir guardar el viaje.
+  private async anotarPuntoSalida(companyId: number, id: number, clienteId: number | null, entrada: EntradaPuntoSalida, cambioCliente = false) {
+    try {
+      await guardarPuntoSalida(this.prisma, { companyId, custodiaId: id, clienteId, entrada, cambioCliente });
+    } catch (err) {
+      this.logger.warn(`No se pudo guardar el punto de salida del viaje ${id}: ${(err as Error).message}`);
     }
   }
 
@@ -213,11 +225,14 @@ export class CustodiasService {
     if (filters?.estado) {
       where.estado = filters.estado;
     }
-    return this.prisma.custodia.findMany({
+    const viajes = await this.prisma.custodia.findMany({
       where,
       // El id desempata viajes registrados en el mismo instante: sin él, el orden cambiaba al editar uno.
       orderBy: [{ createdAt: 'desc' }, { id: 'desc' }],
     });
+    // `bloqueo`: por qué no se puede deshacer ni cambiar (facturado o pagado); la pantalla lo muestra.
+    const bloqueos = await this.bloqueosDe((viajes ?? []).map((v) => v.id));
+    return (viajes ?? []).map((v) => ({ ...v, bloqueo: bloqueos.get(v.id) ?? null }));
   }
 
   async findOne(id: number, companyId: number) {
@@ -237,12 +252,11 @@ export class CustodiasService {
       this.guias.firmaEfectiva(companyId, custodia.guia, custodia.clienteId, custodia.tipoCustodia),
       this.dispositivos?.avisos(companyId, custodia) ?? Promise.resolve([] as string[]),
     ]);
-    return { ...custodia, ruta, clienteDirectorio, firmaMomentoEfectivo, avisos };
+    return { ...custodia, ruta, clienteDirectorio, firmaMomentoEfectivo, avisos, bloqueo: await this.motivoBloqueoDe(id) };
   }
 
-  // Un viaje con pagos ya registrados en Contabilidad (tabla ContabPagoCustodia) no se elimina, no vuelve al inicio ni
-  // cambia de tipo o de personal: eso movería lo que ya se pagó. Primero hay que deshacer esos pagos en Pagos. Si la
-  // tabla aún no existe (el servidor no terminó de arrancar), se asume que no hay pagos.
+  // Facturado o pagado al personal (ver custodias-bloqueo.util.ts). Si las tablas de Contabilidad aún no existen (el
+  // servidor no terminó de arrancar), se asume que no hay ni factura ni pagos.
   private async tienePagosRegistrados(id: number): Promise<boolean> {
     try {
       const filas = await this.prisma.$queryRaw<{ n: number }[]>`
@@ -253,12 +267,47 @@ export class CustodiasService {
     }
   }
 
-  private async exigirSinPagos(id: number, accion: string) {
-    if (await this.tienePagosRegistrados(id)) {
-      throw new BadRequestException(
-        `Este viaje ya tiene pagos registrados en Contabilidad, así que no se puede ${accion}. Deshaz esos pagos en «Pagos» primero.`,
-      );
+  private async facturaVigente(id: number): Promise<FacturaDeViaje | null> {
+    try {
+      const filas = await this.prisma.$queryRaw<{ numero: string | null; estado: string }[]>`
+        SELECT f."numero", f."estado" FROM "ContabFacturaViaje" v JOIN "ContabFactura" f ON f."id" = v."facturaId"
+        WHERE v."custodiaId" = ${id} AND f."estado" <> 'ANULADA' LIMIT 1`;
+      return filas?.[0]?.estado ? filas[0] : null;
+    } catch {
+      return null;
     }
+  }
+
+  private async motivoBloqueoDe(id: number): Promise<string | null> {
+    const pagado = await this.tienePagosRegistrados(id);
+    return motivoBloqueo(await this.facturaVigente(id), pagado);
+  }
+
+  private async exigirEditable(id: number) {
+    const motivo = await this.motivoBloqueoDe(id);
+    if (motivo) throw new BadRequestException(motivo);
+  }
+
+  /** El motivo de bloqueo de cada viaje de una lista, con dos consultas en total. */
+  private async bloqueosDe(ids: number[]): Promise<Map<number, string>> {
+    const mapa = new Map<number, string>();
+    if (!ids.length) return mapa;
+    try {
+      const facturas = await this.prisma.$queryRaw<{ custodiaId: number; numero: string | null }[]>`
+        SELECT v."custodiaId", f."numero" FROM "ContabFacturaViaje" v JOIN "ContabFactura" f ON f."id" = v."facturaId"
+        WHERE v."custodiaId" = ANY(${ids}::int[]) AND f."estado" <> 'ANULADA'`;
+      const pagos = await this.prisma.$queryRaw<{ custodiaId: number }[]>`
+        SELECT DISTINCT "custodiaId" FROM "ContabPagoCustodia" WHERE "custodiaId" = ANY(${ids}::int[])`;
+      const porViaje = new Map((facturas ?? []).map((f) => [f.custodiaId, f]));
+      const pagados = new Set((pagos ?? []).map((p) => p.custodiaId));
+      for (const id of ids) {
+        const motivo = motivoBloqueo(porViaje.get(id), pagados.has(id));
+        if (motivo) mapa.set(id, motivo);
+      }
+    } catch (err) {
+      this.logger.warn(`No se pudo revisar qué viajes están facturados o pagados: ${(err as Error).message}`);
+    }
+    return mapa;
   }
 
   // Editar un viaje (2026-11-16): antes solo se podía crear, cambiar de estado o eliminar. Se corrige lo que llega;
@@ -271,16 +320,25 @@ export class CustodiasService {
     }
     const data: Record<string, any> = {};
 
-    const cambiaPagable =
+    // Facturado o pagado: no se cambia lo que mueve dinero (tipo, cliente, personal, fechas). El formulario manda todos
+    // los campos, así que solo cuenta lo que de verdad cambia.
+    const igual = (nuevo: unknown, viejo: unknown) => String(nuevo ?? '').trim() === String(viejo ?? '').trim();
+    const clienteIdFinal = dto.clienteId !== undefined ? (dto.clienteId ?? null) : (actual.clienteId ?? null);
+    const cambiaDinero =
       (dto.tipoCustodia !== undefined &&
         dto.tipoCustodia.toUpperCase().replace(/\s+/g, '_') !== actual.tipoCustodia) ||
+      clienteIdFinal !== (actual.clienteId ?? null) ||
+      // Sin cliente del Directorio, el cliente es el nombre escrito.
+      (clienteIdFinal === null && dto.cliente !== undefined && !igual(dto.cliente, actual.cliente)) ||
       (
         [
           'choferName', 'custodio1Name', 'custodio2Name', 'custodio3Name', 'custodio4Name',
           'choferCedula', 'custodio1Cedula', 'custodio2Cedula', 'custodio3Cedula', 'custodio4Cedula',
         ] as const
-      ).some((k) => dto[k] !== undefined && (dto[k] ?? '').trim() !== ((actual as any)[k] ?? '').trim());
-    if (cambiaPagable) await this.exigirSinPagos(id, 'cambiar su tipo o su personal');
+      ).some((k) => dto[k] !== undefined && !igual(dto[k], (actual as any)[k])) ||
+      (['fechaHoraSalida', 'fechaHoraLlegada'] as const).some((k) => k in dto && !mismoMinuto(dto[k], actual[k]));
+    const motivo = await this.motivoBloqueoDe(id);
+    if (motivo && cambiaDinero) throw new BadRequestException(motivo);
 
     // El número de guía lo asigna el servidor al crear y no se cambia al editar (con la numeración automática).
     // Sin ella (specs que arman el servicio a mano) se conserva la edición anterior.
@@ -415,9 +473,15 @@ export class CustodiasService {
       data.contenedores = extra.columnas.contenedores;
     }
 
+    // Bloqueado: lo que mueve dinero se deja exactamente como está (ni segundos ni el nombre del cliente).
+    if (motivo) {
+      for (const k of ['fechaHoraSalida', 'fechaHoraLlegada', 'cliente', 'clienteId']) delete data[k];
+    }
+
     const actualizada = await this.prisma.custodia.update({ where: { id }, data });
+    await this.anotarPuntoSalida(companyId, id, actualizada.clienteId, dto, actualizada.clienteId !== actual.clienteId);
     // Mientras el viaje no sale, la hora que se edita es la programada; ya en camino se corrige la real y la programada se conserva.
-    if ('fechaHoraSalida' in dto && actual.estado === 'LISTO_PARA_CUSTODIAR') {
+    if ('fechaHoraSalida' in data && actual.estado === 'LISTO_PARA_CUSTODIAR') {
       await this.guardarHoraProgramada(id, actualizada.fechaHoraSalida);
     }
     // Historial: qué datos de la guía del cliente cambió la oficina (si el viaje ya está en curso, el custodio también lo ve).
@@ -465,7 +529,7 @@ export class CustodiasService {
     if (actual.estado === 'ANULADO') {
       throw new BadRequestException('Este viaje está anulado. Reactívalo primero para cambiar su estado.');
     }
-    if (estado === 'LISTO_PARA_CUSTODIAR') await this.exigirSinPagos(id, 'devolver al inicio');
+    if (estado === 'LISTO_PARA_CUSTODIAR') await this.exigirEditable(id);
     const data = this.datosCambioEstado(actual, estado, fecha);
     // Antes de que «Salió» sobrescriba la hora, se asegura la programada (viajes anteriores a la columna que no la tengan).
     if (estado === 'EN_CAMINO') {
@@ -606,12 +670,7 @@ export class CustodiasService {
     if (v.estado === 'ANULADO') throw new BadRequestException('Este viaje ya está anulado.');
     const motivo = typeof motivoCrudo === 'string' ? motivoCrudo.trim().slice(0, 300) : '';
     if (motivo.length < 3) throw new BadRequestException('Escribe el motivo de la anulación (mínimo 3 letras).');
-    await this.exigirSinPagos(id, 'anular');
-    if ((await this.contarFilas('ContabFacturaViaje', id)) > 0) {
-      throw new BadRequestException(
-        'Este viaje ya está en una factura, así que no se puede anular. Anula primero esa factura en Contabilidad.',
-      );
-    }
+    await this.exigirEditable(id);
     const antes = v.estado;
     const seguimiento = this.seguimiento;
     return this.prisma.$transaction(async (tx) => {
@@ -677,12 +736,7 @@ export class CustodiasService {
   async remove(id: number, companyId: number, confirmarGuia?: string) {
     const v = await this.findOne(id, companyId);
     const info = await this.infoAnulacion(id, companyId);
-    await this.exigirSinPagos(id, 'eliminar');
-    if (info.facturado) {
-      throw new BadRequestException(
-        'Este viaje ya está en una factura, así que no se puede eliminar. Anula primero esa factura en Contabilidad.',
-      );
-    }
+    await this.exigirEditable(id);
     if (info.conMovimiento && (confirmarGuia ?? '').trim().toUpperCase() !== String(v.numeroGuia).trim().toUpperCase()) {
       throw new BadRequestException(
         `Este viaje ya tuvo movimiento (salió, llegó, tiene fotos, firmas o cobro). Para eliminarlo escribe su guía (${v.numeroGuia}) para confirmar.`,

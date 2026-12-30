@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../common/fechasInvalidas';
 import { useEffect, useMemo, useState } from 'react';
 import DateInput from '../../common/DateInput';
 import ErrorBanner from '../../common/ErrorBanner';
@@ -44,6 +45,7 @@ export function ProductFormModal({
   onClose: () => void;
   onSaved: (p: CotProduct, creado: boolean) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const edit = !!product;
   const [kind, setKind] = useState<CotKind>(product?.kind ?? 'EQUIPO');
   const [name, setName] = useState(product?.name ?? '');
@@ -106,6 +108,7 @@ export function ProductFormModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" style={{ zIndex: 1050 }} onClick={onClose}>
       <div className="modal modal-ventas-lg" onClick={(e) => e.stopPropagation()} role="dialog" aria-modal="true" aria-labelledby="cot-pf-title">
         <div className="modal-header">
@@ -268,12 +271,13 @@ export function ProductFormModal({
           <button className="btn-secondary" onClick={onClose}>
             Cancelar
           </button>
-          <button className="auth-btn" onClick={guardar} disabled={busy}>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={guardar} disabled={fechasMalas.hay || busy}>
             {busy ? 'Guardando...' : edit ? 'Guardar cambios' : 'Crear producto'}
           </button>
         </div>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

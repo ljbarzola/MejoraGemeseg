@@ -14,10 +14,27 @@ export async function getTarifasCustodia(): Promise<TarifasCustodia> {
   return r.data;
 }
 
-export async function guardarTarifasCustodia(t: TarifasCustodia): Promise<TarifasCustodia> {
-  const r = await api.put('/ventas/cotizador/custodia/tarifas', t);
-  return r.data;
+/** Las mismas tarifas se editan desde Ventas y desde Contabilidad, cada una con su permiso. */
+export type OrigenTarifas = 'ventas' | 'contabilidad';
+export interface CambioTarifaCustodia {
+  fecha: string;
+  usuario: string;
+  origen: string;
+  campo: string;
+  antes: string;
+  despues: string;
 }
+
+const RUTA_TARIFAS: Record<OrigenTarifas, string> = {
+  ventas: '/ventas/cotizador/custodia/tarifas',
+  contabilidad: '/contabilidad/tarifas-cotizador',
+};
+
+export const getTarifasEditables = (o: OrigenTarifas): Promise<TarifasCustodia> => api.get(RUTA_TARIFAS[o]).then((r) => r.data);
+export const getHistorialTarifas = (o: OrigenTarifas): Promise<CambioTarifaCustodia[]> => api.get(`${RUTA_TARIFAS[o]}/historial`).then((r) => r.data);
+/** Solo se envía lo que cambió: así no se pisa lo que otra persona guardó mientras tanto. */
+export const guardarTarifasCustodia = (o: OrigenTarifas, cambios: Partial<TarifasCustodia>): Promise<TarifasCustodia> =>
+  api.put(RUTA_TARIFAS[o], cambios).then((r) => r.data);
 
 export async function calcularCustodia(
   entrada: EntradaCustodia,

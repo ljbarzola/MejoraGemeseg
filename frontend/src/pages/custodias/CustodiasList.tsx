@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useSearchParams } from 'react-router-dom';
+import { lugarViaje } from '../../utils/lugarViaje';
 import { FileText, Eye, Trash2, Plus, Pencil, Undo2, Mail, Copy, Ban, RotateCcw } from 'lucide-react';
 import { getCustodias, updateCustodiaEstado, descargarOrdenCustodia, reactivarCustodia } from '../../services/custodia.service';
 import AnularViajeModal from '../../components/custodias/AnularViajeModal';
@@ -133,8 +134,8 @@ function valorExportar(c: any, key: string): string {
     case 'custodio4': return c.custodio4Name || '';
     case 'salida': return formatFechaHora(fechaSalida(c));
     case 'llegada': return c.fechaHoraLlegada ? formatFechaHora(c.fechaHoraLlegada) : '';
-    case 'origen': return c.direccionSalida || '';
-    case 'destino': return c.direccionLlegada || 'Por definir';
+    case 'origen': return lugarViaje(c.ciudadSalida, c.direccionSalida);
+    case 'destino': return lugarViaje(c.ciudadLlegada, c.direccionLlegada) || 'Por definir';
     case 'observaciones': return c.observaciones || '';
     default: return '';
   }
@@ -212,7 +213,7 @@ export default function CustodiasList() {
     { key: 'personal', etiqueta: 'Personal (nombre o cédula)', tipo: 'texto', getValue: personalTexto },
     { key: 'salida', etiqueta: 'Salida', tipo: 'fecha', getValue: fechaSalida },
     { key: 'llegada', etiqueta: 'Llegada', tipo: 'fecha', getValue: (c) => c.fechaHoraLlegada },
-    { key: 'ruta', etiqueta: 'Ruta', tipo: 'texto', getValue: (c) => `${c.direccionSalida || ''} ${c.direccionLlegada || 'Por definir'}` },
+    { key: 'ruta', etiqueta: 'Ruta', tipo: 'texto', getValue: (c) => `${lugarViaje(c.ciudadSalida, c.direccionSalida)} ${lugarViaje(c.ciudadLlegada, c.direccionLlegada) || 'Por definir'}` },
     { key: 'observaciones', etiqueta: 'Observaciones', tipo: 'texto', getValue: (c) => c.observaciones },
   ]);
   const hayFiltros = !!busqueda || cf.hayFiltros;
@@ -240,6 +241,17 @@ export default function CustodiasList() {
     ['cliente', 'mes', 'estado', 'personal'].forEach((k) => params.delete(k));
     setParams(params, { replace: true });
   }, [params, setParams, fijarVarios]);
+
+  // El aviso de una novedad llega como `?ver=GEM-0007`: abre el detalle de ese viaje.
+  useEffect(() => {
+    const ver = params.get('ver');
+    if (!ver || loading) return;
+    const viaje = custodias.find((c) => c.numeroGuia === ver);
+    if (viaje) setDetalle(viaje);
+    else setError(`No se encontró el viaje ${ver}. Puede que se haya eliminado.`);
+    params.delete('ver');
+    setParams(params, { replace: true });
+  }, [params, setParams, custodias, loading]);
 
   // Los filtros de columna ya se aplicaron (cf.filas); aquí solo falta el buscador general.
   const filas = useMemo(() => {
@@ -307,20 +319,21 @@ export default function CustodiasList() {
       acciones.push({ label: 'Reactivar', icon: <RotateCcw size={14} />, hint: 'Vuelve al estado que tenía antes de anularse', onClick: () => setConfirmandoReactivar(c) });
     } else if (puedeEscribir) {
       acciones.push({ label: 'Enviar al cliente', icon: <Mail size={14} />, hint: 'La guía en PDF por correo', onClick: () => setEnviando(c) });
-      acciones.push({ label: 'Editar', icon: <Pencil size={14} />, onClick: () => setEditando(c) });
+      // Facturado o pagado (`bloqueo`): se corrigen los datos sin dinero; deshacer, anular y eliminar quedan apagados.
+      acciones.push({ label: 'Editar', icon: <Pencil size={14} />, hint: c.bloqueo ? 'Solo datos que no mueven dinero' : undefined, onClick: () => setEditando(c) });
       acciones.push({ label: 'Duplicar', icon: <Copy size={14} />, hint: 'Nuevo viaje con los mismos datos', onClick: () => setDuplicando(c) });
       // Un viaje solo avanza al paso siguiente (botón de la fila) o vuelve al inicio.
       if (c.estado !== 'LISTO_PARA_CUSTODIAR') {
         acciones.push({
           label: `Volver a «${etiquetaEstadoViaje('LISTO_PARA_CUSTODIAR', c.fechaHoraSalida, ahora).corto}»`, icon: <Undo2 size={14} />,
-          hint: 'Se borra lo que se registró de la salida y la llegada',
+          hint: 'Se borra lo que se registró de la salida y la llegada', disabled: !!c.bloqueo,
           // Un viaje que llegó ya cuenta como pago en Contabilidad: se pide confirmar antes de sacarlo de ahí.
           onClick: () => (c.estado === 'LLEGO' ? setConfirmandoVolver(c) : cambiarEstado(c, 'LISTO_PARA_CUSTODIAR')),
         });
       }
       // Eliminar vale para cualquier viaje (si ya tuvo movimiento pide escribir la guía); «Anular» deja constancia con un motivo.
-      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
-      acciones.push({ label: 'Anular', icon: <Ban size={14} />, separadorAntes: true, hint: 'Queda en la lista como «Anulado», con motivo', onClick: () => setAnulando(c) });
+      acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', disabled: !!c.bloqueo, onClick: () => setConfirmandoEliminar(c) });
+      acciones.push({ label: 'Anular', icon: <Ban size={14} />, separadorAntes: true, disabled: !!c.bloqueo, hint: 'Queda en la lista como «Anulado», con motivo', onClick: () => setAnulando(c) });
     }
     if (puedeEscribir && c.estado === 'ANULADO') {
       acciones.push({ label: 'Eliminar', icon: <Trash2 size={14} />, danger: true, hint: 'Se borra del todo', onClick: () => setConfirmandoEliminar(c) });
@@ -363,7 +376,7 @@ export default function CustodiasList() {
       }
       case 'salida': return <FechaHora date={fechaSalida(c)} />;
       case 'llegada': return <FechaHora date={c.fechaHoraLlegada} />;
-      case 'ruta': return <span style={{ fontSize: '0.8rem' }}>{c.direccionSalida || '—'} ➔ {c.direccionLlegada || 'Por definir'}</span>;
+      case 'ruta': return <span style={{ fontSize: '0.8rem' }}>{lugarViaje(c.ciudadSalida, c.direccionSalida) || '—'} ➔ {lugarViaje(c.ciudadLlegada, c.direccionLlegada) || 'Por definir'}</span>;
       case 'observaciones': return <span className="truncate" style={{ fontSize: '0.8rem' }}>{c.observaciones || '—'}</span>;
       default: return null;
     }
@@ -467,7 +480,7 @@ export default function CustodiasList() {
                               {siguiente.texto}
                             </button>
                           )}
-                          <RowActionsMenu actions={accionesDe(c)} />
+                          <RowActionsMenu actions={accionesDe(c)} nota={c.bloqueo ?? undefined} />
                         </div>
                       </td>
                     </tr>

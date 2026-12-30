@@ -43,7 +43,7 @@ export default function ContabilidadDashboard() {
   const pestana: Pestana = p === 'facturacion' || (p === 'custodias' && conCustodias) || p === 'reportes' ? p : 'resumen';
   const irA = (t: Pestana) => setParams(t === 'resumen' ? {} : { pestana: t }, { replace: true });
 
-  // Público/privado y tipo de negocio: datos del cliente del Directorio (configurados en Ventas). Valen para las tres pestañas.
+  // Público/privado y tipo de negocio: datos del cliente del Directorio (se corrigen en Contabilidad → Clientes). Valen para las tres pestañas.
   const [segmento, setSegmento] = useEstadoRecordado<Segmento>('segmento', SEGMENTO_VACIO);
   const [opciones, setOpciones] = useState<OpcionesSegmento>({ sector: [], tipoNegocio: [] });
   useEffect(() => {
@@ -91,9 +91,9 @@ export default function ContabilidadDashboard() {
           title="Un solo periodo para todas las pestañas. Lo que se debe y lo vencido son de hoy y no lo usan"
         />
         <SelectFiltro etiqueta="Público / Privado" valor={segmento.sector} onChange={(v) => setSegmento((s) => ({ ...s, sector: v }))}
-          opciones={opciones.sector.map((o) => ({ valor: o.key, etiqueta: o.label }))} ayuda="Dato del cliente en Ventas: se corrige en la ficha del cliente" />
+          opciones={opciones.sector.map((o) => ({ valor: o.key, etiqueta: o.label }))} ayuda="Dato del cliente: se corrige en Contabilidad → Clientes" />
         <SelectFiltro etiqueta="Tipo de negocio" valor={segmento.tipoNegocio} onChange={(v) => setSegmento((s) => ({ ...s, tipoNegocio: v }))}
-          opciones={opciones.tipoNegocio.map((o) => ({ valor: o.key, etiqueta: o.label }))} ayuda="Dato del cliente en Ventas: se corrige en la ficha del cliente" />
+          opciones={opciones.tipoNegocio.map((o) => ({ valor: o.key, etiqueta: o.label }))} ayuda="Dato del cliente: se corrige en Contabilidad → Clientes" />
         <ClearFiltersButton onClear={() => setSegmento(SEGMENTO_VACIO)} disabled={!segmento.sector && !segmento.tipoNegocio} />
         <p className="dash-barra-rango" title="Periodo que están usando todas las pestañas">
           <strong>{formatoDia(valido.desde)} – {formatoDia(valido.hasta)}</strong>

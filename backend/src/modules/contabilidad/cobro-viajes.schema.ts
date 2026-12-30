@@ -18,6 +18,17 @@ export const COBRO_VIAJES_DDL: string[] = [
     CONSTRAINT "ContabCobroViaje_pkey" PRIMARY KEY ("custodiaId")
   )`,
   `CREATE INDEX IF NOT EXISTS "ContabCobroViaje_company_idx" ON "ContabCobroViaje"("companyId")`,
+  // 2026-12-30: parámetros del cotizador con que se calculó el precio ({ entrada, precioSinIva, calculadoEn }); nulo si se
+  // escribió a mano. El siguiente viaje parecido los hereda al abrir «Calcular con el cotizador». Aditiva y nula.
+  `ALTER TABLE "ContabCobroViaje" ADD COLUMN IF NOT EXISTS "cotizador" JSONB`,
+  // 2026-12-30: distancias por carretera ya pedidas al servicio de rutas (clave = salida>llegada redondeadas a ~10 m), para
+  // que la hoja de cobro nunca espere a ese servicio: la lista lee de aquí y lo que falte se pide en segundo plano.
+  `CREATE TABLE IF NOT EXISTS "ContabDistanciaCarretera" (
+    "clave" TEXT NOT NULL,
+    "km" DOUBLE PRECISION NOT NULL,
+    "calculadaEn" TIMESTAMPTZ NOT NULL DEFAULT now(),
+    CONSTRAINT "ContabDistanciaCarretera_pkey" PRIMARY KEY ("clave")
+  )`,
   `CREATE TABLE IF NOT EXISTS "ContabCobroViajeLog" (
     "id" SERIAL NOT NULL,
     "companyId" INTEGER NOT NULL,

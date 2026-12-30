@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
 import { api } from '../../../services/auth.service';
@@ -55,6 +56,7 @@ export default function ImportarContratoModal({
   /** Ir al contrato o al horario recién creados (sin recargar la página). */
   onAbrir: (ruta: string) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const inputRef = useRef<HTMLInputElement>(null);
   const errorRef = useRef<HTMLDivElement>(null);
   const [entidades, setEntidades] = useState<CPEntidadPublica[]>([]);
@@ -218,6 +220,7 @@ export default function ImportarContratoModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -406,11 +409,12 @@ export default function ImportarContratoModal({
             </div>
             <div className="modal-actions">
               <button type="button" className="btn-secondary" onClick={onClose} disabled={creando}>Cancelar</button>
-              <button type="submit" className="auth-btn" disabled={faltaAlgo || creando}>{creando ? 'Creando...' : 'Crear contrato'}</button>
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || faltaAlgo || creando}>{creando ? 'Creando...' : 'Crear contrato'}</button>
             </div>
           </form>
         )}
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

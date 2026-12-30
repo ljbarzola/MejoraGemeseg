@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useState, useEffect, useMemo, type ReactNode } from 'react';
 import { X, Building2, User, Briefcase, Settings2 } from 'lucide-react';
 import {
@@ -57,6 +58,7 @@ const ACTIVO_KEY = 'activo';
  * documentación es secundaria frente a los datos generales.
  */
 export default function AdministrativoDetalleModal({ employee, onClose, onFichaSaved }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const [loadingFicha, setLoadingFicha] = useState(false);
   const [campos, setCampos] = useState<Record<string, string>>({});
   const [cedulaIngresada, setCedulaIngresada] = useState('');
@@ -167,6 +169,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-lg" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -246,7 +249,7 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
               </div>
 
               <div className="modal-actions" style={{ padding: 0, marginBottom: '20px' }}>
-                <button className="auth-btn" onClick={handleSave} disabled={saving}>
+                <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={handleSave} disabled={fechasMalas.hay || saving}>
                   {saving ? 'Guardando...' : 'Guardar datos generales'}
                 </button>
               </div>
@@ -296,5 +299,6 @@ export default function AdministrativoDetalleModal({ employee, onClose, onFichaS
         />
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AlertTriangle, X } from 'lucide-react';
 import { getLotesArticulo, registrarMovimiento } from '../../../services/inventario.service';
@@ -59,6 +60,7 @@ export default function MovimientoModal({
   /** Recibe el mensaje de éxito para mostrarlo en la pantalla (sin cambiar de pestaña). */
   onSaved: (aviso: string) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const [tipo, setTipo] = useState<TipoMovimiento>(inicial?.tipo ?? 'ENTRADA');
   const [articuloId, setArticuloId] = useState(inicial?.articuloId ? String(inicial.articuloId) : '');
   const [cantidad, setCantidad] = useState('');
@@ -189,6 +191,7 @@ export default function MovimientoModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -332,10 +335,11 @@ export default function MovimientoModal({
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Guardando...' : 'Registrar'}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving}>{saving ? 'Guardando...' : 'Registrar'}</button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

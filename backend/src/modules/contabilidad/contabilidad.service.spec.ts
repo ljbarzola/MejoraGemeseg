@@ -259,6 +259,25 @@ describe('ContabilidadService', () => {
       expect(pedro?.total_usd).toBe(-10);
     });
 
+    it('la matriz cronológica muestra lo que cobra cada persona con sus ajustes y cuadra con el resumen', async () => {
+      prisma.custodia.findMany.mockResolvedValue([makeCustodia({ id: 7 })]);
+      ajustes = [
+        ajuste({ id: 1, custodiaId: 7, numeroGuia: 'G-001', cedula: '2222222222', persona: 'Ana Custodio', monto: 10 }),
+        ajuste({ id: 2, tipo: 'DESCUENTO', custodiaId: 7, numeroGuia: 'G-001', monto: 5 }),
+        ajuste({ id: 3, cedula: '3333333333', persona: 'Luis Custodio', monto: 4 }), // no es de un viaje
+        ajuste({ id: 4, tipo: 'DESCUENTO', cedula: '9999999999', persona: 'Pedro Libre', monto: 3 }), // sin viajes
+      ];
+      const nomina = await service.getNomina(1, '2026-08-01', '2026-08-31');
+      const celdas = nomina.matriz.filas[0].celdas;
+      expect(celdas['Ana Custodio']).toEqual(expect.objectContaining({ monto: 20, ajuste: 10, total: 30 }));
+      expect(celdas['Juan Chofer']).toEqual(expect.objectContaining({ monto: 20, ajuste: -5, total: 15 }));
+      expect(celdas['Luis Custodio'].total).toBe(20);
+      expect(nomina.matriz.ajustes_sueltos).toEqual({ 'Luis Custodio': 4, 'Pedro Libre': -3 });
+      for (const e of nomina.empleados) expect(nomina.matriz.totales_por_trabajador[e.nombre]).toBe(e.total_usd);
+      expect(nomina.matriz.gran_total).toBe(nomina.resumen.total_pagado); // 60 + 10 - 5 + 4 - 3
+      expect(nomina.matriz.gran_total).toBe(66);
+    });
+
     it('el ajuste ligado a un viaje sale en la fila de esa persona en ese viaje', async () => {
       prisma.custodia.findMany.mockResolvedValue([makeCustodia({ id: 7 })]);
       ajustes = [ajuste({ custodiaId: 7, numeroGuia: 'G-001', monto: 5 })];

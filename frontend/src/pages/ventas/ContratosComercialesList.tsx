@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -313,7 +314,7 @@ export default function ContratosComercialesList() {
       case 'documentos':
         return c.documentos;
       case 'gracia':
-        return c.graceDays != null ? `${c.graceDays} días` : '—';
+        return c.graceDays != null ? conUnidad(c.graceDays, 'día', 'días') : '—';
       case 'motivoCierre':
         return c.motivoCierre || '—';
       default:
@@ -336,7 +337,7 @@ export default function ContratosComercialesList() {
       case 'valor': return (c.kind === 'PRODUCTO' ? c.totalValue : c.monthlyValue) ?? '';
       case 'estado': return ESTADO_CONTRATO_LABEL[c.estado];
       case 'documentos': return c.documentos;
-      case 'gracia': return c.graceDays != null ? `${c.graceDays} días` : '';
+      case 'gracia': return c.graceDays != null ? conUnidad(c.graceDays, 'día', 'días') : '';
       case 'motivoCierre': return c.motivoCierre || '';
       default: return '';
     }

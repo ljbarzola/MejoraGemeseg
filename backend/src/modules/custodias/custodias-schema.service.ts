@@ -4,6 +4,7 @@ import { CUSTODIAS_CONFIG_DDL } from './custodias.schema';
 import { CUSTODIAS_SEGUIMIENTO_DDL } from './custodias-seguimiento.schema';
 import { CUSTODIAS_DOCUMENTOS_DDL } from './custodias-documentos.schema';
 import { CUSTODIAS_COBRO_DDL } from './custodias-cobro.schema';
+import { CUSTODIAS_DIRECCIONES_DDL } from './custodias-direcciones.schema';
 
 /**
  * Crea al arrancar las tablas de configuración y envío de las custodias en campo (el despliegue no corre
@@ -17,7 +18,7 @@ export class CustodiasSchemaService implements OnModuleInit {
 
   async onModuleInit() {
     try {
-      for (const sql of [...CUSTODIAS_CONFIG_DDL, ...CUSTODIAS_SEGUIMIENTO_DDL, ...CUSTODIAS_DOCUMENTOS_DDL, ...CUSTODIAS_COBRO_DDL]) {
+      for (const sql of [...CUSTODIAS_CONFIG_DDL, ...CUSTODIAS_SEGUIMIENTO_DDL, ...CUSTODIAS_DOCUMENTOS_DDL, ...CUSTODIAS_COBRO_DDL, ...CUSTODIAS_DIRECCIONES_DDL]) {
         await this.prisma.$executeRawUnsafe(sql);
       }
     } catch (err) {

@@ -214,6 +214,8 @@ export interface ViajeCampo {
   cliente: { nombre: string } | null;
   contactoSitio?: { nombre: string; telefono: string } | null;
   salida: { ciudad: string | null; direccion: string | null };
+  /** Solo con el viaje sin lugar de salida: las direcciones del cliente (la predeterminada primero). */
+  direccionesSalida?: { id: number; nombre: string; direccion: string; porDefecto: boolean }[];
   llegada: { ciudad: string | null; direccion: string | null };
   patrulla?: string | null;
   placa?: string | null;
@@ -272,7 +274,9 @@ export type OperacionCarga =
   | { op: 'CONTENEDOR'; indice: number; numero: string; choferNombre: string; placaCabezal: string; guia: string; lote: string }
   | { op: 'HACIENDA'; indice: number; nombre: string; guia: string; sacos: number | null }
   /** Destino que el custodio anota en el camino (2026-12-07): reemplaza al que tenía el viaje. */
-  | { op: 'DESTINO'; ciudad: string; direccion: string };
+  | { op: 'DESTINO'; ciudad: string; direccion: string }
+  /** De dónde salen, cuando el viaje se creó sin lugar de salida: una dirección del cliente o una escrita. */
+  | { op: 'SALIDA_LUGAR'; direccionId: number | null; direccion: string };
 
 export interface Ubicacion {
   lat: number;

@@ -357,7 +357,7 @@ function NotasTab() {
                     <td>{textoDia(n.fecha)}</td><td style={{ fontFamily: 'monospace' }}>{n.numero}</td>{variasMarcadas && <td>{empresaCorta(n.emisorNombre) || '—'}</td>}<td><span className="truncate">{n.clienteNombre}</span></td>
                     <td style={{ fontFamily: 'monospace' }}>{n.facturaNumero ?? '—'}</td><td><span className="truncate">{n.motivo}</span></td>
                     <td style={{ ...num, fontWeight: 600, color: '#0e7490' }}>−{dinero(n.total)}</td>
-                    <td className="col-acciones"><button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} onClick={() => pdf(n)} disabled={ocupado}><Download size={13} /> PDF</button></td>
+                    <td className="col-acciones"><button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }} onClick={() => pdf(n)} disabled={ocupado}><Download size={13} /> Descargar PDF</button></td>
                   </tr>
                 ))}
                 <tr style={{ fontWeight: 700 }}><td colSpan={variasMarcadas ? 6 : 5}>Total</td><td style={num}>−{dinero(total)}</td><td /></tr>

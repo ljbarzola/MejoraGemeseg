@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useState, useEffect, useRef, type ReactNode } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import ContratoFormModal from './ContratoFormModal';
@@ -107,6 +108,7 @@ const TITULOS_COL_PUESTO: Record<string, string> = {
 };
 
 export default function ContratoDetail() {
+  const fechasMalas = useFechasInvalidas();
   const navigate = useNavigate();
   const { id } = useParams();
   const contratoId = Number(id);
@@ -451,6 +453,7 @@ export default function ContratoDetail() {
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
         <button className="cacao-back-btn" onClick={() => navigate(base)} style={{ alignSelf: 'flex-start' }}>
@@ -719,7 +722,7 @@ export default function ContratoDetail() {
                 </div>
                 <div style={{ display: 'flex', gap: '10px', justifyContent: 'flex-end' }}>
                   <button type="button" className="btn-secondary" onClick={() => setShowAdendaForm(false)}>Cancelar</button>
-                  <button type="submit" className="auth-btn" disabled={savingAdenda}>{savingAdenda ? 'Guardando...' : 'Guardar Adenda'}</button>
+                  <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || savingAdenda}>{savingAdenda ? 'Guardando...' : 'Guardar Adenda'}</button>
                 </div>
               </form>
             )}
@@ -956,7 +959,7 @@ export default function ContratoDetail() {
               </div>
               <div className="modal-actions">
                 <button type="button" className="btn-secondary" onClick={() => setShowRenovarForm(false)}>Cancelar</button>
-                <button type="submit" className="auth-btn" disabled={savingRenovar}>{savingRenovar ? 'Renovando...' : 'Renovar Contrato'}</button>
+                <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || savingRenovar}>{savingRenovar ? 'Renovando...' : 'Renovar Contrato'}</button>
               </div>
             </form>
           </div>
@@ -995,5 +998,6 @@ export default function ContratoDetail() {
         />
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

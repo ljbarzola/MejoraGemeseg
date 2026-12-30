@@ -14,6 +14,7 @@ import {
   opcionesListaValidas,
   type TipoDatoContrato,
 } from '../utils/dato-contrato-tipo.util';
+import { leerContactoListado } from '../utils/contacto-persona.util';
 import { hardcodedFolderId } from '../constants/hardcoded-drive-folders';
 import * as path from 'path';
 import * as fs from 'fs';
@@ -899,6 +900,9 @@ export class ContractService {
     ]);
 
     const salario = ficha?.salarioAcordado ?? null;
+    // Correo y teléfono salen del listado compartido; la ficha solo de respaldo.
+    const listado = await leerContactoListado(this.prisma, companyId, cedulaLimpia);
+    const enFicha = (ficha?.camposPersonalizados ?? {}) as Record<string, unknown>;
     // PUESTO y HORARIO ya no se escriben en la ficha: salen del cargo y del turno del puesto asignado (el texto viejo es respaldo).
     const puestoHorario = await this.puestoYHorarioAutomaticos(companyId, cedulaLimpia, ficha);
     const cedulaReal = cedulaLimpia
@@ -969,8 +973,8 @@ export class ContractService {
             'DATE',
           )
         : '',
-      TELEFONO: ficha?.telefono || '',
-      EMAIL: ficha?.email || '',
+      TELEFONO: listado.telefono || String(enFicha.telefono ?? '').trim() || ficha?.telefono || '',
+      EMAIL: listado.correo || String(enFicha.email ?? '').trim() || ficha?.email || '',
       DIRECCION: ficha?.direccion || '',
       CONTACTO_EMERGENCIA_NOMBRE: ficha?.contactoEmergenciaNombre || '',
       CONTACTO_EMERGENCIA_TELEFONO: ficha?.contactoEmergenciaTelefono || '',

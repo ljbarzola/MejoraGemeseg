@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react';
+import EnlaceModulo from '../common/EnlaceModulo';
 import { SinDatos, Tarjeta } from '../ventas/dashboard/DashboardBits';
 import { getDiasPromedio, type DiasPromedio, type PromedioDias } from '../../services/contabilidad.service';
 import { plural } from '../../utils/facturacion';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import AyudaTermino from '../common/AyudaTermino';
 
-const texto = (p: PromedioDias) => (p.dias === null ? '—' : `${String(p.dias).replace('.', ',')} días`);
+const texto = (p: PromedioDias) => (p.dias === null ? '—' : `${String(p.dias).replace('.', ',')} ${p.dias === 1 ? 'día' : 'días'}`);
 const detalle = (p: PromedioDias, unidad: string) => (p.cobros ? `${p.cobros} ${unidad}${p.cobros === 1 ? '' : 's'}` : 'Sin datos');
 
 function Celda({ titulo, p, color, unidad = 'cobro' }: { titulo: string; p: PromedioDias; color: string; unidad?: string }) {
@@ -20,7 +21,7 @@ function Celda({ titulo, p, color, unidad = 'cobro' }: { titulo: string; p: Prom
 
 /**
  * Días promedio de cobro (M-042): desde que se emite la factura hasta que el cliente paga, separado en clientes públicos y
- * privados (dato del cliente en Ventas), y los días que se tarda en pagar a proveedores. Promedio pesado por monto.
+ * privados (dato de la ficha del cliente), y los días que se tarda en pagar a proveedores. Promedio pesado por monto.
  */
 export default function DiasCobro({ desde, hasta }: { desde: string; hasta: string }) {
   const { clave: claveEmpresas } = useEmpresasContab();
@@ -36,7 +37,7 @@ export default function DiasCobro({ desde, hasta }: { desde: string; hasta: stri
   // Corta (2026-12-29, Leidy: «acórtala, que no quede tan desalineada»): un subtítulo de una línea y lo largo en el «?».
   // Si las tres cifras salen sin datos, van en una sola línea baja en lugar de tres bloques con rayas.
   const ayuda = 'Promedio de días entre la emisión de la factura y el cobro, pesado por monto, con los cobros del periodo. '
-    + 'Los clientes se separan en públicos y privados según el sector marcado en su ficha de Ventas: los que no lo tienen solo cuentan en «Todos los clientes». '
+    + 'Los clientes se separan en públicos y privados según el sector marcado en su ficha (Contabilidad → Clientes): los que no lo tienen solo cuentan en «Todos los clientes». '
     + 'El pago a proveedores cuenta solo compras a crédito; lo retenido no cuenta como cobro.';
   const sinSector = datos?.cobro.sinDefinir.cobros ?? 0;
   const vacias = datos ? [datos.cobro.publico, datos.cobro.privado, datos.pagoProveedores].every((p) => p.dias === null) : false;
@@ -63,7 +64,7 @@ export default function DiasCobro({ desde, hasta }: { desde: string; hasta: stri
           )}
           {sinSector > 0 && (
             <p style={{ margin: '8px 0 0', fontSize: 12, color: '#718096' }}>
-              {sinSector} {plural(sinSector, 'cobro')} de clientes sin sector marcado en Ventas
+              {sinSector} {plural(sinSector, 'cobro')} de clientes sin sector marcado: <EnlaceModulo to="/contabilidad/clientes" sinPermiso="se corrige en Contabilidad → Clientes">corregir en Clientes</EnlaceModulo>
             </p>
           )}
         </>

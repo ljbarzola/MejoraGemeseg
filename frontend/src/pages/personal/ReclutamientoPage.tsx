@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useState, useEffect, useMemo, useRef, lazy, Suspense, type ReactNode, type DragEvent as ReactDragEvent, type CSSProperties } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { buildDriveFolderLink } from '../../utils/driveLink';
@@ -564,6 +565,7 @@ function guardarCacheSincronizacion(candidatos: Candidate[]): string {
 }
 
 export default function ReclutamientoPage() {
+  const fechasMalas = useFechasInvalidas();
   const { canWrite } = usePerm();
 
   const [puestos, setPuestos] = useState<JobPosition[]>([]);
@@ -1277,6 +1279,7 @@ export default function ReclutamientoPage() {
   const visiblePuestos = mostrarCerradas ? puestos : vacantesAbiertas;
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <RrhhPageHeader
         title="Reclutamiento y Vacantes"
@@ -1713,7 +1716,7 @@ export default function ReclutamientoPage() {
                           onClick={() => setVerTodosMotivos((v) => !v)}
                           style={{ background: 'none', border: 'none', padding: 0, marginTop: '4px', color: 'inherit', textDecoration: 'underline', cursor: 'pointer', fontSize: '0.8rem', fontWeight: 600 }}
                         >
-                          {verTodosMotivos ? 'Ver menos' : `Ver los ${contratarMotivos.length - 4} restantes`}
+                          {verTodosMotivos ? 'Ver menos' : contratarMotivos.length === 5 ? 'Ver el restante' : `Ver los ${contratarMotivos.length - 4} restantes`}
                         </button>
                       )}
                     </>
@@ -1790,7 +1793,7 @@ export default function ReclutamientoPage() {
                         </label>
                       ))}
                       <div style={{ display: 'flex', gap: '8px', marginTop: '4px', flexWrap: 'wrap' }}>
-                        <button type="button" className="auth-btn cand-btn-chico" disabled={savingDatos} onClick={handleSaveDatos} style={{ flex: 1 }}>
+                        <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn cand-btn-chico" disabled={fechasMalas.hay || savingDatos} onClick={handleSaveDatos} style={{ flex: 1 }}>
                           {savingDatos ? 'Guardando...' : 'Guardar cambios'}
                         </button>
                         <button type="button" className="btn-secondary cand-btn-chico" disabled={savingDatos} onClick={intentarCancelarEdicion}>
@@ -2498,5 +2501,6 @@ Apellidos y Nombres siempre se piden. Los demás puedes agregarlos, quitarlos o 
         </div>
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

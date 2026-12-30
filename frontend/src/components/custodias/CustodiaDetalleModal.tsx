@@ -1,6 +1,5 @@
 import { useEffect, useState } from 'react';
-import { FileText, Mail, Receipt } from 'lucide-react';
-import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
+import { Download, Mail, Receipt } from 'lucide-react';
 import { descargarOrdenCustodia, getCustodia } from '../../services/custodia.service';
 import { etiquetaMomento, type EtiquetaCampo, type GuiaCustodia, type ValorCampo } from '../../types/custodiaGuia';
 import type { ObservacionCustodio, SelloRecorrido } from '../../types/custodiaCampo';
@@ -126,13 +125,13 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
     try {
       await descargarOrdenCustodia(custodia.id, custodia.numeroGuia);
     } catch {
-      setErrorPdf('No se pudo generar la orden en PDF. Inténtalo de nuevo.');
+      setErrorPdf('No se pudo descargar la guía. Inténtalo de nuevo.');
     } finally {
       setBajando(false);
     }
   };
 
-  // M-090: arriba chofer, supervisor y vehículo; abajo los custodios y, debajo, el custodio de cabina (sin repetir nombres).
+  // M-090: arriba chofer y vehículo; abajo los custodios y, debajo, el custodio de cabina (sin repetir nombres).
   const recursos = recursosDelViaje(custodia, guia);
   // Los sellos de cada contenedor (los viejos sin contenedor van en «sin asignar»; con un solo contenedor el servidor ya los puso en él).
   const nCont = (guia.contenedores ?? []).length;
@@ -159,42 +158,12 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
   return (
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-lg" role="dialog" aria-modal="true" aria-labelledby="detalle-custodia-titulo" onClick={(e) => e.stopPropagation()}>
-        <div className="modal-header cdm-cab">
-          <div className="cdm-cab-tit">
+        <div className="modal-header">
+          <div>
             <h3 id="detalle-custodia-titulo">Orden de Custodia</h3>
             <p style={{ margin: '4px 0 0', color: '#718096', fontSize: '0.85rem' }}>{custodia.numeroGuia}</p>
           </div>
-          <div className="cdm-cab-acc">
-            {/* En el celular las tres acciones secundarias van en un menú «Acciones» y solo el PDF queda a la vista. */}
-            <span className="cdm-solo-cel">
-              <RowActionsMenu
-                label="Acciones del viaje"
-                boton={{ texto: 'Acciones', className: 'btn-secondary' }}
-                actions={[
-                  ...(puedeEnviar && custodia.estado !== 'ANULADO' ? [{ label: 'Enviar al cliente', icon: <Mail size={16} />, onClick: () => setEnviando(true) } as RowAction] : []),
-                  ...(custodia.estado !== 'ANULADO' ? [{ label: 'Novedad para cobrar', icon: <Receipt size={16} />, onClick: () => setNuevaNovedad((n) => n + 1), hint: 'Algo que Contabilidad debe cobrar' } as RowAction] : []),
-                  { label: 'Reporte de trazabilidad', icon: <FileText size={16} />, onClick: () => setVerTrazabilidad(true) },
-                ]}
-              />
-            </span>
-            {puedeEnviar && custodia.estado !== 'ANULADO' && (
-              <button type="button" className="btn-secondary cdm-solo-pc" onClick={() => setEnviando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-                <Mail size={15} /> Enviar al cliente
-              </button>
-            )}
-            {/* Fase 2: siempre a la vista (también con el viaje ya llegado), lleva a «Novedades para cobrar». */}
-            {custodia.estado !== 'ANULADO' && <button type="button" className="btn-secondary cdm-solo-pc" onClick={() => setNuevaNovedad((n) => n + 1)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}
-              title="Registrar algo que Contabilidad debe cobrar: espera extra, km adicionales, gasto adicional…">
-              <Receipt size={15} /> Novedad para cobrar
-            </button>}
-            <button type="button" className="btn-secondary cdm-solo-pc" onClick={() => setVerTrazabilidad(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
-              <FileText size={15} /> Reporte de trazabilidad
-            </button>
-            <button type="button" className="auth-btn" onClick={bajarPdf} disabled={bajando}>
-              {bajando ? 'Generando...' : 'PDF'}
-            </button>
-            <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar">✕</button>
-          </div>
+          <button type="button" className="modal-close" onClick={onClose} aria-label="Cerrar" style={{ alignSelf: 'flex-start', flex: '0 0 auto' }}>✕</button>
         </div>
 
         <div className="modal-body">
@@ -205,6 +174,11 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
               <div style={{ ...titulo, color: '#9b2c2c' }}>Viaje anulado{custodia.anuladoEn ? ` el ${formatFechaHora(custodia.anuladoEn)}` : ''}</div>
               <div style={{ fontSize: '0.88rem', whiteSpace: 'pre-wrap', overflowWrap: 'anywhere' }}>Motivo: {custodia.anuladoMotivo || 'sin motivo registrado'}</div>
               <div style={{ fontSize: '0.78rem', color: '#718096', marginTop: 4 }}>No cuenta para el cobro ni para las cifras. Sus fotos y firmas se conservan.</div>
+            </div>
+          )}
+          {custodia.bloqueo && (
+            <div style={{ padding: 12, background: '#fffaf0', borderRadius: 10, border: '1px solid #fbd38d', fontSize: '0.86rem' }} role="status">
+              {custodia.bloqueo}
             </div>
           )}
           {custodia.estado !== 'ANULADO' && custodia.cierreSinFirmaMotivo && (
@@ -251,16 +225,12 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
 
           <div>
             <div style={titulo}>Recursos asignados</div>
-            {/* Arriba: chofer, supervisor y vehículo. */}
+            {/* Arriba: chofer y vehículo. */}
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(200px, 1fr))', gap: 10, marginBottom: 10 }}>
               <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #eab308' }}>
                 <div style={rotulo}>Chofer custodio</div>
                 <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{recursos.chofer?.nombre || '—'}</div>
                 {recursos.chofer?.cedula && <div style={{ fontSize: '0.72rem', color: '#718096' }}>{recursos.chofer.cedula}</div>}
-              </div>
-              <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #1e3a5f' }}>
-                <div style={rotulo}>Supervisor</div>
-                <div style={{ fontSize: '0.85rem', fontWeight: 600 }}>{recursos.supervisor || '—'}</div>
               </div>
               <div style={{ padding: 10, background: '#f8fafc', borderRadius: 8, borderLeft: '3px solid #718096' }}>
                 <div style={rotulo}>Vehículo</div>
@@ -427,6 +397,31 @@ export default function CustodiaDetalleModal({ custodia: base, onClose, puedeEnv
 
           <div style={{ fontSize: '0.72rem', color: '#718096', textAlign: 'right' }}>
             Registrado: {formatFecha(custodia.createdAt)}
+          </div>
+        </div>
+
+        <div className="modal-actions cdm-pie">
+          {custodia.estado !== 'ANULADO' && (
+            <div className="cdm-gestion">
+              {puedeEnviar && (
+                <button type="button" className="btn-secondary" onClick={() => setEnviando(true)}>
+                  <Mail size={15} aria-hidden="true" /> Enviar al cliente
+                </button>
+              )}
+              {/* Fase 2: también con el viaje ya llegado; lleva a «Novedades para cobrar». */}
+              <button type="button" className="btn-secondary" onClick={() => setNuevaNovedad((n) => n + 1)}
+                title="Registrar algo que Contabilidad debe cobrar: espera extra, km adicionales, gasto adicional…">
+                <Receipt size={15} aria-hidden="true" /> Novedad para cobrar
+              </button>
+            </div>
+          )}
+          <div className="cdm-descargas">
+            <button type="button" className="auth-btn" onClick={bajarPdf} disabled={bajando}>
+              <Download size={15} aria-hidden="true" /> {bajando ? 'Generando…' : 'Descargar guía'}
+            </button>
+            <button type="button" className="btn-secondary" onClick={() => setVerTrazabilidad(true)}>
+              <Download size={15} aria-hidden="true" /> Descargar reporte de trazabilidad
+            </button>
           </div>
         </div>
       </div>

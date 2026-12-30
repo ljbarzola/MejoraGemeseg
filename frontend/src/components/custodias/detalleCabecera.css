@@ -1,20 +1,17 @@
-/* Cabecera del detalle del viaje: en pantallas anchas va en una sola línea; en celular el título y la ✕ van arriba
-   y los botones bajan a la línea siguiente, repartidos en varias líneas si no caben (antes se salían por la derecha). */
-.cdm-cab { flex-wrap: wrap; gap: 8px; }
-.cdm-cab-tit { flex: 1 1 auto; min-width: 0; }
-.cdm-cab-acc { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; justify-content: flex-end; min-width: 0; max-width: 100%; }
-@media (max-width: 640px) {
-  .cdm-cab-acc { display: contents; }
-  .cdm-cab-tit { order: 1; flex: 1 1 calc(100% - 48px); }
-  .cdm-cab .modal-close { order: 2; flex: 0 0 auto; }
-  .cdm-cab-acc > button:not(.modal-close) { order: 3; flex: 1 1 auto; justify-content: center; }
-}
+/* Detalle del viaje: la cabecera lleva solo el título y la ✕; las acciones van en un pie fijo (2026-12-30).
+   En pantalla ancha: las acciones de gestión a la izquierda y las dos descargas juntas a la derecha. */
+.cdm-pie { flex-wrap: wrap; align-items: center; justify-content: flex-start; gap: 8px; }
+.cdm-gestion, .cdm-descargas { display: flex; flex-wrap: wrap; gap: 8px; }
+.cdm-descargas { margin-left: auto; justify-content: flex-end; }
+.cdm-pie .btn-secondary,
+.cdm-pie .auth-btn { display: inline-flex; align-items: center; justify-content: center; gap: 6px; width: auto; margin: 0; padding: 9px 14px; font-size: 0.86rem; line-height: 1.25; }
+.cdm-pie svg { flex: 0 0 auto; }
 
-/* Celular (2026-12-22): «Enviar al cliente», «Novedad» y «Reporte» van en el menú «Acciones»; en pantalla ancha, los tres botones. */
-.cdm-solo-cel { display: none; }
+/* Celular: dos filas de dos botones; arriba las descargas y abajo las acciones de gestión. */
 @media (max-width: 640px) {
-  .cdm-solo-pc { display: none !important; }
-  .cdm-solo-cel { display: inline-flex; order: 3; flex: 1 1 auto; }
-  .cdm-solo-cel > * { width: 100%; }
-  .cdm-solo-cel .btn-secondary { width: 100%; justify-content: center; }
+  .cdm-pie { flex-direction: column; align-items: stretch; padding: 12px; }
+  .cdm-gestion, .cdm-descargas { display: grid; grid-template-columns: 1fr 1fr; margin: 0; }
+  .cdm-descargas { order: -1; }
+  .cdm-pie .btn-secondary,
+  .cdm-pie .auth-btn { width: 100%; min-height: 44px; padding: 8px; font-size: 0.82rem; }
 }

@@ -3,6 +3,7 @@ import { Ban, Download, FileCode2, RefreshCw, FileMinus, Mail, Pencil, Percent, 
 import ErrorBanner from '../common/ErrorBanner';
 import ConfirmDialog from '../common/ConfirmDialog';
 import FormModal from '../common/FormModal';
+import GuiaEnlace from './GuiaPreview';
 import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { dinero } from '../ventas/dashboard/DashboardBits';
 import FacturaFormModal from './FacturaFormModal';
@@ -12,7 +13,7 @@ import NotaCreditoModal from './NotaCreditoModal';
 import RetencionModal from './RetencionModal';
 import { LigaOrdenCpEmitida } from './OrdenCpSelector';
 import {
-  anularFactura, consultarFacturaSri, deshacerCobro, emitirFactura, enviarFacturaSri, getFactura, getFacturaPdf, getFacturaSriEstado,
+  anularFactura, consultarFacturaSri, deshacerCobro, emitirFactura, enviarFacturaSri, getFactura, quitarViajeFactura, getFacturaPdf, getFacturaSriEstado,
   getFacturaXmlAutorizadoSri, getFacturaXmlSri, getNotaCreditoPdf,
   type FacturaCobro, type FacturaDetalle, type FacturaSriEstado,
 } from '../../services/contabilidad.service';
@@ -65,6 +66,7 @@ export default function FacturaDetalleModal({
   const [anulando, setAnulando] = useState(abrir === 'anular');
   const [cobroADeshacer, setCobroADeshacer] = useState<FacturaCobro | null>(null);
   const [acreditando, setAcreditando] = useState(false);
+  const [viajeAQuitar, setViajeAQuitar] = useState<{ custodiaId: number; numeroGuia: string } | null>(null);
   const [reteniendo, setReteniendo] = useState(false);
   const [sri, setSri] = useState<FacturaSriEstado | null>(null);
   const [confirmandoSri, setConfirmandoSri] = useState(false);
@@ -221,6 +223,21 @@ export default function FacturaDetalleModal({
                 {dato('Vence', textoDia(f.fechaVencimiento))}
               </div>
 
+              {!!f.viajes?.length && (
+                <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'baseline', fontSize: 13 }}>
+                  <strong>Guías facturadas:</strong>
+                  {f.viajes.map((v) => (
+                    <span key={v.custodiaId} style={{ display: 'inline-flex', alignItems: 'center', gap: 4 }}>
+                      <GuiaEnlace custodiaId={v.custodiaId} numero={v.numeroGuia} />
+                      {puedeEscribir && f.estado === 'BORRADOR' && (
+                        <button type="button" className="btn-secondary" style={{ padding: '1px 8px', fontSize: 11 }} disabled={ocupado} onClick={() => setViajeAQuitar(v)}
+                          aria-label={`Quitar de la factura el viaje ${v.numeroGuia}`}>Quitar</button>
+                      )}
+                    </span>
+                  ))}
+                </div>
+              )}
+
               {esEmitida && sri && (
                 <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, padding: '10px 14px', display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', background: '#f8fafc' }}>
                   <div style={{ flex: 1, minWidth: 260, display: 'grid', gap: 4 }}>
@@ -334,8 +351,8 @@ export default function FacturaDetalleModal({
                             <td><span className="truncate">{n.motivo}</span></td>
                             <td style={{ textAlign: 'right', fontFamily: 'monospace', fontWeight: 600, color: '#0e7490' }}>−{dinero(n.total)}</td>
                             <td className="col-acciones">
-                              <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center' }} onClick={() => descargarNota(n.id, n.numero)} disabled={ocupado}>
-                                <Download size={13} /> PDF
+                              <button type="button" className="btn-secondary" style={{ padding: '2px 10px', fontSize: 12, display: 'inline-flex', gap: 4, alignItems: 'center', whiteSpace: 'nowrap' }} onClick={() => descargarNota(n.id, n.numero)} disabled={ocupado}>
+                                <Download size={13} /> Descargar PDF
                               </button>
                             </td>
                           </tr>
@@ -388,14 +405,12 @@ export default function FacturaDetalleModal({
             </>
           )}
         </div>
+        {f && (
         <div className="modal-actions" style={{ alignItems: 'center' }}>
-          <button type="button" className="btn-secondary" onClick={onClose}>Cerrar</button>
-          {f && (
-            <button type="button" className="btn-secondary" onClick={descargar} disabled={ocupado} style={BOTON}>
-              <Download size={15} /> Descargar PDF
-            </button>
-          )}
-          {f && puedeEscribir && masAcciones.length > 0 && (
+          <button type="button" className="btn-secondary" onClick={descargar} disabled={ocupado} style={BOTON}>
+            <Download size={15} /> Descargar PDF
+          </button>
+          {puedeEscribir && masAcciones.length > 0 && (
             <RowActionsMenu actions={masAcciones} label="Más acciones" boton={{ texto: 'Más acciones', className: 'btn-secondary', title: 'Correo, nota de crédito, retención y anular' }} />
           )}
           <span style={{ flex: 1 }} />
@@ -415,6 +430,7 @@ export default function FacturaDetalleModal({
             </button>
           )}
         </div>
+        )}
       </div>
 
       {editando && f && (
@@ -434,6 +450,23 @@ export default function FacturaDetalleModal({
       )}
       {anulando && f && (
         <AnularModal numero={f.numero} onClose={() => setAnulando(false)} onAnulada={(d) => { setAnulando(false); actualizar(d); }} facturaId={f.id} />
+      )}
+      {viajeAQuitar && f && (
+        <ConfirmDialog
+          title="Quitar viaje de la factura"
+          message={`El viaje ${viajeAQuitar.numeroGuia} sale de este borrador, se ajustan sus líneas y vuelve a «Viajes por cobrar» con su precio.`}
+          confirmLabel="Quitar viaje"
+          onConfirm={() => {
+            const v = viajeAQuitar;
+            setViajeAQuitar(null);
+            setOcupado(true);
+            quitarViajeFactura(f.id, v.custodiaId)
+              .then(actualizar)
+              .catch((e) => { console.error(e); setError(mensajeDe(e, 'No se pudo quitar el viaje. Inténtalo de nuevo.')); })
+              .finally(() => setOcupado(false));
+          }}
+          onCancel={() => setViajeAQuitar(null)}
+        />
       )}
       {emitiendo && f && (
         <ConfirmDialog

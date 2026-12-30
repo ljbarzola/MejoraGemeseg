@@ -1,0 +1,38 @@
+/* Costos del cotizador de custodia: la misma pieza compacta en Ventas y en Contabilidad. */
+.tcm-pagos { font-size: 13px; color: #4a5568; margin: 0 0 12px; }
+.tcm-grupos { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr)); gap: 12px; align-items: start; }
+.tcm-grupo { border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; margin: 0; padding: 4px 14px 10px; min-width: 0; }
+.tcm-grupo legend { font-weight: 700; font-size: 0.9rem; color: var(--azul-oscuro, #12355b); padding: 0 6px; }
+.tcm-nota { font-size: 12px; color: #718096; margin: 2px 0 4px; }
+.tcm-fila { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 38px; padding: 2px 0; }
+.tcm-fila + .tcm-fila { border-top: 1px solid #f1f5f9; }
+.tcm-nombre { font-size: 0.85rem; color: #2d3748; }
+.tcm-nombre small { display: block; font-size: 11.5px; color: #718096; font-variant-numeric: tabular-nums; }
+.tcm-fila input, .tcm-extra input, .tcm-extra select { font: inherit; font-size: 0.85rem; padding: 5px 9px; border: 1.5px solid var(--borde-input); border-radius: 8px; box-sizing: border-box; outline: none; background: #fff; min-width: 0; width: 100%; height: 32px; }
+.tcm-fila > input[type='number'], .tcm-x-valor input { text-align: right; font-variant-numeric: tabular-nums; -moz-appearance: textfield; appearance: textfield; }
+.tcm-fila > input[type='number'] { width: 92px; flex: 0 0 auto; }
+.tcm-fila input::-webkit-outer-spin-button, .tcm-fila input::-webkit-inner-spin-button, .tcm-x-valor input::-webkit-outer-spin-button, .tcm-x-valor input::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+.tcm-fila input:focus, .tcm-extra input:focus, .tcm-extra select:focus { border-color: var(--azul-claro); }
+.tcm-fila input:disabled, .tcm-extra input:disabled, .tcm-extra select:disabled { background: #f7fafc; color: #4a5568; }
+/* Filas con papelera: la acción va siempre al final de la fila; sin papelera queda su hueco para alinear los valores. */
+.tcm-fila.tcm-con-accion > .tcm-nombre, .tcm-fila > input.tcm-region { flex: 1 1 auto; }
+.tcm-hueco, .tcm-fila > .icon-btn, .tcm-extra > .icon-btn { width: 32px; height: 32px; flex: 0 0 32px; padding: 0; }
+.tcm-agregar { margin: 6px 0 0; padding: 5px 10px; font-size: 0.8rem; }
+.tcm-extras { margin-top: 12px; }
+.tcm-extra { display: grid; grid-template-columns: minmax(0, 1fr) 170px 92px 170px 32px; gap: 6px 8px; align-items: center; padding: 3px 0; }
+.tcm-extra-cab { font-size: 0.78rem; font-weight: 600; color: var(--azul-oscuro, #12355b); }
+.tcm-x-unidad > span { display: none; }
+.cfg-custodia .cfg-guardar .auth-btn { white-space: nowrap; }
+.cfg-custodia .tcm-cambio td { white-space: nowrap; }
+@media (max-width: 800px) {
+  .tcm-grupos { grid-template-columns: minmax(0, 1fr); }
+  .tcm-extra-cab { display: none; }
+  .tcm-extra { grid-template-columns: minmax(0, 1fr) 80px 32px; grid-template-areas: 'nombre nombre nombre' 'tipo valor quitar' 'unidad unidad unidad'; padding: 8px 0; border-top: 1px solid #f1f5f9; }
+  .tcm-x-nombre { grid-area: nombre; }
+  .tcm-x-tipo { grid-area: tipo; }
+  .tcm-x-valor { grid-area: valor; }
+  .tcm-x-quitar { grid-area: quitar; }
+  .tcm-x-unidad { grid-area: unidad; display: flex; align-items: center; gap: 8px; }
+  .tcm-x-unidad > span { display: inline; font-size: 0.78rem; color: #718096; }
+  .tcm-x-no-aplica { display: none; }
+}

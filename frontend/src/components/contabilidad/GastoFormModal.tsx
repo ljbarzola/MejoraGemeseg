@@ -285,7 +285,7 @@ export default function GastoFormModal({
           <div className="form-group">
             <label htmlFor="gasto-fecha">Fecha de emisión *</label>
             <div id="gasto-fecha-campo" className={clase('gasto-fecha', fechaFutura || fechaInvalida)}>
-              <DateInput id="gasto-fecha" value={fecha} onChange={setFecha} onInvalidoChange={setFechaInvalida} max={hoy} required placeholder="Ej: 05/12/2026" />
+              <DateInput id="gasto-fecha" sinAviso value={fecha} onChange={setFecha} onInvalidoChange={setFechaInvalida} max={hoy} required placeholder="Ej: 05/12/2026" />
             </div>
             {(fechaInvalida || fechaFutura) && <p className="gasto-ayuda gasto-ayuda--error">{fechaFutura ? 'No puede ser una fecha futura.' : 'Esa fecha no existe o está incompleta.'}</p>}
           </div>

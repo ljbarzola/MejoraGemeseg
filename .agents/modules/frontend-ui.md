@@ -100,6 +100,7 @@ Reglas transversales de layout y tablas. Las reglas visuales/UX numeradas estan 
 - Dos tablas en la misma ruta con las mismas primeras columnas: darles `clave` distinta.
 - Columnas que llegan tarde sin `clave`: `useSortableTable` fija el nombre al montar y copia el orden al nombre completo (`useColumnFilters` aún no).
 - **Manda el enlace:** una URL con filtros (o `location.state`) gana a lo guardado, y un enlace suelto desde un tablero abre la lista limpia. El menú, las pestañas, «Volver», «atrás» y F5 recuperan.
+- **Lo que pone un enlace vale solo para esa visita** (y para «atrás» desde una ficha): se guarda aparte y no pisa lo que la persona eligió; al entrar por el menú vuelve lo suyo. Lo resuelve `memoriaVista.ts`, no hay que hacer nada en la pantalla. «Enlace» = todo lo que no sea menú, pestañas, «Volver», «atrás» o F5.
 - No reiniciar la página en un efecto que corre al montar (`setPagina(1)`): comparar contra los filtros anteriores (ver `BitacorasPage`).
 
 ## Ningún enlace a un módulo sin permiso (2026-12-29, Leidy)

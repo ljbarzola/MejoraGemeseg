@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { Check, Users } from 'lucide-react';
@@ -108,7 +109,7 @@ export default function SupervisoresTab({ puedeEditar, onAviso }: { puedeEditar:
           <div className='dash-kpi' style={{ ['--kpi' as string]: '#1f7a4d' }}>
             <span className='dash-kpi-t'>Puestos con supervisor</span>
             <span className='dash-kpi-v'>{cubiertos}</span>
-            <span className='dash-kpi-d'>de {puestos.length} puestos vigentes hoy</span>
+            <span className='dash-kpi-d'>de {conUnidad(puestos.length, 'puesto vigente', 'puestos vigentes')} hoy</span>
           </div>
           <button type='button' className='dash-kpi' style={{ ['--kpi' as string]: '#c0392b' }} onClick={() => sinRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' })}>
             <span className='dash-kpi-t'>Puestos sin supervisor</span>

@@ -34,6 +34,11 @@
 .cp3-kpis .dash-kpi--ambar .dash-kpi-v { color: #b7791f; }
 .cp3-kpis .dash-kpi-t::before { display: none; }
 .cp3-kpis .dash-kpi-d { white-space: normal; }
+/* En pantallas angostas los montos grandes no caben: la letra se achica según el ancho de la tarjeta (PC igual). */
+@media (max-width: 768px) {
+  .cp3-kpis .dash-kpi { container-type: inline-size; min-width: 0; }
+  .cp3-kpis .dash-kpi-v { font-size: clamp(1rem, 12.5cqi, 1.6rem); max-width: 100%; overflow-wrap: anywhere; }
+}
 .cp3-kpis .cp3-ir { margin-top: 2px; font-size: 0.72rem; font-weight: 600; color: #2b6cb0; }
 .cp3-kpis button.dash-kpi:hover .cp3-ir { text-decoration: underline; }
 .cp3-sube { color: #2f855a; font-weight: 700; }

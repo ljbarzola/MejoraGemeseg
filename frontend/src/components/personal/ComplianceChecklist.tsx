@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useState } from 'react';
 import { Sparkles } from 'lucide-react';
 import { reviewDocument, reassignDocumentType, approveAsAdditionalDocument } from '../../services/personal.service';
@@ -71,6 +72,7 @@ const CONFIANZA_STYLES: Record<'alta' | 'media' | 'baja', { bg: string; fg: stri
 };
 
 function ExpiryEditor({ doc, onSaved, allowAiExtract }: { doc: any; onSaved?: () => void; allowAiExtract?: boolean }) {
+  const fechasMalas = useFechasInvalidas();
   const [editing, setEditing] = useState(false);
   const [issueDate, setIssueDate] = useState(() => toDateInputValue(doc.issueDate));
   const [expiryDate, setExpiryDate] = useState(() => toDateInputValue(doc.expiryDate));
@@ -164,6 +166,7 @@ function ExpiryEditor({ doc, onSaved, allowAiExtract }: { doc: any; onSaved?: ()
   }
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div style={{ display: 'flex', flexDirection: 'column', gap: '10px', marginTop: '6px', padding: '12px', background: '#fff', border: '1px solid #e2e8f0', borderRadius: '8px' }}>
       {error && <div style={{ color: '#c53030', fontSize: '0.75rem' }}>{error}</div>}
       {allowAiExtract && (
@@ -193,10 +196,10 @@ function ExpiryEditor({ doc, onSaved, allowAiExtract }: { doc: any; onSaved?: ()
         </label>
       </div>
       <div style={{ display: 'flex', gap: '8px' }}>
-        <button
+        <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined}
           type="button"
           className="auth-btn"
-          disabled={saving}
+          disabled={fechasMalas.hay || saving}
           onClick={handleSave}
           style={{ padding: '5px 14px', fontSize: '0.75rem', borderRadius: '6px' }}
         >
@@ -212,6 +215,7 @@ function ExpiryEditor({ doc, onSaved, allowAiExtract }: { doc: any; onSaved?: ()
         </button>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

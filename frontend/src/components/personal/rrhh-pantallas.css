@@ -130,10 +130,9 @@ body:has(.rrhh-marca) select:not([multiple]):not([size]):disabled { opacity: 0.6
   .cand-doc-fila > .cand-doc-nombre, .cand-doc-fila > .cand-doc-acciones { grid-column: 1 / -1; }
   .cand-doc-acciones { justify-content: flex-start; }
   .modal-body select.cand-mini-select { width: auto; flex: 1 1 auto; }
-  /* «Revisar documentos» en el celular: título más chico y «Analizar de nuevo» solo con su ícono, para que la X no se salga. */
+  /* «Revisar documentos» en el celular: título más chico, para que la X no se salga. */
   .cand-analisis .modal-header { gap: 8px; padding: 14px 16px; align-items: flex-start; }
   .cand-analisis .modal-header h3 { font-size: 1rem; }
-  .cand-analisis .cand-solo-ancho { display: none; }
   .cand-analisis .modal-body { padding: 14px 16px 18px; }
   .vac-estado { width: 100%; flex: 1 1 100%; }
   .vac-dos > .form-group { flex: 1 1 100% !important; }

@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import { useCallback, useEffect, useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import {
@@ -118,7 +119,7 @@ export default function DashboardCartera({ alcance, desde, hasta }: { alcance: s
                   <a className="enlace-tabla" href={`/ventas/contratos/${v.id}`} onClick={(e) => { e.preventDefault(); navigate(`/ventas/contratos/${v.id}`); }}>
                     {v.cliente}
                   </a>
-                  <span style={{ color: '#718096' }}> — venció el {formatoDia(v.fin)} (hace {v.diasVencido} días)</span>
+                  <span style={{ color: '#718096' }}> — venció el {formatoDia(v.fin)} (hace {conUnidad(v.diasVencido, 'día', 'días')})</span>
                   <div style={{ fontSize: 11.5, color: v.enGracia ? COLOR_AVISO : COLOR_ALERTA }}>
                     {v.enGracia ? 'Dentro de la gracia' : 'Pasó la gracia'} ·{' '}
                     {v.motivoCierre ? `motivo: ${v.motivoCierre}` : 'sin motivo registrado'}
@@ -153,7 +154,7 @@ export default function DashboardCartera({ alcance, desde, hasta }: { alcance: s
             <SinDatos texto="Aún no hay contratos vigentes con servicios." />
           ) : (
             servicios.masContratados.map((s) => (
-              <BarraH key={s.servicio} etiqueta={s.servicio} valor={s.contratos} max={maxServicio} detalle={`${s.contratos} contratos · ${s.clientes} clientes`} />
+              <BarraH key={s.servicio} etiqueta={s.servicio} valor={s.contratos} max={maxServicio} detalle={`${conUnidad(s.contratos, 'contrato', 'contratos')} · ${conUnidad(s.clientes, 'cliente', 'clientes')}`} />
             ))
           )}
           <p style={{ margin: '10px 0 0', fontSize: 12.5, color: '#4a5568' }}>

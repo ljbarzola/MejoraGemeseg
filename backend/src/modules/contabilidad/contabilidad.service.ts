@@ -792,16 +792,28 @@ export class ContabilidadService implements OnModuleInit {
     // Matriz cronológica: filas = viajes, columnas = las personas que hicieron viajes en el período (2026-11-17: antes
     // eran las del padrón de custodios y quien no estaba en él, como una persona recién creada o de prueba, no tenía
     // columna ni suma). El nombre de la columna es el mismo del resumen, para que cuadre persona por persona.
-    const columnasTrabajadores = empleados.filter((e) => e.total_viajes > 0).map((e) => e.nombre);
+    // 2026-12-29: también quien solo tiene extras o descuentos, para que la matriz cuadre con «Matriz de todo el personal».
+    const columnasTrabajadores = empleados.map((e) => e.nombre);
     const totalesMatrix: Record<string, number> = {};
     for (const t of columnasTrabajadores) totalesMatrix[t] = 0;
     const nombreDe = (nombre: string, cedula: string) =>
       empleadosMap.get(clavePersona(cedula, nombre))?.nombre ?? nombre.trim();
 
+    // Extras y descuentos en la matriz (2026-12-29: antes solo salían al pie y la celda mostraba la tarifa sola). El
+    // ligado a un viaje de esa persona va en su celda (tarifa + ajuste = lo que cobra); el resto, en la fila
+    // «Extras y descuentos» antes del total. Así el total de cada persona es su neto, igual que en el resumen.
+    const ajustesDeViaje = new Map<string, AjusteFila[]>();
+    for (const a of ajustes) {
+      if (!a.custodiaId) continue;
+      const k = `${a.custodiaId}|${clavePersona(a.cedula, a.persona)}`;
+      ajustesDeViaje.set(k, [...(ajustesDeViaje.get(k) ?? []), a]);
+    }
+    const ajustesUsados = new Set<AjusteFila>();
     const filas = [];
     for (const c of pagables) {
       const participantes = this.personasVisibles(c, pagados, ids).map((p) => ({
         nombre: nombreDe(p.nombre, p.cedula),
+        clave: clavePersona(p.cedula, p.nombre),
         rol: p.rol,
       }));
       const celdas: Record<string, any> = {};
@@ -814,8 +826,17 @@ export class ContabilidadService implements OnModuleInit {
           : p.rol === 'Chofer'
             ? `Chofer-${tipoTxt}: ${tarifa}`
             : `${etiquetaRolCorta(p.rol)} ${c.tipoCustodia} ${tarifa} dolares`;
-        celdas[p.nombre] = { tipo: c.tipoCustodia, monto: tarifa, rol: p.rol, label, sin_tarifa: sinTarifa };
-        if (totalesMatrix[p.nombre] !== undefined) totalesMatrix[p.nombre] = redondear(totalesMatrix[p.nombre] + tarifa);
+        // Un mismo ajuste cuenta una sola vez aunque la persona tenga dos roles en el viaje.
+        const propios = (ajustesDeViaje.get(`${c.id}|${p.clave}`) ?? []).filter((a) => !ajustesUsados.has(a));
+        propios.forEach((a) => ajustesUsados.add(a));
+        const ajuste = redondear(propios.reduce((sum, a) => sum + firmado(a), 0));
+        celdas[p.nombre] = {
+          tipo: c.tipoCustodia, monto: tarifa, rol: p.rol, label, sin_tarifa: sinTarifa,
+          /** Extras menos descuentos de esta persona en este viaje, y lo que cobra en total (tarifa + ajuste). */
+          ajuste, total: redondear(tarifa + ajuste),
+          ajustes_detalle: propios.map((a) => ({ tipo: a.tipo, monto: a.monto, concepto: a.concepto })),
+        };
+        if (totalesMatrix[p.nombre] !== undefined) totalesMatrix[p.nombre] = redondear(totalesMatrix[p.nombre] + tarifa + ajuste);
       }
       filas.push({
         fecha: diaDDMMAAAA(this.diaDelViaje(c)),
@@ -827,12 +848,23 @@ export class ContabilidadService implements OnModuleInit {
       });
     }
 
+    const ajustesSueltos: Record<string, number> = {};
+    for (const a of ajustes) {
+      if (ajustesUsados.has(a)) continue;
+      const nombre = nombreDe(a.persona, a.cedula);
+      ajustesSueltos[nombre] = redondear((ajustesSueltos[nombre] ?? 0) + firmado(a));
+      if (totalesMatrix[nombre] !== undefined) totalesMatrix[nombre] = redondear(totalesMatrix[nombre] + firmado(a));
+    }
+
     const matriz = {
       columnas_fijas: ['fecha', 'guia'],
       columnas_trabajadores: columnasTrabajadores,
       filas,
       totales_por_trabajador: totalesMatrix,
+      /** Neto del período (viajes + extras y descuentos): cuadra con la suma de «Matriz de todo el personal». */
       gran_total: redondear(Object.values(totalesMatrix).reduce((s, v) => s + v, 0)),
+      /** Extras y descuentos que no son de un viaje de la persona, por persona (fila aparte antes del total). */
+      ajustes_sueltos: ajustesSueltos,
       // Extras y descuentos del período, aparte: la matriz solo muestra lo de los viajes.
       ajustes_usd,
     };
@@ -979,6 +1011,13 @@ export class ContabilidadService implements OnModuleInit {
       const pe = personas.get(clave) ?? { nombre: a.persona, cedula: a.cedula, viajes: 0, total_usd: 0 };
       pe.total_usd = redondear(pe.total_usd + firmado(a));
       personas.set(clave, pe);
+    }
+    // «Clientes que más cuestan» suma lo mismo que la lista que abre (Pagos filtrada por el cliente): tarifa más los extras y
+    // descuentos ligados a sus viajes.
+    const clienteDeViaje = new Map(delMes.map((c) => [c.id, (c.cliente ?? '').trim() || 'Sin cliente']));
+    for (const a of ajustesTodos) {
+      const cl = a.custodiaId ? clientes.get(clienteDeViaje.get(a.custodiaId) ?? '') : undefined;
+      if (cl) cl.total_usd = redondear(cl.total_usd + firmado(a));
     }
     const total_nomina_usd = redondear(total_viajes_usd + ajustes_usd);
     // M3: «pagado» es lo REGISTRADO como pagado de los viajes del periodo; «por pagar» es el resto (incluye los extras y

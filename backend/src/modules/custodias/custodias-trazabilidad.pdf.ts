@@ -7,6 +7,7 @@
 // El mapa NO baja teselas de OpenStreetMap (su política no lo permite desde un servidor): se dibuja un esquema vectorial
 // del recorrido proyectado de latitud/longitud, con leyenda, escala y norte, y un enlace al mapa interactivo.
 
+import type { LineaPunto } from './custodias-direcciones.util';
 import PDFDocument from 'pdfkit';
 import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
 import {
@@ -48,6 +49,8 @@ export interface DatosTrazabilidad {
   viaje: {
     numeroGuia: string;
     cliente: string;
+    /** «RUC: …», «Cédula: …» o «RUC: no registrado»; va debajo del nombre del cliente. */
+    clienteIdentificacion: string;
     /** El número de pedido o guía del propio cliente. */
     numeroPedido: string;
     estado: string;
@@ -60,6 +63,8 @@ export interface DatosTrazabilidad {
     aCargo: string;
     placa: string;
     custodios: string[];
+    /** Dirección de salida escrita y sus coordenadas (punto fijado y dónde marcó el celular). Sin nada, no sale la fila. */
+    salida?: { direccion: string; puntos: LineaPunto[] };
   };
   duracionMs: number;
   /** El servicio sigue en camino: la duración es hasta ahora. */
@@ -448,7 +453,7 @@ function detalle(
   const celdas: [string, string, 'estado'?][] = [
     ['Servicio', `${v.numeroGuia}${v.cliente ? ` · ${v.cliente}` : ''}`],
     ['# Pedido', vacio(v.numeroPedido)],
-    ['Cliente', vacio(v.cliente)],
+    ['Cliente', `${vacio(v.cliente)}\n${v.clienteIdentificacion}`],
     ['N.º de guía', v.numeroGuia],
     ['Fecha', fechaHoraSegundos(v.creadoEn)],
     ['Iniciado por', vacio(v.iniciadoPor)],
@@ -508,7 +513,40 @@ function detalle(
     });
     y += alto;
   }
+  y = filaSalida(doc, v.salida, y, wEtiqueta);
   return y + 16;
+}
+
+// Fila a todo lo ancho: la dirección escrita y, en pequeño, las coordenadas con enlace al mapa.
+function filaSalida(doc: Doc, salida: DatosTrazabilidad['viaje']['salida'], y: number, wEtiqueta: number): number {
+  if (!salida || (!salida.direccion && !salida.puntos.length)) return y;
+  const wValor = ANCHO - wEtiqueta - 12;
+  doc.font('Helvetica').fontSize(9.5);
+  const altoTexto = salida.direccion ? doc.heightOfString(salida.direccion, { width: wValor }) : 0;
+  const alto = Math.max(26, altoTexto + salida.puntos.length * 11 + 14);
+  y = asegurar(doc, y, alto);
+  doc.rect(M, y, wEtiqueta, alto).fill(FONDO);
+  doc
+    .fillColor(GRIS)
+    .font('Helvetica-Bold')
+    .fontSize(7)
+    .text('DIR. DE SALIDA', M + 7, y + alto / 2 - 3, { width: wEtiqueta - 10, lineBreak: false });
+  const x = M + wEtiqueta + 6;
+  let yTexto = y + 7;
+  if (salida.direccion) {
+    doc.fillColor(TEXTO).font('Helvetica').fontSize(9.5).text(salida.direccion, x, yTexto, { width: wValor });
+    yTexto += altoTexto + 2;
+  }
+  for (const p of salida.puntos) {
+    doc.fillColor(GRIS).font('Helvetica').fontSize(7.5).text(`${p.texto}  (ver en el mapa)`, x, yTexto, {
+      width: wValor,
+      lineBreak: false,
+      link: enlaceOsmPunto(p.lat, p.lng),
+    });
+    yTexto += 11;
+  }
+  doc.rect(M, y, ANCHO, alto).lineWidth(0.5).strokeColor(LINEA).stroke();
+  return y + alto;
 }
 
 function recursos(
@@ -520,11 +558,11 @@ function recursos(
 ): number {
   y = seccion(doc, 'Recursos asignados', y, acento, primario);
   const v = d.viaje;
-  const supervisor = [v.aCargo, v.patrulla ? `Patrulla ${v.patrulla}` : '']
+  const aCargoPatrulla = [v.aCargo, v.patrulla ? `Patrulla ${v.patrulla}` : '']
     .filter(Boolean)
     .join(' · ');
   const tarjetas: [string, string][] = [
-    ['Supervisor / patrulla', vacio(supervisor)],
+    ['A cargo / patrulla', vacio(aCargoPatrulla)],
     ['Vehículo asignado', vacio(v.placa)],
   ];
   const w = (ANCHO - 14) / 2;

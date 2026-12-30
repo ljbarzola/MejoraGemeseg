@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { AlertTriangle, CheckCircle2, Plus, RefreshCw, Trash2 } from 'lucide-react';
 import { useState, useEffect, useRef } from 'react';
 import { useParams } from 'react-router-dom';
@@ -22,6 +23,7 @@ function logoDe(e: PublicContractFill['empresa']): { src: string | null; enCaja:
 }
 
 export default function CompletarContrato() {
+  const fechasMalas = useFechasInvalidas();
   const { token } = useParams<{ token: string }>();
   const [data, setData] = useState<PublicContractFill | null>(null);
   const [values, setValues] = useState<Record<string, Record<string, string>[]>>({});
@@ -158,6 +160,7 @@ export default function CompletarContrato() {
   const plantillaDistinta = data.documento.plantilla && data.documento.plantilla.trim().toLowerCase() !== data.documento.nombre.trim().toLowerCase();
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="cc-page">
       <header className="cc-barra">
         <div className="cc-barra-in">
@@ -263,11 +266,12 @@ export default function CompletarContrato() {
             </div>
           )}
 
-          <button className="cc-btn cc-btn-pri cc-enviar" onClick={handleSubmit} disabled={saving}>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="cc-btn cc-btn-pri cc-enviar" onClick={handleSubmit} disabled={fechasMalas.hay || saving}>
             {saving ? 'Enviando…' : 'Enviar información'}
           </button>
         </section>
       </main>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

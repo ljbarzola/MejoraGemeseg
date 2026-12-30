@@ -32,8 +32,11 @@ export interface TarifasCustodia {
   equipos: number;
   esperaVehiculoHora: number;
   imprevistosPct: number;
+  recargoPct: number;
   minAgentes: number;
   extras: ExtraCustodia[];
+  /** Tarifas de pago al custodio por tipo (vienen de Contabilidad; aquí no se editan). */
+  pagos?: { tipo: string; valorPorPersona: number; vigenteDesde: string }[];
 }
 
 export interface ExtraElegido {
@@ -42,6 +45,10 @@ export interface ExtraElegido {
 }
 
 export interface EntradaCustodia {
+  /** Sin valor en las líneas hechas antes de pedirlo (y en las que arma el bot): se pide al editarlas. */
+  tipo?: TipoCustodia;
+  /** Día del viaje (AAAA-MM-DD) para la tarifa de pago vigente; sin él, la de hoy. */
+  fecha?: string;
   origen: string;
   destino: string;
   kmIda: number;
@@ -67,7 +74,7 @@ export interface EntradaCustodia {
   otrosGastos: number;
   extras: ExtraElegido[];
   imprevistosPct: number | null;
-  /** Margen de ganancia sobre el precio de venta, en %. Se define en la calculadora. */
+  /** Recargo de ganancia sobre el costo total, en %. */
   margenPct: number;
 }
 
@@ -83,11 +90,14 @@ export interface ConceptoCustodia {
 export interface ResultadoCustodia {
   ok: boolean;
   errores: string[];
+  avisos?: string[];
   kmServicio: number;
   kmVehiculo: number;
   horasTotales: number;
   conceptos: ConceptoCustodia[];
   costoDirecto: number;
+  /** Parte del costo directo que lleva imprevistos (sin espera, km adicionales, otros gastos ni extras; decisión de Leidy 30-dic). */
+  baseImprevistos?: number;
   imprevistosPct: number;
   imprevistos: number;
   costoTotal: number;
@@ -115,6 +125,10 @@ export interface ResumenCustodiaGuardado {
   calculadoEn: string;
 }
 
+/** Tipos de custodia: los mismos (y con los mismos nombres) que al registrar un viaje en Custodias. */
+export const TIPOS_CUSTODIA = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' } as const;
+export type TipoCustodia = keyof typeof TIPOS_CUSTODIA;
+
 export interface CotCustodiaLine {
   isCustodia: true;
   id: string;
@@ -131,9 +145,6 @@ export interface RutaCalculada {
 }
 
 /** Valores con los que arranca la calculadora: la región más usada y el mínimo de custodios de las tarifas. */
-/** Margen con el que arranca cada custodia (se cambia en la misma calculadora). */
-export const MARGEN_CUSTODIA_POR_DEFECTO = 30;
-
 export function entradaInicial(t: TarifasCustodia): EntradaCustodia {
   const region = t.regiones.find((r) => r.nombre.toLowerCase() === 'sierra') ?? t.regiones[0];
   return {
@@ -162,7 +173,7 @@ export function entradaInicial(t: TarifasCustodia): EntradaCustodia {
     otrosGastos: 0,
     extras: [],
     imprevistosPct: null,
-    margenPct: MARGEN_CUSTODIA_POR_DEFECTO,
+    margenPct: t.recargoPct,
   };
 }
 
@@ -171,7 +182,9 @@ const km = (n: number) => `${Math.round(n * 10) / 10}`.replace('.', ',');
 /** Texto de la línea en la cotización y en el PDF (nunca lleva costos). */
 export function descripcionCustodia(e: EntradaCustodia, kmServicio: number): string {
   const ruta = e.origen && e.destino ? `${e.origen} → ${e.destino}` : e.origen || e.destino || '';
-  return `Servicio de custodia móvil${ruta ? `: ${ruta}` : ''} (${km(kmServicio)} km)`;
+  // Con el tipo, Contabilidad puede sugerir este precio en un viaje del mismo tipo.
+  const nombre = e.tipo ? `Custodia ${TIPOS_CUSTODIA[e.tipo]}` : 'Servicio de custodia móvil';
+  return `${nombre}${ruta ? `: ${ruta}` : ''} (${km(kmServicio)} km)`;
 }
 
 export function lineaDesdeResultado(

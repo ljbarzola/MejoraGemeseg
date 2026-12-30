@@ -106,10 +106,10 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
     if (!data || params.get('nueva') !== '1') return;
     const t = params.get('tipo') ?? '';
     const d = params.get('desde') ?? '';
-    setParams({}, { replace: true });
+    setParams(embebida ? { pestana: 'tarifas' } : {}, { replace: true });
     if (!puedeEscribir) return;
     prepararFormulario(null, (TIPOS as readonly string[]).includes(t) ? t : 'HACIENDA', /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : data.hoy);
-  }, [data, params, setParams, puedeEscribir]);
+  }, [data, params, setParams, puedeEscribir, embebida]);
 
   const historial = data?.historial ?? SIN_FILAS;
   const hoy = data?.hoy ?? '';
@@ -216,7 +216,10 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
     <div className={embebida ? undefined : 'page-container contab-pagina'}>
       {embebida ? (
         <div className="tarifas-intro">
-          <p>{descripcion}</p>
+          <div>
+            <h2>Pago por persona y viaje</h2>
+            <p>A chofer y custodios. También es el costo del personal en el cotizador de Ventas y en el borrador de precio.</p>
+          </div>
           {botonNueva}
         </div>
       ) : (
@@ -229,49 +232,29 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
         <div className="loading-state">Cargando tarifas...</div>
       ) : data && (
         <>
-          <section className="tarifas-hoy" aria-labelledby="tarifas-hoy-titulo">
-            <div className="tarifas-hoy-cab">
-              <h2 id="tarifas-hoy-titulo">Lo que se paga hoy</h2>
-              <span>Cada viaje se paga con la tarifa que regía el día en que se hizo.</span>
-            </div>
-            <div className="tarifas-tipos">
-              {TIPOS.map((t) => {
-                const v = data.vigentes[t];
-                const actual = vigenteDe(t);
-                const prox = proximaDe(t);
-                return (
-                  <div key={t} className={v === null ? 'tarifa-tipo tarifa-tipo--sin' : 'tarifa-tipo'}>
-                    <div className="tarifa-tipo-nombre"><i aria-hidden="true" />{TIPO_LABEL[t]}</div>
-                    {v === null ? (
-                      <>
-                        <div className="tarifa-tipo-valor"><strong>Sin definir</strong></div>
-                        <div className="tarifa-tipo-detalle">Los viajes de {TIPO_LABEL[t]} se cuentan en $0 hasta que la definas.</div>
-                      </>
-                    ) : (
-                      <>
-                        <div className="tarifa-tipo-valor"><strong>{usd(v)}</strong><span>por persona</span></div>
-                        <div className="tarifa-tipo-detalle"><b>{usd(v * data.personasPorViaje)}</b> por viaje de {data.personasPorViaje} personas</div>
-                        {actual && <div className="tarifa-tipo-meta">Rige desde el {textoDia(actual.vigenteDesde)}</div>}
-                      </>
-                    )}
-                    {prox && <div className="tarifa-tipo-proxima">Desde el {textoDia(prox.vigenteDesde)}: {usd(prox.valorPorPersona)}</div>}
-                    {puedeEscribir && (
-                      <div className="tarifa-tipo-accion">
-                        {v === null
-                          ? <button className="auth-btn" onClick={() => prepararFormulario(null, t, hoy)}>Definir tarifa</button>
-                          : <button className="btn-secondary" onClick={() => prepararFormulario(null, t, hoy)}>Cambiar tarifa</button>}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <ul className="tarifas-hoy">
+            {TIPOS.map((t) => {
+              const v = data.vigentes[t];
+              const actual = vigenteDe(t);
+              const prox = proximaDe(t);
+              return (
+                <li key={t} className={v === null ? 'tarifa-tipo tarifa-tipo--sin' : 'tarifa-tipo'}>
+                  <span className="tarifa-tipo-nombre">{TIPO_LABEL[t]}</span>
+                  <strong>{v === null ? 'Sin definir' : usd(v)}</strong>
+                  <span className="tarifa-tipo-nota">
+                    {v === null ? 'Sus viajes se cuentan en $0.' : `${usd(v * data.personasPorViaje)} por viaje${actual ? `, desde el ${textoDia(actual.vigenteDesde)}` : ''}`}
+                    {prox && <em> Desde el {textoDia(prox.vigenteDesde)}: {usd(prox.valorPorPersona)}</em>}
+                  </span>
+                  {puedeEscribir && (
+                    <button type="button" className="btn-secondary" onClick={() => prepararFormulario(null, t, hoy)}>{v === null ? 'Definir' : 'Cambiar'}</button>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
 
-          <div className="tarifas-historial-cab">
-            <h2>Historial de tarifas</h2>
-            <span>Una tarifa nueva no borra las anteriores: cada una vale para su periodo.</span>
-          </div>
+          <details className="tarifas-plegado">
+            <summary>Historial de pagos por tipo ({historial.length})</summary>
 
           <div className="filter-bar" style={{ marginTop: 8 }}>
             <div className="filter-bar-fields">
@@ -366,6 +349,7 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
               </div>
             )}
           </div>
+          </details>
         </>
       )}
 
@@ -418,7 +402,7 @@ export default function TarifasPage({ embebida = false }: { embebida?: boolean }
             <div className="form-group">
               <label htmlFor="tarifa-desde">Rige desde *</label>
               <div id="tarifa-desde-campo" className={marcarDesde ? 'tarifa-campo-error' : undefined}>
-                <DateInput id="tarifa-desde" value={desde} onChange={setDesde} onInvalidoChange={setDesdeInvalido} required placeholder="Ej: 01/01/2027" />
+                <DateInput id="tarifa-desde" sinAviso value={desde} onChange={setDesde} onInvalidoChange={setDesdeInvalido} required placeholder="Ej: 01/01/2027" />
               </div>
               {desdeInvalido ? (
                 <p className="tarifa-ayuda tarifa-ayuda--error">Esa fecha no existe o está incompleta. Escríbela como dd/mm/aaaa.</p>

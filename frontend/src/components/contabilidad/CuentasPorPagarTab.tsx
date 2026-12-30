@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useEffect, useMemo, useState } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Eye, Wallet } from 'lucide-react';
@@ -74,7 +75,7 @@ export default function CuentasPorPagarTab({
       <ErrorBanner mensaje={error} />
       {datos.empresas && datos.empresas.length > 0 && <p className="gasto-ayuda" style={{ margin: 0 }}>Empresas incluidas: {datos.empresas.join(', ')}.</p>}
       <KpiFila>
-        <Contador titulo="Se debe" valor={dinero(t.total)} color="#b7791f" detalle={`${t.documentos} documentos de ${t.proveedores} proveedores`} />
+        <Contador titulo="Se debe" valor={dinero(t.total)} color="#b7791f" detalle={`${conUnidad(t.documentos, 'documento', 'documentos')} de ${conUnidad(t.proveedores, 'proveedor', 'proveedores')}`} />
         <Contador titulo="Vencido" valor={dinero(t.vencido)} color="#c53030" detalle="Ya pasó la fecha de pago" />
         <Contador titulo="Por vencer" valor={dinero(t.porVencer)} color="#2b6cb0" detalle="Todavía a tiempo" />
         <Contador titulo="Vence en 7 días" valor={dinero(t.venceEn7)} color="#6b46c1" detalle="Pagar pronto" />

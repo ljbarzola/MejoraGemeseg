@@ -8,7 +8,7 @@ import { empresaSugerida, pilarUnico } from './emisores.util';
 
 const IVA_PCT = 15;
 /** Sin RUC o cédula no se factura (no sirve para el SRI); la pantalla lo muestra desmarcado y sin poder marcarse. */
-export const AVISO_SIN_IDENTIFICACION = 'Falta RUC o cédula: complétalo en Ventas → Directorio';
+export const AVISO_SIN_IDENTIFICACION = 'Falta RUC o cédula: complétalo en «Facturar el mes» con «Completar RUC» o en Contabilidad → Clientes';
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 
@@ -16,6 +16,7 @@ export interface ContratoPropuesta {
   agreementId: number;
   titulo: string;
   servicios: string[];
+  /** 0 = el contrato no tiene valor mensual: hay que escribir el de ese mes. */
   valorMensual: number;
   inicio: string;
   fin: string | null;
@@ -78,15 +79,11 @@ export class FacturacionMesService {
     const cubiertos = await this.cubiertosDelMes(companyId, mesIn);
     const clientes = new Map<number, ClientePropuesta>();
     const pilaresDe = new Map<number, (string | null)[]>();
-    const sinValor: { agreementId: number; clienteNombre: string; titulo: string }[] = [];
     for (const c of contratos) {
       const sc = c.salesClient;
       const nombre = sc.razonSocial || sc.name;
-      const valor = c.monthlyValue === null ? 0 : Number(c.monthlyValue);
-      if (!valor || valor <= 0) {
-        sinValor.push({ agreementId: c.id, clienteNombre: nombre, titulo: c.title ?? '' });
-        continue;
-      }
+      // Sin valor mensual (0) también se propone: Contabilidad escribe el de ese mes; el contrato no se toca.
+      const valor = Math.max(0, Number(c.monthlyValue ?? 0) || 0);
       let cli = clientes.get(sc.id);
       if (!cli) {
         const identificacion = (sc.ruc || '').trim();
@@ -129,7 +126,6 @@ export class FacturacionMesService {
     return {
       mes: mesIn,
       clientes: visibles.sort((a, b) => a.clienteNombre.localeCompare(b.clienteNombre, 'es')),
-      sinValor,
     };
   }
 

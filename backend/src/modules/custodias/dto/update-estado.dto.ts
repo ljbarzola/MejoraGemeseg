@@ -1,4 +1,5 @@
-import { IsString, IsNotEmpty, IsIn, IsOptional, IsDateString } from 'class-validator';
+import { IsString, IsNotEmpty, IsIn, IsOptional } from 'class-validator';
+import { EsFechaReal } from '../../../common/utils/fecha-real';
 
 export class UpdateEstadoDto {
   @IsString()
@@ -11,6 +12,6 @@ export class UpdateEstadoDto {
    * a tiempo. Sin este dato se toma el momento de marcar.
    */
   @IsOptional()
-  @IsDateString()
+  @EsFechaReal('en que salió o llegó')
   fecha?: string;
 }

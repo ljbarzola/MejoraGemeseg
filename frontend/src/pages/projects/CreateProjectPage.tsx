@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useState } from 'react';
 import { useCompany } from '../../contexts/ThemeContext';
 import { useForm } from 'react-hook-form';
@@ -27,6 +28,7 @@ const projectSchema = z
 type ProjectForm = z.infer<typeof projectSchema>;
 
 export default function CreateProjectPage() {
+  const fechasMalas = useFechasInvalidas();
   const { theme } = useCompany();
   const navigate = useNavigate();
   const [serverError, setServerError] = useState('');
@@ -60,6 +62,7 @@ export default function CreateProjectPage() {
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <div className="page-card">
         <div className="page-header">
@@ -132,12 +135,13 @@ export default function CreateProjectPage() {
             >
               Cancelar
             </button>
-            <button type="submit" className="auth-btn" disabled={loading}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || loading}>
               {loading ? 'Creando...' : 'Crear proyecto'}
             </button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

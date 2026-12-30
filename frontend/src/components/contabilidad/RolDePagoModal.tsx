@@ -1,10 +1,12 @@
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
+import { Download, Loader2 } from 'lucide-react';
 import SelectPropio from './SelectPropio';
 import FormModal from '../common/FormModal';
 import DateInput from '../common/DateInput';
 import { getNominaArchivo, type Pago } from '../../services/contabilidad.service';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import { descargarBlob, nombreSeguro } from '../../utils/archivos';
+import './rol-pago.css';
 
 const hoyIso = () => {
   const d = new Date();
@@ -26,83 +28,42 @@ async function mensajeDeError(err: any): Promise<string> {
 
 type Documento = 'resumen' | 'persona' | 'detalle' | 'cronologica';
 
-/**
- * Lo que se puede sacar (2026-11-16, quinta vuelta de Leidy: «el formato cambia cómo se ve y no me gusta»): primero se
- * elige QUÉ se necesita y después en qué archivo. Cada contenido tiene su descripción y un ejemplo de las columnas que
- * saldrán; el PDF y el Excel de un mismo contenido traen esas mismas columnas, en el mismo orden (el Excel suma hojas
- * extra con más detalle).
- */
-const CONTENIDOS: {
-  clave: Documento; titulo: string; descripcion: string; columnas: string[]; ejemplo: string[]; nota?: string;
-}[] = [
-  {
-    clave: 'resumen', titulo: 'Matriz de todo el personal',
-    descripcion: 'Una fila por persona con sus viajes, subtotal, ajustes y neto a pagar.',
-    columnas: ['Persona', 'Viajes', 'Hacienda', 'Contenedores', 'VIP', 'Subtotal', 'Ajustes', 'Neto'],
-    ejemplo: ['Ana Pérez', '4', '$40.00', '$20.00', '$0.00', '$60.00', '+$10.00', '$70.00'],
-  },
-  {
-    clave: 'persona', titulo: 'Rol de pago de una persona',
-    descripcion: 'El detalle de sus viajes y sus extras o descuentos, listo para entregárselo.',
-    columnas: ['Fecha', 'Guía', 'Rol', 'Tipo', 'Cliente', 'Placa', 'Monto'],
-    ejemplo: ['16/11/2026', 'G-1042', 'Chofer', 'Contenedores', 'Cliente S.A.', 'ABC-123', '$20.00'],
-    nota: 'Al final: subtotal de viajes, cada extra o descuento y el total neto a pagar.',
-  },
-  {
-    clave: 'detalle', titulo: 'Detalle de viajes',
-    descripcion: 'Una fila por viaje y persona, de todo el personal.',
-    columnas: ['Persona', 'Fecha', 'Guía', 'Rol', 'Tipo', 'Cliente', 'Placa', 'Monto'],
-    ejemplo: ['Ana Pérez', '16/11/2026', 'G-1042', 'Chofer', 'Contenedores', 'Cliente S.A.', 'ABC-123', '$20.00'],
-  },
-  {
-    clave: 'cronologica', titulo: 'Matriz cronológica',
-    descripcion: 'Viaje por viaje, ordenado por fecha, con una columna por persona y lo que cobra cada una.',
-    columnas: ['Fecha', 'Guía', 'Ana Pérez', 'Luis Mora', 'Eva Cruz'],
-    ejemplo: ['16/11/2026', 'G-1042', '$20.00', '$20.00', '$20.00'],
-  },
+/** Los cuatro contenidos; el PDF y el Excel de cada uno traen las mismas columnas, en el mismo orden. */
+const CONTENIDOS: { clave: Documento; titulo: string; descripcion: string }[] = [
+  { clave: 'resumen', titulo: 'Matriz de todo el personal', descripcion: 'Una fila por persona: viajes, subtotal, ajustes y neto.' },
+  { clave: 'persona', titulo: 'Rol de pago de una persona', descripcion: 'Sus viajes, extras y descuentos, con firma de «Recibí conforme».' },
+  { clave: 'detalle', titulo: 'Detalle de viajes', descripcion: 'Una fila por viaje y persona, de todo el personal.' },
+  { clave: 'cronologica', titulo: 'Matriz cronológica', descripcion: 'Viaje por viaje, con una columna por persona.' },
 ];
 
-/** Cómo se verá el resultado: las columnas de verdad y una fila de ejemplo. Cambia al elegir otro contenido. */
-function VistaPrevia({ contenido }: { contenido: typeof CONTENIDOS[number] }) {
-  return (
-    <div className="form-group">
-      <label>Así saldrá <span style={{ fontWeight: 400, color: '#718096' }}>(ejemplo del formato)</span></label>
-      <div style={{ border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden' }}>
-        <table style={{ width: '100%', tableLayout: 'fixed', borderCollapse: 'collapse', fontSize: '0.72rem' }}>
-          <thead>
-            <tr style={{ background: '#f1f5f9' }}>
-              {contenido.columnas.map((c) => (
-                <th key={c} style={{ textAlign: 'left', padding: '6px 6px', fontWeight: 700, color: '#475569', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{c}</th>
-              ))}
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              {contenido.ejemplo.map((v, i) => (
-                <td key={i} style={{ padding: '6px 6px', color: '#64748b', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{v}</td>
-              ))}
-            </tr>
-          </tbody>
-        </table>
-      </div>
-      <p style={{ fontSize: '0.75rem', color: '#718096', margin: '6px 0 0' }}>
-        {contenido.nota ? `${contenido.nota} ` : ''}El PDF y el Excel traen estas mismas columnas; el Excel suma, en hojas aparte, más detalle para filtrar y sumar.
-      </p>
-    </div>
-  );
+/**
+ * ¿El navegador puede mostrar un PDF dentro de la página? En Android no hay visor embebido y en iPhone/iPad solo se ve
+ * la primera página: ahí no hay vista previa y los botones descargan directo.
+ */
+function puedeMostrarPdf(): boolean {
+  const ua = navigator.userAgent || '';
+  const movil = /Android|iPhone|iPad|iPod/i.test(ua) || (/Macintosh/.test(ua) && navigator.maxTouchPoints > 1);
+  const visor = (navigator as Navigator & { pdfViewerEnabled?: boolean }).pdfViewerEnabled;
+  return !movil && visor !== false && !window.matchMedia('(max-width: 700px)').matches;
 }
 
-/** Documentos de nómina en PDF o Excel. Pide las fechas aquí, dentro de la ventana; el listado de Pagos se filtra por columna. */
+const cancelada = (e: any) => e?.code === 'ERR_CANCELED' || e?.name === 'CanceledError' || e?.name === 'AbortError';
+
+/**
+ * Documentos de nómina (2026-12-30, Leidy: «la vista previa debería salir a la derecha, la hace el navegador»): a la
+ * izquierda se elige qué, de qué fechas y de quién; a la derecha se ve el PDF real, que se vuelve a armar solo al
+ * cambiar una opción. «Descargar PDF» guarda lo que se ve; «Descargar Excel» baja el mismo contenido en Excel.
+ * En celular (sin visor de PDF) no hay vista previa: los botones descargan directo.
+ */
 export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onClose: () => void }) {
   const [desde, setDesde] = useState(primeroDeMes());
   const [hasta, setHasta] = useState(hoyIso());
   const [documento, setDocumento] = useState<Documento>('resumen');
-  const [formato, setFormato] = useState<'pdf' | 'excel'>('pdf');
   const [cedula, setCedula] = useState('');
   const [bajando, setBajando] = useState(false);
   const [error, setError] = useState('');
-  const contenido = CONTENIDOS.find((c) => c.clave === documento)!;
-  // Los archivos respetan el filtro «Empresas» de arriba (viaja solo en la descarga) y lo dicen en su cabecera.
+  const conVista = useMemo(puedeMostrarPdf, []);
+  // Los archivos respetan el filtro «Empresas» de la pantalla (lo añade el interceptor) y lo dicen en su cabecera.
   const { todas, ids, emisores } = useEmpresasContab();
   const empresasTexto = todas ? 'Todas las empresas' : `Empresas: ${ids.map((id) => emisores.find((e) => e.id === id)?.nombre).filter(Boolean).join(', ')}`;
 
@@ -120,25 +81,77 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
     return [...m.entries()].sort((a, b) => a[1].localeCompare(b[1], 'es'));
   }, [pagos, desde, hasta]);
 
-  async function descargar() {
+  /** Lo que falta para poder armar el documento, o '' si está todo. */
+  const falta = !desde || !hasta
+    ? 'Indica desde y hasta qué día.'
+    : desde > hasta
+      ? 'La fecha de inicio no puede ser posterior a la de fin.'
+      : documento === 'persona' && !cedula
+        ? 'Elige la persona del rol de pago para ver su documento.'
+        : '';
+  const deUna = documento === 'persona';
+  const params = {
+    fechaInicio: desde, fechaFin: hasta, documento,
+    cedula: deUna && !cedula.startsWith('n:') ? cedula : undefined,
+    persona: deUna && cedula.startsWith('n:') ? cedula.slice(2) : undefined,
+  };
+  // Identifica lo que se pide (incluido el filtro de empresas): si cambia, la vista previa ya no sirve.
+  const clave = JSON.stringify({ ...params, empresas: todas ? 'todas' : ids.join(',') });
+  const nombreBase = () => {
+    const base = deUna
+      ? `rol_pago_${nombreSeguro(personas.find(([c]) => c === cedula)?.[1] ?? cedula)}`
+      : documento === 'resumen' ? 'matriz_personal' : documento === 'detalle' ? 'detalle_viajes' : 'matriz_cronologica';
+    return `${base}_${desde}_${hasta}`;
+  };
+
+  // ── Vista previa: se vuelve a pedir 600 ms después del último cambio, cancelando la anterior. Mientras carga se
+  // sigue viendo el PDF de antes; las URL de los PDF viejos se liberan.
+  const [vista, setVista] = useState<{ url: string; blob: Blob; clave: string } | null>(null);
+  const [cargando, setCargando] = useState(false);
+  const [aviso, setAviso] = useState('');
+  const urlActual = useRef<string | null>(null);
+  const ponerVista = (v: { url: string; blob: Blob; clave: string } | null) => {
+    if (urlActual.current) URL.revokeObjectURL(urlActual.current);
+    urlActual.current = v?.url ?? null;
+    setVista(v);
+  };
+  useEffect(() => () => { if (urlActual.current) URL.revokeObjectURL(urlActual.current); }, []);
+  useEffect(() => {
+    if (!conVista) return;
+    if (falta) {
+      setAviso(falta);
+      setCargando(false);
+      return;
+    }
+    const ctrl = new AbortController();
+    setCargando(true);
+    const espera = window.setTimeout(() => {
+      getNominaArchivo('pdf', params, ctrl.signal)
+        .then((blob) => {
+          ponerVista({ url: URL.createObjectURL(blob), blob, clave });
+          setAviso('');
+        })
+        .catch(async (e) => {
+          if (cancelada(e)) return;
+          ponerVista(null);
+          setAviso(await mensajeDeError(e));
+        })
+        .finally(() => { if (!ctrl.signal.aborted) setCargando(false); });
+    }, 600);
+    return () => { window.clearTimeout(espera); ctrl.abort(); };
+    // `params` sale de las mismas opciones que `clave`.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [conVista, clave, falta]);
+
+  async function descargar(formato: 'pdf' | 'excel') {
     setError('');
-    if (!desde || !hasta) { setError('Indica desde y hasta qué día.'); return; }
-    if (desde > hasta) { setError('La fecha de inicio no puede ser posterior a la de fin.'); return; }
-    if (documento === 'persona' && !cedula) { setError('Elige la persona del rol de pago.'); return; }
+    if (falta) { setError(falta); return; }
+    const nombre = `${nombreBase()}.${formato === 'excel' ? 'xlsx' : 'pdf'}`;
+    // El PDF que ya se ve se guarda tal cual, sin pedirlo otra vez.
+    if (formato === 'pdf' && vista?.clave === clave) { descargarBlob(vista.blob, nombre); return; }
     setBajando(true);
     try {
-      const deUna = documento === 'persona';
-      const blob = await getNominaArchivo(formato, {
-        fechaInicio: desde, fechaFin: hasta, documento,
-        cedula: deUna && !cedula.startsWith('n:') ? cedula : undefined,
-        persona: deUna && cedula.startsWith('n:') ? cedula.slice(2) : undefined,
-      });
-      const ext = formato === 'excel' ? 'xlsx' : 'pdf';
-      const base = documento === 'persona'
-        ? `rol_pago_${nombreSeguro(personas.find(([c]) => c === cedula)?.[1] ?? cedula)}`
-        : documento === 'resumen' ? 'matriz_personal' : documento === 'detalle' ? 'detalle_viajes' : 'matriz_cronologica';
-      descargarBlob(blob, `${base}_${desde}_${hasta}.${ext}`);
-      onClose();
+      descargarBlob(await getNominaArchivo(formato, params), nombre);
     } catch (e) {
       setError(await mensajeDeError(e));
     } finally {
@@ -146,38 +159,34 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
     }
   }
 
-  return (
-    <FormModal avisarAlDescartar
-      title="Rol de pago y matriz"
-      descripcion="Lo que se paga en un período. Elige qué necesitas, mira cómo saldrá y descárgalo en PDF o Excel. Solo cuentan los viajes que llegaron."
-      onClose={onClose}
-      onSubmit={descargar}
-      submitLabel={formato === 'excel' ? 'Descargar Excel' : 'Descargar PDF'}
-      saving={bajando}
-      error={error}
-      ancho={680}
-    >
-      <p style={{ margin: 0, padding: '8px 12px', background: '#f8fafc', border: '1px solid #e2e8f0', borderRadius: 10, fontSize: '0.8rem', color: '#4a5568' }}>
-        <strong>{empresasTexto}.</strong> Lo pagado y los extras o descuentos son solo de {todas ? 'todas las empresas' : 'esas empresas'};
-        los viajes por pagar entran con la empresa sugerida por la línea de servicio de su cliente y, si no se puede deducir, como «Por asignar». Para cambiarlo, usa el filtro «Empresas» de la pantalla.
-      </p>
-
-      <div className="form-group">
+  const opciones = (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 14, minWidth: 0 }}>
+      <div className="form-row" style={{ margin: 0 }}>
+        <div className="form-group" style={{ margin: 0 }}>
+          <label>Desde *</label>
+          <DateInput value={desde} onChange={setDesde} required />
+        </div>
+        <div className="form-group" style={{ margin: 0 }}>
+          <label>Hasta *</label>
+          <DateInput value={hasta} onChange={setHasta} required />
+        </div>
+      </div>
+      <div className="form-group" style={{ margin: 0 }}>
         <label>¿Qué necesitas? *</label>
-        <div style={{ display: 'grid', gap: 8 }}>
+        <div style={{ display: 'grid', gap: 6 }}>
           {CONTENIDOS.map((c) => (
             <label
               key={c.clave}
               style={{
-                display: 'flex', gap: 10, alignItems: 'flex-start', padding: '8px 12px', cursor: 'pointer', margin: 0,
+                display: 'flex', gap: 10, alignItems: 'flex-start', padding: '7px 10px', cursor: 'pointer', margin: 0,
                 border: `1px solid ${documento === c.clave ? '#100F31' : '#e2e8f0'}`, borderRadius: 10,
                 background: documento === c.clave ? '#f8fafc' : '#fff',
               }}
             >
-              <input type="radio" name="documento-nomina" checked={documento === c.clave} onChange={() => setDocumento(c.clave)} style={{ marginTop: 3, width: 'auto' }} />
+              <input type="radio" name="documento-nomina" checked={documento === c.clave} onChange={() => setDocumento(c.clave)} style={{ marginTop: 2 }} />
               <span>
-                <span style={{ display: 'block', fontWeight: 600, fontSize: '0.88rem' }}>{c.titulo}</span>
-                <span style={{ display: 'block', fontSize: '0.78rem', color: '#718096', fontWeight: 400 }}>{c.descripcion}</span>
+                <span style={{ display: 'block', fontWeight: 600, fontSize: '0.85rem' }}>{c.titulo}</span>
+                <span style={{ display: 'block', fontSize: '0.75rem', color: '#718096', fontWeight: 400 }}>{c.descripcion}</span>
               </span>
             </label>
           ))}
@@ -185,7 +194,7 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
       </div>
 
       {documento === 'persona' && (
-        <div className="form-group">
+        <div className="form-group" style={{ margin: 0 }}>
           <label>Persona *</label>
           <SelectPropio value={cedula} onChange={(e) => setCedula(e.target.value)}>
             <option value="">— Elegir persona —</option>
@@ -197,26 +206,51 @@ export default function RolDePagoModal({ pagos, onClose }: { pagos: Pago[]; onCl
         </div>
       )}
 
-      <div className="form-row">
-        <div className="form-group">
-          <label>Desde *</label>
-          <DateInput value={desde} onChange={setDesde} required />
-        </div>
-        <div className="form-group">
-          <label>Hasta *</label>
-          <DateInput value={hasta} onChange={setHasta} required />
-        </div>
-      </div>
+      <p style={{ margin: 0, fontSize: '0.75rem', color: '#718096' }}>
+        <strong>{empresasTexto}.</strong> Para cambiarlo, usa el filtro «Empresas» de la pantalla. Solo cuentan los viajes que llegaron.
+      </p>
+    </div>
+  );
 
-      <VistaPrevia contenido={contenido} />
+  // Alto del área de trabajo: lo que deja la ventana (90 % de la pantalla) sin el título ni la barra de botones.
+  const alto = 'max(360px, calc(90vh - 190px))';
 
-      <div className="form-group">
-        <label>Archivo *</label>
-        <SelectPropio value={formato} onChange={(e) => setFormato(e.target.value as 'pdf' | 'excel')}>
-          <option value="pdf">PDF (para imprimir o firmar)</option>
-          <option value="excel">Excel (para filtrar y sumar)</option>
-        </SelectPropio>
-      </div>
+  return (
+    <FormModal avisarAlDescartar cancelarALaIzquierda className="rol-pago-modal"
+      title="Rol de pago y matriz"
+      onClose={onClose}
+      onSubmit={() => descargar('pdf')}
+      submitLabel="Descargar PDF"
+      saving={bajando}
+      error={error}
+      ancho={conVista ? 1380 : 560}
+      resumen={(
+        <button type="button" className="btn-secondary" onClick={() => descargar('excel')} disabled={bajando}
+          style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+          <Download size={15} /> Descargar Excel
+        </button>
+      )}
+    >
+      {!conVista ? opciones : (
+        <div style={{ display: 'grid', gridTemplateColumns: 'minmax(300px, 340px) minmax(0, 1fr)', gap: 18, height: alto }}>
+          <div style={{ overflowY: 'auto', paddingRight: 4 }}>{opciones}</div>
+          <div aria-live="polite" aria-busy={cargando}
+            style={{ position: 'relative', border: '1px solid #e2e8f0', borderRadius: 10, overflow: 'hidden', background: '#f1f5f9', display: 'flex', minWidth: 0 }}>
+            {aviso ? (
+              <div style={{ margin: 'auto', maxWidth: 380, padding: 24, textAlign: 'center', color: '#4a5568', fontSize: '0.9rem' }}>{aviso}</div>
+            ) : vista ? (
+              <iframe key={vista.url} className="file-preview-frame" src={`${vista.url}#view=FitH`} title={`Vista previa: ${CONTENIDOS.find((c) => c.clave === documento)?.titulo}`} />
+            ) : (
+              <div style={{ margin: 'auto', color: '#718096', fontSize: '0.9rem' }}>Preparando la vista previa…</div>
+            )}
+            {cargando && (vista || aviso) && (
+              <span style={{ position: 'absolute', top: 10, right: 10, display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 10px', borderRadius: 999, background: 'rgba(16, 15, 49, 0.85)', color: '#fff', fontSize: '0.75rem' }}>
+                <Loader2 size={13} style={{ animation: 'spin 1s linear infinite' }} /> Actualizando…
+              </span>
+            )}
+          </div>
+        </div>
+      )}
     </FormModal>
   );
 }

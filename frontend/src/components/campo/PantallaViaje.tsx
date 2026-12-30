@@ -304,6 +304,48 @@ function HojaDestino({ llegada, onClose, onGuardar }: {
   );
 }
 
+/** El viaje se creó sin lugar de salida: se elige una dirección del cliente con un toque, o se escribe. */
+function HojaLugarSalida({ direcciones, onClose, onGuardar, onSaltar }: {
+  direcciones: NonNullable<ViajeCampo['direccionesSalida']>;
+  onClose: () => void;
+  onGuardar: (direccionId: number | null, direccion: string) => Promise<boolean>;
+  /** Solo al tocar «Salimos»: seguir sin anotarlo. */
+  onSaltar?: () => void;
+}) {
+  const [otra, setOtra] = useState(direcciones.length === 0);
+  const [texto, setTexto] = useState('');
+  const [error, setError] = useState('');
+  const [guardando, setGuardando] = useState(false);
+  const guardar = async (id: number | null, direccion: string) => {
+    setGuardando(true);
+    try { await onGuardar(id, direccion); } finally { setGuardando(false); }
+  };
+  return (
+    <Hoja titulo="¿De dónde salen?" onClose={onClose} bloqueada={guardando}>
+      {direcciones.map((d) => (
+        <button key={d.id} type="button" className="cp-btn" style={{ flexDirection: 'column', gap: 2 }} disabled={guardando} onClick={() => { void guardar(d.id, d.direccion); }}>
+          <span>{d.nombre}</span>
+          <small style={{ fontWeight: 500 }}>{d.direccion}</small>
+        </button>
+      ))}
+      {!otra ? (
+        <button type="button" className="cp-btn cp-btn--suave" disabled={guardando} onClick={() => setOtra(true)}>Escribir otra dirección</button>
+      ) : (
+        <>
+          <Campo id="lugar-salida" etiqueta="Dirección o lugar de salida" error={error}>
+            <CampoTextoDictado id="lugar-salida" value={texto} onChange={(t) => { setTexto(t); setError(''); }} maxLength={200} placeholder="Ej: bodega en el km 5 vía a Daule" invalido={!!error} />
+          </Campo>
+          <button type="button" className="cp-btn cp-btn--primario" disabled={guardando} onClick={() => {
+            if (!texto.trim()) { setError('Escribe de dónde salen.'); return; }
+            void guardar(null, texto.trim());
+          }}><MapPin size={22} /> {guardando ? 'Guardando...' : 'Guardar'}</button>
+        </>
+      )}
+      {onSaltar && <button type="button" className="cp-btn cp-btn--suave" disabled={guardando} onClick={onSaltar}>Salir sin anotarlo</button>}
+    </Hoja>
+  );
+}
+
 /** «Faltan fotos» al salir: el botón no se bloquea, pero hay que escribir por qué (queda anotado en el viaje). */
 function HojaFaltanFotos({ faltan, boton, onClose, onConfirmar }: {
   faltan: string[];
@@ -483,7 +525,17 @@ function PantallaViajeInterna({
     try { await f(); if (hecho) setConfirmacion(hecho); } catch (err) { console.error(err); setMensaje('No se pudo guardar en el celular. Inténtalo de nuevo.'); } finally { setOcupado(false); }
   };
 
+  // Viaje sin lugar de salida: se ofrece en una tarjeta y se pregunta una vez al tocar «Salimos».
+  const sinLugarSalida = !terminado && !(viaje.salida.direccion ?? '').trim();
+  const [lugarSalida, setLugarSalida] = useState<'cerrado' | 'tarjeta' | 'alSalir'>('cerrado');
+  const lugarPreguntado = useRef<number | null>(null);
+
   const salimos = (yaConfirmado = false) => {
+    if (sinLugarSalida && lugarPreguntado.current !== viaje.id) {
+      lugarPreguntado.current = viaje.id;
+      setLugarSalida('alSalir');
+      return;
+    }
     // Más de 30 min antes de la hora programada: primero se confirma.
     const salidaProgramada = viaje.fechaHoraSalida ? new Date(viaje.fechaHoraSalida).getTime() : NaN;
     if (!yaConfirmado && Number.isFinite(salidaProgramada) && salidaProgramada - Date.now() > MINUTOS_SALIDA_TEMPRANA * 60_000) {
@@ -698,6 +750,14 @@ function PantallaViajeInterna({
           return sig ? <TarjetaSiguienteViaje datos={misViajes} siguiente={sig} /> : null;
         })()}
 
+        {sinLugarSalida && (
+          <section className="cp-card">
+            <h2>Lugar de salida</h2>
+            <p className="cp-texto">Este viaje no tiene anotado de dónde salen.</p>
+            <button type="button" className="cp-btn" disabled={ocupado} onClick={() => setLugarSalida('tarjeta')}><MapPin size={22} /> Elegir lugar de salida</button>
+          </section>
+        )}
+
         {/* 1. Salida */}
         {!terminado && vista.estado === 'LISTO_PARA_CUSTODIAR' && (
           <section className="cp-card">
@@ -874,6 +934,20 @@ function PantallaViajeInterna({
           nombreFijo={personaACargo.nombre}
           onClose={cerrar}
           onGuardar={(f) => { cerrar(); void hacer(() => acciones.onFirmaEquipo('SALIDA', f.png), 'Firma del custodio guardada.'); }}
+        />
+      )}
+      {lugarSalida !== 'cerrado' && (
+        <HojaLugarSalida
+          direcciones={viaje.direccionesSalida ?? []}
+          onClose={() => setLugarSalida('cerrado')}
+          onGuardar={async (direccionId, direccion) => {
+            const ok = await seguro(() => acciones.onCarga([{ op: 'SALIDA_LUGAR', direccionId, direccion }], null), 'Lugar de salida anotado.');
+            setLugarSalida('cerrado');
+            // Venía de tocar «Salimos»: con el lugar anotado, la salida sigue sola.
+            if (ok && lugarSalida === 'alSalir') salimos();
+            return ok;
+          }}
+          onSaltar={lugarSalida === 'alSalir' ? () => { setLugarSalida('cerrado'); salimos(); } : undefined}
         />
       )}
       {hoja?.tipo === 'faltan' && (

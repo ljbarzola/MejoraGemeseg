@@ -420,22 +420,12 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
         onClick={(e) => e.stopPropagation()}
         style={{ width: 'min(560px, 100vw)', height: '100%', background: '#fff', boxShadow: '-8px 0 30px rgba(0,0,0,0.15)', display: 'flex', flexDirection: 'column' }}
       >
-        <div style={{ padding: '18px 22px', borderBottom: '1px solid #edf2f7', display: 'flex', flexWrap: 'wrap', alignItems: 'flex-start', gap: 10 }}>
-          {/* En el celular los botones bajan: el nombre no se parte letra por letra. */}
-          <div style={{ flex: '1 1 180px', minWidth: 0 }}>
+        {/* Cabecera: solo el nombre y la X; las acciones van en el pie. */}
+        <div style={{ padding: '18px 22px', borderBottom: '1px solid #edf2f7', display: 'flex', alignItems: 'flex-start', gap: 10 }}>
+          <div style={{ flex: 1, minWidth: 0 }}>
             <p style={{ margin: 0, fontSize: 11, fontWeight: 700, letterSpacing: '0.08em', color: '#a0aec0', textTransform: 'uppercase' }}>Ficha</p>
             <h2 style={{ margin: '2px 0 0', fontSize: '1.25rem', wordBreak: 'break-word' }}>{client.name}</h2>
           </div>
-          <button type="button" className="btn-secondary btn-compacto"
-            title={`El Agente de Ventas revisa todo el historial de ${client.name} y te sugiere qué hacer`}
-            onClick={() => { abrirChatDeVentas({ clienteId: client.id, clienteNombre: client.name }); onClose(); }}>
-            <Bot size={14} /> Preguntar al agente
-          </button>
-          {onEdit && (
-            <button type="button" className="btn-secondary btn-compacto" onClick={() => onEdit(client)}>
-              <Pencil size={13} /> Editar
-            </button>
-          )}
           <button type="button" onClick={onClose} title="Cerrar" aria-label="Cerrar"
             style={{ background: 'none', border: 'none', cursor: 'pointer', color: '#718096', padding: 4, display: 'inline-flex' }}>
             <X size={20} />
@@ -648,6 +638,21 @@ export default function ClienteFichaPanel({ client, fields, onClose, onEdit }: P
                 <ul style={{ listStyle: 'none', margin: 0, padding: 0 }}>{eventosOrdenados.map(renderEvento)}</ul>
               )}
             </>
+          )}
+        </div>
+
+        <div className="modal-actions" style={{ flexWrap: 'wrap', padding: '14px 22px' }}>
+          <button type="button" className="btn-secondary"
+            title={`El Agente de Ventas revisa todo el historial de ${client.name} y te sugiere qué hacer`}
+            onClick={() => { abrirChatDeVentas({ clienteId: client.id, clienteNombre: client.name }); onClose(); }}
+            style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <Bot size={15} /> Preguntar al agente
+          </button>
+          {onEdit && (
+            <button type="button" className="auth-btn" onClick={() => onEdit(client)}
+              style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '10px 22px', fontSize: '0.9rem' }}>
+              <Pencil size={15} /> Editar
+            </button>
           )}
         </div>
       </aside>

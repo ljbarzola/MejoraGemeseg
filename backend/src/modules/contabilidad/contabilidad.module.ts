@@ -42,16 +42,25 @@ import { ContabilidadResumenController } from './contabilidad-resumen.controller
 // 2026-12-15: hoja de cobro de custodias.
 import { CobroViajesService } from './cobro-viajes.service';
 import { CobroViajesController } from './cobro-viajes.controller';
-// 2026-12-16: plan de cuentas por empresa (M-060).
+// 2026-12-29: campos propios de Contabilidad para los clientes.
+import { ClientesCamposService } from './clientes-campos.service';
+import { ClientesCamposController } from './clientes-campos.controller';
+// 2026-12-16: plan de cuentas por empresa (M-060).
 import { PlanCuentasService } from './plan-cuentas.service';
 import { PlanCuentasController } from './plan-cuentas.controller';
+
+import { CotizadorCustodiaContaController } from './cotizador-custodia-conta.controller';
+import { CotizadorCustodiaService } from '../ventas/cotizador-custodia.service';
+import { TarifasCotizadorContaController } from './tarifas-cotizador-conta.controller';
 
 @Module({
   imports: [PrismaModule, PermissionsModule, MailModule],
   controllers: [GastosLoteController, ContabilidadController, FacturacionController, SriController, GastosController,
-    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController, EmisoresController, ContabilidadResumenController, CobroViajesController, PlanCuentasController],
+    RetencionesEmitidasController, CajaChicaController, AtsController, CobroRecordatoriosController, CobroRecordatoriosCronController, ConciliacionController, EmisoresController, ContabilidadResumenController, CobroViajesController, PlanCuentasController, ClientesCamposController, CotizadorCustodiaContaController, TarifasCotizadorContaController],
   providers: [EmisoresService, ExtractoLectorService, GoogleAuthService, ContabilidadService, NominaPdfService, FacturacionService, FacturaPdfService, FacturacionFase2Service, FacturacionFase3Service, SriService, GastosService, GastosLoteService,
-    RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService, ContabilidadResumenService, CobroViajesService, PlanCuentasService],
+    RetencionesEmitidasService, RetencionPdfService, CajaChicaService, AtsService, FacturacionMesService, CobroRecordatoriosService, ConciliacionService, ContabilidadResumenService, CobroViajesService, PlanCuentasService, ClientesCamposService,
+    // Solo lee las tarifas y calcula: se declara aquí para no importar VentasModule.
+    CotizadorCustodiaService],
   exports: [FacturacionService, EmisoresService],
 })
 export class ContabilidadModule {}

@@ -11,6 +11,7 @@ import {
 } from './cumplimiento-entidad.service';
 import { GmailMailService } from '../../mail/gmail-mail.service';
 import { GuardiaContactoService } from './guardia-contacto.service';
+import { leerContactoListado } from '../utils/contacto-persona.util';
 import { WhatsAppService } from './whatsapp.service';
 
 export type MedioRecordatorio = 'EMAIL' | 'WHATSAPP';
@@ -119,7 +120,8 @@ export class AlertaVencimientoService {
     const ficha = await this.prisma.guardiaFichaPersonal.findUnique({
       where: { companyId_cedula: { companyId, cedula } },
     });
-    if (!ficha?.telefono) {
+    const telefono = (await leerContactoListado(this.prisma, companyId, cedula)).telefono || ficha?.telefono;
+    if (!telefono) {
       throw new BadRequestException(
         'Este guardia no tiene número de teléfono registrado. Actualiza su ficha personal antes de enviar por WhatsApp.',
       );
@@ -141,7 +143,7 @@ export class AlertaVencimientoService {
     });
 
     await this.whatsappService.sendText({
-      to: ficha.telefono,
+      to: telefono,
       from: config.whatsappFrom,
       body: bodyText,
     });

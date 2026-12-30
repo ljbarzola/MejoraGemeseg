@@ -1,3 +1,4 @@
+import { leerPuntoSalida, lineasSalida } from './custodias-direcciones.util';
 import { Injectable, Logger } from '@nestjs/common';
 import { descargarMapaBase } from './custodias-mapa-base.descarga';
 import { planearMapaBase } from './custodias-mapa-base.util';
@@ -16,6 +17,7 @@ import {
   generarPdfTrazabilidad,
   type DatosTrazabilidad,
 } from './custodias-trazabilidad.pdf';
+import { identificacionDelCliente } from './custodias-cliente-id.util';
 import {
   MAX_FOTOS_TRAZABILIDAD,
   construirBitacora,
@@ -254,6 +256,8 @@ export class CustodiasTrazabilidadService {
         salidaEn.getTime()
       : 0;
 
+    const puntoSalida = await leerPuntoSalida(this.prisma, companyId, custodiaId);
+
     const datos: DatosTrazabilidad = {
       empresa: {
         nombre: empresa?.name ?? '',
@@ -271,6 +275,7 @@ export class CustodiasTrazabilidadService {
       viaje: {
         numeroGuia: viaje.numeroGuia,
         cliente: (viaje.cliente ?? '').trim(),
+        clienteIdentificacion: await identificacionDelCliente(this.prisma, companyId, viaje),
         numeroPedido:
           typeof guia.numeroGuiaCliente === 'string'
             ? guia.numeroGuiaCliente.trim()
@@ -285,6 +290,10 @@ export class CustodiasTrazabilidadService {
         aCargo,
         placa: (viaje.placa ?? '').trim(),
         custodios: personas.map((p) => p.nombre),
+        salida: {
+          direccion: (viaje.direccionSalida ?? '').trim(),
+          puntos: lineasSalida(viaje.direccionSalida, puntoSalida, eventoSalida),
+        },
       },
       duracionMs,
       enCurso,

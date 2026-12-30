@@ -80,7 +80,7 @@ export default function OportunidadFacturarModal({
 
           <section>
             <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 10, marginBottom: 8 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#718096', textTransform: 'uppercase' }}>Datos del cliente (los mismos de Ventas)</div>
+              <div style={{ fontSize: 12, fontWeight: 700, color: '#718096', textTransform: 'uppercase' }}>Datos del cliente para facturar</div>
               {puedeEscribir && cliente && (
                 <button type="button" className="btn-secondary" onClick={() => setEditando(true)} style={{ display: 'inline-flex', alignItems: 'center', gap: 6, padding: '4px 12px', fontSize: 13 }}>
                   <Pencil size={14} /> Editar datos
