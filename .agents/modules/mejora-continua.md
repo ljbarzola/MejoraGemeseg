@@ -75,7 +75,7 @@ La rutina del lunes saca al menos una propuesta de la carpeta de Drive y al meno
 - **Qué lee:** documentos de Google y .docx. No lee presentaciones, hojas de cálculo, PDF ni imágenes, ni las carpetas que empiezan por «HISTÓRICO», «POR PREGUNTAR» o «PRESENTACIONES» (Leidy, 2026-12-30). Las presentaciones van en su carpeta de informes mensuales, no aquí.
 - **Topes:** la primera corrida lee hasta 40 documentos (toda la carpeta de una vez); las siguientes, hasta 12 nuevos o cambiados. Los documentos de más de 24.000 caracteres se piden por partes (`?parte=2`), sin perder texto.
 - **API (`x-mejora-key`):** `GET /api/mejora-continua/drive` (resúmenes y `porLeer`), `GET .../drive/{id}/texto`, `POST .../drive/resumenes` `{resumenes:[{id, modificado, resumen}]}`.
-- **Puesta en marcha:** compartir la carpeta como «Lector» con la cuenta de servicio de `GOOGLE_SERVICE_ACCOUNT_JSON` y definir `MEJORA_CONTINUA_DRIVE_CARPETA` en `cloudbuild.yaml`. Sin eso responde `disponible: false` y el lunes funciona como antes.
+- **Configuración (2026-12-30):** `MEJORA_CONTINUA_DRIVE_CARPETA` en `cloudbuild.yaml` apunta a «MÓDULOS», la subcarpeta de MEJORA GEMESEG que Leidy compartió como «Lector» con la cuenta de servicio de `GOOGLE_SERVICE_ACCOUNT_JSON`. Lo que quede fuera de MÓDULOS no se lee. Si la carpeta deja de estar compartida, responde `disponible: false` y el lunes sigue sin Drive.
 - **Privacidad:** el repo es público; lo que sale de Drive va en la evidencia (solo visible en la app), nunca en el título, el plan, el código ni el PR.
 - **Probar en local sin Drive:** `MEJORA_CONTINUA_DRIVE_SIMULADO=<archivo.json>` (se ignora en producción).
 
