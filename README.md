@@ -236,6 +236,7 @@ MejoraGemeseg/
 │           ├── sistemas/ tools/                    # Soporte tecnico e inventario de herramientas
 │           ├── bitacora/                           # Bitácora del equipo (actividad en la app, en Google y en el navegador)
 │           └── cache/ queue/                       # Redis (opcional) y colas
+├── .github/                                    # Compuertas de PR y fusion automatica de mejoras aprobadas (no despliega)
 ├── extension-bitacora/                         # Extensión de Chrome y Edge de la Bitácora (ver su README)
 ├── app-custodio-android/                       # App de Android del custodio (Capacitor, abre /campo; ver su README)
 ├── monitor-agentes/                            # Monitor local de desarrollo: oficina de agentes de Claude Code (ver su README)

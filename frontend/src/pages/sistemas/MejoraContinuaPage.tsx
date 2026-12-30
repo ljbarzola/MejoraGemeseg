@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { HelpCircle } from 'lucide-react';
 import PageHeader from '../../components/common/PageHeader';
@@ -29,6 +29,8 @@ const ESTADO_TEXTO: Record<EstadoPropuesta, string> = {
   MAS_TARDE: 'Más tarde',
   EN_CURSO: 'En curso',
   HECHA: 'Hecha',
+  EN_CURSO_AUTO: 'Claude trabajando',
+  NECESITA_AYUDA: 'Necesita tu ayuda',
 };
 
 const ESTADO_COLOR: Record<EstadoPropuesta, { bg: string; fg: string }> = {
@@ -39,19 +41,29 @@ const ESTADO_COLOR: Record<EstadoPropuesta, { bg: string; fg: string }> = {
   MAS_TARDE: { bg: '#edf2f7', fg: '#4a5568' },
   EN_CURSO: { bg: '#bee3f8', fg: '#2a69ac' },
   HECHA: { bg: '#c6f6d5', fg: '#276749' },
+  EN_CURSO_AUTO: { bg: '#bee3f8', fg: '#2a69ac' },
+  NECESITA_AYUDA: { bg: '#fed7d7', fg: '#c53030' },
 };
 
 const NIVEL_COLOR: Record<string, string> = { ALTO: '#c05621', MEDIO: '#975a16', BAJO: '#276749' };
 
 const FILTROS: { clave: string; texto: string; estados: EstadoPropuesta[] | null }[] = [
-  { clave: 'decidir', texto: 'Por decidir', estados: ['PENDIENTE', 'CAMBIOS_PEDIDOS', 'MAS_TARDE'] },
-  { clave: 'aprobadas', texto: 'Aprobadas y en curso', estados: ['PLAN_APROBADO', 'EN_CURSO'] },
+  { clave: 'decidir', texto: 'Por decidir', estados: ['PENDIENTE', 'CAMBIOS_PEDIDOS', 'MAS_TARDE', 'NECESITA_AYUDA'] },
+  { clave: 'aprobadas', texto: 'Aprobadas y en curso', estados: ['PLAN_APROBADO', 'EN_CURSO', 'EN_CURSO_AUTO'] },
   { clave: 'hechas', texto: 'Hechas', estados: ['HECHA'] },
   { clave: 'rechazadas', texto: 'Rechazadas', estados: ['RECHAZADA'] },
   { clave: 'todas', texto: 'Todas', estados: null },
 ];
 
 const fechaCorta = (iso: string | null) => (iso ? new Date(iso).toLocaleDateString('es-EC') : '');
+
+/** Horas sin noticias tras las que se avisa que la ejecución automática parece muerta (igual que el servidor). */
+const HORAS_SIN_NOTICIAS = 6;
+const horasDesde = (iso?: string | null) => (iso ? (Date.now() - new Date(iso).getTime()) / 3600000 : 0);
+
+/** Solo se abren enlaces de Claude o de GitHub (el servidor ya los valida; esto es un segundo candado). */
+const enlaceSeguro = (url?: string | null) =>
+  url && (url.startsWith('https://claude.ai/') || url.startsWith('https://github.com/')) ? url : null;
 
 interface DialogoTexto {
   propuesta: Propuesta;
@@ -74,12 +86,30 @@ export default function MejoraContinuaPage() {
   const [cerrando, setCerrando] = useState<Propuesta | null>(null);
   const [horas, setHoras] = useState('');
   const [ayuda, setAyuda] = useState(false);
+  const [aEjecutar, setAEjecutar] = useState<Propuesta | null>(null);
+  const [errorEjecutar, setErrorEjecutar] = useState('');
+  const avisoRef = useRef<HTMLDivElement | null>(null);
+
+  // El aviso se pinta arriba: si ya bajaste hasta un botón de una propuesta, lo traemos a la vista.
+  useEffect(() => {
+    if (aviso) avisoRef.current?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  }, [aviso]);
 
   const cargar = useCallback(() => {
     setErrorCarga(false);
     getPanelMejoraContinua().then(setPanel).catch(() => setErrorCarga(true));
   }, []);
   useEffect(cargar, [cargar]);
+
+  // Mientras Claude trabaja en algo, el avance llega solo. Un tropiezo al refrescar no tapa lo que ya se ve.
+  const hayEnMarcha = (panel?.propuestas ?? []).some((p) => p.estado === 'EN_CURSO_AUTO');
+  useEffect(() => {
+    if (!hayEnMarcha) return;
+    const reloj = setInterval(() => {
+      if (document.visibilityState === 'visible') getPanelMejoraContinua().then(setPanel).catch(() => {});
+    }, 15_000);
+    return () => clearInterval(reloj);
+  }, [hayEnMarcha]);
 
   const filtrada = useMemo(() => {
     const f = FILTROS.find((x) => x.clave === filtro);
@@ -103,8 +133,38 @@ export default function MejoraContinuaPage() {
     }
   }
 
-  const aprobar = (p: Propuesta) =>
-    ejecutar(p.id, () => decidirPropuesta(p.id, 'APROBAR'), `Plan aprobado: «${p.titulo}». Ya puedes copiar el brief y abrir la sesión en Claude.`);
+  // Con la rutina conectada, aprobar dispara a Claude y puede terminar en producción: se pide confirmar
+  // en una ventana propia (nunca window.confirm). Sin la rutina, sigue siendo «Aprobar plan» como antes.
+  const aprobar = (p: Propuesta) => {
+    if (panel?.ejecucionAutomatica) {
+      setErrorEjecutar('');
+      setAEjecutar(p);
+      return;
+    }
+    return ejecutar(p.id, () => decidirPropuesta(p.id, 'APROBAR'), `Plan aprobado: «${p.titulo}». Ya puedes copiar el brief y abrir la sesión en Claude.`);
+  };
+
+  async function confirmarEjecucion() {
+    if (!aEjecutar) return;
+    setGuardandoDialogo(true);
+    setErrorEjecutar('');
+    try {
+      const r = await decidirPropuesta(aEjecutar.id, 'APROBAR');
+      setAviso(
+        r.estado === 'NECESITA_AYUDA'
+          ? { tipo: 'error', texto: r.ejecucion?.motivoFallo ?? 'No se pudo iniciar la ejecución automática. Vuelve a intentarlo en unos minutos.' }
+          : { tipo: 'ok', texto: `Claude empezó a trabajar en «${aEjecutar.titulo}». Te avisamos en la app cuando esté publicado o si necesita tu ayuda.` },
+      );
+      setAEjecutar(null);
+      cargar();
+    } catch (err) {
+      setErrorEjecutar(apiError(err, 'No se pudo aprobar. Inténtalo de nuevo.'));
+    } finally {
+      setGuardandoDialogo(false);
+    }
+  }
+  const atascada = (p: Propuesta) =>
+    ejecutar(p.id, () => cambiarProgresoPropuesta(p.id, 'NECESITA_AYUDA'), 'Marcada como «Necesita tu ayuda». Puedes reintentar o rechazarla.');
   const masTarde = (p: Propuesta) =>
     ejecutar(p.id, () => decidirPropuesta(p.id, 'MAS_TARDE'), 'Queda para más tarde.');
   const enCurso = (p: Propuesta) =>
@@ -212,7 +272,7 @@ export default function MejoraContinuaPage() {
       {encabezado}
 
       <KpiFila className="dash-kpis--cuatro">
-        <Contador titulo="Por decidir" valor={resumen.porEstado.PENDIENTE + resumen.porEstado.CAMBIOS_PEDIDOS} color="#c05621" detalle="Esperan tu respuesta" onClick={() => { setPestana('propuestas'); setFiltro('decidir'); }} />
+        <Contador titulo="Por decidir" valor={resumen.porEstado.PENDIENTE + resumen.porEstado.CAMBIOS_PEDIDOS + (resumen.porEstado.NECESITA_AYUDA ?? 0)} color="#c05621" detalle="Esperan tu respuesta" onClick={() => { setPestana('propuestas'); setFiltro('decidir'); }} />
         <Contador titulo="Aprobadas y en curso" valor={`${resumen.cupo.ocupados} / ${resumen.cupo.limite}`} color="#2a78d6" detalle="Máximo a la vez" onClick={() => { setPestana('propuestas'); setFiltro('aprobadas'); }} />
         <Contador titulo="Hechas" valor={resumen.porEstado.HECHA} color="#1baf7a" detalle="Mejoras terminadas" onClick={() => { setPestana('propuestas'); setFiltro('hechas'); }} />
         <Contador titulo="Horas ahorradas al mes" valor={resumen.horasAhorradasMes} color="#6b46c1" detalle="Estimadas, de lo ya hecho" />
@@ -230,7 +290,7 @@ export default function MejoraContinuaPage() {
       />
 
       {aviso && (
-        <div className={aviso.tipo === 'ok' ? 'form-success' : 'form-error'} role="status" style={{ marginBottom: 16 }}>
+        <div ref={avisoRef} className={aviso.tipo === 'ok' ? 'form-success' : 'form-error'} role="status" style={{ marginBottom: 16 }}>
           {aviso.texto}
         </div>
       )}
@@ -263,8 +323,10 @@ export default function MejoraContinuaPage() {
                   key={p.id}
                   p={p}
                   puedeEscribir={puedeEscribir}
+                  ejecucionAutomatica={panel.ejecucionAutomatica}
                   ocupado={trabajando === p.id}
                   alAprobar={() => aprobar(p)}
+                  alAtascada={() => atascada(p)}
                   alPedirCambios={() => abrirDialogo(p, 'PEDIR_CAMBIOS')}
                   alRechazar={() => abrirDialogo(p, 'RECHAZAR')}
                   alMasTarde={() => masTarde(p)}
@@ -309,6 +371,34 @@ export default function MejoraContinuaPage() {
         </FormModal>
       )}
 
+      {aEjecutar && (
+        <FormModal
+          title={aEjecutar.estado === 'NECESITA_AYUDA' ? 'Reintentar la ejecución' : 'Aprobar y ejecutar'}
+          descripcion={`«${aEjecutar.titulo}»`}
+          onClose={() => setAEjecutar(null)}
+          onSubmit={confirmarEjecucion}
+          submitLabel={aEjecutar.estado === 'NECESITA_AYUDA' ? 'Reintentar' : 'Aprobar y ejecutar'}
+          saving={guardandoDialogo}
+          error={errorEjecutar}
+        >
+          <div style={{ lineHeight: 1.55, fontSize: '0.92rem', color: '#2d3748' }}>
+            <p style={{ margin: '0 0 10px' }}>Al aprobar, Claude trabaja solo en la nube y sigue estos pasos:</p>
+            <ol style={{ margin: 0, paddingLeft: 20 }}>
+              <li>Hace los cambios en una rama propia, escribe sus pruebas y abre un PR.</li>
+              <li>Se revisa solo: compila, pasa las pruebas y no deja claves a la vista.</li>
+              <li>Se prueba con una copia de los datos de producción: que no se borre nada y que las pantallas abran.</li>
+              <li><strong>Si todo pasa, se publica sin que lo pruebes.</strong> Después se revisa producción otra vez.</li>
+              <li>Si algo falla, pasa a «Necesita tu ayuda» y te avisamos.</li>
+            </ol>
+            {aEjecutar.riesgo === 'ALTO' && (
+              <div className="form-error" style={{ marginTop: 12 }}>
+                El agente marcó esta propuesta con riesgo alto. Piénsalo dos veces antes de ejecutarla sin revisar.
+              </div>
+            )}
+          </div>
+        </FormModal>
+      )}
+
       {cerrando && (
         <FormModal
           title="Marcar como hecha"
@@ -334,7 +424,11 @@ export default function MejoraContinuaPage() {
               <ol style={{ paddingLeft: 20, margin: 0 }}>
                 <li><strong>Lunes 9:00:</strong> el agente lee la documentación, tus decisiones anteriores y el uso real de la app, y deja de 3 a 5 propuestas: unas para automatizar lo que ya existe y otras ideas nuevas.</li>
                 <li><strong>Tú decides:</strong> aprobar el plan, pedir cambios (el agente lo reescribe), rechazar con motivo o dejarlo para más tarde. Solo puede haber {resumen.cupo.limite} aprobadas o en curso a la vez.</li>
-                <li><strong>Con el plan aprobado</strong> copias el brief y abres una sesión nueva en Claude para empezar los cambios. Nada se sube ni se despliega sin que tú pruebes y apruebes.</li>
+                {panel.ejecucionAutomatica ? (
+                  <li><strong>«Aprobar y ejecutar»:</strong> Claude trabaja solo en la nube y abre un PR. Se revisa el código, se prueba con una copia de los datos de producción y, si todo pasa, se publica sin que lo pruebes. Después se comprueba que producción responda y que no falte información; si algo falla, queda en «Necesita tu ayuda». El PR te llega con aviso de riesgo si toca base de datos, permisos, despliegue o correos.</li>
+                ) : (
+                  <li><strong>Con el plan aprobado</strong> copias el brief y abres una sesión nueva en Claude para empezar los cambios. Nada se sube ni se despliega sin que tú pruebes y apruebes.</li>
+                )}
                 <li><strong>Viernes 17:00:</strong> resumen de lo mejorado, lo que faltó y lo rechazado, con las horas ahorradas estimadas.</li>
                 <li><strong>Aprende:</strong> lo que rechazas (con tu motivo) y lo que apruebas queda en su memoria y guía las propuestas de la semana siguiente.</li>
               </ol>
@@ -376,12 +470,14 @@ function Nota({ titulo, children, fondo, borde }: { titulo: string; children: Re
 const nivel = (v: string) => v.charAt(0) + v.slice(1).toLowerCase();
 
 function TarjetaPropuesta({
-  p, puedeEscribir, ocupado, alAprobar, alPedirCambios, alRechazar, alMasTarde, alCopiarBrief, alEnCurso, alHecha,
+  p, puedeEscribir, ejecucionAutomatica, ocupado, alAprobar, alAtascada, alPedirCambios, alRechazar, alMasTarde, alCopiarBrief, alEnCurso, alHecha,
 }: {
   p: Propuesta;
   puedeEscribir: boolean;
+  ejecucionAutomatica: boolean;
   ocupado: boolean;
   alAprobar: () => void;
+  alAtascada: () => void;
   alPedirCambios: () => void;
   alRechazar: () => void;
   alMasTarde: () => void;
@@ -391,8 +487,12 @@ function TarjetaPropuesta({
 }) {
   const [abierta, setAbierta] = useState(p.estado === 'PENDIENTE');
   const color = ESTADO_COLOR[p.estado];
-  const decidible = p.estado === 'PENDIENTE' || p.estado === 'MAS_TARDE' || p.estado === 'CAMBIOS_PEDIDOS';
+  const decidible = p.estado === 'PENDIENTE' || p.estado === 'MAS_TARDE' || p.estado === 'CAMBIOS_PEDIDOS' || p.estado === 'NECESITA_AYUDA';
   const esIdea = p.tipo === 'IDEA_NUEVA';
+  const ej = p.ejecucion ?? {};
+  const urlSesion = enlaceSeguro(ej.sesionUrl);
+  const urlPr = enlaceSeguro(ej.prUrl);
+  const sinNoticias = p.estado === 'EN_CURSO_AUTO' && !ej.prUrl && horasDesde(ej.disparadoEn) > HORAS_SIN_NOTICIAS;
   const hayDetalles = !!(p.porQueAhora || p.comoProbarBarato || p.dependeDe);
   const meta = [
     `Semana ${p.semana}`,
@@ -454,6 +554,47 @@ function TarjetaPropuesta({
             {p.comentarioCambios} <em style={{ color: '#718096' }}>(el agente los aplicará en su próxima corrida)</em>
           </Nota>
         )}
+        {p.estado === 'EN_CURSO_AUTO' && (
+          <Nota titulo="Claude está trabajando solo" fondo="#ebf8ff" borde="#4299e1">
+            {ej.fusionadaEn
+              ? 'Se está publicando. Al terminar se revisa que producción responda y que no falte información.'
+              : ej.compuertasOk
+              ? 'Pasó todas las revisiones: se está fusionando.'
+              : urlPr
+                ? 'Abrió su PR. Se está revisando el código y probando con una copia de los datos de producción.'
+                : 'Está haciendo los cambios. Cuando abra el PR lo verás aquí.'}
+            {ej.riesgoAlto && (
+              <div style={{ marginTop: 6, color: '#c05621', fontWeight: 600 }}>
+                Riesgo alto, revísalo con calma: {(ej.motivosRiesgo ?? []).join(' · ') || 'cambio sensible'}.
+              </div>
+            )}
+            {sinNoticias && (
+              <div style={{ marginTop: 6, color: '#c05621' }}>
+                Hace más de {HORAS_SIN_NOTICIAS} horas que no sabemos nada de la sesión. Ábrela para ver qué pasó o márcala como atascada.
+              </div>
+            )}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              {urlSesion && <a className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.82rem' }} href={urlSesion} target="_blank" rel="noopener noreferrer">Abrir la sesión de Claude</a>}
+              {urlPr && <a className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.82rem' }} href={urlPr} target="_blank" rel="noopener noreferrer">Ver el PR en GitHub</a>}
+            </div>
+          </Nota>
+        )}
+        {p.estado === 'NECESITA_AYUDA' && (
+          <Nota titulo={ej.fusionadaEn ? 'Ya se fusionó: revisa producción cuanto antes' : 'No se pudo terminar sola'} fondo="#fff5f5" borde="#fc8181">
+            {ej.motivoFallo ?? 'La ejecución automática se detuvo.'}
+            {ej.intentos ? <span style={{ color: '#718096' }}> (intento {ej.intentos})</span> : null}
+            <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
+              {urlSesion && <a className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.82rem' }} href={urlSesion} target="_blank" rel="noopener noreferrer">Abrir la sesión de Claude</a>}
+              {urlPr && <a className="btn-secondary" style={{ padding: '4px 12px', fontSize: '0.82rem' }} href={urlPr} target="_blank" rel="noopener noreferrer">Ver el PR en GitHub</a>}
+            </div>
+          </Nota>
+        )}
+        {p.estado === 'HECHA' && urlPr && (
+          <Nota titulo="Se publicó sola" fondo="#f0fff4" borde="#68d391">
+            Pasó todas las revisiones, también la de producción después de publicar.{' '}
+            <a href={urlPr} target="_blank" rel="noopener noreferrer">Ver el PR en GitHub</a>
+          </Nota>
+        )}
         {p.estado === 'RECHAZADA' && p.motivo && (
           <Nota titulo={`Motivo del rechazo${p.decididoEn ? ` · ${fechaCorta(p.decididoEn)}` : ''}`} fondo="#fff5f5" borde="#fc8181">
             {p.motivo}
@@ -475,13 +616,28 @@ function TarjetaPropuesta({
               <button type="button" className="btn-secondary" disabled={ocupado} onClick={alMasTarde}>Más tarde</button>
               <button type="button" className="btn-secondary" disabled={ocupado} onClick={alRechazar}>Rechazar</button>
               <button type="button" className="btn-secondary" disabled={ocupado} onClick={alPedirCambios}>Pedir cambios</button>
-              {p.estado !== 'CAMBIOS_PEDIDOS' && (
-                <button type="button" className="auth-btn" disabled={ocupado} onClick={alAprobar}>Aprobar plan</button>
+              {/* Lo ya fusionado no se reintenta: repetiría un cambio que está en producción. */}
+              {p.estado !== 'CAMBIOS_PEDIDOS' && !(p.estado === 'NECESITA_AYUDA' && ej.fusionadaEn) && (
+                <button type="button" className="auth-btn" disabled={ocupado} onClick={alAprobar}>
+                  {p.estado === 'NECESITA_AYUDA' ? 'Reintentar' : ejecucionAutomatica ? 'Aprobar y ejecutar' : 'Aprobar plan'}
+                </button>
+              )}
+              {p.estado === 'NECESITA_AYUDA' && (
+                <>
+                  <button type="button" className="btn-secondary" disabled={ocupado} onClick={alCopiarBrief}>Copiar brief para Claude</button>
+                  <button type="button" className="btn-secondary" disabled={ocupado} onClick={alHecha}>Marcar como hecha</button>
+                </>
               )}
             </>
           )}
+          {puedeEscribir && p.estado === 'EN_CURSO_AUTO' && (
+            <button type="button" className="btn-secondary" disabled={ocupado} onClick={alAtascada}>Marcar como atascada</button>
+          )}
           {puedeEscribir && p.estado === 'PLAN_APROBADO' && (
             <>
+              {ejecucionAutomatica && (
+                <button type="button" className="btn-secondary" disabled={ocupado} onClick={alAprobar}>Ejecutar con Claude</button>
+              )}
               <button type="button" className="btn-secondary" disabled={ocupado} onClick={alRechazar}>Rechazar</button>
               <button type="button" className="btn-secondary" disabled={ocupado} onClick={alEnCurso}>Marcar en curso</button>
               <button type="button" className="auth-btn" disabled={ocupado} onClick={alCopiarBrief}>Copiar brief para Claude</button>
@@ -551,6 +707,12 @@ const ACCION_TEXTO: Record<string, string> = {
   EN_CURSO: 'la marcó en curso',
   HECHA: 'la marcó como hecha',
   REESCRIBIO_PLAN: 'reescribió el plan',
+  NECESITA_AYUDA: 'la marcó como atascada',
+  PR_ABIERTO: 'abrió el PR',
+  LISTA_PARA_FUSIONAR: 'pasó las revisiones',
+  FUSIONADA: 'se fusionó',
+  VERIFICADA: 'se publicó y se revisó en producción',
+  FALLO: 'no se pudo terminar',
 };
 
 function Historial({ propuestas }: { propuestas: Propuesta[] }) {

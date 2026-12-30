@@ -46,6 +46,9 @@ export const MEJORA_CONTINUA_DDL: string[] = [
   )`,
   `CREATE INDEX IF NOT EXISTS "AgentPropuesta_semana_idx" ON "AgentPropuesta"("semana")`,
   `CREATE INDEX IF NOT EXISTS "AgentPropuesta_estado_idx" ON "AgentPropuesta"("estado")`,
+  // Ejecución automática (aprobar → Claude trabaja solo → merge si pasan las compuertas, 2026-12-07).
+  // Columna aditiva y con valor por defecto: la versión anterior del servidor sigue funcionando.
+  `ALTER TABLE "AgentPropuesta" ADD COLUMN IF NOT EXISTS "ejecucion" JSONB NOT NULL DEFAULT '{}'`,
   `CREATE TABLE IF NOT EXISTS "AgentMejoraInforme" (
     "id" SERIAL NOT NULL,
     "semana" TEXT NOT NULL,
@@ -56,4 +59,28 @@ export const MEJORA_CONTINUA_DDL: string[] = [
     CONSTRAINT "AgentMejoraInforme_pkey" PRIMARY KEY ("id")
   )`,
   `CREATE INDEX IF NOT EXISTS "AgentMejoraInforme_semana_tipo_idx" ON "AgentMejoraInforme"("semana", "tipo")`,
+  // Foto de cantidades justo antes de fusionar: tras publicar se compara para saber si se perdió algo (2026-12-30).
+  `CREATE TABLE IF NOT EXISTS "AgentMejoraFoto" (
+    "propuestaId" INTEGER NOT NULL,
+    "foto" JSONB NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AgentMejoraFoto_pkey" PRIMARY KEY ("propuestaId")
+  )`,
+  // Resumen corto de cada documento de la carpeta de Drive: se lee una vez y se relee solo si cambia (2026-12-30).
+  // «modificado» es TEXT a propósito: es la fecha de Drive tal cual, solo se compara por igualdad.
+  `CREATE TABLE IF NOT EXISTS "AgentDriveResumen" (
+    "id" SERIAL NOT NULL,
+    "companyId" INTEGER,
+    "archivoId" TEXT NOT NULL,
+    "titulo" TEXT NOT NULL,
+    "resumen" TEXT NOT NULL,
+    "modificado" TEXT NOT NULL,
+    "createdAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    "updatedAt" TIMESTAMP(3) NOT NULL DEFAULT CURRENT_TIMESTAMP,
+    CONSTRAINT "AgentDriveResumen_pkey" PRIMARY KEY ("id")
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "AgentDriveResumen_empresa_archivo_key"
+     ON "AgentDriveResumen"(COALESCE("companyId", 0), "archivoId")`,
+  // Huella de cada línea ya leída: si el documento cambia, se entrega solo lo nuevo.
+  `ALTER TABLE "AgentDriveResumen" ADD COLUMN IF NOT EXISTS "huellas" JSONB`,
 ];

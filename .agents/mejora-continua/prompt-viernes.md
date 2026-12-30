@@ -1,6 +1,6 @@
 # Prompt de la rutina del VIERNES 17:00 (hora de Guayaquil)
 
-Modelo de la rutina (director): **Sonnet 5.5**; el redactor del resumen puede ser un subagente **haiku** (son datos ya estructurados). Variable necesaria en su entorno: `MEJORA_CONTINUA_KEY`. No se le da la clave de decisiones.
+Modelo de la rutina (director): **Opus, el más reciente**; lo que se reparta va a subagentes **Sonnet** (`model: "sonnet"`, el más reciente). Variable necesaria en su entorno: `MEJORA_CONTINUA_KEY`. No se le da la clave de decisiones.
 
 ---
 
@@ -24,7 +24,7 @@ PASOS
    y PRs fusionados (https://api.github.com/repos/ljbarzola/MejoraGemeseg/pulls?state=closed&sort=updated).
    Relaciona cada propuesta aprobada o en curso con lo que aparece ahí. No des por hecho lo que
    no veas: si una propuesta dice HECHA pero no hay rastro, dilo como duda.
-3. REDACTA (puede hacerlo un subagente haiku):
+3. REDACTA (reúne antes los datos con UN subagente, model: "sonnet"; tú escribes el cierre):
    - mejorado: lo terminado esta semana (propuestas HECHA con hechaEn de la semana y cambios
      relevantes de GitHub), cada línea en una frase.
    - falto: lo aprobado o en curso que no se terminó, lo que sigue PENDIENTE sin decidir y lo que
@@ -38,7 +38,7 @@ PASOS
 4. ENVÍA: POST https://app.gemeseg.com/api/mejora-continua/cierre
    {"mejorado":[],"falto":[],"rechazado":[],"aprendizaje":"","horasAhorradasEstimadas":0,
     "mdDesactualizados":[],"focoSugerido":"",
-    "modelosUsados":{"director":"claude-sonnet-5-5","redaccion":"haiku"}}
+    "modelosUsados":{"director":"<tu modelo exacto>","datos":"sonnet"}}
    (primero con ?dryRun=true si dudas del formato).
 
 Al terminar responde: guardado sí/no y un resumen de una línea. Nada más.
