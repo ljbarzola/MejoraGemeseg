@@ -13,6 +13,9 @@ export const ESTADOS_PROPUESTA = [
   'MAS_TARDE',
   'EN_CURSO',
   'HECHA',
+  // Ejecución automática (aprobar → Claude trabaja solo en la nube → merge si pasan las compuertas).
+  'EN_CURSO_AUTO',
+  'NECESITA_AYUDA',
 ] as const;
 export type EstadoPropuesta = (typeof ESTADOS_PROPUESTA)[number];
 
@@ -33,10 +36,96 @@ export const ESTADOS_DECIDIBLES: EstadoPropuesta[] = [
   'MAS_TARDE',
   'CAMBIOS_PEDIDOS',
   'PLAN_APROBADO',
+  // Tras un fallo se puede reintentar (aprobar de nuevo) o rechazar.
+  'NECESITA_AYUDA',
 ];
 
-/** Estados que ocupan un lugar del presupuesto semanal. */
-export const ESTADOS_QUE_OCUPAN_CUPO: EstadoPropuesta[] = ['PLAN_APROBADO', 'EN_CURSO'];
+/**
+ * Estados que ocupan un lugar del presupuesto semanal. «Necesita tu ayuda» NO ocupa: la propuesta
+ * atascada libera su lugar, y para reintentarla (aprobar de nuevo) hace falta un cupo libre.
+ */
+export const ESTADOS_QUE_OCUPAN_CUPO: EstadoPropuesta[] = ['PLAN_APROBADO', 'EN_CURSO', 'EN_CURSO_AUTO'];
+
+/** Horas sin noticias tras las que la pantalla avisa que la ejecución automática parece muerta. */
+export const HORAS_SIN_NOTICIAS = 6;
+
+/** Datos de la ejecución automática de una propuesta (columna `ejecucion` de AgentPropuesta). */
+export interface Ejecucion {
+  sesionId?: string | null;
+  sesionUrl?: string | null;
+  disparadoEn?: string | null;
+  intentos?: number;
+  prUrl?: string | null;
+  compuertasOk?: boolean;
+  riesgoAlto?: boolean;
+  motivosRiesgo?: string[];
+  motivoFallo?: string | null;
+  /** Cuándo se fusionó: desde ahí se está publicando y revisando en producción. */
+  fusionadaEn?: string | null;
+}
+
+/** Eventos que la acción de GitHub y la rutina reportan sobre una ejecución automática. */
+export const EVENTOS_REPORTE = ['PR_ABIERTO', 'LISTA_PARA_FUSIONAR', 'FUSIONADA', 'VERIFICADA', 'FALLO'] as const;
+export type EventoReporte = (typeof EVENTOS_REPORTE)[number];
+
+/**
+ * Qué estado sigue a cada evento. Solo una propuesta cuyo plan Leidy aprobó con el botón
+ * (EN_CURSO_AUTO) admite reportes: así una rama «claude/mejora-N» sin aprobación detrás nunca se
+ * fusiona. `null` en `siguiente` = el estado no cambia.
+ */
+export function transicionReporte(
+  estado: EstadoPropuesta,
+  evento: EventoReporte,
+): { permitido: boolean; siguiente: EstadoPropuesta | null } {
+  if (estado !== 'EN_CURSO_AUTO') return { permitido: false, siguiente: null };
+  switch (evento) {
+    case 'PR_ABIERTO':
+    case 'LISTA_PARA_FUSIONAR':
+    // Fusionada no es hecha: falta publicar y revisar producción.
+    case 'FUSIONADA':
+      return { permitido: true, siguiente: null };
+    case 'VERIFICADA':
+      return { permitido: true, siguiente: 'HECHA' };
+    case 'FALLO':
+      return { permitido: true, siguiente: 'NECESITA_AYUDA' };
+  }
+}
+
+export interface ReporteEntrante {
+  evento: EventoReporte;
+  prUrl: string | null;
+  motivo: string | null;
+  riesgoAlto: boolean;
+  motivosRiesgo: string[];
+}
+
+const PR_URL_RE = /^https:\/\/github\.com\/[\w.-]+\/[\w.-]+\/pull\/\d+$/;
+
+/** Valida el cuerpo de un reporte (la URL del PR solo puede ser de GitHub). */
+export function normalizarReporte(
+  raw: unknown,
+): { ok: true; value: ReporteEntrante } | { ok: false; error: string } {
+  if (!raw || typeof raw !== 'object') return { ok: false, error: 'No es un objeto' };
+  const r = raw as Record<string, unknown>;
+  const evento = typeof r.evento === 'string' ? r.evento.trim().toUpperCase() : '';
+  if (!(EVENTOS_REPORTE as readonly string[]).includes(evento)) {
+    return { ok: false, error: `Evento no válido (${EVENTOS_REPORTE.join(', ')})` };
+  }
+  const prUrl = texto(r.prUrl, 300);
+  if (prUrl && !PR_URL_RE.test(prUrl)) return { ok: false, error: 'La URL del PR no es de GitHub' };
+  const motivo = texto(r.motivo, 1500);
+  if (evento === 'FALLO' && !motivo) return { ok: false, error: 'Un fallo necesita su motivo' };
+  return {
+    ok: true,
+    value: {
+      evento: evento as EventoReporte,
+      prUrl,
+      motivo,
+      riesgoAlto: r.riesgoAlto === true,
+      motivosRiesgo: listaDeTextos(r.motivosRiesgo, 8, 200),
+    },
+  };
+}
 
 export const SEMANA_RE = /^\d{4}-W\d{2}$/;
 
@@ -198,6 +287,48 @@ export function armarBrief(p: PropuestaParaBrief): string {
     '- Implementa, comprueba que compila y entrégalo para que lo pruebe. Si un archivo cambió en disco es trabajo ajeno: móntate encima, nunca lo reviertas.',
     '- Si hay más de un comportamiento razonable, pregunta antes de asumir. Nada de datos de una empresa concreta en el código (línea blanca).',
     '- Al terminar, resume qué cambió y qué no pudiste verificar; ella marcará la propuesta como hecha en Sistemas → Mejora continua.',
+  ]
+    .filter((l): l is string => l !== null)
+    .join('\n');
+}
+
+/** Nombre de rama que la rutina debe usar: la acción de GitHub saca el id de aquí. */
+export function ramaDePropuesta(id: number, titulo: string): string {
+  const slug = titulo
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/[̀-ͯ]/g, '')
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, 40)
+    .replace(/-+$/g, '');
+  return `claude/mejora-${id}${slug ? `-${slug}` : ''}`;
+}
+
+/**
+ * Texto que se envía a la rutina en la nube cuando Leidy pulsa «Aprobar y ejecutar». Solo lleva lo
+ * propio de ESTA propuesta; las reglas generales viven en `.agents/mejora-continua/prompt-implementar.md`
+ * (así se afinan sin tocar la rutina). La clave `x-mejora-key` va en la configuración de la rutina, nunca aquí.
+ */
+export function armarBriefAutomatico(p: PropuestaParaBrief): string {
+  const pasos = p.plan.map((s, i) => `${i + 1}. ${s}`).join('\n');
+  const rama = ramaDePropuesta(p.id, p.titulo);
+  return [
+    `EJECUCIÓN AUTOMÁTICA de la propuesta de mejora continua #${p.id} («${p.titulo}», semana ${p.semana}). Leidy aprobó el plan con el botón «Aprobar y ejecutar»: eso autoriza que el cambio se fusione solo si pasan todas las compuertas (incluida la revisión con una copia de los datos de producción).`,
+    'Sigue al pie de la letra `.agents/mejora-continua/prompt-implementar.md` (rama main del repo).',
+    '',
+    `ID de la propuesta: ${p.id}`,
+    `Rama a usar: ${rama}`,
+    `Título del PR: [Mejora #${p.id}] ${p.titulo}`,
+    `Tipo: ${p.tipo === 'IDEA_NUEVA' ? 'idea nueva' : 'automatizar lo actual'}. Impacto: ${p.impacto ?? '—'} · Esfuerzo: ${p.esfuerzo ?? '—'} · Riesgo: ${p.riesgo ?? '—'} · Sirve para línea blanca: ${p.lineaBlanca ? 'sí' : 'no'}.`,
+    p.queSeAutomatiza ? `\nQué se automatiza: ${p.queSeAutomatiza}` : null,
+    p.decisionHumana ? `\nDecisión humana que desaparece: ${p.decisionHumana}` : null,
+    `\nPlan aprobado (pantalla → acción → resultado):\n${pasos}`,
+    p.evidencia ? `\nEvidencia de la que salió: ${p.evidencia}` : null,
+    p.dependeDe ? `\nDepende de: ${p.dependeDe}` : null,
+    p.comentarioCambios
+      ? `\nCorrecciones que pidió Leidy antes de aprobar (ya reflejadas en el plan): ${p.comentarioCambios}`
+      : null,
   ]
     .filter((l): l is string => l !== null)
     .join('\n');

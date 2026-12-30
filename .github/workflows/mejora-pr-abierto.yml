@@ -1,0 +1,33 @@
+# Avisa a la app (y por tanto a Leidy) en cuanto una mejora automática abre su PR, para que tenga el
+# enlace desde Sistemas → Mejora continua mientras corren las compuertas.
+#
+# `pull_request_target` corre desde main y aquí NO baja el código del PR: solo usa los scripts de main
+# y la clave del repositorio, así que es seguro. No fusiona nada.
+name: Mejora, PR abierto
+
+on:
+  pull_request_target:
+    types: [opened, reopened]
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  avisar:
+    if: >-
+      startsWith(github.head_ref, 'claude/mejora-') &&
+      github.event.pull_request.head.repo.full_name == github.repository &&
+      github.event.pull_request.user.login == github.repository_owner
+    runs-on: ubuntu-latest
+    env:
+      MEJORA_KEY: ${{ secrets.MEJORA_CONTINUA_KEY }}
+      BASE_URL: ${{ vars.MEJORA_CONTINUA_URL || 'https://app.gemeseg.com' }}
+      RAMA: ${{ github.head_ref }}
+      PR_URL: ${{ github.event.pull_request.html_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - run: |
+          if [[ "$RAMA" =~ ^claude/mejora-([0-9]+)(-|$) ]]; then
+            node .github/scripts/reportar.mjs "${BASH_REMATCH[1]}" PR_ABIERTO || true
+          fi

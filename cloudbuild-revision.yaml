@@ -1,0 +1,111 @@
+# Revisión de una rama claude/mejora-<id> con una copia de los datos de producción.
+# Ver scripts/revision-produccion/LEEME.md.
+#
+# IMPORTANTE: este archivo se PEGA en el disparador como configuración «en línea». No configurar el disparador
+# para que lo lea del repositorio: lo leería de la rama revisada, que entonces podría quitar comprobaciones o
+# usar el secreto. La copia del repo es la referencia; tras cambiarla hay que volver a pegarla.
+#
+# El disparador se llama REVISION-DATOS: fusionar.yml espera un check con ese nombre.
+# No publica imágenes ni escribe en la caché :latest.
+steps:
+  # Los scripts de la revisión y el código «main» salen SIEMPRE de origin/main, no de la rama, para que un
+  # cambio no pueda aflojar su propia revisión. Se guardan en un volumen aparte del repositorio (nace vacío):
+  # nada que la rama traiga en su árbol puede ocupar esas rutas.
+  - id: 'confiable'
+    name: 'gcr.io/cloud-builders/git'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        git fetch --depth=1 origin main
+        mkdir -p /revision/main /revision/bin
+        git archive FETCH_HEAD backend frontend scripts/revision-produccion | tar -x -C /revision/main
+        test -f /revision/main/scripts/revision-produccion/revisar.mjs
+    volumes: &volumen
+      - name: 'revision'
+        path: '/revision'
+
+  # La imagen de producción (= main desplegado) se baja aquí porque este builder ya está autenticado.
+  - id: 'imagen-main'
+    name: 'gcr.io/cloud-builders/docker'
+    args: ['pull', '-q', 'us-central1-docker.pkg.dev/$PROJECT_ID/gemeseg-repo/mejora-gemeseg-backend:latest']
+
+  # Compila la rama ANTES de que existan datos. Su código solo se ejecuta en contenedores sin red
+  # (y por tanto sin acceso a la identidad del build).
+  - id: 'preparar'
+    name: 'docker:27-cli'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        apk add --no-cache -q nodejs && node /revision/main/scripts/revision-produccion/revisar.mjs --fase preparar \
+          --main /revision/main --rama /workspace --salida /revision/salida \
+          --imagen-main us-central1-docker.pkg.dev/$PROJECT_ID/gemeseg-repo/mejora-gemeseg-backend:latest
+    volumes: *volumen
+    timeout: '1200s'
+
+  # Proxy de Cloud SQL: su imagen no trae shell, así que solo se copia el programa.
+  - id: 'proxy'
+    name: 'gcr.io/cloud-builders/docker'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        set -euo pipefail
+        c=$$(docker create gcr.io/cloud-sql-connectors/cloud-sql-proxy:2.18.2)
+        docker cp "$$c:/cloud-sql-proxy" /revision/bin/cloud-sql-proxy
+    volumes: *volumen
+
+  # ÚNICO paso con el secreto. `allowFailure` para que el último paso borre el volcado siempre.
+  - id: 'volcado'
+    name: 'postgres:16-alpine'
+    dir: '/revision'
+    entrypoint: 'sh'
+    args: ['/revision/main/scripts/revision-produccion/volcar.sh', '/revision/bin/cloud-sql-proxy', '/revision/prod.dump']
+    secretEnv: ['DATABASE_URL_LECTURA']
+    volumes: *volumen
+    allowFailure: true
+    timeout: '600s'
+
+  - id: 'revisar'
+    name: 'docker:27-cli'
+    entrypoint: 'sh'
+    args:
+      - '-c'
+      - |
+        apk add --no-cache -q nodejs && node /revision/main/scripts/revision-produccion/revisar.mjs --fase revisar \
+          --volcado /revision/prod.dump --main /revision/main --rama /workspace --salida /revision/salida
+    volumes: *volumen
+    allowFailure: true
+    timeout: '1500s'
+
+  # Borra el volcado y decide. Falla cerrado: sin un «OK» escrito por la revisión, el build es un fallo.
+  - id: 'resultado'
+    name: 'gcr.io/cloud-builders/docker'
+    entrypoint: 'bash'
+    args:
+      - '-c'
+      - |
+        rm -f /revision/prod.dump
+        if [ "$$(cat /revision/salida/resultado 2>/dev/null)" = "OK" ]; then
+          echo "resultado: APROBADA"
+        else
+          echo "resultado: RECHAZADA (ver los FALLO del paso revisar o el paso que no pudo correr)"
+          exit 1
+        fi
+    volumes: *volumen
+
+availableSecrets:
+  secretManager:
+    - versionName: 'projects/$PROJECT_ID/secrets/DATABASE_URL_LECTURA/versions/latest'
+      env: 'DATABASE_URL_LECTURA'
+
+options:
+  machineType: 'E2_HIGHCPU_8'
+  logging: CLOUD_LOGGING_ONLY
+
+# Cuenta propia con lo mínimo (no la del despliegue): ver LEEME.md.
+serviceAccount: 'projects/$PROJECT_ID/serviceAccounts/cloudbuild-revision@mejora-gemeseg.iam.gserviceaccount.com'
+
+timeout: '2400s'

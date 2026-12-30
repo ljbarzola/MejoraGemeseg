@@ -29,7 +29,7 @@ Reglas globales del proyecto. Las reglas de cada modulo estan en `.agents/module
 - Tras probar, borrar carpetas `git worktree`, bases de prueba, scripts y capturas temporales (salvo las de una funcion con problemas pendientes). En Windows un worktree puede tener `node_modules` como junction: quitar el enlace con `rmdir` antes de borrar.
 
 ## Despliegue
-- **Un solo pipeline:** `cloudbuild.yaml` (Cloud Build) se dispara al empujar a `main`: construye `backend/Dockerfile` (solo API) y lo despliega en Cloud Run; luego construye el frontend y lo despliega en Firebase Hosting. No se despliega a mano con `firebase deploy` ni `gcloud run deploy`. No hay workflows de GitHub Actions: no reintroducir un deploy por esa via.
+- **Un solo pipeline:** `cloudbuild.yaml` (Cloud Build) se dispara al empujar a `main`: construye `backend/Dockerfile` (solo API) y lo despliega en Cloud Run; luego construye el frontend y lo despliega en Firebase Hosting. No se despliega a mano con `firebase deploy` ni `gcloud run deploy`. GitHub Actions (`.github/workflows/`) solo hace de **compuertas de PR** y de **fusion automatica de las mejoras aprobadas** en Sistemas → Mejora continua (ver `mejora-continua.md`); nunca despliega: no reintroducir un deploy por esa via.
 - Los secretos de Cloud Run son los de `--set-secrets` en `cloudbuild.yaml`; un secreto nuevo se crea en Secret Manager ANTES de anadirlo ahi, o el despliegue falla. Nunca `.env` en produccion.
 - `GOOGLE_SERVICE_ACCOUNT_JSON` es el contenido de `backend/google-service-account.json` (gitignored, no entra a la imagen); si se rota la cuenta, actualizar tambien el secreto.
 - Frontend: `VITE_API_URL` apunta a la API; nunca hardcodear URLs.

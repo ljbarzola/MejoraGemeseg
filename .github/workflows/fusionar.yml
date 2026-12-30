@@ -1,0 +1,153 @@
+# Fusión automática de las mejoras aprobadas desde Sistemas → Mejora continua.
+#
+# Corre cuando termina «Compuertas». Al ser un `workflow_run`, GitHub usa ESTE archivo tal como está en
+# main, no la copia del PR: un PR no puede aflojar las reglas que lo aprueban. Por eso, además, se niega
+# a fusionar cualquier PR que toque `.github/`.
+#
+# Para fusionar tienen que cumplirse TODAS:
+#   1. Las compuertas pasaron (build, pruebas, secretos, auditoría).
+#   2. La rama se llama claude/mejora-<id> y es de este repositorio, del dueño del repositorio.
+#   3. La app confirma que una persona aprobó esa propuesta con «Aprobar y ejecutar»
+#      (LISTA_PARA_FUSIONAR responde 200). Sin esa aprobación: 403 y no se fusiona.
+#   4. El PR no toca las reglas que lo aprueban (`.github/`, scripts/revision-produccion/, cloudbuild-revision.yaml).
+#   5. Cloud Build probó el cambio con una copia de los datos de producción (check REVISION-DATOS). Corre allá y no
+#      aquí porque los registros de GitHub Actions de este repositorio son públicos.
+# Después de fusionar espera el despliegue y revisa producción: que responda y que no falte información.
+# Si algo falla se avisa a la app (la propuesta pasa a «Necesita tu ayuda») y NO se fusiona.
+name: Fusionar mejora
+
+on:
+  workflow_run:
+    workflows: [Compuertas]
+    types: [completed]
+
+permissions:
+  contents: write
+  pull-requests: write
+  checks: read
+
+concurrency:
+  group: fusionar-${{ github.event.workflow_run.head_branch }}
+  cancel-in-progress: false
+
+jobs:
+  fusionar:
+    if: >-
+      github.event.workflow_run.event == 'pull_request' &&
+      startsWith(github.event.workflow_run.head_branch, 'claude/mejora-') &&
+      github.event.workflow_run.head_repository.full_name == github.repository &&
+      github.event.workflow_run.actor.login == github.repository_owner
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    env:
+      GH_TOKEN: ${{ github.token }}
+      MEJORA_KEY: ${{ secrets.MEJORA_CONTINUA_KEY }}
+      BASE_URL: ${{ vars.MEJORA_CONTINUA_URL || 'https://app.gemeseg.com' }}
+      RAMA: ${{ github.event.workflow_run.head_branch }}
+      SHA: ${{ github.event.workflow_run.head_sha }}
+      CONCLUSION: ${{ github.event.workflow_run.conclusion }}
+      RUN_URL: ${{ github.event.workflow_run.html_url }}
+      REPO: ${{ github.repository }}
+      CHECK_DATOS: REVISION-DATOS
+      CHECK_DESPLIEGUE: ACTIVATOR-MEJORA
+    steps:
+      # Sin `ref`: baja main (código de confianza), solo para los scripts de .github/scripts.
+      - uses: actions/checkout@v4
+
+      - name: Identificar la propuesta y el PR
+        run: |
+          set -euo pipefail
+          if [[ ! "$RAMA" =~ ^claude/mejora-([0-9]+)(-|$) ]]; then
+            echo "La rama no lleva el id de una propuesta."; exit 1
+          fi
+          echo "ID=${BASH_REMATCH[1]}" >> "$GITHUB_ENV"
+          PR=$(gh pr list --repo "$REPO" --head "$RAMA" --state open --json number --jq '.[0].number // empty')
+          if [ -z "$PR" ]; then echo "No hay un PR abierto para esta rama."; exit 1; fi
+          echo "PR=$PR" >> "$GITHUB_ENV"
+          echo "PR_URL=https://github.com/$REPO/pull/$PR" >> "$GITHUB_ENV"
+
+      - name: Compuertas fallidas → avisar y parar
+        if: env.CONCLUSION != 'success'
+        run: |
+          if [ "$CONCLUSION" = "failure" ] || [ "$CONCLUSION" = "timed_out" ]; then
+            MOTIVO="Fallaron las compuertas del PR (build, pruebas, secretos o dependencias). Detalle: $RUN_URL" \
+              node .github/scripts/reportar.mjs "$ID" FALLO || true
+          else
+            echo "Compuertas: $CONCLUSION. No se avisa ni se fusiona."
+          fi
+          echo "STOP=1" >> "$GITHUB_ENV"
+
+      - name: Comprobar que nadie empujó cambios después de las pruebas
+        if: env.STOP != '1'
+        run: |
+          set -euo pipefail
+          ACTUAL=$(gh pr view "$PR" --repo "$REPO" --json headRefOid --jq .headRefOid)
+          if [ "$ACTUAL" != "$SHA" ]; then
+            echo "El PR cambió después de las pruebas; las compuertas de la versión nueva decidirán."
+            echo "STOP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Revisar qué toca el cambio
+        if: env.STOP != '1'
+        run: |
+          set -euo pipefail
+          if ! gh pr diff "$PR" --repo "$REPO" --name-only > "$RUNNER_TEMP/archivos.txt" \
+             || ! gh pr diff "$PR" --repo "$REPO" > "$RUNNER_TEMP/cambios.diff"; then
+            MOTIVO="El cambio es demasiado grande para revisarlo automáticamente. Fusiónalo tú." \
+              node .github/scripts/reportar.mjs "$ID" FALLO || true
+            echo "STOP=1" >> "$GITHUB_ENV"; exit 0
+          fi
+          RESULTADO=$(node .github/scripts/riesgo-alto.mjs "$RUNNER_TEMP/archivos.txt" "$RUNNER_TEMP/cambios.diff")
+          echo "$RESULTADO"
+          echo "RIESGO_ALTO=$(echo "$RESULTADO" | jq -r .riesgoAlto)" >> "$GITHUB_ENV"
+          echo "MOTIVOS_RIESGO=$(echo "$RESULTADO" | jq -c .motivos)" >> "$GITHUB_ENV"
+          if [ "$(echo "$RESULTADO" | jq -r .tocaCompuertas)" = "true" ]; then
+            MOTIVO="El cambio modifica las reglas que aprueban los PR. Una mejora automática no puede tocarlas: fusiónalo tú." \
+              node .github/scripts/reportar.mjs "$ID" FALLO || true
+            echo "STOP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Esperar la prueba con la copia de datos de producción
+        if: env.STOP != '1'
+        run: |
+          if ! node .github/scripts/esperar-check.mjs "$SHA" "$CHECK_DATOS" 50; then
+            MOTIVO="No pasó la prueba con la copia de los datos de producción (o no llegó a correr). El detalle está en Cloud Build." \
+              node .github/scripts/reportar.mjs "$ID" FALLO || true
+            echo "STOP=1" >> "$GITHUB_ENV"
+          fi
+
+      # La app es la que manda: solo responde 200 si una persona aprobó esta propuesta con el botón.
+      - name: Pedir permiso a la app
+        if: env.STOP != '1'
+        run: |
+          if ! node .github/scripts/reportar.mjs "$ID" LISTA_PARA_FUSIONAR; then
+            echo "La app no dio permiso (propuesta sin aprobar, o sin conexión). No se fusiona."
+            echo "STOP=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Fusionar
+        if: env.STOP != '1'
+        run: |
+          if gh pr merge "$PR" --repo "$REPO" --squash --delete-branch --match-head-commit "$SHA"; then
+            echo "FUSIONADA=1" >> "$GITHUB_ENV"
+            node .github/scripts/reportar.mjs "$ID" FUSIONADA
+          else
+            MOTIVO="Pasó las compuertas pero no se pudo fusionar (¿conflictos con main o una regla de rama?). PR: $PR_URL" \
+              node .github/scripts/reportar.mjs "$ID" FALLO || true
+            exit 1
+          fi
+
+      # Desde aquí el cambio YA está en main: cualquier problema se avisa como urgente.
+      - name: Esperar el despliegue y revisar producción
+        if: always() && env.FUSIONADA == '1'
+        run: |
+          fallar() { MOTIVO="$1 PR: $PR_URL" node .github/scripts/reportar.mjs "$ID" FALLO; exit 1; }
+          NUEVO=$(gh pr view "$PR" --repo "$REPO" --json mergeCommit --jq .mergeCommit.oid) || NUEVO=""
+          [ -n "$NUEVO" ] || fallar "Se fusionó, pero no se pudo seguir el despliegue. Revisa Cloud Build."
+          node .github/scripts/esperar-check.mjs "$NUEVO" "$CHECK_DESPLIEGUE" 40 \
+            || fallar "Se fusionó, pero el despliegue falló o no terminó. Revisa Cloud Build."
+          node .github/scripts/revisar-produccion.mjs "$BASE_URL" \
+            || fallar "Se publicó, pero producción no responde bien."
+          # La app compara sus propias cantidades de antes y después (aquí no se ve ninguna cifra).
+          node .github/scripts/reportar.mjs "$ID" VERIFICADA \
+            || fallar "Se publicó y responde, pero no se pudo comprobar que no falte información."

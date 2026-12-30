@@ -17,6 +17,7 @@ import { AuthGuard } from '@nestjs/passport';
 import { timingSafeEqual } from 'crypto';
 import { SectionPermissionGuard } from '../../../common/guards/section-permission.guard';
 import { Section } from '../../../common/decorators/section.decorator';
+import { MejoraContinuaDriveService } from './mejora-continua.drive';
 import { MejoraContinuaService, UsuarioSolicitante } from './mejora-continua.service';
 
 type Cuerpo = Record<string, unknown>;
@@ -61,6 +62,8 @@ export class MejoraContinuaAdminController {
       { motivo: body.motivo, comentario: body.comentario },
       decisor,
       quienEs(req),
+      // Aprobar desde la pantalla = «Aprobar y ejecutar» (si la rutina en la nube está conectada).
+      { ejecutar: true },
     );
   }
 
@@ -107,7 +110,36 @@ function comparar(recibido: string | undefined, esperado: string | undefined): v
  */
 @Controller('mejora-continua')
 export class MejoraContinuaRutinasController {
-  constructor(private readonly servicio: MejoraContinuaService) {}
+  constructor(
+    private readonly servicio: MejoraContinuaService,
+    private readonly drive: MejoraContinuaDriveService,
+  ) {}
+
+  // Carpeta de Drive como fuente de ideas: índice con resúmenes, texto de un documento y guardar resúmenes.
+  @Get('drive')
+  async driveIndice(@Headers('x-mejora-key') clave?: string) {
+    comparar(clave, process.env.MEJORA_CONTINUA_KEY);
+    return this.drive.indice(await this.servicio.empresaDeLasRutinas());
+  }
+
+  @Get('drive/:archivoId/texto')
+  async driveTexto(
+    @Headers('x-mejora-key') clave: string | undefined,
+    @Param('archivoId') archivoId: string,
+    @Query('parte') parte?: string,
+    @Query('completo') completo?: string,
+  ) {
+    comparar(clave, process.env.MEJORA_CONTINUA_KEY);
+    const empresa = await this.servicio.empresaDeLasRutinas();
+    return this.drive.texto(empresa, archivoId, Number(parte) || 1, completo === '1');
+  }
+
+  @Post('drive/resumenes')
+  @HttpCode(200)
+  async driveResumenes(@Headers('x-mejora-key') clave: string | undefined, @Body() body: Cuerpo) {
+    comparar(clave, process.env.MEJORA_CONTINUA_KEY);
+    return this.drive.guardarResumenes(await this.servicio.empresaDeLasRutinas(), body ?? {});
+  }
 
   @Get('memoria')
   memoria(@Headers('x-mejora-key') clave?: string) {
@@ -146,6 +178,20 @@ export class MejoraContinuaRutinasController {
   ) {
     comparar(clave, process.env.MEJORA_CONTINUA_KEY);
     return this.servicio.revisarPlan(id, body ?? {});
+  }
+
+  // La acción de GitHub y la rutina cuentan cómo va una ejecución automática. Con esta clave NO se puede
+  // aprobar ni rechazar: solo reportar sobre una propuesta que una persona ya aprobó con el botón
+  // (si no está en ejecución automática responde 403 y la acción no fusiona).
+  @Post('propuestas/:id/reporte')
+  @HttpCode(200)
+  reporte(
+    @Headers('x-mejora-key') clave: string | undefined,
+    @Param('id', ParseIntPipe) id: number,
+    @Body() body: Cuerpo,
+  ) {
+    comparar(clave, process.env.MEJORA_CONTINUA_KEY);
+    return this.servicio.reportar(id, body ?? {});
   }
 
   // Desde una sesión interactiva de Claude: Leidy dice «aprueba la 2» y Claude lo deja registrado.

@@ -7,7 +7,10 @@ export type EstadoPropuesta =
   | 'RECHAZADA'
   | 'MAS_TARDE'
   | 'EN_CURSO'
-  | 'HECHA';
+  | 'HECHA'
+  // Ejecución automática: Claude trabaja solo y se fusiona si pasan las compuertas.
+  | 'EN_CURSO_AUTO'
+  | 'NECESITA_AYUDA';
 
 export type TipoPropuesta = 'AUTOMATIZAR_ACTUAL' | 'IDEA_NUEVA';
 
@@ -17,6 +20,18 @@ export interface EventoHistorial {
   accion: string;
   motivo?: string;
   comentario?: string;
+}
+
+export interface EjecucionPropuesta {
+  sesionUrl?: string | null;
+  disparadoEn?: string | null;
+  intentos?: number;
+  prUrl?: string | null;
+  compuertasOk?: boolean;
+  riesgoAlto?: boolean;
+  motivosRiesgo?: string[];
+  motivoFallo?: string | null;
+  fusionadaEn?: string | null;
 }
 
 export interface Propuesta {
@@ -41,6 +56,7 @@ export interface Propuesta {
   comentarioCambios: string | null;
   revision: number;
   historial: EventoHistorial[];
+  ejecucion?: EjecucionPropuesta | null;
   decididoPorNombre: string | null;
   decididoEn: string | null;
   hechaEn: string | null;
@@ -67,6 +83,8 @@ export interface InformeSemanal {
 
 export interface PanelMejoraContinua {
   semanaActual: string;
+  /** true si la rutina en la nube está conectada: aprobar = «Aprobar y ejecutar». */
+  ejecucionAutomatica: boolean;
   propuestas: Propuesta[];
   informes: InformeSemanal[];
   resumen: {
@@ -78,6 +96,7 @@ export interface PanelMejoraContinua {
 
 export interface TarjetaMejoraContinua {
   pendientes: number;
+  necesitanAyuda?: number;
   enCurso: number;
   hechas: number;
   horasAhorradasMes: number;
@@ -101,7 +120,7 @@ export const decidirPropuesta = (
 
 export const cambiarProgresoPropuesta = (
   id: number,
-  estado: 'EN_CURSO' | 'HECHA',
+  estado: 'EN_CURSO' | 'HECHA' | 'NECESITA_AYUDA',
   horasAhorradasMes?: number,
 ): Promise<Propuesta> =>
   api.post(`/admin/mejora-continua/${id}/progreso`, { estado, horasAhorradasMes }).then((r) => r.data);
