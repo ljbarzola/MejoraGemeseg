@@ -90,6 +90,10 @@ const ANCHO_COLUMNA_OPP: Record<string, number> = {
 // Qué filtros de columna tiene cada columna de la tabla (Ubicación tiene dos: provincia y ciudad).
 const FILTROS_DE_COLUMNA: Record<string, string[]> = { ubicacion: ['provincia', 'ciudad'] };
 
+/** Origen en texto: «Referido · Nombre» cuando se sabe quién refirió. */
+const origenConReferidor = (o: Oportunidad, canales: { key: string; label: string }[]) =>
+  [origenDeOportunidad(o, canales).etiqueta, o.referidoPor].filter(Boolean).join(' · ');
+
 const dinero = (v?: number | null) =>
   v == null ? '—' : `$${v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 
@@ -216,7 +220,7 @@ export default function OportunidadesPage() {
     },
     {
       key: 'referidor', etiqueta: 'Referidor', tipo: 'valores',
-      getValues: (o) => (o.referredByUserId ? { valor: String(o.referredByUserId), etiqueta: responsablesPorId.get(o.referredByUserId) ?? 'el elegido' } : null),
+      getValues: (o) => (o.referredByUserId ? { valor: String(o.referredByUserId), etiqueta: o.referidoPor ?? responsablesPorId.get(o.referredByUserId) ?? 'el elegido' } : null),
     },
     {
       key: 'cliente_id', etiqueta: 'Del Directorio', tipo: 'valores',
@@ -341,6 +345,7 @@ export default function OportunidadesPage() {
     return cf.filas.filter((o) => (
       o.salesClient.name.toLowerCase().includes(q) ||
       (o.title || '').toLowerCase().includes(q) ||
+      (o.referidoPor || '').toLowerCase().includes(q) ||
       o.services.some((s) => s.name.toLowerCase().includes(q)) ||
       (o.whatsapp?.codigo || '').toLowerCase().includes(q)
     ));
@@ -356,7 +361,7 @@ export default function OportunidadesPage() {
       diasCotizada: (o) => diasCotizada(o),
       diasEtapa: (o) => o.diasEtapa,
       responsable: (o) => o.assignedUserName,
-      origen: (o) => origenDeOportunidad(o, canales).etiqueta,
+      origen: (o) => origenConReferidor(o, canales),
       ubicacion: (o) => textoUbicacion(o),
       llego: (o) => o.receivedAt,
       telefono: (o) => o.salesClient.phone,
@@ -498,7 +503,12 @@ export default function OportunidadesPage() {
       case 'responsable':
         return o.assignedUserName || <span style={{ color: '#a0aec0' }}>Sin asignar</span>;
       case 'origen':
-        return origenDeOportunidad(o, canales).etiqueta;
+        return (
+          <>
+            {origenDeOportunidad(o, canales).etiqueta}
+            {o.referidoPor && <div className="truncate" title={`Lo refirió ${o.referidoPor}`} style={{ fontSize: 11, color: '#718096' }}>{o.referidoPor}</div>}
+          </>
+        );
       case 'ubicacion': {
         const t = textoUbicacion(o);
         return t ? <span className="truncate" title={o.ubicacion?.address || t}>{t}</span> : <span style={{ color: '#a0aec0' }}>—</span>;
@@ -541,7 +551,7 @@ export default function OportunidadesPage() {
       case 'monto': return o.quotedAmount ?? '';
       case 'diasCotizada': return diasCotizada(o) ?? '';
       case 'responsable': return o.assignedUserName || 'Sin asignar';
-      case 'origen': return origenDeOportunidad(o, canales).etiqueta;
+      case 'origen': return origenConReferidor(o, canales);
       case 'codigoWhatsapp': return o.whatsapp?.codigo ?? '';
       case 'ubicacion': return textoUbicacion(o);
       case 'llego': return diaCortoEcuador(o.receivedAt);

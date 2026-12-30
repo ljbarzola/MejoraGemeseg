@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useMemo, useState } from 'react';
 import { X } from 'lucide-react';
 import ClienteFormModal from './ClienteFormModal';
@@ -40,6 +41,7 @@ const mensajeDe = (err: any, porDefecto: string) => {
 // Directorio (solo el nombre es obligatorio). La visita puede llevar la oportunidad que se visita y la
 // ubicación en el mapa.
 export default function VisitaModal({ visita, onClose, onSaved }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const editando = !!visita;
   const [clientes, setClientes] = useState<SalesClient[] | null>(null);
   const [campos, setCampos] = useState<SalesClientField[]>([]);
@@ -111,6 +113,7 @@ export default function VisitaModal({ visita, onClose, onSaved }: Props) {
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
       <div className="modal-overlay" onClick={onClose}>
         <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
@@ -220,7 +223,7 @@ export default function VisitaModal({ visita, onClose, onSaved }: Props) {
           </div>
           <div className="modal-actions">
             <button className="btn-secondary" onClick={onClose} disabled={guardando}>Cancelar</button>
-            <button className="auth-btn" onClick={guardar} disabled={guardando}>{guardando ? 'Guardando...' : editando ? 'Guardar cambios' : 'Agendar visita'}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={guardar} disabled={fechasMalas.hay || guardando}>{guardando ? 'Guardando...' : editando ? 'Guardar cambios' : 'Agendar visita'}</button>
           </div>
         </div>
       </div>
@@ -261,5 +264,6 @@ export default function VisitaModal({ visita, onClose, onSaved }: Props) {
         />
       )}
     </>
+    </RegistroFechasContext.Provider>
   );
 }

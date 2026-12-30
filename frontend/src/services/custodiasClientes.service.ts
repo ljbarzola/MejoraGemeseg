@@ -46,6 +46,8 @@ export interface ViajeDeCliente {
   tipoCustodia: string;
   fechaHoraSalida: string | null;
   fechaHoraLlegada: string | null;
+  ciudadSalida?: string | null;
+  ciudadLlegada?: string | null;
   direccionSalida: string;
   direccionLlegada: string;
 }

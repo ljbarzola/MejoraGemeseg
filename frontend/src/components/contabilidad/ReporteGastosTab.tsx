@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useNavigate } from 'react-router-dom';
 import { useEmpresasContab } from '../../services/contabilidad-empresas.service';
 import SelectPropio from './SelectPropio';
@@ -105,8 +106,8 @@ export default function ReporteGastosTab({ recarga }: { recarga: number }) {
             {/* Con notas de crédito la cifra es la neta: se dice de dónde sale para que cuadre con Facturas (verificación 2026-12-07). */}
             <Contador titulo={r.notasCredito > 0 ? 'Facturado neto sin IVA' : 'Facturado sin IVA'} valor={dinero(r.ventasNetas)} color="#2b6cb0"
               detalle={r.notasCredito > 0
-                ? `${dinero(r.facturado)} en ${r.facturas} facturas menos ${dinero(r.notasCredito)} en notas de crédito`
-                : `${r.facturas} facturas emitidas`} />
+                ? `${dinero(r.facturado)} en ${conUnidad(r.facturas, 'factura', 'facturas')} menos ${dinero(r.notasCredito)} en notas de crédito`
+                : conUnidad(r.facturas, 'factura emitida', 'facturas emitidas')} />
             <Contador titulo="Gastos sin IVA" valor={dinero(r.gastos)} color="#6b46c1" detalle={`${r.cantidadGastos} comprobantes del mes`} />
             <Contador titulo="Resultado de gestión" valor={`${r.resultado < 0 ? '−' : ''}${dinero(Math.abs(r.resultado))}`} color={r.resultado >= 0 ? '#2f855a' : '#c53030'}
               detalle={r.resultado >= 0 ? 'Facturado menos gastos: a favor' : 'Facturado menos gastos: los gastos fueron mayores'} />

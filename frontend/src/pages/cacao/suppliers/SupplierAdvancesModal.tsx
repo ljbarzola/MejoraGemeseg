@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useEffect, useState } from 'react';
 import {
   getSupplierAdvances, createSupplierAdvance, voidSupplierAdvance, type SupplierAdvances, type SupplierAdvance,
@@ -59,6 +60,7 @@ export default function SupplierAdvancesModal({
   /** Avisa a la lista que cambió el saldo. */
   onChange: () => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const exito = useAvisoExito();
   const [data, setData] = useState<SupplierAdvances | null>(null);
   const [form, setForm] = useState(FORM_VACIO);
@@ -150,6 +152,7 @@ export default function SupplierAdvancesModal({
   }
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-lg cc-modal" role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -187,7 +190,7 @@ export default function SupplierAdvancesModal({
               </Campo>
             </Rejilla>
             <div style={{ marginTop: 12 }}>
-              <button type="button" className="auth-btn" onClick={registrar} disabled={saving}>{saving ? 'Guardando…' : 'Registrar anticipo'}</button>
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" onClick={registrar} disabled={fechasMalas.hay || saving}>{saving ? 'Guardando…' : 'Registrar anticipo'}</button>
             </div>
           </Seccion>
 
@@ -233,5 +236,6 @@ export default function SupplierAdvancesModal({
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

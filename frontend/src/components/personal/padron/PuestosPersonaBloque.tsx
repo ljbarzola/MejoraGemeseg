@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../common/fechasInvalidas';
 import { useEffect, useMemo, useState } from 'react';
 import { Plus, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../common/ConfirmDialog';
@@ -27,6 +28,7 @@ export default function PuestosPersonaBloque({
   /** Recibe la ficha ya actualizada (para que la lista de donde se abrió se recargue). */
   onCambio: (actualizada: PersonaPadron, mensaje: string) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const esCelular = useEsCelular();
   const [puestos, setPuestos] = useState<PuestoPersona[]>(persona.puestos ?? []);
   const [asignando, setAsignando] = useState(false);
@@ -115,6 +117,7 @@ export default function PuestosPersonaBloque({
   const confirmarQuitar = async () => {
     if (!quitando) return;
     const { puesto } = quitando;
+    if (fechasMalas.hay) { setErrorQuitar('La fecha no es válida. Revisa el día y el mes.'); return; }
     if (!hasta) { setErrorQuitar('Elige hasta qué día estuvo en el puesto.'); return; }
     setTrabajando(true);
     setError('');
@@ -135,6 +138,7 @@ export default function PuestosPersonaBloque({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="form-group ficha-ancho" data-testid="ficha-puestos">
       <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, marginBottom: 6, flexWrap: 'wrap' }}>
         <strong style={{ fontSize: '0.85rem', color: 'var(--azul-oscuro)' }}>Puestos {puestos.length > 0 && <span style={{ color: '#718096', fontWeight: 600 }}>({puestos.length})</span>}</strong>
@@ -240,7 +244,7 @@ export default function PuestosPersonaBloque({
           )}
           <div style={{ display: 'flex', gap: 8, justifyContent: 'flex-end', marginTop: 12 }}>
             <button type="button" className="btn-secondary" onClick={cerrarAsignar} disabled={trabajando}>Cancelar</button>
-            <button type="button" className="auth-btn" onClick={() => void asignar()} disabled={!puestoId || trabajando}>{trabajando ? 'Asignando…' : 'Asignar'}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" onClick={() => void asignar()} disabled={fechasMalas.hay || !puestoId || trabajando}>{trabajando ? 'Asignando…' : 'Asignar'}</button>
           </div>
         </div>
       )}
@@ -273,5 +277,6 @@ export default function PuestosPersonaBloque({
         />
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

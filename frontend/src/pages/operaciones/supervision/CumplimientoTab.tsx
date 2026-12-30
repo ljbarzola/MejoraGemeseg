@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { MapPin, Settings } from 'lucide-react';
@@ -190,7 +191,7 @@ export default function CumplimientoTab({ puedeEditar }: { puedeEditar: boolean 
               <span className="dash-kpi-d">Hoy, {c.puestosSinVisita.dias} días o más sin visita</span>
               <Tip
                 titulo={`De ${c.puestosSinVisita.total} puestos con supervisor fijo`}
-                filas={c.puestosSinVisita.lista.slice(0, 5).map((p) => `${p.puesto}: ${p.diasSin === null ? 'nunca visitado' : `${p.diasSin} días`}`)}
+                filas={c.puestosSinVisita.lista.slice(0, 5).map((p) => `${p.puesto}: ${p.diasSin === null ? 'nunca visitado' : conUnidad(p.diasSin, 'día', 'días')}`)}
                 vacio="Todos tuvieron visita reciente."
               />
             </button>

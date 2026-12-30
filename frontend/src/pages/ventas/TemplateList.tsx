@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useState, useEffect } from 'react';
 import { useNavigate } from 'react-router-dom';
 import { Plus, Pencil, Trash2 } from 'lucide-react';
@@ -91,7 +92,7 @@ export default function TemplateList() {
                   </div>
                   <div style={{ display: 'flex', gap: '12px', marginTop: '8px', fontSize: '0.8rem', color: '#64748b' }}>
                     <span>🔲 {t._count?.fields || 0} campos</span>
-                    <span>📝 {t._count?.contracts || 0} documentos</span>
+                    <span>📝 {conUnidad(t._count?.contracts || 0, 'documento', 'documentos')}</span>
                   </div>
                   <div style={{ display: 'flex', gap: '8px', marginTop: '16px' }}>
                     <button className="btn-secondary" onClick={() => navigate(`/ventas/documentacion/configuracion/${t.id}`)}

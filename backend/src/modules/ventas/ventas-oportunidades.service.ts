@@ -8,10 +8,10 @@ import { Prisma } from '@prisma/client';
 import { PrismaService } from '../../prisma/prisma.service';
 import { NotificationsService } from '../notifications/notifications.service';
 import { diasEnEtapa } from './dias-etapa.util';
+import { esOrigenReferido } from './origen-referido.util';
 import { VentasMotivosService } from './ventas-motivos.service';
 import { hoyEcuador, parseDiaContrato } from './agreement-status.util';
 import { resultadoDeEtapa } from './stage-outcome.util';
-import { FacturacionService } from '../contabilidad/facturacion.service';
 import { validarCambioDeEtapa } from './etapas-sentido.util';
 import { KINDS_MOTIVO_PERDIDA, MOTIVO_SIN_INFORMACION, ultimoMotivoPorOportunidad } from './motivo-perdida.util';
 import { VentasConversionesService } from './ventas-conversiones.service';
@@ -46,7 +46,7 @@ const MAX_TITULO = 150;
 const MAX_NOTAS = 2000;
 
 const incluir = {
-  salesClient: { select: { id: true, name: true, email: true, phone: true, extra: true } },
+  salesClient: { select: { id: true, name: true, email: true, phone: true, extra: true, referredByUserId: true } },
   services: { include: { service: { select: { id: true, name: true } } } },
 } satisfies Prisma.SalesOpportunityInclude;
 
@@ -156,7 +156,6 @@ export class VentasOportunidadesService {
     private readonly motivos: VentasMotivosService,
     private readonly conversiones: VentasConversionesService,
     private readonly acuerdos: VentasAcuerdosService,
-    private readonly facturacion?: FacturacionService,
     // Aviso a Operaciones cuando se gana una custodia. Nunca lanza error: no puede romper el cambio de etapa.
     private readonly custodiasClientes?: CustodiasClientesVentasService,
   ) {}
@@ -460,6 +459,39 @@ export class VentasOportunidadesService {
     return out;
   }
 
+  // Nombre de quien refirió, solo para las de origen «Referido». Primero el de la oportunidad (un usuario); si no,
+  // lo anotado en el posible cliente del que nació (puede ser alguien de fuera, escrito a mano); y por último quien
+  // refirió a la empresa o persona.
+  private async nombresDeReferidor(
+    cid: number,
+    filas: OportunidadConRelaciones[],
+    usuarios: Map<number, string>,
+  ): Promise<Map<number, string>> {
+    const referidas = filas.filter((o) => esOrigenReferido(o));
+    const leadIds = referidas.flatMap((o) => (o.referredByUserId === null && o.leadId !== null ? [o.leadId] : []));
+    const leads = leadIds.length
+      ? await this.prisma.salesLead.findMany({
+          where: { companyId: cid, id: { in: leadIds } },
+          select: { id: true, extra: true },
+        })
+      : [];
+    const anotado = new Map(
+      leads.map((l) => {
+        const v = ((l.extra ?? {}) as Record<string, unknown>)['referidoPor'];
+        return [l.id, typeof v === 'string' ? v.trim() : ''];
+      }),
+    );
+    const out = new Map<number, string>();
+    for (const o of referidas) {
+      const nombre =
+        (o.referredByUserId !== null ? usuarios.get(o.referredByUserId) : undefined) ||
+        (o.leadId !== null ? anotado.get(o.leadId) : undefined) ||
+        (o.salesClient.referredByUserId !== null ? usuarios.get(o.salesClient.referredByUserId) : undefined);
+      if (nombre) out.set(o.id, nombre);
+    }
+    return out;
+  }
+
   // Oportunidades que alguna vez se reabrieron (pasaron de una etapa cerrada a una abierta): sale del historial de
   // cambios de etapa, sin columna nueva. La pantalla las marca con «!».
   private async reaperturas(
@@ -552,6 +584,7 @@ export class VentasOportunidadesService {
     const reabiertas = await this.reaperturas(cid, filas.map((o) => o.id), etapas);
     const whatsapp = await this.whatsappDeLeads(cid, filas.map((o) => o.leadId));
     const dias = await diasEnEtapa(this.prisma, cid, filas, hoyEcuador());
+    const referidores = await this.nombresDeReferidor(cid, filas, nombre);
     // Tipo de negocio y público/privado de la empresa: para que los filtros del Dashboard cuadren en la lista.
     const fichas = new Map(filas.map((o) => [o.salesClientId, (o.salesClient.extra ?? {}) as Record<string, unknown>]));
     const texto = (v: unknown) => (typeof v === 'string' && v.trim() ? v.trim() : null);
@@ -560,6 +593,7 @@ export class VentasOportunidadesService {
       reabierta: reabiertas.get(o.id) ?? null,
       whatsapp: o.leadId !== null ? (whatsapp.get(o.leadId) ?? null) : null,
       diasEtapa: dias.get(o.id) ?? null,
+      referidoPor: referidores.get(o.id) ?? null,
       tipoNegocio: texto(fichas.get(o.salesClientId)?.tipo_negocio),
       sector: texto(fichas.get(o.salesClientId)?.sector),
       assignedUserName: o.assignedUserId ? (nombre.get(o.assignedUserId) ?? null) : null,
@@ -909,17 +943,6 @@ export class VentasOportunidadesService {
         await this.custodiasClientes?.alGanarOportunidad(cid, id, userId);
       } catch (err) {
         this.logger.warn(`No se pudo avisar a Operaciones de la oportunidad ${id}: ${(err as Error).message}`);
-      }
-    }
-
-    // Oportunidad ganada: se deja listo el borrador de factura con su cotización aceptada. Nunca falla el cambio de etapa.
-    if (outcome === 'GANADA' && !soloEtapa) {
-      try {
-        await this.facturacion?.crearBorradorDesdeOportunidad(cid, id, userId);
-      } catch (err) {
-        if (!(err instanceof BadRequestException)) {
-          this.logger.warn(`No se pudo crear el borrador de factura de la oportunidad ${id}: ${(err as Error).message}`);
-        }
       }
     }
 

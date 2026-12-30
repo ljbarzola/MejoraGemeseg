@@ -67,7 +67,7 @@ export default function CotizacionBotModal({
 
           {custodia && (
             <p className="conv-cot-nota">
-              Para el equipo: costo {usd(cotizacion?.costoTotal)} · margen {cotizacion?.margenPct}%.
+              Para el equipo: costo {usd(cotizacion?.costoTotal)} · {cotizacion?.margenPct}% de ganancia.
             </p>
           )}
         </div>

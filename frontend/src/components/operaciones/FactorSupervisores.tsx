@@ -250,7 +250,7 @@ export default function FactorSupervisores({ compacto = false }: { compacto?: bo
         <strong className="fs-cifra" style={{ fontSize: '1.4rem', color: c.fg }}>{sup > 0 ? num(prom) : '—'}</strong>
         <span style={{ fontSize: '0.85rem', color: '#4a5568', flex: '1 1 260px' }}>
           {pPorSup(prom === 1 ? 1 : 2)} en promedio entre quienes ya tienen puestos.
-          <span className="fs-largo"> Hoy hay {plural(todos.length, 'puesto vigente hoy', 'puestos vigentes hoy')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).</span>
+          <span className="fs-largo"> Hoy hay {plural(todos.length, 'puesto vigente', 'puestos vigentes')} y {plural(sup, 'supervisor con puestos asignados', 'supervisores con puestos asignados')} (máximo recomendado {num(datos.umbral)}).</span>
           {sin > 0 ? <span className="fs-sin"> {plural(sin, 'puesto sin supervisor asignado', 'puestos sin supervisor asignado')}<span className="fs-largo">; con ese máximo harían falta {plural(Math.ceil(todos.length / datos.umbral), 'supervisor', 'supervisores')} y hay {sup}</span>{falta > 0 ? ` (faltan ${falta})` : ''}.</span> : null}
         </span>
         <Link to="/operaciones?vista=puestos" className="btn-secondary" style={{ textDecoration: 'none' }}>Ver detalle</Link>

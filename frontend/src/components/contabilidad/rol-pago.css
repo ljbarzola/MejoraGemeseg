@@ -1,0 +1,20 @@
+/* «Rol de pago y matriz» en celular (2026-12-30): una sola fila con «Descargar Excel» y «Descargar PDF» al 50 % cada
+   uno. «Cancelar» no se muestra: la X de la cabecera ya cierra. En PC: Cancelar a la izquierda y las dos descargas
+   juntas a la derecha. */
+@media (max-width: 640px) {
+  .rol-pago-modal.modal > form > .modal-actions { flex-wrap: nowrap; gap: 10px; }
+  .rol-pago-modal .modal-actions > button.btn-secondary { display: none; }
+  .rol-pago-modal .modal-actions > .form-modal-resumen,
+  .rol-pago-modal .modal-actions > button[type='submit'] { flex: 0 0 calc(50% - 5px); max-width: calc(50% - 5px); min-width: 0; margin: 0; }
+  .rol-pago-modal .modal-actions > .form-modal-resumen { display: flex; }
+  .rol-pago-modal .modal-actions > .form-modal-resumen > button,
+  .rol-pago-modal .modal-actions > button[type='submit'] {
+    width: 100%;
+    min-width: 0;
+    justify-content: center;
+    padding: 12px 8px;
+    font-size: 0.85rem;
+    gap: 6px;
+    white-space: nowrap;
+  }
+}

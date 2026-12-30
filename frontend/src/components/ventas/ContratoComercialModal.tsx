@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import ErrorBanner from '../common/ErrorBanner';
 import DateInput from '../common/DateInput';
@@ -79,6 +80,7 @@ export default function ContratoComercialModal({
   modo, contrato, clientes = [], clienteIdInicial, servicios, onClose, onSaved,
   onCapturar, introRenovar, textoBoton,
 }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const [clienteId, setClienteId] = useState<number | ''>(contrato?.salesClientId ?? clienteIdInicial ?? '');
   // Oportunidad de la que sale el contrato (opcional, solo al crear): deja puesto el cliente, los servicios y el título.
   const [oportunidades, setOportunidades] = useState<Oportunidad[]>([]);
@@ -303,6 +305,7 @@ export default function ContratoComercialModal({
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
       <div className="modal-overlay" onClick={onClose}>
         <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
@@ -518,7 +521,7 @@ export default function ContratoComercialModal({
           </div>
           <div className="modal-actions">
             <button className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button className="auth-btn" onClick={alGuardar} disabled={guardando}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={alGuardar} disabled={fechasMalas.hay || guardando}>
               {guardando ? 'Guardando...' : modo === 'renovar' ? (textoBoton ?? 'Renovar contrato') : 'Guardar'}
             </button>
           </div>
@@ -551,5 +554,6 @@ export default function ContratoComercialModal({
         />
       )}
     </>
+    </RegistroFechasContext.Provider>
   );
 }

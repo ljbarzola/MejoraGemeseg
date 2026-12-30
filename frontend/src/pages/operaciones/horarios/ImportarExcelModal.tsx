@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import { Fragment, useEffect, useRef, useState } from 'react';
 import { AlertTriangle, CheckCircle2, FileSpreadsheet, Upload, X } from 'lucide-react';
 import { importarHorarioExcel } from '../../../services/contratacion-publica.service';
@@ -120,7 +121,7 @@ export default function ImportarExcelModal({ horarioId, onClose, onImportado }: 
                 Hoja
                 <select className="filter-select" value={hoja} disabled={cargando} onChange={(e) => archivo && leer(archivo, e.target.value)}>
                   {previa.hojas.map((h) => (
-                    <option key={h.nombre} value={h.nombre}>{h.nombre} ({h.puestos} puestos)</option>
+                    <option key={h.nombre} value={h.nombre}>{h.nombre} ({conUnidad(h.puestos, 'puesto', 'puestos')})</option>
                   ))}
                 </select>
               </label>

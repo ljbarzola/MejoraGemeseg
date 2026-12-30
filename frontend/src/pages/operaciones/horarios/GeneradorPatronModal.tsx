@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import SelectorPropio from '../../../components/common/SelectorPropio';
 import { useEffect, useMemo, useState } from 'react';
 import { ChevronDown, ChevronUp, Plus, Trash2, Wand2, X } from 'lucide-react';
@@ -45,6 +46,7 @@ export default function GeneradorPatronModal({
   onClose,
   onGenerated,
 }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const [tramos, setTramos] = useState<TramoPatron[]>([{ codigoTurno: '', dias: 1 }]);
   const [coberturaSimultanea, setCoberturaSimultanea] = useState(1);
   const [ordenGuardias, setOrdenGuardias] = useState<GuardiaOrdenPatron[]>(guardiasDelPuesto);
@@ -231,6 +233,7 @@ export default function GeneradorPatronModal({
   // El diálogo de confirmar es HERMANO del fondo de esta ventana, no hijo: si fuera hijo en el DOM, un clic en
   // su fondo oscuro burbujearía hasta el `onClick={onClose}` de abajo y cerraría también esta ventana.
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-lg" style={{ maxWidth: '760px' }} onClick={(e) => e.stopPropagation()}>
@@ -391,7 +394,7 @@ export default function GeneradorPatronModal({
                 <button
                   type="button"
                   className="auth-btn"
-                  disabled={!previewResult || loadingPreview || generando}
+                  disabled={fechasMalas.hay || !previewResult || loadingPreview || generando}
                   title={!previewResult ? 'Se habilita cuando la vista previa está lista' : undefined}
                   onClick={handleGenerarClick}
                 >
@@ -415,5 +418,6 @@ export default function GeneradorPatronModal({
         />
       )}
     </>
+    </RegistroFechasContext.Provider>
   );
 }

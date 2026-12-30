@@ -305,7 +305,9 @@ export default function VentasClientesPage() {
                 )}
                 {filasOrdenadas.map((c) => (
                   <tr key={c.id}>
-                    <td style={{ fontWeight: 600 }}>{c.name}</td>
+                    <td style={{ fontWeight: 600 }}>
+                      <button type="button" className="enlace-tabla" style={{ fontWeight: 600, textAlign: 'left' }} title="Ver la ficha" onClick={() => setFichaId(c.id)}>{c.name}</button>
+                    </td>
                     {visibleColumns.map((col) => (
                       <td key={col.key}>{renderCell(c, col.key)}</td>
                     ))}

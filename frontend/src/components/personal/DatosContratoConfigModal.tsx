@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useState, useEffect, useRef } from 'react';
 import { X, Plus, Pencil, Trash2, Check, Settings2 } from 'lucide-react';
 import {
@@ -123,6 +124,7 @@ const BOTON_FILA: React.CSSProperties = { height: 47, display: 'inline-flex', al
  * un tipo y su valor se escribe en cada plantilla. Mismo formato que «Configurar campos» de la ficha.
  */
 export default function DatosContratoConfigModal({ onClose, onChanged }: { onClose: () => void; onChanged?: () => void }) {
+  const fechasMalas = useFechasInvalidas();
   const [datos, setDatos] = useState<ContractDatoContrato[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
@@ -338,11 +340,11 @@ export default function DatosContratoConfigModal({ onClose, onChanged }: { onClo
         <button type="button" className="btn-secondary" onClick={cancelarEdicion} style={{ padding: '7px 12px', fontSize: '0.8rem' }}>
           Cancelar
         </button>
-        <button
+        <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined}
           type="button"
           className="auth-btn"
           onClick={() => guardarEdicion(d)}
-          disabled={guardandoId === d.id}
+          disabled={fechasMalas.hay || (guardandoId === d.id)}
           style={{ padding: '7px 14px', fontSize: '0.8rem', display: 'flex', alignItems: 'center', gap: '5px' }}
         >
           <Check size={14} /> {guardandoId === d.id ? 'Guardando...' : 'Guardar'}
@@ -352,6 +354,7 @@ export default function DatosContratoConfigModal({ onClose, onChanged }: { onClo
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
       <div className="modal-overlay" onClick={onClose}>
         <div className="modal modal-xl" onClick={(e) => e.stopPropagation()}>
@@ -470,7 +473,7 @@ export default function DatosContratoConfigModal({ onClose, onChanged }: { onClo
                   },
                 ]}
                 accion={
-                  <button type="submit" className="auth-btn" disabled={agregando || !nuevoListo} style={BOTON_FILA}>
+                  <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || agregando || !nuevoListo} style={BOTON_FILA}>
                     <Plus size={15} /> {agregando ? 'Agregando...' : 'Agregar dato'}
                   </button>
                 }
@@ -501,5 +504,6 @@ export default function DatosContratoConfigModal({ onClose, onChanged }: { onClo
         />
       )}
     </>
+    </RegistroFechasContext.Provider>
   );
 }

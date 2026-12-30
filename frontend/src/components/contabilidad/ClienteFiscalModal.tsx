@@ -9,8 +9,8 @@ import { TIPO_ID_LABEL, mensajeDe } from '../../utils/facturacion';
 
 /**
  * Completar o corregir los datos FISCALES de un cliente del Directorio desde Contabilidad: identificación, razón social,
- * correo de facturación, contacto, Público/Privado y tipo de negocio. Son los mismos datos que se ven en Ventas, pero aquí
- * solo se pueden cambiar estos (el nombre y el resto de la ficha se editan en Ventas): el servidor ignora cualquier otro campo.
+ * correo de facturación, contacto, Público/Privado y tipo de negocio. Son los datos del Directorio, pero desde aquí solo
+ * se pueden cambiar estos: el servidor ignora cualquier otro campo (el nombre del cliente no es un dato fiscal; la razón social sí).
  */
 export default function ClienteFiscalModal({
   cliente, campos, onClose, onSaved,
@@ -79,7 +79,7 @@ export default function ClienteFiscalModal({
   return (
     <FormModal avisarAlDescartar
       title={`Datos para facturar: ${cliente.name}`}
-      descripcion="Los mismos datos que se ven en Ventas. Aquí solo se corrigen los fiscales y de contacto; el nombre y el resto de la ficha se editan en Ventas."
+      descripcion="Datos de facturación y contacto del cliente. Los cambios se ven también en el resto de la app."
       onClose={onClose}
       onSubmit={guardar}
       submitLabel="Guardar datos"
@@ -102,7 +102,7 @@ export default function ClienteFiscalModal({
       </div>
       <div className="form-group">
         <label>Razón social (para facturar)</label>
-        <input value={razonSocial} onChange={(e) => setRazonSocial(e.target.value)} maxLength={300} placeholder="Si es distinta del nombre" />
+        <input value={razonSocial} onChange={(e) => setRazonSocial(e.target.value)} maxLength={300} placeholder="El nombre que sale en la factura, si es distinto" />
       </div>
       <div className="form-row">
         <div className="form-group">

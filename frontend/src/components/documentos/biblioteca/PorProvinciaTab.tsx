@@ -1,3 +1,4 @@
+import { conUnidad } from '../../../utils/plural';
 import { useCallback, useEffect, useState, type ReactNode } from 'react';
 import { useEstadoRecordado } from '../../../hooks/useEstadoRecordado';
 import { Plus } from 'lucide-react';
@@ -148,7 +149,7 @@ export default function PorProvinciaTab({ puedeEscribir, onCambio, accion, onAcc
       {aviso && <AvisoExito texto={aviso} onCerrar={() => setAviso('')} />}
       <ErrorBanner mensaje={error} />
       <div className="dash-kpis doc-kpis" role="group" aria-label="Filtrar por lo que falta">
-        {kpiNivel(null, 'Provincias con puestos', filas.length, `${filas.reduce((n, f) => n + f.puestos, 0)} puestos registrados`, '')}
+        {kpiNivel(null, 'Provincias con puestos', filas.length, conUnidad(filas.reduce((n, f) => n + f.puestos, 0), 'puesto registrado', 'puestos registrados'), '')}
         {kpiNivel('ROJO', 'Falta permiso', cuenta('ROJO'), cuenta('ROJO') ? 'Tienen puestos sin permiso vigente' : 'Ninguna sin permiso', 'rojo')}
         {conLimite.length > 0 && kpiNivel('AMARILLO', textoNivel.AMARILLO, cuenta('AMARILLO'), conLimite.length === 1 ? `Se exige desde ${conLimite[0].desdePuestos} puestos` : 'Permisos que se exigen por número de puestos', 'ambar')}
         {kpiNivel('VERDE', 'Al día', cuenta('VERDE'), 'Con sus permisos vigentes', '')}

@@ -1,4 +1,5 @@
 import { BadRequestException } from '@nestjs/common';
+import { diaEcuador, esDiaValido, tarifaVigente, type TarifaFila } from '../contabilidad/tarifas.util';
 
 // Cotizador de custodia móvil (2026-11-16). Es el cálculo de la hoja «GEMESEG | Cotizador de Custodia
 // Móvil» (pestañas Cotizador, Tarifas y Desglose) pasado al servidor como una función PURA, para que la
@@ -8,8 +9,12 @@ import { BadRequestException } from '@nestjs/common';
 //  - Combustible: siempre ida y retorno del vehículo, aunque la custodia sea de un solo trayecto.
 //  - Personal: tarifa fija POR VIAJE y región (agente); el chofer cobra la tarifa de la región + un adicional.
 //    No sube con los km ni con las horas (así cotizan hoy; si cambia, se cambia aquí).
-//  - Margen sobre el PRECIO: precio = costo total / (1 − margen). Ojo: es distinto al margen del resto del
-//    Cotizador, que se suma sobre el costo. Se muestra con esa etiqueta para no confundirlos.
+//  - Ganancia como RECARGO sobre el costo: precio = costo total × (1 + recargo %). Cambio respecto a la hoja (que
+//    ponía margen sobre el precio): decisión de Leidy del 30-dic. El campo sigue llamándose `margenPct`.
+//  - Imprevistos SOLO sobre los costos base del viaje (decisión de Leidy, 30-dic: los adicionales ya ocurrieron y son
+//    costos conocidos). NO entran en imprevistos: la espera del vehículo, la parte de los km adicionales en los conceptos
+//    por km (combustible, mantenimiento, depreciación, cargo por km), los otros gastos directos y los extras elegidos.
+//    La ganancia sí se aplica a todo. Así, adicionales = su costo × (1 + recargo %).
 //  - El descuento comercial lo aplica la cotización completa (antes del IVA), no esta calculadora.
 // Lo que cambia respecto a la hoja: el IVA SÍ se calcula (la hoja traía la celda sin fórmula), es
 // configurable; hay un mínimo de custodios; y los costos que la hoja solo mencionaba en su guía (recargo
@@ -48,13 +53,25 @@ export interface TarifasCustodia {
   equipos: number;
   esperaVehiculoHora: number;
   imprevistosPct: number;
+  /** Recargo de ganancia sobre el costo con el que arranca cada cálculo, en %. */
+  recargoPct: number;
   minAgentes: number;
   extras: ExtraCustodia[];
+  /**
+   * Lo que Contabilidad le paga a cada persona por tipo de custodia (todas sus vigencias). No se guarda con las
+   * tarifas: se lee de Contabilidad en cada consulta. Con tarifa del tipo, ese es el costo del personal (2026-12-30).
+   */
+  pagos?: TarifaFila[];
 }
+
+const NOMBRE_TIPO: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
+
+/** Recargo de ganancia inicial si la empresa no configuró otro. */
+export const RECARGO_CUSTODIA_POR_DEFECTO = 30;
 
 // Valores de la hoja que Gemeseg usa hoy para cotizar. Cada empresa los edita en Ventas → Configuración.
 // El IVA no se configura aquí: la custodia es una línea más de la cotización y el IVA se calcula al final, igual
-// que con los productos. El margen tampoco: se define en cada cotización (por defecto 30 %).
+// que con los productos. El recargo de ganancia empieza en `recargoPct` y se puede cambiar en cada cálculo.
 export const TARIFAS_CUSTODIA_POR_DEFECTO: TarifasCustodia = {
   combustibleGalon: 3.17,
   rendimientoKmGalon: 42,
@@ -74,7 +91,8 @@ export const TARIFAS_CUSTODIA_POR_DEFECTO: TarifasCustodia = {
   administracionFija: 10,
   equipos: 0,
   esperaVehiculoHora: 0,
-  imprevistosPct: 5,
+  imprevistosPct: 10,
+  recargoPct: RECARGO_CUSTODIA_POR_DEFECTO,
   minAgentes: 1,
   extras: [
     { id: 'recargo-nocturno', nombre: 'Recargo nocturno', modo: 'PORCENTAJE', valor: 0, unidad: 'servicio' },
@@ -86,15 +104,18 @@ export const TARIFAS_CUSTODIA_POR_DEFECTO: TarifasCustodia = {
   ],
 };
 
-/** Margen con el que arranca cada cálculo de custodia (se cambia en la misma calculadora). */
-export const MARGEN_CUSTODIA_POR_DEFECTO = 30;
-
 export interface ExtraElegido {
   id: string;
   cantidad: number;
 }
 
+export const TIPOS_CUSTODIA = ['HACIENDA', 'PUERTO', 'VIP'] as const;
+
 export interface EntradaCustodia {
+  /** Tipo de custodia; las líneas viejas y las del bot no lo traen. */
+  tipo?: (typeof TIPOS_CUSTODIA)[number];
+  /** Día del viaje (AAAA-MM-DD) para tomar la tarifa de pago vigente; sin él, la de hoy. */
+  fecha?: string;
   origen: string;
   destino: string;
   kmIda: number;
@@ -122,7 +143,7 @@ export interface EntradaCustodia {
   extras: ExtraElegido[];
   /** null = usar el de las tarifas. */
   imprevistosPct: number | null;
-  /** Margen de ganancia sobre el precio de venta, en %. */
+  /** Recargo de ganancia sobre el costo total, en %. */
   margenPct: number;
 }
 
@@ -138,11 +159,15 @@ export interface ConceptoCustodia {
 export interface ResultadoCustodia {
   ok: boolean;
   errores: string[];
+  /** Cosas que no impiden calcular pero conviene saber (p. ej. se usó la tarifa de la región). */
+  avisos: string[];
   kmServicio: number;
   kmVehiculo: number;
   horasTotales: number;
   conceptos: ConceptoCustodia[];
   costoDirecto: number;
+  /** Parte del costo directo sobre la que se calculan los imprevistos (sin espera, km adicionales, otros gastos ni extras). */
+  baseImprevistos: number;
   imprevistosPct: number;
   imprevistos: number;
   costoTotal: number;
@@ -244,6 +269,7 @@ export function limpiarTarifas(raw: unknown, base: TarifasCustodia = TARIFAS_CUS
     equipos: rango(raw.equipos, 'Equipos y comunicaciones', 0, m, base.equipos),
     esperaVehiculoHora: rango(raw.esperaVehiculoHora, 'La espera del vehículo', 0, m, base.esperaVehiculoHora),
     imprevistosPct: rango(raw.imprevistosPct, 'Los imprevistos', 0, 100, base.imprevistosPct),
+    recargoPct: rango(raw.recargoPct, 'El recargo de ganancia', 0, 300, base.recargoPct),
     minAgentes: Math.trunc(rango(raw.minAgentes, 'El mínimo de custodios', 0, 20, base.minAgentes)),
     extras,
   };
@@ -270,7 +296,10 @@ export function limpiarEntrada(raw: unknown): EntradaCustodia {
   if (!Array.isArray(extrasRaw) || extrasRaw.length > 30) return bad('Los extras elegidos no son válidos.');
   const nullable = (v: unknown, etiqueta: string, max: number): number | null =>
     v === null || v === undefined || v === '' ? null : rango(v, etiqueta, 0, max, 0);
+  const tipo = TIPOS_CUSTODIA.find((t) => t === raw.tipo);
   return {
+    ...(tipo ? { tipo } : {}),
+    ...(esDiaValido(raw.fecha) ? { fecha: raw.fecha } : {}),
     origen: texto(raw.origen, 150),
     destino: texto(raw.destino, 150),
     kmIda: rango(raw.kmIda, 'Los km de ida', 0, 20_000, 0),
@@ -301,7 +330,7 @@ export function limpiarEntrada(raw: unknown): EntradaCustodia {
       return { id, cantidad: rango(e.cantidad, 'La cantidad de un extra', 0, 10_000, 1) };
     }),
     imprevistosPct: nullable(raw.imprevistosPct, 'Los imprevistos', 100),
-    margenPct: rango(raw.margenPct, 'El margen', 0, 95, MARGEN_CUSTODIA_POR_DEFECTO),
+    margenPct: rango(raw.margenPct, 'El recargo de ganancia', 0, 300, RECARGO_CUSTODIA_POR_DEFECTO),
   };
 }
 
@@ -310,11 +339,13 @@ export function limpiarEntrada(raw: unknown): EntradaCustodia {
 // ---------------------------------------------------------------------------
 
 const VACIO: Omit<ResultadoCustodia, 'ok' | 'errores'> = {
+  avisos: [],
   kmServicio: 0,
   kmVehiculo: 0,
   horasTotales: 0,
   conceptos: [],
   costoDirecto: 0,
+  baseImprevistos: 0,
   imprevistosPct: 0,
   imprevistos: 0,
   costoTotal: 0,
@@ -344,7 +375,6 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     );
   }
   const margenPct = e.margenPct;
-  if (margenPct >= 100) errores.push('El margen debe ser menor a 100 %.');
   for (const x of e.extras) {
     if (!t.extras.some((ex) => ex.id === x.id)) errores.push('Un extra elegido ya no existe en las tarifas.');
   }
@@ -370,6 +400,9 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
   // precio coincide al centavo con el de la hoja que usan hoy (redondear antes daba hasta 1 centavo menos).
   const conceptos: ConceptoCustodia[] = [];
   let suma = 0;
+  // Lo que es adicional (no lleva imprevistos): espera, km adicionales, otros gastos y extras.
+  let sumaAdicional = 0;
+  const kmAdicionalesVehiculos = e.kmAdicionales * e.vehiculos;
   const agregar = (clave: string, concepto: string, unidades: number, costoUnitario: number, formula: string) => {
     const bruto = unidades * costoUnitario;
     suma += bruto;
@@ -383,6 +416,7 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     });
   };
 
+  sumaAdicional += kmAdicionalesVehiculos * (costoKmCombustible + (propio ? t.mantenimientoKm + t.depreciacionKm : t.cargoKmAlquilado));
   agregar('combustible', 'Combustible', kmTotalesVehiculos, costoKmCombustible, 'Km del vehículo (con regreso) × vehículos × (precio del galón ÷ rendimiento)');
   if (propio) {
     agregar('mantenimiento', 'Mantenimiento propio', kmTotalesVehiculos, t.mantenimientoKm, 'Km del vehículo × vehículos × tarifa por km');
@@ -392,8 +426,21 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     agregar('seguro-alquiler', 'Seguro del alquiler', diasVehiculos, t.seguroAlquilerDia, 'Vehículos × días de alquiler × tarifa por día');
     agregar('cargo-km', 'Cargo por km alquilado', kmTotalesVehiculos, t.cargoKmAlquilado, 'Km del vehículo × vehículos × tarifa por km');
   }
-  agregar('agentes', `Custodios (${region.nombre})`, e.agentes * e.viajes, region.agente, 'Agentes × viajes × tarifa de la región');
-  agregar('choferes', `Choferes (${region.nombre})`, e.choferes * e.viajes, region.agente + t.adicionalChofer, 'Choferes × viajes × (tarifa de la región + adicional del chofer)');
+  // Personal: manda lo que Contabilidad paga por ese tipo de custodia (chofer y custodios cobran lo mismo, como en
+  // la nómina). Sin tipo o sin tarifa de pago, la tarifa por región de siempre (el chofer con su adicional).
+  const avisos: string[] = [];
+  const nombreTipo = e.tipo ? NOMBRE_TIPO[e.tipo] : '';
+  const pago = e.tipo ? tarifaVigente(t.pagos ?? [], e.tipo, e.fecha ?? diaEcuador(new Date())) : null;
+  if (pago !== null) {
+    const formula = 'Personas × viajes × tarifa de pago del tipo (Contabilidad → Configuración → Tarifas)';
+    agregar('agentes', `Custodios (tarifa de pago ${nombreTipo})`, e.agentes * e.viajes, pago, formula);
+    agregar('choferes', `Choferes (tarifa de pago ${nombreTipo})`, e.choferes * e.viajes, pago, formula);
+  } else {
+    const falta = nombreTipo ? `, sin tarifa de pago ${nombreTipo}` : '';
+    if (nombreTipo) avisos.push(`Sin tarifa de pago para ${nombreTipo}: se usó la de la región ${region.nombre}.`);
+    agregar('agentes', `Custodios (región ${region.nombre}${falta})`, e.agentes * e.viajes, region.agente, 'Agentes × viajes × tarifa de la región');
+    agregar('choferes', `Choferes (región ${region.nombre}${falta})`, e.choferes * e.viajes, region.agente + t.adicionalChofer, 'Choferes × viajes × (tarifa de la región + adicional del chofer)');
+  }
   agregar('comidas-agentes', 'Comidas de custodios', e.agentes * e.comidasAgente, t.comida, 'Agentes × comidas por agente × costo de la comida');
   agregar('comidas-choferes', 'Comidas de choferes', e.choferes * e.comidasChofer, t.comida, 'Choferes × comidas por chofer × costo de la comida');
   agregar('hospedaje', 'Hospedaje del personal', personas * e.noches, t.hospedaje, '(Agentes + choferes) × noches × costo por noche');
@@ -401,10 +448,12 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
   agregar('parqueos', 'Parqueos', 1, e.parqueos, 'Monto total de parqueos');
   agregar('traslados', 'Traslados adicionales', 1, e.trasladosExtra, 'Monto de los traslados extra');
   agregar('otros', 'Otros gastos directos', 1, e.otrosGastos, 'Gastos directos adicionales');
+  sumaAdicional += e.otrosGastos;
   agregar('seguro-operacion', 'Seguro de la operación', 1, t.seguroOperacion, 'Valor fijo de las tarifas');
   agregar('administracion', 'Administración fija', 1, t.administracionFija, 'Coordinación, planificación y control (valor fijo)');
   agregar('equipos', 'Equipos y comunicaciones', 1, t.equipos, 'Radio, GPS, monitoreo (valor fijo)');
   agregar('espera', 'Espera del vehículo', e.horasEspera * e.vehiculos, t.esperaVehiculoHora, 'Horas de espera × vehículos × tarifa por hora');
+  sumaAdicional += e.horasEspera * e.vehiculos * t.esperaVehiculoHora;
 
   // Extras elegidos. Los de porcentaje se calculan sobre los conceptos de arriba (no sobre otros extras).
   const baseNormal = suma;
@@ -418,10 +467,12 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     }
   }
 
-  const imprevistosBruto = suma * (imprevistosPct / 100);
+  const sumaExtras = suma - baseNormal;
+  const baseImprevistosBruto = suma - sumaAdicional - sumaExtras;
+  const imprevistosBruto = baseImprevistosBruto * (imprevistosPct / 100);
   const costoTotalBruto = suma + imprevistosBruto;
-  // Margen sobre el precio (como la hoja): 30 % significa que de cada $100 vendidos, $30 son utilidad.
-  const precioBruto = costoTotalBruto / (1 - margenPct / 100);
+  // Recargo sobre el costo (decisión de Leidy, 30-dic): 30 % significa $30 de ganancia por cada $100 de costo.
+  const precioBruto = costoTotalBruto * (1 + margenPct / 100);
   const costoDirecto = r2(suma);
   const imprevistos = r2(imprevistosBruto);
   const costoTotal = r2(costoTotalBruto);
@@ -431,11 +482,13 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
   return {
     ok: true,
     errores: [],
+    avisos,
     kmServicio,
     kmVehiculo,
     horasTotales,
     conceptos,
     costoDirecto,
+    baseImprevistos: r2(baseImprevistosBruto),
     imprevistosPct,
     imprevistos,
     costoTotal,
@@ -499,8 +552,8 @@ export function limpiarLineaCustodia(raw: Record<string, unknown>): CotCustodiaL
       imprevistos: din(r.imprevistos, 'Los imprevistos'),
       costoTotal: din(r.costoTotal, 'El costo total'),
       utilidad: rango(r.utilidad, 'La utilidad', -MAX_DINERO, MAX_DINERO, 0),
-      margenPct: rango(r.margenPct, 'El margen', 0, 100, 0),
-      margenEfectivoPct: rango(r.margenEfectivoPct, 'El margen efectivo', -1000, 100, 0),
+      margenPct: rango(r.margenPct, 'El recargo de ganancia', 0, 300, 0),
+      margenEfectivoPct: rango(r.margenEfectivoPct, 'La ganancia sobre el precio', -1000, 100, 0),
       kmServicio: rango(r.kmServicio, 'Los km del servicio', 0, 100_000, 0),
       kmVehiculo: rango(r.kmVehiculo, 'Los km del vehículo', 0, 100_000, 0),
       horasTotales: rango(r.horasTotales, 'Las horas totales', 0, 100_000, 0),

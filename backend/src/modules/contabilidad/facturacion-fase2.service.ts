@@ -1,3 +1,4 @@
+import { esFechaReal } from '../../common/utils/fecha-real';
 import { BadRequestException, Injectable, Logger } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { GmailMailService } from '../mail/gmail-mail.service';
@@ -13,7 +14,7 @@ const IVA_PCT = 15;
 const MESES = ['enero', 'febrero', 'marzo', 'abril', 'mayo', 'junio', 'julio', 'agosto', 'septiembre', 'octubre', 'noviembre', 'diciembre'];
 const nombreMes = (m: string) => `${MESES[Number(m.slice(5, 7)) - 1]} ${m.slice(0, 4)}`;
 const TIPO_LABEL: Record<string, string> = { HACIENDA: 'Hacienda', PUERTO: 'Contenedores', VIP: 'VIP' };
-const esDia = (s: unknown): s is string => typeof s === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(`${s}T00:00:00Z`));
+const esDia = (s: unknown): s is string => esFechaReal(s) && s.length === 10;
 const esCorreo = (s: string) => /^[^\s@,;<>]+@[^\s@,;<>]+\.[^\s@,;<>]+$/.test(s);
 
 /**
@@ -106,7 +107,7 @@ export class FacturacionFase2Service {
       if (!c) { omitidas.push({ agreementId: id, clienteNombre: '', motivo: 'No está vigente en ese mes.' }); continue; }
       const omitir = (motivo: string) => omitidas.push({ agreementId: id, clienteNombre: c.clienteNombre, motivo });
       if (c.factura) { omitir('Ya tiene factura de este mes.'); continue; }
-      if (!c.valorMensual || c.valorMensual <= 0) { omitir('No tiene valor mensual: complétalo en Contratos.'); continue; }
+      if (!c.valorMensual || c.valorMensual <= 0) { omitir('No tiene valor mensual: escríbelo en «Facturar el mes».'); continue; }
       const sc = await this.prisma.salesClient.findFirst({ where: { id: c.salesClientId, companyId } });
       if (!sc) { omitir('El cliente ya no existe.'); continue; }
       const identificacion = (sc.ruc || '').trim();
@@ -207,11 +208,11 @@ export class FacturacionFase2Service {
       for (const v of elegidos) porTipo.set(v.tipo, [...(porTipo.get(v.tipo) ?? []), v]);
       for (const [tipo, vs] of porTipo) {
         const precio = Number(body.precios[tipo]);
-        if (!Number.isFinite(precio) || precio < 0) throw new BadRequestException(`Indica el precio por viaje de ${TIPO_LABEL[tipo] ?? tipo}.`);
+        if (!Number.isFinite(precio) || precio <= 0) throw new BadRequestException(`El precio debe ser mayor que $0. Indica el precio por viaje de ${TIPO_LABEL[tipo] ?? tipo}.`);
         lineas.push({ descripcion: `Custodia ${TIPO_LABEL[tipo] ?? tipo} (${vs.length} viaje${vs.length === 1 ? '' : 's'})`, cantidad: vs.length, precioUnitario: precio, ivaPct: IVA_PCT });
       }
     } else {
-      const sinPrecio = elegidos.filter((v) => v.precioBase === null);
+      const sinPrecio = elegidos.filter((v) => v.precioBase === null || !(v.precioBase > 0));
       if (sinPrecio.length) throw new BadRequestException(`Falta poner el precio de: ${sinPrecio.map((v) => v.numeroGuia).join(', ')}.`);
       const grupos = new Map<string, { tipo: string; precio: number; n: number }>();
       for (const v of elegidos) {

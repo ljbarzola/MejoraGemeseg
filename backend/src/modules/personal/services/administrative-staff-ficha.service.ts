@@ -13,6 +13,7 @@ import {
   validarCedulaIngresada,
   validarCorreoContacto,
 } from '../utils/identidad-persona.util';
+import { aplicarContactoListado, cambiosDeContacto, guardarContacto } from '../utils/contacto-persona.util';
 
 export interface UpdateAdministrativeStaffFichaInput {
   departamento?: string | null;
@@ -111,6 +112,7 @@ export class AdministrativeStaffFichaService {
       campos.apellidos = sep.apellidos;
       campos.nombres = sep.nombres;
     }
+    await aplicarContactoListado(this.prisma, companyId, cedula, campos);
     const cedulaVisible = cedulaMostrable(cedula);
     if (ficha) return { ...ficha, camposPersonalizados: campos, cedulaVisible };
     return {
@@ -150,15 +152,29 @@ export class AdministrativeStaffFichaService {
           'Esta persona ya tiene cédula. No se puede dejar vacía.',
         );
       }
-      const correo = validarCorreoContacto(String(campos.email ?? ''));
-      campos.email = correo || '';
+    }
+    // Correo y teléfono: solo cuenta lo que se cambió respecto de lo que la ficha mostraba.
+    const enviados = (data.camposPersonalizados ?? {}) as Record<string, unknown>;
+    const visible =
+      'email' in enviados || 'telefono' in enviados
+        ? ((await this.get(companyId, cedula)).camposPersonalizados as Record<string, unknown>)
+        : {};
+    const cambios = cambiosDeContacto(
+      enviados,
+      visible,
+      actual?.camposPersonalizados as Record<string, unknown> | undefined,
+      campos,
+    );
+    if (cambios.correo !== undefined && data.cedulaIngresada !== undefined) {
+      cambios.correo = validarCorreoContacto(cambios.correo ?? '') ?? '';
+      campos.email = cambios.correo;
     }
     const payload = {
       departamento: data.departamento?.trim() || null,
       fechaIngreso: data.fechaIngreso ? new Date(data.fechaIngreso) : null,
       activo: data.activo ?? true,
       tipoContrato: data.tipoContrato?.trim() || null,
-      telefono: data.telefono?.trim() || null,
+      telefono: data.telefono === undefined ? undefined : data.telefono?.trim() || null,
       direccion: data.direccion?.trim() || null,
       contactoEmergenciaNombre: data.contactoEmergenciaNombre?.trim() || null,
       contactoEmergenciaTelefono:
@@ -183,6 +199,8 @@ export class AdministrativeStaffFichaService {
         data: { puesto: String(campos.puesto).trim() || null },
       });
     }
+
+    await guardarContacto(this.prisma, companyId, cedula, cambios);
 
     if (data.cedulaIngresada === undefined) return ficha;
 

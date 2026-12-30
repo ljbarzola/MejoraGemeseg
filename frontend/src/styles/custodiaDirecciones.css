@@ -1,0 +1,42 @@
+/* Direcciones de salida por cliente (ficha de Custodias y formulario del viaje). */
+.dir-seccion { display: flex; flex-direction: column; gap: 8px; }
+.dir-cabecera { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.dir-cabecera h4 { margin: 0; font-size: 0.92rem; }
+.dir-agregar { padding: 6px 12px; font-size: 0.82rem; display: inline-flex; align-items: center; gap: 6px; }
+.dir-vacio { margin: 0; font-size: 0.84rem; color: #718096; }
+
+.dir-lista { list-style: none; margin: 0; padding: 0; border: 1px solid #e2e8f0; border-radius: 10px; overflow: hidden; }
+.dir-item { display: flex; gap: 10px; align-items: flex-start; padding: 10px 12px; border-left: 4px solid transparent; }
+.dir-item + .dir-item { border-top: 1px solid #edf2f7; }
+/* La de por defecto es el punto de partida habitual: se marca con la raya lateral. */
+.dir-item-defecto { border-left-color: var(--azul-oscuro, #1e3a5f); background: #f7fafc; }
+.dir-datos { flex: 1; min-width: 0; }
+.dir-titulo { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; font-size: 0.9rem; color: #1e3a5f; }
+.dir-defecto { font-size: 0.7rem; font-weight: 600; padding: 2px 8px; border-radius: 999px; background: #e2e8f0; color: #1e3a5f; }
+.dir-datos p { margin: 2px 0 0; font-size: 0.86rem; color: #4a5568; overflow-wrap: anywhere; }
+.dir-pie { display: flex; gap: 14px; flex-wrap: wrap; margin-top: 4px; font-size: 0.78rem; }
+.dir-pie:empty { display: none; }
+.dir-pie .enlace-tabla, .dir-nota .enlace-tabla { display: inline-flex; align-items: center; gap: 4px; font-size: inherit; }
+.dir-acciones { display: flex; gap: 4px; flex: 0 0 auto; }
+.dir-acciones .btn-icon:disabled { opacity: 0.35; cursor: default; }
+
+.dir-deshacer { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 8px 12px; border-radius: 8px; background: #edf2f7; font-size: 0.82rem; color: #2d3748; }
+
+.dir-form { border: 1px solid #cbd5e0; border-radius: 10px; padding: 12px; display: flex; flex-direction: column; gap: 10px; background: #fff; }
+.dir-form .form-group { margin: 0; min-width: 0; }
+.dir-form-fila { display: flex; gap: 10px; flex-wrap: wrap; }
+.dir-form-fila .form-group { flex: 1 1 160px; }
+.dir-form-fila .dir-form-ancho { flex: 3 1 260px; }
+.dir-form-punto { display: flex; gap: 8px; flex-wrap: wrap; }
+.dir-form-punto input { flex: 1 1 220px; min-width: 0; }
+.dir-form-punto button { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.82rem; }
+.dir-check { display: flex; align-items: center; gap: 8px; font-size: 0.84rem; cursor: pointer; }
+.dir-form-botones { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+
+.dir-nota { font-size: 0.74rem; color: #718096; }
+.dir-nota-punto { display: flex; gap: 12px; flex-wrap: wrap; align-items: center; }
+
+@media (max-width: 560px) {
+  .dir-item { flex-direction: column; gap: 6px; }
+  .dir-acciones { align-self: flex-end; }
+}

@@ -583,6 +583,7 @@ export class DriveController {
             req.user.userId,
           );
     await this.padron.migrarEmpresa(req.user.companyId);
+    await this.padron.completarContacto(req.user.companyId, contratacion.cedula, contratacion);
     return { contratacion, sync };
   }
 

@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useRef, useState } from 'react';
 import { Link } from 'react-router-dom';
 import { CheckCircle2, ChevronLeft, ChevronRight, ExternalLink, X, XCircle } from 'lucide-react';
@@ -70,6 +71,7 @@ interface Props {
  * siguiente documento que falta revisar, para revisar uno tras otro sin salir.
  */
 export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = true, onAprobar, onRechazar, onClose }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const [idx, setIdx] = useState(() => Math.max(0, items.findIndex((i) => i.id === inicioId)));
   // Lo que cambió aquí adentro (la lista de `items` es una foto de cuando se abrió).
   const [cambios, setCambios] = useState<Record<number, Partial<DocumentoRevisable>>>({});
@@ -169,6 +171,7 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
   const color = ESTADO_COLOR[actual.estado];
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="revision-overlay" onClick={onClose}>
       <div className="revision-panel" onClick={(e) => e.stopPropagation()} role="dialog" aria-label="Revisar documento">
         {/* Mismo encabezado que el resto de los modales (.modal-header / .modal-close). */}
@@ -189,8 +192,8 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
                 </button>
               </div>
             )}
-            <button type="button" className="modal-close" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onClose}><X size={16} /></button>
           </div>
+          <button type="button" className="modal-close" title="Cerrar (Esc)" aria-label="Cerrar" onClick={onClose}><X size={16} /></button>
         </div>
 
         <div className="revision-body">
@@ -302,7 +305,7 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
                   </div>
                 )}
                 {puedeAprobar && (
-                  <button type="button" className="auth-btn" onClick={aprobar} disabled={guardando} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
+                  <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" onClick={aprobar} disabled={fechasMalas.hay || guardando} style={{ display: 'inline-flex', alignItems: 'center', justifyContent: 'center', gap: 6 }}>
                     <CheckCircle2 size={15} /> {guardando ? 'Guardando...' : 'Aprobar'}
                   </button>
                 )}
@@ -359,5 +362,6 @@ export default function RevisionPanel({ items, inicioId, puedeRevisar, conIA = t
         </div>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

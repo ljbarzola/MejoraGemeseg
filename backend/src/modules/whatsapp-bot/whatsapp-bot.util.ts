@@ -233,7 +233,7 @@ export interface PlantillaBot {
 export const PLANTILLA_POR_DEFECTO: PlantillaBot = { nombre: '', idioma: 'es', conNombre: true };
 
 export interface AjustesCotizacionBot {
-  // Margen de la custodia móvil (sobre el precio, %), el mismo que usa la calculadora del Cotizador.
+  // Recargo de ganancia de la custodia móvil (sobre el costo, %), como en la calculadora del Cotizador.
   margenCustodiaPct: number;
   // Margen sobre el costo de los productos. null = la regla del Cotizador (la del proveedor, 15 % si no hay).
   margenProductosPct: number | null;
@@ -329,7 +329,7 @@ export function limpiarCotizacion(raw: unknown, base: AjustesCotizacionBot = COT
     const n = Number(v);
     return Number.isFinite(n) && n >= min && n <= max ? n : undefined;
   };
-  const cust = num(r.margenCustodiaPct, 0, 95);
+  const cust = num(r.margenCustodiaPct, 0, 300);
   const prod = num(r.margenProductosPct, 0, 500);
   return {
     margenCustodiaPct: typeof cust === 'number' ? cust : base.margenCustodiaPct,

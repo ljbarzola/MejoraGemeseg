@@ -76,7 +76,7 @@ export default function RegistrarPagoModal({
       title={editar ? 'Corregir pago registrado' : 'Registrar pago'}
       descripcion={editar
         ? `Cambia el día o la referencia del pago de ${editar.persona} (${editar.numeroGuia}). El monto no cambia: para eso, deshaz el pago.`
-        : 'Marca como pagado lo que ves en la lista. Queda guardado con lo que valía hoy y se puede corregir o deshacer.'}
+        : 'Marca como pagado lo elegido. Queda guardado con lo que valía hoy y se puede corregir o deshacer.'}
       onClose={onClose}
       onSubmit={guardar}
       submitLabel={editar ? 'Guardar cambios' : lista.length === 1 ? 'Registrar pago' : `Registrar ${lista.length} pagos`}

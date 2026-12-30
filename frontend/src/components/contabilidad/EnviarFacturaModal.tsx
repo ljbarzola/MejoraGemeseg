@@ -51,7 +51,7 @@ export default function EnviarFacturaModal({
       <div className="form-group">
         <label>Correo del cliente *</label>
         <input type="email" value={correo} onChange={(e) => setCorreo(e.target.value)} placeholder="facturacion@cliente.com" />
-        {!factura.clienteEmail && <small style={{ color: '#718096' }}>El cliente no tiene correo de facturación guardado; puedes guardarlo en su ficha de Ventas.</small>}
+        {!factura.clienteEmail && <small style={{ color: '#718096' }}>El cliente no tiene correo de facturación guardado; puedes guardarlo en Contabilidad → Clientes.</small>}
       </div>
       <div>
         <div style={{ fontSize: 12, fontWeight: 700, color: '#718096', textTransform: 'uppercase', marginBottom: 6 }}>Envíos anteriores</div>

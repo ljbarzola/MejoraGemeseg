@@ -29,6 +29,8 @@ import { usadosDeTipo } from '../../utils/listasDelViaje';
 import Selector from '../common/Selector';
 import HoraInput from '../common/HoraInput';
 import '../../styles/custodiaForm.css';
+import SalidaViaje from './direcciones/SalidaViaje';
+import type { PuntoSalida } from '../../services/custodiaDirecciones.service';
 
 interface Persona { nombre: string; cedula: string }
 
@@ -64,7 +66,7 @@ interface FormState {
   clienteNombre: string;
   contactoNombre: string;
   contactoTelefono: string;
-  /** Supervisor del viaje (opcional): sale arriba en «Recursos asignados» de la guía. */
+  /** Ya no se pide ni se muestra (la custodia es del chofer custodio): solo se conserva lo guardado en viajes anteriores. */
   supervisor: string;
   rutaId: number | null;
   patrulla: string;
@@ -95,6 +97,8 @@ interface FormState {
   /** «Marcar cada» (Fase C): '' = el intervalo configurado en la empresa; un número de la lista; o 'otro' (se escribe en `intervaloOtro`). */
   intervaloSel: string;
   intervaloOtro: string;
+  /** Punto del mapa de la salida; sin definir = no se ha cambiado. */
+  salidaPunto?: PuntoSalida;
 }
 
 const REFS: RefCustodio[] = ['custodio1', 'custodio2', 'custodio3', 'custodio4'];
@@ -183,6 +187,11 @@ function esFormatoViejo(c: any): boolean {
   return puertoViejo || haciendaVieja;
 }
 
+/** Apaga de una vez los campos que envuelve, sin cambiar cómo se acomodan. */
+function Fijo({ si, children }: { si: boolean; children: ReactNode }) {
+  return <fieldset className="custodia-fijo" disabled={si}>{children}</fieldset>;
+}
+
 function formularioDe(c: any): { form: FormState; avisoViejo: string } {
   const g: GuiaCustodia = c.guia ?? {};
   const salida = aCampos(c.fechaHoraSalida);
@@ -257,7 +266,8 @@ function formularioDe(c: any): { form: FormState; avisoViejo: string } {
     firmaMomento: g.firmaMomento ?? '',
     observaciones,
     // Puede ir a cargo el chofer o un custodio (2026-12-17, tercera ronda): solo quien va a cargo ve el viaje en el celular.
-    custodioACargo: c.custodioACargo ?? '',
+    // Un viaje de antes sin nadie a cargo toma al chofer, igual que uno nuevo.
+    custodioACargo: c.custodioACargo ?? (c.choferName?.trim() ? 'chofer' : ''),
     ...intervaloDeViaje(c.intervaloMarcacionMin),
   };
   const avisoViejo = esFormatoViejo(c)
@@ -285,7 +295,7 @@ const subtitulo: React.CSSProperties = {
 };
 const tarjeta: React.CSSProperties = { padding: 14, background: '#fff', borderRadius: 10, border: '1px solid #e2e8f0' };
 const subtarjeta: React.CSSProperties = { padding: 12, background: '#f8fafc', borderRadius: 10, border: '1px solid #e2e8f0', display: 'flex', flexDirection: 'column', gap: 12, minWidth: 0 };
-const dosColumnas: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 };
+const dosColumnas: React.CSSProperties = { display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(140px, 1fr))', gap: 12 };
 const ayudaTxt: React.CSSProperties = { fontSize: '0.75rem', color: '#718096', margin: '0 0 10px' };
 const grupo: React.CSSProperties = { minWidth: 150 };
 // Chofer y custodios: el nombre y la cédula completos (en 4 columnas de 150 px se cortaban).
@@ -482,6 +492,7 @@ function formularioDeCopia(c: any): FormState {
     ...form,
     fechaSalida: '', horaSalida: '', fechaLlegada: '', horaLlegada: '',
     numeroGuiaCliente: '',
+    supervisor: '',
   };
 }
 
@@ -508,6 +519,8 @@ export default function CustodiaFormModal({
   onGuardada: (custodia: any, esNueva: boolean) => void;
 }) {
   const editando = !!custodia;
+  // Facturado o pagado: lo que mueve dinero (tipo, cliente, personal y fechas) no se toca; el servidor lo dice.
+  const bloqueo: string | null = custodia?.bloqueo ?? null;
   const origen = custodia ?? copiaDe ?? null;
   const inicial = useMemo(
     () => (custodia
@@ -526,7 +539,8 @@ export default function CustodiaFormModal({
   );
   const baseBorr: string | null = custodia?.updatedAt ?? null;
   const [arranque] = useState(() => {
-    const b = leerBorradorLocal<FormState>(claveBorr, baseBorr);
+    // Con el viaje bloqueado no se recupera un borrador: podría traer cambios que ya no se pueden guardar.
+    const b = custodia?.bloqueo ? null : leerBorradorLocal<FormState>(claveBorr, baseBorr);
     if (b && JSON.stringify(b) !== inicialJson) return { form: { ...inicial.form, ...b } as FormState, restaurado: true };
     return { form: inicial.form, restaurado: false };
   });
@@ -716,7 +730,9 @@ export default function CustodiaFormModal({
     rolesDelViaje: personasDelViaje.map((p) => p.rol),
     nombresCustodios,
   };
-  const todosLosErrores = validarFormulario(form, contextoValidacion);
+  // Lo que no se puede tocar (viaje bloqueado) tampoco puede impedir guardar el resto.
+  const todosLosErrores = validarFormulario(form, contextoValidacion)
+    .filter((e) => !bloqueo || !/-(fecha|hora)(Salida|Llegada)$|-cliente$|-chofer$|-custodio-\d$|-personal$/.test(e.id));
   // Las marcas rojas de cada campo aparecen cuando la persona toca «Falta: …» (o intenta guardar con Enter).
   const errores = intentado ? todosLosErrores : [];
   // Lo que impide guardar, sin repetir un mismo campo.
@@ -774,7 +790,7 @@ export default function CustodiaFormModal({
 
     // Red de seguridad: el botón ya está desactivado mientras algo falta, pero Enter dentro de un campo también llega aquí.
     setIntentado(true);
-    const faltantes = validarFormulario(f, contextoValidacion);
+    const faltantes = bloqueo ? todosLosErrores : validarFormulario(f, contextoValidacion);
     if (faltantes.length) { irAlCampo(faltantes[0].id); return; }
 
     // Contenedores (solo puerto): se descartan las tarjetas totalmente vacías.
@@ -855,6 +871,9 @@ export default function CustodiaFormModal({
         ciudadSalida: f.ciudadSalida,
         ciudadLlegada: f.ciudadLlegada,
         direccionSalida: f.direccionSalida,
+        ...(f.salidaPunto
+          ? { salidaDireccionId: f.salidaPunto.direccionId, salidaLat: f.salidaPunto.lat, salidaLng: f.salidaPunto.lng }
+          : {}),
         direccionLlegada: f.direccionLlegada,
         fechaHoraSalida: isoSalida,
         fechaHoraLlegada: isoLlegada,
@@ -905,7 +924,7 @@ export default function CustodiaFormModal({
     ? `Editar custodia ${custodia.numeroGuia}`
     : copiaDe ? `Nueva custodia (copia de ${copiaDe.numeroGuia})` : 'Nueva custodia';
   const descripcion = editando
-    ? (custodia.estado === 'LLEGO'
+    ? (custodia.estado === 'LLEGO' && !bloqueo
       ? 'Este viaje ya llegó: si cambias el tipo o el personal, cambia también lo que se paga en Contabilidad.'
       : 'Corrige los datos del viaje. Su estado se cambia desde el listado.')
     : copiaDe
@@ -926,6 +945,11 @@ export default function CustodiaFormModal({
       onIrACampo={() => setIntentado(true)}
       alineado
     >
+      {bloqueo && (
+        <div className="custodia-bloqueo" role="status">
+          {bloqueo} Mientras tanto puedes corregir los demás datos (observaciones, guía, placa, direcciones…).
+        </div>
+      )}
       {borradorRecuperado && (
         <div className="custodia-borrador" role="status">
           <span>Recuperamos lo que estabas escribiendo.</span>
@@ -942,11 +966,13 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 190 }}>
             <label htmlFor={ID('tipo')}>Tipo de servicio *</label>
-            <Selector id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
+            <Fijo si={!!bloqueo}>
+<Selector id={ID('tipo')} name="tipoCustodia" value={form.tipoCustodia} onChange={onInput}>
               <option value="HACIENDA">Hacienda</option>
               <option value="PUERTO">Contenedores</option>
               <option value="VIP">VIP</option>
             </Selector>
+</Fijo>
           </div>
           <div className="form-group" style={grupo}>
             <label>Número de guía</label>
@@ -969,10 +995,6 @@ export default function CustodiaFormModal({
             />
           </div>
           <div className="form-group" style={grupo}>
-            <label htmlFor={ID('supervisor')}>Supervisor</label>
-            <input id={ID('supervisor')} name="supervisor" value={form.supervisor} onChange={onInput} maxLength={120} placeholder="Ej: Carlos Mora" />
-          </div>
-          <div className="form-group" style={grupo}>
             <label htmlFor={ID('patrulla')}>Patrulla</label>
             <input id={ID('patrulla')} name="patrulla" value={form.patrulla} onChange={onInput} placeholder="Ej: P-07" />
           </div>
@@ -985,13 +1007,15 @@ export default function CustodiaFormModal({
         <div className="form-row">
           <div id={ID('cliente')} className={`form-group${mensajeDe('cliente') ? ' campo-invalido' : ''}`} style={{ minWidth: 280 }}>
             <label>Cliente <span style={{ color: "#c53030" }}>*</span></label>
-            <ClienteSelect
+            <Fijo si={!!bloqueo}>
+<ClienteSelect
               value={{ id: form.clienteId, nombre: form.clienteNombre }}
               onChange={(c) => {
                 setContactos(c?.contactos ?? []);
                 cambiar({ clienteId: c?.id ?? null, clienteNombre: c?.name ?? '' });
               }}
             />
+</Fijo>
             {mensajeDe('cliente') && <MensajeError mensaje={mensajeDe('cliente')} />}
           </div>
           <div className="form-group" style={grupo}>
@@ -1026,10 +1050,11 @@ export default function CustodiaFormModal({
 
       {/* 2. Salida y llegada: dos tarjetas lado a lado */}
       <Bloque titulo="Salida y llegada" tono="neutro">
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(320px, 1fr))', gap: 12 }}>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(min(320px, 100%), 1fr))', gap: 12 }}>
           <div style={subtarjeta}>
             <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Salida</strong>
-            <div style={dosColumnas}>
+            <Fijo si={!!bloqueo}>
+<div style={dosColumnas}>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label htmlFor={ID('fechaSalida')}>Fecha de salida</label>
                 <DateInput id={ID('fechaSalida')} value={form.fechaSalida} onChange={(v) => cambiar({ fechaSalida: v })} className={marca('fechaSalida')} />
@@ -1040,19 +1065,27 @@ export default function CustodiaFormModal({
               </div>
             </div>
             {(mensajeDe('fechaSalida') || mensajeDe('horaSalida')) && <MensajeError mensaje={mensajeDe('fechaSalida') ?? mensajeDe('horaSalida')} />}
+            </Fijo>
             <div className="form-group" style={{ minWidth: 0 }}>
               <label htmlFor={ID('ciudadSalida')}>Ciudad de salida</label>
               <input id={ID('ciudadSalida')} name="ciudadSalida" value={form.ciudadSalida} onChange={onInput} placeholder="Ej: Guayaquil" />
             </div>
-            <div className="form-group" style={{ minWidth: 0 }}>
-              <label htmlFor={ID('direccionSalida')}>Dirección de salida</label>
-              <input id={ID('direccionSalida')} name="direccionSalida" value={form.direccionSalida} onChange={onInput} placeholder="Ej: Km 5 vía a Daule, bodega 3" />
-            </div>
+            <SalidaViaje
+              id={ID('direccionSalida')}
+              clienteId={form.clienteId}
+              valor={form.direccionSalida}
+              punto={form.salidaPunto}
+              esNuevo={!editando}
+              viajeId={custodia?.id}
+              copiaDeId={copiaDe?.id}
+              onCambio={cambiar}
+            />
           </div>
           <div style={subtarjeta}>
             <strong style={{ fontSize: '0.85rem', color: '#1e3a5f' }}>Llegada</strong>
             <span style={{ ...ayudaChica, marginTop: -8 }}>Si todavía no se sabe el destino, déjalo vacío: se puede completar después.</span>
-            <div style={dosColumnas}>
+            <Fijo si={!!bloqueo}>
+<div style={dosColumnas}>
               <div className="form-group" style={{ minWidth: 0 }}>
                 <label htmlFor={ID('fechaLlegada')}>Fecha de llegada</label>
                 <DateInput
@@ -1071,6 +1104,7 @@ export default function CustodiaFormModal({
             {llegadaAntes
               ? <span className="field-error" role="alert" style={{ marginTop: -4 }}>La llegada no puede ser antes de la salida.</span>
               : (mensajeDe('fechaLlegada') || mensajeDe('horaLlegada')) && <MensajeError mensaje={mensajeDe('fechaLlegada') ?? mensajeDe('horaLlegada')} />}
+            </Fijo>
             <div className="form-group" style={{ minWidth: 0 }}>
               <label htmlFor={ID('ciudadLlegada')}>Ciudad de llegada (opcional)</label>
               <input id={ID('ciudadLlegada')} name="ciudadLlegada" value={form.ciudadLlegada} onChange={onInput} placeholder="Ej: Machala" />
@@ -1089,13 +1123,15 @@ export default function CustodiaFormModal({
         tono="neutro"
         ayuda="Escribe para buscar por nombre o cédula entre los guardias del listado propio de Operaciones y Custodias (la cédula es opcional: quien aún no la tiene aparece como «Sin cédula»). Si alguien no está, usa «Créalo aquí» al pie de la lista. Puedes agregar hasta 4 custodios."
       >
+        <Fijo si={!!bloqueo}>
         <div className="form-row" id={ID('personal')}>
           <div id={ID('chofer')} className={`form-group${mensajeDe('chofer') ? ' campo-invalido' : ''}`} style={grupoPersonal}>
             <EmpleadoSelect
               label="Chofer"
               cargoNuevo="Chofer"
               value={form.chofer}
-              onChange={(v) => cambiar({ chofer: v })}
+              // El chofer queda a cargo por defecto; si ya se eligió a otro, se respeta.
+              onChange={(v) => setForm((f) => ({ ...f, chofer: v, custodioACargo: f.custodioACargo || (v.nombre.trim() ? 'chofer' : '') }))}
               excludeCedulas={form.custodios.map((c) => c.cedula).filter(Boolean)}
               excludeNombres={nombresCustodios}
               permitirCrear
@@ -1134,13 +1170,14 @@ export default function CustodiaFormModal({
             </button>
           )}
         </div>
+        </Fijo>
       </Bloque>
 
       {/* 3b. Custodio a cargo y marcaciones (Fase 2) */}
       <Bloque
         titulo="Custodio a cargo"
         tono="neutro"
-        ayuda="Puede ir a cargo el chofer o un custodio. Solo quien va a cargo ve y llena el viaje en su celular (entra con su cédula y su PIN). Si lo cambias, el anterior deja de verlo."
+        ayuda="Por defecto va a cargo el chofer; puedes cambiarlo por un custodio. Solo quien va a cargo ve y llena el viaje en su celular (entra con su cédula y su PIN). Si lo cambias, el anterior deja de verlo."
       >
         <div className="form-row">
           <div className="form-group" style={{ minWidth: 240 }}>

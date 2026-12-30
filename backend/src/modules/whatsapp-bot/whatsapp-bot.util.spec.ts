@@ -152,7 +152,7 @@ describe('whatsapp-bot.util', () => {
     it('valida la plantilla y los márgenes', () => {
       expect(limpiarPlantilla({ nombre: 'Reanudar_Chat', idioma: 'es_EC' })).toMatchObject({ nombre: 'reanudar_chat', idioma: 'es_EC' });
       expect(limpiarPlantilla({ nombre: 'con espacios!' }).nombre).toBe('');
-      expect(limpiarCotizacion({ margenCustodiaPct: 200, margenProductosPct: '' })).toEqual({ margenCustodiaPct: 30, margenProductosPct: null });
+      expect(limpiarCotizacion({ margenCustodiaPct: 400, margenProductosPct: '' })).toEqual({ margenCustodiaPct: 30, margenProductosPct: null });
       expect(limpiarCotizacion({ margenCustodiaPct: 25 }).margenCustodiaPct).toBe(25);
     });
   });

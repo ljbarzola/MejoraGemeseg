@@ -138,11 +138,15 @@ export default function ColumnFilter({
       const arriba = ancla.top - SEPARACION - MARGEN;
       const haciaArriba = alto > debajo && arriba > debajo;
       const disponible = Math.max(180, haciaArriba ? arriba : debajo);
-      const alturaFinal = Math.min(alto, disponible);
-      const top = haciaArriba ? ancla.top - SEPARACION - alturaFinal : ancla.bottom + SEPARACION;
+      // El de fechas se ve entero («Desde/Hasta» quedaba fuera): si no cabe debajo ni encima, se monta sobre la cabecera.
+      const entero = panel.classList.contains('cf-panel--fecha') && alto > disponible;
+      const tope = entero ? window.innerHeight - MARGEN * 2 : disponible;
+      const alturaFinal = Math.min(alto, tope);
+      let top = haciaArriba ? ancla.top - SEPARACION - alturaFinal : ancla.bottom + SEPARACION;
+      if (entero) top = Math.max(MARGEN, Math.min(top, window.innerHeight - MARGEN - alturaFinal));
       const left = Math.max(MARGEN, Math.min(ancla.left, window.innerWidth - ancho - MARGEN));
       setCoords((previo) =>
-        previo && previo.top === top && previo.left === left && previo.maxHeight === disponible ? previo : { top, left, maxHeight: disponible },
+        previo && previo.top === top && previo.left === left && previo.maxHeight === tope ? previo : { top, left, maxHeight: tope },
       );
     };
     colocar();

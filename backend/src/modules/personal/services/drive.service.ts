@@ -4020,7 +4020,10 @@ export class DriveService {
       );
     }
 
-    return { cedula, nombre, carpetaDestino, tipoContratacion };
+    // Para completar el listado compartido con lo que el candidato escribió al postularse (solo si lo escribió).
+    const correo = buscarDatoFormulario(datosFormularioNombre, ['email', 'correo']) || candidatoJsonData?.email;
+    const telefono = buscarDatoFormulario(datosFormularioNombre, ['telefono', 'celular']) || candidatoJsonData?.telefono;
+    return { cedula, nombre, carpetaDestino, tipoContratacion, ...(correo ? { correo } : {}), ...(telefono ? { telefono } : {}) };
   }
 
   private esErrorPermisoDrive(err: any): boolean {

@@ -1,3 +1,4 @@
+import { leerPuntoSalida } from './custodias-direcciones.util';
 import { BadRequestException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { CustodiasConfigService, type CampoGuia } from './custodias-config.service';
@@ -16,6 +17,7 @@ import {
   type RefCustodio,
   type ValorCampo,
 } from './custodia-guia.types';
+import { identificacionDelCliente } from './custodias-cliente-id.util';
 
 const REFS_CUSTODIO: RefCustodio[] = ['custodio1', 'custodio2', 'custodio3', 'custodio4'];
 
@@ -126,17 +128,19 @@ export class CustodiasGuiaService {
   /** Todo lo que el PDF necesita además del viaje. */
   async contextoPdf(
     companyId: number,
-    custodia: { guia?: unknown; clienteId?: number | null; rutaId?: number | null; tipoCustodia?: string | null },
+    custodia: { id?: number; guia?: unknown; cliente?: string | null; clienteId?: number | null; rutaId?: number | null; tipoCustodia?: string | null },
   ) {
-    const [campos, ruta, firmaMomento, config] = await Promise.all([
+    const [campos, ruta, firmaMomento, config, clienteIdentificacion] = await Promise.all([
       this.config.listarCampos(companyId, true),
       this.rutaDeViaje(companyId, custodia.rutaId),
       this.firmaEfectiva(companyId, custodia.guia, custodia.clienteId, custodia.tipoCustodia),
       this.config.leerConfig(companyId),
+      identificacionDelCliente(this.prisma, companyId, custodia),
     ]);
     // Código, versión y vigencia del documento (BASC/ISO) para la cabecera del PDF.
     const control = lineaControlDocumento(config.controlDocumentos.GUIA);
-    return { campos, ruta, firmaMomento, control };
+    const salidaPunto = await leerPuntoSalida(this.prisma, companyId, custodia.id);
+    return { campos, ruta, firmaMomento, control, clienteIdentificacion, salidaPunto };
   }
 
   // ───────────────────────────── Preparar el viaje a guardar ─────────────────────────────

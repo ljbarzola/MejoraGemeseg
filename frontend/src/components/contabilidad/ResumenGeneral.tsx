@@ -96,7 +96,7 @@ export default function ResumenGeneral({
     { grupo: 'Hoy', concepto: 'Vencido', valor: r2(fact.vencido), detalle: 'Ya pasó su fecha de pago' },
     ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Pagado al personal de custodia', valor: r2(pagado), detalle: `Falta pagar ${f2(porPagar)}${(k.pagos_sin_tarifa ?? 0) > 0 ? ` · ${k.pagos_sin_tarifa} pendientes sin tarifa` : ''}` }] : []),
     ...(conVentas ? [{ grupo: 'Hoy', concepto: 'Ventas ganadas por facturar', valor: fact.nPorFacturar, detalle: '' }] : []),
-    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Custodias: cobrado menos pagado al personal', valor: r2(saldo), detalle: `Cobrado por custodias ${f2(cobradoCustodias)} − pagado al personal de custodia ${f2(pagado)}` }] : []),
+    ...(conCustodias ? [{ grupo: 'Periodo', concepto: 'Custodias: cobrado menos pagado al personal', valor: r2(saldo), detalle: `Cobrado por custodias, sin IVA, ${f2(cobradoCustodias)} − pagado al personal de custodia ${f2(pagado)}` }] : []),
     ...(gastos ? [{ grupo: 'Periodo', concepto: 'Gastos', valor: r2(gastos.periodo), detalle: `${gastos.cantidad} ${plural(gastos.cantidad, 'gasto')} registrados, con IVA, sin anulados` }] : []),
     ...fact.porEstadoCobro.map((e) => ({ grupo: 'Estado de cobro', concepto: COBRO_LABEL[e.estado as keyof typeof COBRO_LABEL] ?? e.estado, valor: r2(e.monto), detalle: `${e.cantidad} ${plural(e.cantidad, 'factura')}` })),
     ...fact.porSector.map((s) => ({ grupo: 'Público y privado', concepto: etiquetaOpcion(opciones.sector, s.clave), valor: r2(s.monto), detalle: `${s.cantidad} ${plural(s.cantidad, 'factura')}` })),
@@ -156,12 +156,12 @@ export default function ResumenGeneral({
         <BalanceAproximado />
 
         {/* Pares de alto parecido: balance con «Cobrado menos pagado» y la dona de cobro con los días. Sin custodias, los días van junto al balance. */}
-        {conCustodias && <Tarjeta titulo="Custodias: cobrado menos pagado al personal" hint="Cobros del periodo por viajes de custodia y lo ya pagado de los viajes del periodo; sin otros gastos">
+        {conCustodias && <Tarjeta titulo="Custodias: cobrado menos pagado al personal" hint="Cobros del periodo por viajes de custodia y lo ya pagado de los viajes del periodo; sin otros gastos. Sin IVA: el IVA cobrado se paga al SRI">
           <p style={{ margin: 0, fontSize: '2.2rem', fontWeight: 800, color: saldo >= 0 ? '#2f855a' : '#c53030' }}>
             {saldo < 0 ? '−' : ''}{dinero(Math.abs(saldo))}
           </p>
           <p style={{ margin: '6px 0 0', fontSize: 13, color: '#718096' }}>
-            Cobrado por custodias {dinero(cobradoCustodias)} − pagado al personal de custodia {dinero(pagado)}.
+            Cobrado por custodias, sin IVA, {dinero(cobradoCustodias)} − pagado al personal de custodia {dinero(pagado)}.
           </p>
           {porPagar > 0 && (
             <p style={{ margin: '4px 0 0', fontSize: 13, color: '#b7791f' }}>

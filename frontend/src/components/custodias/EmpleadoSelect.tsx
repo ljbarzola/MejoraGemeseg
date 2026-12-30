@@ -209,8 +209,12 @@ export default function EmpleadoSelect({ label, cargoNuevo, onTexto, value, onCh
     const colocar = () => {
       const r = cajaRef.current?.getBoundingClientRect();
       if (!r) return;
-      const libreAbajo = window.innerHeight - r.bottom - 12;
-      const libreArriba = r.top - 12;
+      // Dentro de una ventana, la lista no pasa de su cabecera ni de su pie (ahí se ven los avisos y los botones).
+      const ventana = cajaRef.current?.closest('.modal');
+      const piso = ventana?.querySelector('.modal-actions')?.getBoundingClientRect().top ?? window.innerHeight;
+      const techo = ventana?.querySelector('.modal-header')?.getBoundingClientRect().bottom ?? 0;
+      const libreAbajo = Math.min(piso, window.innerHeight) - r.bottom - 12;
+      const libreArriba = r.top - Math.max(techo, 0) - 12;
       const arriba = libreAbajo < 220 && libreArriba > libreAbajo;
       const libre = arriba ? libreArriba : libreAbajo;
       // Cabecera y pie de la lista suman unos 80 px; el resto es la lista que se desplaza.

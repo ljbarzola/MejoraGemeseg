@@ -1153,6 +1153,8 @@ export interface Oportunidad {
   sector?: string | null;
   source?: string | null;
   referredByUserId?: number | null;
+  // Solo en la lista y solo con origen «Referido»: nombre de quien refirió (null si no se anotó).
+  referidoPor?: string | null;
   leadId?: number | null;
   // Código de seguimiento de WhatsApp (GMS-WA-XXXXXX) con su campaña y landing: viene del posible cliente que la originó
   // y la acompaña hasta que se gana o se pierde. Null si no vino de un clic de WhatsApp.

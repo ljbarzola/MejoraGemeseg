@@ -76,7 +76,9 @@ export default function MemoriaVista() {
     const reciente = Date.now() - ultimoClic.cuando < 2000;
     const pop = tipo === 'POP';
     const regreso = pop || (antes !== undefined && antes.startsWith(`${pathname}/`)) || (reciente && ultimoClic.volver);
-    fijarLlegada({ pop, regreso, recuperar: regreso || antes === pathname || (reciente && ultimoClic.menu) });
+    const menu = reciente && ultimoClic.menu && !pop;
+    const mismaRuta = antes === pathname;
+    fijarLlegada({ pop, regreso, recuperar: regreso || mismaRuta || menu, mismaRuta, menu, push: tipo === 'PUSH' });
     meta.current = null;
     if (antes !== pathname) {
       const guardada = posiciones.get(pathname);

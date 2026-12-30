@@ -681,7 +681,7 @@ function PorFacturarTabla({
                     {puedeEscribir && (
                       <td className="col-acciones col-acciones--ancha">
                         {p.facturaBorradorId ? (
-                          <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => onAbrir(p.facturaBorradorId!)}>Ver borrador</button>
+                          <button type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }} onClick={() => onAbrir(p.facturaBorradorId!)} title="Con borrador iniciado: todavía no se ha emitido">Con borrador iniciado · Ver borrador</button>
                         ) : (
                           <button
                             type="button" className="btn-secondary" style={{ padding: '3px 10px', fontSize: 12 }}
@@ -689,7 +689,7 @@ function PorFacturarTabla({
                             title={p.tieneCotizacion ? 'Crea un borrador con las líneas de la cotización aceptada' : 'No tiene cotización aceptada: se abre el formulario con el cliente para que escribas las líneas'}
                             onClick={() => (p.tieneCotizacion ? crearBorrador(p) : setAMano(p))}
                           >
-                            {creando === p.opportunityId ? 'Creando…' : p.tieneCotizacion ? 'Crear borrador' : 'Crear factura'}
+                            {creando === p.opportunityId ? 'Creando…' : 'Facturar'}
                           </button>
                         )}
                       </td>

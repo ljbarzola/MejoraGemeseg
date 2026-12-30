@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useState, useEffect, useRef, Fragment } from 'react';
 import { useNavigate, useParams, useSearchParams } from 'react-router-dom';
 import { Trash2, Plus, FileText, Upload, Check } from 'lucide-react';
@@ -13,6 +14,7 @@ import { dineroEnLetras, numeroDeDinero } from '../../utils/numeroEnLetras';
 import { diaCorto } from '../../utils/contratoComercial';
 
 export default function ContratoForm() {
+  const fechasMalas = useFechasInvalidas();
   const navigate = useNavigate();
   const { templateId, contractId } = useParams<{ templateId?: string; contractId?: string }>();
   const { showToast } = useToast();
@@ -495,6 +497,7 @@ export default function ContratoForm() {
   }
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <VentasPageHeader
         title={isEditMode ? 'Editar documento' : 'Nuevo documento'}
@@ -751,13 +754,14 @@ export default function ContratoForm() {
 
           {/* Generate/Save button */}
           <div style={{ display: 'flex', justifyContent: 'flex-end', marginTop: 16 }}>
-            <button className="auth-btn" onClick={handleGenerate} disabled={loading}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={handleGenerate} disabled={fechasMalas.hay || loading}>
               {loading ? 'Guardando...' : isEditMode ? 'Guardar cambios' : 'Generar documento'}
             </button>
           </div>
         </>
       )}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

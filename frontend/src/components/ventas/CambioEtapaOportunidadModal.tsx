@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useState } from 'react';
 import { ArrowRight } from 'lucide-react';
 import ErrorBanner from '../common/ErrorBanner';
@@ -40,6 +41,7 @@ const Badge = ({ label, color }: { label: string; color?: string }) => (
 // monto y la fecha, y el resto solo se confirma. Es el único lugar donde se
 // cambia la etapa.
 export default function CambioEtapaOportunidadModal({ oportunidad, etapas, destino, onDone, onCancel }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const origen = etapas.find((e) => e.key === oportunidad.status) ?? null;
   const [monto, setMonto] = useState(oportunidad.quotedAmount != null ? String(oportunidad.quotedAmount) : '');
   const [fecha, setFecha] = useState(oportunidad.quotedAt ? oportunidad.quotedAt.slice(0, 10) : '');
@@ -215,6 +217,7 @@ export default function CambioEtapaOportunidadModal({ oportunidad, etapas, desti
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onCancel}>
       {/* Pequeño para un cambio simple; estándar solo al aceptar, que pregunta por el contrato y es más largo. */}
       <div className={`modal ${esAceptada ? 'modal-ventas-md' : 'modal-ventas-sm'}`} onClick={(e) => e.stopPropagation()}>
@@ -367,11 +370,12 @@ export default function CambioEtapaOportunidadModal({ oportunidad, etapas, desti
         </div>
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onCancel} disabled={guardando}>Cancelar</button>
-          <button className="auth-btn" onClick={confirmar} disabled={guardando || sinServicios}>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={confirmar} disabled={fechasMalas.hay || guardando || sinServicios}>
             {guardando ? 'Guardando...' : destino.isFinal ? 'Confirmar cambio' : 'Cambiar de etapa'}
           </button>
         </div>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

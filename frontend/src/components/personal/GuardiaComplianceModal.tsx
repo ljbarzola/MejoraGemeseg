@@ -114,7 +114,8 @@ export default function GuardiaComplianceModal({ cedula, onClose, onChanged }: P
       setContactoEmail(saved.email);
       setEditingContacto(false);
     } catch (err: any) {
-      setContactoError(err.response?.data?.message || 'No se pudo guardar el correo.');
+      console.error(err);
+      setContactoError(err.response?.status === 400 && typeof err.response.data?.message === 'string' ? err.response.data.message : 'No se pudo guardar el correo. Inténtalo de nuevo.');
     } finally {
       setSavingContacto(false);
     }
@@ -186,10 +187,10 @@ export default function GuardiaComplianceModal({ cedula, onClose, onChanged }: P
                             style={{ flex: 1, fontSize: '0.82rem' }}
                             autoFocus
                           />
-                          <button type="button" className="btn-secondary" onClick={handleSaveContacto} disabled={savingContacto} style={{ padding: '6px 10px' }}>
+                          <button type="button" className="btn-secondary" onClick={handleSaveContacto} disabled={savingContacto} title="Guardar correo" aria-label="Guardar correo" style={{ padding: '6px 10px' }}>
                             <Check size={14} />
                           </button>
-                          <button type="button" className="btn-secondary" onClick={() => setEditingContacto(false)} style={{ padding: '6px 10px' }}>
+                          <button type="button" className="btn-secondary" onClick={() => setEditingContacto(false)} title="Cancelar" aria-label="Cancelar" style={{ padding: '6px 10px' }}>
                             <X size={14} />
                           </button>
                         </div>

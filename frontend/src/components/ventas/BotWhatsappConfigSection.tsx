@@ -257,8 +257,8 @@ export default function BotWhatsappConfigSection({ puedeEditar }: { puedeEditar:
       {bloque('Precios del bot', 'El bot nunca ve costos ni márgenes, y toda cotización con precio la revisa una persona antes de salir.', (
         <div className="cfg-campos-2">
           <div className="form-group">
-            <label htmlFor="bot-margen-custodia">Margen en custodia móvil (%)</label>
-            <input id="bot-margen-custodia" type="number" min={0} max={95} value={a.cotizacion.margenCustodiaPct} disabled={!puedeEditar}
+            <label htmlFor="bot-margen-custodia">Recargo de ganancia en custodia móvil (%)</label>
+            <input id="bot-margen-custodia" type="number" min={0} max={300} value={a.cotizacion.margenCustodiaPct} disabled={!puedeEditar}
               onChange={(e) => cambiar({ cotizacion: { ...a.cotizacion, margenCustodiaPct: Number(e.target.value) } })} />
             <small>Sobre el precio.</small>
           </div>

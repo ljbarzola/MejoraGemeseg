@@ -14,13 +14,15 @@ const nombreCorto = (u: UbicacionOportunidad) => u.name?.trim() || u.address?.sp
  * elige) y el punto queda con sus dos coordenadas. Con «Quitar ubicación» el punto vuelve a no tener ninguna: o las
  * dos o ninguna. Se abre encima de la ventana de la ruta.
  */
-export default function UbicarPuntoModal({ nombrePunto, lat, lng, onElegir, onQuitar, onClose }: {
+export default function UbicarPuntoModal({ nombrePunto, lat, lng, onElegir, onQuitar, onClose, buscarLugares = buscarUbicaciones }: {
   nombrePunto: string;
   lat: number | null;
   lng: number | null;
   onElegir: (lat: number, lng: number) => void;
   onQuitar: () => void;
   onClose: () => void;
+  /** Buscador a usar (por defecto el de Ventas, que pide permiso de Ventas). */
+  buscarLugares?: typeof buscarUbicaciones;
 }) {
   const contenedor = useRef<HTMLDivElement>(null);
   const mapa = useRef<L.Map | null>(null);
@@ -73,7 +75,7 @@ export default function UbicarPuntoModal({ nombrePunto, lat, lng, onElegir, onQu
     setError('');
     setBuscando(true);
     try {
-      const lista = await buscarUbicaciones(q);
+      const lista = await buscarLugares(q);
       setResultados(lista);
       if (lista.length === 0) setError('No se encontró ese lugar. Haz clic directamente en el mapa.');
     } catch {
@@ -99,7 +101,7 @@ export default function UbicarPuntoModal({ nombrePunto, lat, lng, onElegir, onQu
         </div>
         <div className="modal-body">
           <ErrorBanner mensaje={error} />
-          <div className="form-group">
+          <div className="form-group" data-sin-cambios>
             <label htmlFor="ubicar-buscar">Buscar un lugar</label>
             <div style={{ display: 'flex', gap: 8 }}>
               <input id="ubicar-buscar" value={busca} onChange={(e) => setBusca(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') { e.preventDefault(); void buscar(); } }} placeholder="Ej: Peaje de Taura" style={{ flex: 1, minWidth: 0 }} />

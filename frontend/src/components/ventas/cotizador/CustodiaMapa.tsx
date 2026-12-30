@@ -160,6 +160,8 @@ export default function CustodiaMapa({ origen, destino, onCambio }: Props) {
             value={texto}
             maxLength={150}
             onChange={(e) => set(e.target.value)}
+            // Lo escrito sin buscarlo en el mapa también vale: si no, la línea quedaba sin origen ni destino.
+            onBlur={() => onCambio({ origen: textoA.trim(), destino: textoB.trim(), ruta: null })}
             placeholder={para === 'A' ? 'Ej: Guayaquil' : 'Ej: Quito Sur'}
             aria-label={`Buscar el ${etiqueta.toLowerCase()} en el mapa`}
           />

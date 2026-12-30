@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useState } from 'react';
 import { useNavigate } from 'react-router-dom';
 import ServiciosPorCategoria from './ServiciosPorCategoria';
@@ -50,6 +51,7 @@ const OTRO = '__OTRO__';
 export default function OportunidadModal({
   modo, oportunidad, clientes = [], clienteIdInicial, servicios, camposCliente, onClose, onSaved,
 }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const navigate = useNavigate();
   const { showToast } = useToast();
   // Alta de una empresa o persona nueva dentro de esta misma ventana.
@@ -162,6 +164,7 @@ export default function OportunidadModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -336,10 +339,11 @@ export default function OportunidadModal({
         </div>
         <div className="modal-actions">
           <button className="btn-secondary" onClick={onClose}>Cancelar</button>
-          <button className="auth-btn" onClick={guardar} disabled={guardando}>{guardando ? 'Guardando...' : 'Guardar'}</button>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={guardar} disabled={fechasMalas.hay || guardando}>{guardando ? 'Guardando...' : 'Guardar'}</button>
         </div>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

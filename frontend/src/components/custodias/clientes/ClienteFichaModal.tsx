@@ -9,6 +9,8 @@ import {
 } from '../../../services/custodiasClientes.service';
 import { COLOR_ORIGEN, ETIQUETA_ORIGEN, formatoDia } from './origen';
 import ChipEstadoViaje from '../ChipEstadoViaje';
+import DireccionesSalida from '../direcciones/DireccionesSalida';
+import { lugarViaje } from '../../../utils/lugarViaje';
 
 const fila = (etiqueta: string, valor: React.ReactNode) => (
   <div style={{ display: 'flex', gap: 10, fontSize: '0.88rem', padding: '4px 0' }}>
@@ -72,6 +74,8 @@ export default function ClienteFichaModal({
             {fila('Dirección o ciudad', cliente.direccion)}
           </div>
 
+          <DireccionesSalida clienteId={cliente.id} puedeEditar={puedeEditar} />
+
           <div>
             <h4 style={{ margin: '0 0 8px', fontSize: '0.92rem' }}>Personas de contacto</h4>
             {cliente.contactos.length === 0 ? (
@@ -122,7 +126,7 @@ export default function ClienteFichaModal({
                       <span style={{ fontFamily: 'monospace', fontWeight: 600, flex: '0 0 auto' }}>{v.numeroGuia}</span>
                       <span style={{ color: '#718096', flex: '0 0 auto' }}>{formatoDia(v.fechaHoraSalida)}</span>
                       <span className="truncate" style={{ flex: 1, minWidth: 0, color: '#4a5568' }}>
-                        {v.direccionSalida || '—'} → {v.direccionLlegada || 'Por definir'}
+                        {lugarViaje(v.ciudadSalida, v.direccionSalida) || '—'} → {lugarViaje(v.ciudadLlegada, v.direccionLlegada) || 'Por definir'}
                       </span>
                       <span style={{ flex: '0 0 auto' }}><ChipEstadoViaje estado={v.estado} fechaHoraSalida={v.fechaHoraSalida} /></span>
                     </div>

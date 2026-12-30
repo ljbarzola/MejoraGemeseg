@@ -584,7 +584,12 @@ export default function CampoPage() {
         ciudad: llegadaVista.ciudad || llegadaCola.ciudadLlegada || '',
       };
     }
-    const viajeVisto: ViajeCampo = llegadaVista === viaje.llegada ? viaje : { ...viaje, llegada: llegadaVista };
+    // El lugar de salida recién elegido se ve (y ya no se vuelve a preguntar) aunque todavía no haya subido.
+    const lugar = cargas.find((o) => o.op === 'SALIDA_LUGAR');
+    const conLlegada: ViajeCampo = llegadaVista === viaje.llegada ? viaje : { ...viaje, llegada: llegadaVista };
+    const viajeVisto: ViajeCampo = lugar?.op === 'SALIDA_LUGAR' && !conLlegada.salida.direccion
+      ? { ...conLlegada, salida: { ...conLlegada.salida, direccion: lugar.direccion } }
+      : conLlegada;
 
     return {
       viaje: viajeVisto,

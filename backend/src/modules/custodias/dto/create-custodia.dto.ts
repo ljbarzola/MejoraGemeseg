@@ -8,8 +8,8 @@ import {
   IsObject,
   Min,
   MaxLength,
-  IsDateString,
 } from 'class-validator';
+import { EsFechaReal } from '../../../common/utils/fecha-real';
 
 export class CreateCustodiaDto {
   /** Ya no se escribe: el servidor asigna el número (p. ej. GEM-0007) al guardar y lo ignora si llega. */
@@ -120,16 +120,29 @@ export class CreateCustodiaDto {
   @IsString()
   direccionSalida?: string;
 
+  // Punto del mapa de la dirección de salida elegida (las tres ausentes = no se toca).
+  @IsOptional()
+  @IsInt()
+  salidaDireccionId?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  salidaLat?: number | null;
+
+  @IsOptional()
+  @IsNumber()
+  salidaLng?: number | null;
+
   @IsOptional()
   @IsString()
   direccionLlegada?: string;
 
   @IsOptional()
-  @IsDateString()
+  @EsFechaReal('de salida')
   fechaHoraSalida?: string;
 
   @IsOptional()
-  @IsDateString()
+  @EsFechaReal('de llegada')
   fechaHoraLlegada?: string;
 
   @IsOptional()

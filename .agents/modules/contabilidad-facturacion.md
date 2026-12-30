@@ -5,7 +5,7 @@ Rama `contabilidad-mejoras`. Objetivo de Leidy: dejar de depender de Isyplus (ER
 ## Decisiones tomadas (Leidy)
 - **Factura interna primero, SRI después (Fase 4).** Mientras no haya SRI el PDF dice «Documento interno sin validez tributaria» y Isyplus sigue emitiendo lo legal.
 - **Numeración con la forma del SRI** `EEE-PPP-SSSSSSSSS` (establecimiento 3, punto de emisión 3, secuencial 9), guardada por separado, para no renumerar en la Fase 4. La serie por defecto es `001-900` (punto reservado para esta app; Isyplus usa los puntos 001 y 002). En la Fase 4 hay que registrar ante el SRI un punto de emisión propio para esta app. Configurable en «Numeración».
-- **Venta ganada → borrador automático.** Al pasar una oportunidad a ACEPTADO (`VentasOportunidadesService.cambiarEtapa`) se crea un borrador con las líneas de la cotización aceptada (la «principal» de `CotQuoteOportunidad`, o la más reciente unida con status `aceptada`). Una persona de Contabilidad lo revisa y lo emite. Sin cotización: no se crea nada y la oportunidad aparece en «Por facturar». El enganche nunca hace fallar el cambio de etapa.
+- **Venta ganada = «por facturar», no una factura** (2026-12-29, decisión de Leidy). Ganar una oportunidad no crea nada en Contabilidad; sale en Facturas → «Por facturar» y el borrador lo crea quien pulsa «Facturar» (`POST facturas/desde-oportunidad/:id`, a su nombre). Los borradores automáticos anteriores no se tocan: la venta se ve como «Con borrador iniciado» y no se duplica.
 - **Cobros = abonos** con forma de pago (transferencia, cheque, efectivo, retención, tarjeta, otro), banco, referencia y fecha. Estado de cobro derivado: PENDIENTE, PARCIAL, COBRADA, VENCIDA (nunca almacenado).
 - Menú Contabilidad: Dashboard (custodias, se conserva), Pagos, **Facturas** (pestañas Resumen / Facturas / Por facturar), **Cobros**, Tarifas.
 
@@ -142,3 +142,23 @@ Resumen y reglas en `contabilidad.md` («Contabilidad por empresa»). Lo propio 
 
 ## Cobro de órdenes de Contratación Pública (2026-12-17, solo local)
 Una factura puede ligarse (opcional, por ids) a una orden de Contratación Pública y al mes que cubre: `ContabFactura.cpContratoId` y `cpMes`. En «Nueva factura»/«Editar» (borrador) aparece «Orden de Contratación Pública» si el cliente (por RUC o nombre) es una entidad con órdenes; en una factura emitida se liga o cambia desde su detalle. Al emitirse, ese mes queda «Facturado» en la pestaña Cobros de la orden; el pago sale de los cobros de esta pantalla (no se duplica nada). Pestaña «Por cobrar a entidades públicas» en Facturas: meses por facturar, esperando CUR y por cobrar, por entidad. Avisos por la campana a Contabilidad: mes terminado sin factura y CUR sin pago (plazos en la Configuración de Contratación Pública). Detalle: `contratacion-publica.md`, «Cobros mes a mes de cada orden». En «Por cobrar a entidades públicas», cada mes «Sin factura» tiene «Facturar este mes» (2026-12-28): abre «Nueva factura» con orden, mes, entidad, línea y valor sin IVA; si el Directorio tiene un cliente con el mismo nombre trae su RUC; si ya hay un borrador de ese mes, avisa y no abre otra.
+
+## Viajes, clientes y guías (2026-12-29; rama `claude/arreglos-prod-152`)
+- **Cobro del viaje** (`HojaCobroDetalleModal`): el panel solo trae lo que sirve para cobrar (cliente y RUC, guía, precio con IVA y total, factura; cambios de precio plegados); lo demás se ve en la guía de la derecha (celular: debajo, plegada). Un solo botón principal en el pie según el estado: Poner precio, Elegir cliente, Completar RUC o Facturar este viaje; la firma no bloquea.
+- **Guía desde Contabilidad**: `GET contabilidad/guias/:custodiaId/pdf` (permiso Contabilidad, solo su empresa) en `GuiasContabilidadModule`, aparte para no crear ciclo con Custodias. `GuiaPreview.tsx`.
+- **Líneas de viajes**: en un borrador no se quitan ni cambian; se saca el viaje con `POST facturas/:id/viajes/:custodiaId/quitar` (`viajes-factura.util.ts`).
+- **Precio** siempre mayor que $0. `vincularCliente` usa `custodias-bloqueo.util`: no cambia el cliente de un viaje facturado (borrador incluido) ni de uno pagado que ya tenía cliente.
+- **Pantalla Clientes** (`/contabilidad/clientes`, `GET clientes/lista`): datos fiscales del Directorio, facturado, por cobrar y última factura.
+- **Campos propios de Contabilidad**: tablas `ContabClienteCampo` y `ContabClienteValor`, API `contabilidad/clientes-campos`. Quitar oculta y conserva lo escrito (se restaura). Ventas no los ve.
+- **Cobrado por custodias sin IVA**: cada cobro se prorratea por base imponible / total y por la parte de viajes (`cobrado-custodias.util.ts`).
+- **Pagos**: casillas en pendientes con tarifa, barra «N seleccionados · $X» y «Pagar todo lo de esta persona».
+
+## Borrador de precio de los viajes (2026-12-30)
+- Un viaje sin precio ni factura trae `sugerencias` (`sugerencia-precio.util.ts`), en este orden: cotización de ese cliente (líneas de custodia, escolta, VIP o seguridad personal que nombran la ciudad de llegada; «por día» × días), último precio emitido a ese cliente por la misma ruta y tipo, referencia de la ruta. No se guarda nada hasta confirmar.
+- Las cotizaciones salen de ventas ganadas o aceptadas del cliente (por venta o RUC), calculadas con `calcularCotizacionVenta`.
+- «Confirmar precio» / «Confirmar borradores» guardan con el motivo «Borrador confirmado. …»; si se cambia el monto, el motivo es obligatorio y queda la referencia.
+- «Calcular con el cotizador»: `GET/POST contabilidad/cotizador-custodia/{tarifas,calcular}` usa `CotizadorCustodiaService` de Ventas y `CustodiaModal` (prop `externo`, sin mapa). No crea cotizaciones ni cambia tarifas. Los km no se guardan en el viaje: se escriben.
+
+## Sin mandar a otro módulo (2026-12-30)
+
+- Ninguna pantalla de Contabilidad pide ir a Ventas u otro módulo para algo que Contabilidad puede hacer. «Facturar el mes»: «Completar RUC» / «Corregir datos» abre `ClienteFiscalModal` encima y la fila se refresca sin perder lo marcado; los contratos sin valor mensual salen en su fila con `valorMensual: 0` y entran solo si se escribe el del mes (el contrato de Ventas no se toca; ya no existe `sinValor` en la propuesta).

@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../common/fechasInvalidas';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { Pencil, Plus, Trash2 } from 'lucide-react';
 import ConfirmDialog from '../../common/ConfirmDialog';
@@ -204,9 +205,12 @@ export default function HistorialPuestosBloque({
 function Dialogo({ titulo, descripcion, onClose, onGuardar, guardando, children, etiquetaGuardar = 'Guardar' }: {
   titulo: string; descripcion?: string; onClose: () => void; onGuardar: () => void; guardando: boolean; children: ReactNode; etiquetaGuardar?: string;
 }) {
+  const fechasMalas = useFechasInvalidas();
   useEffect(() => {
     const alTeclear = (e: KeyboardEvent) => {
       if (e.key !== 'Escape') return;
+      // Con el calendario abierto, Escape es del calendario.
+      if (e.target instanceof Element && e.target.closest('[aria-expanded="true"]')) return;
       e.stopImmediatePropagation();
       if (!guardando) onClose();
     };
@@ -214,6 +218,7 @@ function Dialogo({ titulo, descripcion, onClose, onGuardar, guardando, children,
     return () => window.removeEventListener('keydown', alTeclear, true);
   }, [onClose, guardando]);
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={() => { if (!guardando) onClose(); }}>
       <div className="modal" style={{ maxWidth: 520 }} role="dialog" aria-modal="true" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -226,10 +231,11 @@ function Dialogo({ titulo, descripcion, onClose, onGuardar, guardando, children,
         </div>
         <div className="modal-actions">
           <button type="button" className="btn-secondary" onClick={onClose} disabled={guardando}>Cancelar</button>
-          <button type="button" className="auth-btn" onClick={onGuardar} disabled={guardando}>{guardando ? 'Guardando…' : etiquetaGuardar}</button>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" onClick={onGuardar} disabled={fechasMalas.hay || guardando}>{guardando ? 'Guardando…' : etiquetaGuardar}</button>
         </div>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

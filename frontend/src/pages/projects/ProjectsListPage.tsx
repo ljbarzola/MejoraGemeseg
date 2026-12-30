@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useEffect, useState } from 'react';
 import { useCompany } from '../../contexts/ThemeContext';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -125,7 +126,7 @@ export default function ProjectsListPage() {
                   <p className="project-card-desc">{project.description}</p>
                 )}
                 <div className="project-card-meta">
-                  <span>{project._count.tasks} tareas</span>
+                  <span>{conUnidad(project._count.tasks, 'tarea', 'tareas')}</span>
                   <span>{project._count.members} miembros</span>
                   {project.endDate && (
                     <span>

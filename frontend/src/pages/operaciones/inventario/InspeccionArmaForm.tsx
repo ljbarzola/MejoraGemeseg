@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useEffect, useRef, useState } from 'react';
 import { ClipboardCheck, X } from 'lucide-react';
 import { registrarInspeccionArma } from '../../../services/inventario.service';
@@ -116,6 +117,7 @@ export default function InspeccionArmaForm({
 
 /** Revisión suelta de un arma (la periódica, o cuando se quiera): desde la columna «Inspección» o el menú ⋯ de Armas. Queda en la ficha. */
 export function InspeccionArmaModal({ arma, onClose, onSaved }: { arma: Arma; onClose: () => void; onSaved: (aviso: string) => void }) {
+  const fechasMalas = useFechasInvalidas();
   const [fecha, setFecha] = useState(hoyEcuador());
   const [estado, setEstado] = useState<EstadoInspeccion>(inspeccionInicial());
   const [saving, setSaving] = useState(false);
@@ -151,6 +153,7 @@ export function InspeccionArmaModal({ arma, onClose, onSaved }: { arma: Arma; on
 
   const donde = arma.estado === 'ASIGNADA' ? [arma.guardiaNombre, arma.puestoNombre].filter(Boolean).join(' · ') : 'En el rastrillo';
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" style={{ zIndex: 1100 }} onClick={onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -167,12 +170,13 @@ export function InspeccionArmaModal({ arma, onClose, onSaved }: { arma: Arma; on
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <ClipboardCheck size={16} /> {saving ? 'Guardando...' : 'Guardar inspección'}
             </button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

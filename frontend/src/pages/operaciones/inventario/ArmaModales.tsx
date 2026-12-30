@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { ClipboardCheck, Pencil, Trash2, X } from 'lucide-react';
 import {
@@ -61,6 +62,7 @@ export function useScrollAlError(error: string) {
 
 /** Registrar un arma o corregir sus datos. El estado (asignada, mantenimiento…) se cambia con sus propias acciones. */
 export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClose: () => void; onSaved: (aviso: string) => void }) {
+  const fechasMalas = useFechasInvalidas();
   const [serie, setSerie] = useState(arma?.serie ?? '');
   const [clase, setClase] = useState<ClaseArma>(arma?.clase ?? 'PISTOLA');
   const [marca, setMarca] = useState(arma?.marca ?? '');
@@ -128,6 +130,7 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
     <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
@@ -232,13 +235,14 @@ export function ArmaModal({ arma, onClose, onSaved }: { arma: Arma | null; onClo
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Guardando...' : arma ? 'Guardar cambios' : 'Registrar arma'}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving}>{saving ? 'Guardando...' : arma ? 'Guardar cambios' : 'Registrar arma'}</button>
           </div>
         </form>
       </div>
     </div>
     {dialogo}
     </>
+    </RegistroFechasContext.Provider>
   );
 }
 
@@ -298,6 +302,7 @@ export function AsignarArmaModal({
   onClose: () => void;
   onSaved: (aviso: string) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const [guardia, setGuardia] = useState({ nombre: '', cedula: '' });
   const [puestoId, setPuestoId] = useState('');
   const [inspeccion, setInspeccion] = useState<EstadoInspeccion>(inspeccionInicial());
@@ -343,6 +348,7 @@ export function AsignarArmaModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -393,7 +399,7 @@ export function AsignarArmaModal({
                 <button
                   type="submit"
                   className="auth-btn"
-                  disabled={saving || noOperativa || !eligio}
+                  disabled={fechasMalas.hay || saving || noOperativa || !eligio}
                   title={noOperativa ? 'El arma no se puede entregar' : !eligio ? 'Elige un guardia, un puesto o ambos' : undefined}
                 >
                   {saving ? 'Asignando...' : inspeccion.noApta ? 'Anotar inspección' : 'Asignar'}
@@ -404,6 +410,7 @@ export function AsignarArmaModal({
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 
@@ -435,6 +442,7 @@ const TEXTOS: Record<AccionArma, { titulo: string; boton: string; etiqueta: stri
 
 /** Devolver, mandar a mantenimiento o dar de baja. Al devolver se revisan los seis puntos del arma; las otras dos piden una nota para el historial. */
 export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma; accion: AccionArma; onClose: () => void; onSaved: (aviso: string) => void }) {
+  const fechasMalas = useFechasInvalidas();
   const t = TEXTOS[accion];
   const devolver = accion === 'DEVOLVER';
   const [motivo, setMotivo] = useState('');
@@ -473,6 +481,7 @@ export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className={devolver ? 'modal modal-ventas-md' : 'modal modal-ventas-sm'} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -497,11 +506,12 @@ export function AccionArmaModal({ arma, accion, onClose, onSaved }: { arma: Arma
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving} style={accion === 'BAJA' ? { background: '#c53030' } : undefined}>{saving ? 'Guardando...' : t.boton}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving} style={accion === 'BAJA' ? { background: '#c53030' } : undefined}>{saving ? 'Guardando...' : t.boton}</button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 
@@ -529,6 +539,7 @@ export function MantenimientoArmaModal({
   onClose: () => void;
   onSaved: (aviso: string) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const [fecha, setFecha] = useState(mantenimiento?.fecha ?? hoyEcuador());
   const [fechaInvalida, setFechaInvalida] = useState(false);
   const [realizadoPor, setRealizadoPor] = useState(mantenimiento?.realizadoPor ?? '');
@@ -609,6 +620,7 @@ export function MantenimientoArmaModal({
   const fila = { display: 'flex', gap: 16, flexWrap: 'wrap' as const };
   const aviso = { background: '#fffaf0', border: '1px solid #fbd38d', borderRadius: 8, padding: '10px 12px', marginBottom: 14, fontSize: '0.88rem' };
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" style={{ zIndex: 1050 }} onClick={onClose}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -728,11 +740,12 @@ export function MantenimientoArmaModal({
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>{yaGuardado ? 'Cerrar' : 'Cancelar'}</button>
-            <button type="submit" className="auth-btn" disabled={saving}>{saving ? 'Guardando...' : vuelta ? 'Guardar y reactivar' : yaGuardado ? 'Reintentar' : 'Guardar'}</button>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving}>{saving ? 'Guardando...' : vuelta ? 'Guardar y reactivar' : yaGuardado ? 'Reintentar' : 'Guardar'}</button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
 

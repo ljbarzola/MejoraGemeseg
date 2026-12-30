@@ -512,21 +512,9 @@ export default function AnalisisArchivoUnicoModal({
               </p>
             )}
           </div>
-          <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
-            {analisis && !analizando && (
-              <button
-                type="button"
-                onClick={handleReintentar}
-                title={analisis.success ? 'Analizar de nuevo con IA' : 'Reintentar el análisis con IA'}
-                className="cand-mini cand-mini--ia"
-              >
-                <RefreshCw size={14} /> <span className="cand-solo-ancho">{analisis.success ? 'Analizar de nuevo' : 'Reintentar'}</span>
-              </button>
-            )}
-            <button className="modal-close" onClick={onClose} aria-label="Cerrar">
-              <X size={16} />
-            </button>
-          </div>
+          <button className="modal-close" onClick={onClose} aria-label="Cerrar">
+            <X size={16} />
+          </button>
         </div>
 
         <div className="modal-body">
@@ -678,6 +666,17 @@ export default function AnalisisArchivoUnicoModal({
           <button type="button" className="cand-pie-btn cand-pie-sec cand-pie-cerrar" onClick={onClose} disabled={aplicando}>
             Cancelar
           </button>
+          {analisis && !analizando && (
+            <button
+              type="button"
+              onClick={handleReintentar}
+              disabled={aplicando}
+              title={analisis.success ? 'Analizar de nuevo con IA' : 'Reintentar el análisis con IA'}
+              className="cand-pie-btn cand-pie-enlace"
+            >
+              <RefreshCw size={14} /> {analisis.success ? 'Analizar de nuevo' : 'Reintentar'}
+            </button>
+          )}
           {puedeEtiquetarManualmente && (
             <button type="button" className="cand-pie-btn cand-pie-prim" onClick={handleAplicar} disabled={aplicando}>
               {aplicando ? 'Separando…' : 'Confirmar y separar'}

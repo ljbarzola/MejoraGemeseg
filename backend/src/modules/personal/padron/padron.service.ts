@@ -17,6 +17,7 @@ import {
   diaValido, esDocumentoReal, parecidoNombres, documentosClaveFaltantes, sumarMesesDia,
   cuentaEntrenamientoPorDefecto,
 } from './padron.util';
+import { completarListado, guardarContacto } from '../utils/contacto-persona.util';
 
 export interface ActorPadron {
   userId: number;
@@ -467,8 +468,8 @@ export class PadronService implements OnModuleInit {
 
   async editar(actor: ActorPadron, id: number, b: Record<string, unknown>) {
     try {
-      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; correo: string | null; fechaIngreso: string | null; ultimoEntrenamiento: string | null; entrenamientoVence: string | null }[]>`
-        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", "correo", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso",
+      const actual = (await this.prisma.$queryRaw<{ id: number; nombre: string; cedula: string | null; cargo: string | null; areaOrg: AreaOrg; correo: string | null; telefono: string | null; fechaIngreso: string | null; ultimoEntrenamiento: string | null; entrenamientoVence: string | null }[]>`
+        SELECT "id", "nombre", "cedula", "cargo", "areaOrg", "correo", "telefono", to_char("fechaIngreso", 'YYYY-MM-DD') AS "fechaIngreso",
                to_char("ultimoEntrenamiento", 'YYYY-MM-DD') AS "ultimoEntrenamiento", to_char("entrenamientoVence", 'YYYY-MM-DD') AS "entrenamientoVence"
           FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`)[0];
       if (!actual) throw new NotFoundException('No se encontró a esa persona.');
@@ -529,6 +530,15 @@ export class PadronService implements OnModuleInit {
           "areaOrg" = CASE WHEN ${areaOrg !== undefined} THEN ${areaOrg ?? 'SEGURIDAD'} ELSE "areaOrg" END,
           "actualizadoEn" = now()
         WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`;
+      // La ficha y Cumplimiento quedan con el mismo correo y teléfono que se acaba de guardar en el listado.
+      // Solo lo que de verdad cambió: un guardado sin cambios (o de quien no ve la ficha) no borra nada en otro lado.
+      const correoNuevo = correo !== undefined && texto(correo, 120) !== texto(actual.correo, 120) ? correo : undefined;
+      const telefonoNuevo = telefono !== undefined && texto(telefono, 30) !== texto(actual.telefono, 30) ? telefono : undefined;
+      if (correoNuevo !== undefined || telefonoNuevo !== undefined) {
+        const [p] = (await this.prisma.$queryRaw<{ clave: string | null }[]>`
+          SELECT COALESCE("claveRrhh", "cedula") AS "clave" FROM "OpGuardia" WHERE "id" = ${id} AND "companyId" = ${actor.companyId}`) ?? [];
+        if (p?.clave) await guardarContacto(this.prisma, actor.companyId, p.clave, { correo: correoNuevo, telefono: telefonoNuevo });
+      }
       // Corregir la fecha de ingreso corrige el periodo laboral más reciente (el actual, o el último si ya salió).
       if (fechaIngreso !== undefined && fechaIngreso !== actual.fechaIngreso) {
         await this.prisma.$executeRaw`
@@ -641,6 +651,15 @@ export class PadronService implements OnModuleInit {
    *  2. Sin coincidencia por cédula → persona nueva (`origen = 'RRHH'`). Si su nombre es igual al de otra persona del
    *     padrón, NO se unen (la cédula manda): se avisa como posible duplicado.
    */
+  /** Al contratar: correo y teléfono del candidato al listado, solo si ahí están vacíos. Nunca detiene la contratación. */
+  async completarContacto(companyId: number, clave: string, postulacion: { correo?: string | null; telefono?: string | null }) {
+    try {
+      await completarListado(this.prisma, companyId, clave, postulacion);
+    } catch (err) {
+      this.logger.warn(`No se pudo completar el contacto del listado: ${(err as Error).message}`);
+    }
+  }
+
   async migrarEmpresa(companyId: number) {
     const resumen = { revisadas: 0, enlazadas: 0, creadas: 0, conflictos: 0 };
     const nuevoConflicto = async (...args: Parameters<PadronService['conflicto']>) => {

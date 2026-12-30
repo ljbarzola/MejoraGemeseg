@@ -413,6 +413,7 @@ function CertificadoModal({ emisor, onClose, onCambio }: { emisor: Emisor; onClo
     setError('');
     if (!archivo) { setError('Elige el archivo del certificado (.p12 o .pfx).'); return; }
     if (!/\.(p12|pfx)$/i.test(archivo.name)) { setError('El archivo debe ser un certificado .p12 o .pfx.'); return; }
+    if (archivo.size > 512 * 1024) { setError('El archivo pesa demasiado para ser un certificado. Elige el .p12 o .pfx que te entregó la entidad.'); return; }
     if (!clave) { setError('Escribe la contraseña del certificado.'); return; }
     setGuardando(true);
     try {
@@ -465,7 +466,7 @@ function CertificadoModal({ emisor, onClose, onCambio }: { emisor: Emisor; onClo
         </div>
         <div className="form-group">
           <label>Archivo del certificado (.p12 o .pfx) *</label>
-          <ArchivoInput accept=".p12,.pfx,application/x-pkcs12" onChange={(f) => setArchivo(f)} />
+          <ArchivoInput key={actual.certificado?.venceEl ?? 'sin'} accept=".p12,.pfx,application/x-pkcs12" onChange={(f) => setArchivo(f)} />
         </div>
         <div className="form-group">
           <label>Contraseña del certificado *</label>

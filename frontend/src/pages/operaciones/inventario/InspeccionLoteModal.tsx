@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useMemo, useState } from 'react';
 import { ClipboardCheck, X } from 'lucide-react';
 import { inspeccionarArmasLote } from '../../../services/inventario.service';
@@ -37,6 +38,7 @@ export default function InspeccionLoteModal({
   onClose: () => void;
   onSaved: (aviso: string) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const [sel, setSel] = useState<Set<number>>(() => new Set(marcadas ?? armas.filter((a) => a.estado === 'VENCIDO' || a.estado === 'SIN_REGISTRO').map((a) => a.id)));
   const [estado, setEstado] = useState<EstadoInspeccion>(inspeccionInicial());
   const [fecha, setFecha] = useState(hoyEcuador());
@@ -83,6 +85,7 @@ export default function InspeccionLoteModal({
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="modal-overlay" onClick={onClose}>
       <div className="modal modal-ventas-md" style={{ maxWidth: 820 }} onClick={(e) => e.stopPropagation()}>
         <div className="modal-header">
@@ -124,12 +127,13 @@ export default function InspeccionLoteModal({
           </div>
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={onClose}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving || sel.size === 0} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving || sel.size === 0} style={{ display: 'inline-flex', alignItems: 'center', gap: 6 }}>
               <ClipboardCheck size={16} /> {saving ? 'Guardando...' : `Registrar inspección en ${sel.size} ${sel.size === 1 ? 'arma' : 'armas'}`}
             </button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

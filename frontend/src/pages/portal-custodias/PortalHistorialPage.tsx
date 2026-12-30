@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { Eye, History } from 'lucide-react';
@@ -240,7 +241,7 @@ export default function PortalHistorialPage() {
               </span>
               {total > viajes.length && (
                 <button type="button" className="btn-secondary" onClick={cargarMas} disabled={cargandoMas}>
-                  {cargandoMas ? 'Cargando…' : `Cargar más (${total - viajes.length} restantes)`}
+                  {cargandoMas ? 'Cargando…' : `Cargar más (${conUnidad(total - viajes.length, 'restante', 'restantes')})`}
                 </button>
               )}
             </div>

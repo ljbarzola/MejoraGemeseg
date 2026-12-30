@@ -73,20 +73,13 @@ const MAX_FOTOS_POR_VIAJE = 300;
 /** Lo que se tomó antes de la llegada pero llega tarde (sin señal) se acepta hasta este margen después de ella. */
 const MARGEN_TRAS_LLEGADA_MS = 10 * 60_000;
 /** Las observaciones sobre los datos del viaje se aceptan hasta un día después de la llegada. */
+import { ETIQUETA_NOVEDAD } from './custodias-cobro-hechos.util';
+import { anotarSalidaDeCampo, direccionesParaElegir } from './custodias-direcciones.util';
+
 const MARGEN_OBSERVACION_MS = 24 * 3600_000;
 /** Operaciones de carga (contenedores, haciendas, sellos) que se aceptan en un solo envío. */
 const MAX_OPERACIONES_CARGA = 30;
 const ENLACE_VIAJES = '/custodias/viajes';
-
-const ETIQUETA_NOVEDAD: Record<string, string> = {
-  TRAFICO: 'Tráfico',
-  RETEN: 'Retén',
-  DESVIO: 'Desvío',
-  AVERIA: 'Avería',
-  ACCIDENTE: 'Accidente',
-  OTRO: 'Otra novedad',
-  PARADA: 'Parada',
-};
 
 interface ViajeFila {
   id: number;
@@ -375,6 +368,10 @@ export class CustodiasCampoService {
       cliente: { nombre: (v.cliente ?? '').trim() },
       contactoSitio: guia.contactoSitio ?? null,
       salida: { ciudad: v.ciudadSalida ?? '', direccion: v.direccionSalida ?? '' },
+      // Solo si el viaje se creó sin lugar de salida: las del cliente, para elegir en el celular.
+      direccionesSalida: !(v.direccionSalida ?? '').trim() && v.estado !== 'LLEGO' && v.estado !== 'ANULADO'
+        ? await direccionesParaElegir(this.prisma, sesion.companyId, v.clienteId)
+        : [],
       llegada: { ciudad: v.ciudadLlegada ?? '', direccion: v.direccionLlegada ?? '' },
       patrulla: v.patrulla ?? '',
       placa: v.placa ?? '',
@@ -773,7 +770,7 @@ export class CustodiasCampoService {
           companyId: sesion.companyId,
           title: `Novedad en la custodia ${n.guia}`,
           message: `${sesion.nombre} reportó: ${ETIQUETA_NOVEDAD[n.tipo] ?? n.tipo}${detalle}`.slice(0, 600),
-          link: ENLACE_VIAJES,
+          link: `${ENLACE_VIAJES}?ver=${encodeURIComponent(n.guia)}`,
         });
       }
     } catch (err) {
@@ -791,7 +788,7 @@ export class CustodiasCampoService {
           companyId: sesion.companyId,
           title: `Observación del custodio en la custodia ${o.guia}`,
           message: `${sesion.nombre} dice: ${o.texto ?? ''}`.slice(0, 600),
-          link: ENLACE_VIAJES,
+          link: `${ENLACE_VIAJES}?ver=${encodeURIComponent(o.guia)}`,
         });
       }
     } catch (err) {
@@ -1109,6 +1106,12 @@ export class CustodiasCampoService {
       for (const op of operaciones) {
         if (!esObjeto(op)) throw new BadRequestException('Un dato no es válido.');
         switch (op.op) {
+          // Lugar de salida de un viaje creado sin él (2026-12-30).
+          case 'SALIDA_LUGAR':
+            await anotarSalidaDeCampo(tx, {
+              companyId: sesion.companyId, custodiaId: v.id, direccionId: op.direccionId, direccion: texto(op.direccion, 200),
+            });
+            break;
           case 'DESTINO': {
             const ciudad = texto(op.ciudad, 100);
             const direccion = texto(op.direccion, 200);

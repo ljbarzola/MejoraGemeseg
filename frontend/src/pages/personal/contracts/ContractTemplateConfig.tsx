@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useState, useEffect, useRef } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { ArrowLeft, Upload, Link as LinkIcon, CheckCircle2, Settings2 } from 'lucide-react';
@@ -64,6 +65,7 @@ function textoDatoAusente(codigo: string): string {
 }
 
 export default function ContractTemplateConfig() {
+  const fechasMalas = useFechasInvalidas();
   const { id } = useParams<{ id: string }>();
   const navigate = useNavigate();
   const isEdit = !!id;
@@ -415,6 +417,7 @@ export default function ContractTemplateConfig() {
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <div className="page-header-row" style={{ flexDirection: 'column', alignItems: 'stretch', gap: '10px' }}>
         <button className="cacao-back-btn" onClick={() => navigate('/rrhh/contracts')} style={{ alignSelf: 'flex-start' }}>
@@ -506,7 +509,7 @@ export default function ContractTemplateConfig() {
           {origen === 'enlace' ? (
             <div style={{ display: 'flex', gap: 8 }}>
               <input value={driveUrl} onChange={(e) => setDriveUrl(e.target.value)} placeholder="https://drive.google.com/file/d/..." style={{ flex: 1 }} />
-              <button className="auth-btn" onClick={handleDownload} disabled={downloading || !driveUrl.trim()}>
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={handleDownload} disabled={fechasMalas.hay || downloading || !driveUrl.trim()}>
                 {downloading ? 'Descargando...' : isEdit ? 'Volver a descargar' : 'Descargar'}
               </button>
             </div>
@@ -739,11 +742,12 @@ export default function ContractTemplateConfig() {
       <div style={{ display: 'flex', justifyContent: 'flex-end', gap: 8 }}>
         <button className="btn-secondary" onClick={() => navigate('/rrhh/contracts')}>Cancelar</button>
         {step >= 3 && (
-          <button className="auth-btn" onClick={handleSave} disabled={saving}>
+          <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={handleSave} disabled={fechasMalas.hay || saving}>
             {saving ? 'Guardando...' : 'Guardar plantilla'}
           </button>
         )}
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

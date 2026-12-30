@@ -10,6 +10,7 @@ import { asegurarEsquemaContabilidad } from './emisores.schema';
 import { EmisoresService } from './emisores.service';
 import { empresaHeredada, empresaSugerida, proximoNumero } from './emisores.util';
 import { validarLigaOrden } from '../contratacion-publica/cobros/cp-cobros.liga';
+import { lineasDeViajesFaltantes, quitarViajeDeLineas, type ViajeFacturado } from './viajes-factura.util';
 import { cobradoDeCustodias, ViajesDeFactura } from './cobrado-custodias.util';
 
 // ───────────────────────────── Tipos y constantes ─────────────────────────────
@@ -225,6 +226,16 @@ export function derivar(f: FacturaFila, hoy: string) {
   return { saldo: f.estado === 'ANULADA' ? 0 : saldo, estadoCobro, diasVencida };
 }
 
+/** Lo que le falta a un cliente del Directorio para poder facturarle y enviarle la factura por correo. */
+export function problemasParaFacturar(c: { ruc: string | null; tipoIdentificacion: string | null; email: string | null; emailFacturacion: string | null }): string[] {
+  const salida: string[] = [];
+  const id = (c.ruc ?? '').trim();
+  if (!id) salida.push('Falta RUC o cédula');
+  else if (problemaIdentificacionFiscal(c.tipoIdentificacion || inferirTipoId(id), id)) salida.push('RUC o cédula no válido');
+  if (!(c.emailFacturacion ?? '').trim() && !(c.email ?? '').trim()) salida.push('Falta correo');
+  return salida;
+}
+
 // ───────────────────────────── Servicio ─────────────────────────────
 
 /**
@@ -331,7 +342,11 @@ export class FacturacionService implements OnModuleInit {
     >`SELECT "cobroId", "numeroComprobante", "ivaValor"::float8 AS "ivaValor", "rentaValor"::float8 AS "rentaValor",
         "total"::float8 AS "total"
       FROM "ContabRetencion" WHERE "facturaId" = ${id}`;
-    return { ...f, ...derivar(f, diaEcuador(new Date())), lineas, cobros, notasCredito, retenciones };
+    const viajes = await db.$queryRaw<{ custodiaId: number; numeroGuia: string }[]>`
+      SELECT c."id" AS "custodiaId", c."numeroGuia" FROM "ContabFacturaViaje" v
+      JOIN "Custodia" c ON c."id" = v."custodiaId" AND c."companyId" = v."companyId"
+      WHERE v."facturaId" = ${id} AND v."companyId" = ${companyId} ORDER BY c."numeroGuia"`;
+    return { ...f, ...derivar(f, diaEcuador(new Date())), lineas, cobros, notasCredito, retenciones, viajes };
   }
 
   // ───────────── Crear / editar / borrar borrador ─────────────
@@ -492,6 +507,32 @@ export class FacturacionService implements OnModuleInit {
     return filas;
   }
 
+  /**
+   * Pantalla «Clientes» de Contabilidad (2026-12-29): todo el Directorio con sus datos fiscales y lo que se le ha facturado.
+   * Los montos siguen el filtro «Empresas»; `problemas` dice qué falta para poder facturarle y enviarle la factura.
+   */
+  async listarClientes(companyId: number, emisorIds?: number[]) {
+    const [clientes, facturas] = await Promise.all([
+      this.prisma.salesClient.findMany({ where: { companyId }, select: FacturacionService.SELECCION_CLIENTE, orderBy: { name: 'asc' } }),
+      this.listar(companyId, undefined, undefined, 'EMITIDA', emisorIds),
+    ]);
+    const montos = new Map<number, { facturado: number; porCobrar: number; facturas: number; ultima: string | null; ultimaNumero: string | null }>();
+    // `listar` viene de la más reciente a la más antigua: la primera de cada cliente es su última factura.
+    for (const f of facturas) {
+      if (!f.salesClientId) continue;
+      const m = montos.get(f.salesClientId) ?? { facturado: 0, porCobrar: 0, facturas: 0, ultima: f.fechaEmision, ultimaNumero: f.numero };
+      m.facturado = r2(m.facturado + f.total - f.acreditado);
+      if (f.saldo > TOLERANCIA) m.porCobrar = r2(m.porCobrar + f.saldo);
+      m.facturas++;
+      montos.set(f.salesClientId, m);
+    }
+    return clientes.map((c) => ({
+      ...this.clienteFiscal(c),
+      ...(montos.get(c.id) ?? { facturado: 0, porCobrar: 0, facturas: 0, ultima: null, ultimaNumero: null }),
+      problemas: problemasParaFacturar(c),
+    }));
+  }
+
   /** M9: la ficha fiscal de un cliente (solo los campos que Contabilidad usa). */
   async getClienteFiscal(companyId: number, id: number) {
     const c = await this.prisma.salesClient.findFirst({ where: { id, companyId }, select: FacturacionService.SELECCION_CLIENTE });
@@ -632,6 +673,12 @@ export class FacturacionService implements OnModuleInit {
         SELECT "estado", "emisorId" FROM "ContabFactura" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
       if (!f) throw new NotFoundException('Factura no encontrada.');
       if (f.estado !== 'BORRADOR') throw new BadRequestException('Solo se puede editar una factura en borrador.');
+      // Las líneas de los viajes no se quitan ni se cambian aquí: los viajes quedarían «Facturado» sin cobrarse.
+      const faltan = lineasDeViajesFaltantes(await this.viajesDeFactura(companyId, id, tx), n.lineas);
+      if (faltan.length) {
+        const detalle = faltan.map((x) => `${x.cantidad} × $${x.precioUnitario.toFixed(2)} (${x.guias.join(', ')})`).join('; ');
+        throw new BadRequestException(`Las líneas de los viajes de custodia no se quitan ni se cambian aquí: falta ${detalle}. Para sacar un viaje de la factura usa «Quitar» junto a su guía.`);
+      }
       // En un borrador se puede cambiar la empresa que factura (el número se toma al emitir); ya emitida no.
       if (dto?.emisorId !== undefined && dto?.emisorId !== null && Number(dto.emisorId) !== f.emisorId) {
         const nuevo = await this.emisores.exigir(companyId, dto.emisorId, 'la empresa que factura');
@@ -654,6 +701,51 @@ export class FacturacionService implements OnModuleInit {
         await tx.$executeRaw`UPDATE "ContabFactura" SET "cpContratoId" = ${ligaCp?.contratoId ?? null}, "cpMes" = ${ligaCp?.mes ?? null} WHERE "id" = ${id}`;
       }
       await this.escribirLineas(tx, id, n.lineas);
+    });
+    return this.detalle(companyId, id);
+  }
+
+  /** Los viajes que cobra una factura, con el precio que tiene cada uno. */
+  private viajesDeFactura(companyId: number, id: number, db: Db = this.prisma) {
+    return db.$queryRaw<ViajeFacturado[]>`
+      SELECT c."id" AS "custodiaId", c."numeroGuia", c."tipoCustodia"::text AS "tipo",
+             p."precioBase"::float8 AS "precioBase", COALESCE(p."precioExtras", 0)::float8 AS "precioExtras"
+      FROM "ContabFacturaViaje" v
+      JOIN "Custodia" c ON c."id" = v."custodiaId" AND c."companyId" = v."companyId"
+      LEFT JOIN "ContabCobroViaje" p ON p."custodiaId" = c."id"
+      WHERE v."facturaId" = ${id} AND v."companyId" = ${companyId} ORDER BY c."id"`;
+  }
+
+  /**
+   * Saca un viaje de un borrador: ajusta sus líneas y totales y el viaje vuelve a «Viajes por cobrar» con su precio.
+   */
+  async quitarViaje(companyId: number, id: number, custodiaId: number) {
+    await this.prisma.$transaction(async (tx) => {
+      const [f] = await tx.$queryRaw<{ estado: string; descuentoTipo: string; descuentoValor: number; observaciones: string | null }[]>`
+        SELECT "estado", "descuentoTipo", "descuentoValor"::float8 AS "descuentoValor", "observaciones"
+        FROM "ContabFactura" WHERE "id" = ${id} AND "companyId" = ${companyId} FOR UPDATE`;
+      if (!f) throw new NotFoundException('Factura no encontrada.');
+      if (f.estado !== 'BORRADOR') throw new BadRequestException('Solo se puede quitar un viaje de una factura en borrador. Una emitida se anula.');
+      const viajes = await this.viajesDeFactura(companyId, id, tx);
+      const viaje = viajes.find((v) => v.custodiaId === custodiaId);
+      if (!viaje) throw new NotFoundException('Ese viaje ya no está en la factura.');
+      const lineas = await tx.$queryRaw<{ codigo: string; descripcion: string; cantidad: number; precioUnitario: number; ivaPct: number }[]>`
+        SELECT "codigo", "descripcion", "cantidad"::float8 AS "cantidad", "precioUnitario"::float8 AS "precioUnitario", "ivaPct"::float8 AS "ivaPct"
+        FROM "ContabFacturaLinea" WHERE "facturaId" = ${id} ORDER BY "orden", "id"`;
+      const quedan = quitarViajeDeLineas(viajes, custodiaId, lineas);
+      if (!quedan) throw new BadRequestException('Las líneas de esta factura no permiten separar ese viaje: elimina el borrador y vuelve a facturar.');
+      const totales = calcularTotalesFactura(quedan, f.descuentoTipo as Parameters<typeof calcularTotalesFactura>[1], f.descuentoValor);
+      if (!quedan.length || !(totales.total > 0)) {
+        throw new BadRequestException('Es lo único que cobra esta factura: elimina el borrador y el viaje vuelve a «Viajes por cobrar».');
+      }
+      const observaciones = (f.observaciones ?? '')
+        .replace(new RegExp(`${viaje.numeroGuia.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')} \\(\\d{2}/\\d{2}/\\d{4}\\)(, )?`), '')
+        .replace(/, $/, '');
+      await tx.$executeRaw`DELETE FROM "ContabFacturaViaje" WHERE "facturaId" = ${id} AND "custodiaId" = ${custodiaId} AND "companyId" = ${companyId}`;
+      await tx.$executeRaw`
+        UPDATE "ContabFactura" SET "observaciones" = ${observaciones}, "subtotalBruto" = ${totales.subtotalBruto}, "descuento" = ${totales.descuento},
+          "baseImponible" = ${totales.baseImponible}, "iva" = ${totales.iva}, "total" = ${totales.total} WHERE "id" = ${id}`;
+      await this.escribirLineas(tx, id, quedan);
     });
     return this.detalle(companyId, id);
   }
@@ -1130,7 +1222,7 @@ export class FacturacionService implements OnModuleInit {
       // La parte de «cobradoMes» que viene de viajes de custodia (mismo periodo, empresas y filtros).
       cobradoCustodiasMes: cobradoDeCustodias(
         cobros.filter((c) => c.fecha.slice(0, 10) >= desde && c.fecha.slice(0, 10) <= hasta),
-        viajesFacturados, (id) => facturaDe.get(id)?.subtotalBruto,
+        viajesFacturados, (id) => facturaDe.get(id),
       ),
       porCobrar: r2(conSaldo.reduce((s, e) => s + e.saldo, 0)),
       vencido: r2(conSaldo.filter((e) => e.estadoCobro === 'VENCIDA').reduce((s, e) => s + e.saldo, 0)),

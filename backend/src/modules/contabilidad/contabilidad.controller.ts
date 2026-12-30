@@ -20,7 +20,7 @@ import { SectionPermissionGuard } from '../../common/guards/section-permission.g
 import { Section } from '../../common/decorators/section.decorator';
 import { ContabilidadService, type AjusteDto, type CrearTarifaDto, type RegistrarPagosDto } from './contabilidad.service';
 import { generarExcelNomina } from './nomina-excel.util';
-import { NominaPdfService } from './nomina-pdf.service';
+import { NominaPdfService, type MarcaPdf } from './nomina-pdf.service';
 import { EmisoresService } from './emisores.service';
 
 /** Contabilidad (2026-11-16): tarifas, nómina y ganancias de las custodias. Sección CONTABILIDAD. */
@@ -38,6 +38,22 @@ export class ContabilidadController {
   /** Clave de la persona de un rol de pago: su cédula o, si no tiene, su nombre (mismo criterio que pagos, matriz y dashboard). */
   private clave(cedula?: string, persona?: string): string {
     return (cedula ?? '').trim() || (persona ?? '').trim().toLowerCase();
+  }
+
+  /**
+   * Quién firma los PDF de pago: con una sola empresa en el filtro, su nombre, RUC y logo (si lo tiene); con varias,
+   * el logo de Gemeseg. Si algo falla, el PDF sale igual con el logo de Gemeseg.
+   */
+  private async marcaPdf(companyId: number, ids: number[]): Promise<MarcaPdf | undefined> {
+    if (ids.length !== 1) return undefined;
+    try {
+      const e = await this.emisores.fila(companyId, ids[0]);
+      const logo = e.logoKey ? await this.emisores.leerLogo(companyId, e.id).catch(() => null) : null;
+      return { nombre: e.nombre || e.razonSocial, ruc: e.ruc || null, logo: logo?.buffer ?? null };
+    } catch (err: any) {
+      this.logger.warn(`No se pudo leer la empresa emisora para el PDF: ${err?.message}`);
+      return undefined;
+    }
   }
 
   private empresa(req: any): number {
@@ -203,27 +219,29 @@ export class ContabilidadController {
   ) {
     try {
       const companyId = this.empresa(req);
-      const nomina = await this.service.getNomina(companyId, fechaInicio, fechaFin, await this.emisores.resolver(companyId, emisores));
+      const ids = await this.emisores.resolver(companyId, emisores);
+      const nomina = await this.service.getNomina(companyId, fechaInicio, fechaFin, ids);
+      const marca = await this.marcaPdf(companyId, ids);
       let buffer: Buffer;
       let nombre: string;
       const doc = this.documento(documento);
       const clave = this.clave(cedula, persona);
       if (!clave && doc === 'resumen' && documento) {
-        buffer = await this.pdf.generarPdfResumen(nomina);
+        buffer = await this.pdf.generarPdfResumen(nomina, marca);
         nombre = `matriz_personal_${fechaInicio}_${fechaFin}.pdf`;
       } else if (!clave && doc === 'detalle') {
-        buffer = await this.pdf.generarPdfDetalle(nomina);
+        buffer = await this.pdf.generarPdfDetalle(nomina, marca);
         nombre = `detalle_viajes_${fechaInicio}_${fechaFin}.pdf`;
       } else if (clave) {
-        buffer = await this.pdf.generarPdfIndividual(nomina, clave);
+        buffer = await this.pdf.generarPdfIndividual(nomina, clave, marca);
         const emp = nomina.empleados_detalle?.find((e: any) => e.clave === clave);
         const slug = (emp?.nombre || 'empleado').replace(/[^\w]+/g, '_');
         nombre = `rol_pago_${slug}_${fechaInicio}_${fechaFin}.pdf`;
       } else if (todos === 'true') {
-        buffer = await this.pdf.generarPdfTodosTrabajadores(nomina);
+        buffer = await this.pdf.generarPdfTodosTrabajadores(nomina, marca);
         nombre = `nomina_todos_${fechaInicio}_${fechaFin}.pdf`;
       } else {
-        buffer = await this.pdf.generarPdfNomina(nomina);
+        buffer = await this.pdf.generarPdfNomina(nomina, marca);
         nombre = `nomina_gemeseg_${fechaInicio}_${fechaFin}.pdf`;
       }
       res.setHeader('Content-Type', 'application/pdf');

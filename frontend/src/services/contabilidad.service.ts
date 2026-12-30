@@ -121,8 +121,10 @@ export const deshacerPagos = (ids: number[]): Promise<{ deshechos: number }> =>
 export const getNominaArchivo = (
   formato: 'pdf' | 'excel',
   params: { fechaInicio: string; fechaFin: string; cedula?: string; /** Para quien no tiene cédula: su nombre. */ persona?: string; documento?: 'resumen' | 'persona' | 'detalle' | 'cronologica' },
+  /** Para cancelar una vista previa que ya no sirve (la persona cambió las opciones). */
+  signal?: AbortSignal,
 ): Promise<Blob> =>
-  api.get(`/contabilidad/nomina/${formato}`, { params, responseType: 'blob' }).then((r) => r.data);
+  api.get(`/contabilidad/nomina/${formato}`, { params, responseType: 'blob', signal }).then((r) => r.data);
 
 // ── Facturación propia (Fase 1: facturas INTERNAS, sin validez tributaria) ──────────────────────────────────
 export type FacturaEstado = 'BORRADOR' | 'EMITIDA' | 'ANULADA';
@@ -204,6 +206,8 @@ export interface FacturaDetalle extends Factura {
   cobros: FacturaCobro[];
   notasCredito?: FacturaNotaCredito[];
   retenciones?: FacturaRetencion[];
+  /** Guías de los viajes de custodia que esta factura cobra. */
+  viajes?: { custodiaId: number; numeroGuia: string }[];
 }
 
 export interface FacturaNotaCredito {
@@ -343,6 +347,12 @@ export const emitirFactura = (id: number): Promise<FacturaDetalle> =>
   api.post(`/contabilidad/facturas/${id}/emitir`).then((r) => r.data);
 export const anularFactura = (id: number, motivo: string): Promise<FacturaDetalle> =>
   api.post(`/contabilidad/facturas/${id}/anular`, { motivo }).then((r) => r.data);
+/** La guía del viaje en PDF, con el permiso de Contabilidad. */
+export const getGuiaPdf = (custodiaId: number): Promise<Blob> =>
+  api.get(`/contabilidad/guias/${custodiaId}/pdf`, { responseType: 'blob' }).then((r) => r.data);
+/** Saca un viaje de un borrador: vuelve a «Viajes por cobrar» con su precio. */
+export const quitarViajeFactura = (id: number, custodiaId: number): Promise<FacturaDetalle> =>
+  api.post(`/contabilidad/facturas/${id}/viajes/${custodiaId}/quitar`).then((r) => r.data);
 export const getFacturaPdf = (id: number): Promise<Blob> =>
   api.get(`/contabilidad/facturas/${id}/pdf`, { responseType: 'blob' }).then((r) => r.data);
 export const getPorFacturar = (): Promise<PorFacturar[]> =>
@@ -449,6 +459,17 @@ export interface CampoCliente {
 export type ClienteFiscalForm = Partial<Omit<ClienteFiscal, 'id' | 'name' | 'extra'>> & { extra?: Partial<ClienteFiscal['extra']> };
 export const buscarClientesContab = (q: string): Promise<ClienteBusqueda[]> =>
   api.get('/contabilidad/clientes', { params: { q } }).then((r) => r.data);
+/** Fila de la pantalla «Clientes»: datos fiscales, lo facturado y lo que le falta para facturarle. */
+export interface ClienteConCuenta extends ClienteFiscal {
+  facturado: number;
+  porCobrar: number;
+  facturas: number;
+  ultima: string | null;
+  ultimaNumero: string | null;
+  problemas: string[];
+}
+export const getClientesContab = (): Promise<ClienteConCuenta[]> =>
+  api.get('/contabilidad/clientes/lista').then((r) => r.data);
 export const getCamposClientesContab = (): Promise<CampoCliente[]> =>
   api.get('/contabilidad/clientes/campos').then((r) => r.data);
 export const getClienteContab = (id: number): Promise<ClienteFiscal> =>
@@ -677,7 +698,6 @@ export interface ClientePropuesta {
 export interface PropuestaMes {
   mes: string;
   clientes: ClientePropuesta[];
-  sinValor: { agreementId: number; clienteNombre: string; titulo: string }[];
 }
 export interface GenerarMesResultado {
   mes: string;

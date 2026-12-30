@@ -26,7 +26,7 @@ export function valorCompleto(u: UnidadEvolucion, v: number | null): string {
   if (u === 'usd') return `${v < 0 ? '−' : ''}$${Math.abs(v).toLocaleString('en-US', { maximumFractionDigits: 0 })}`;
   if (u === 'kg') return `${entero(v)} kg`;
   if (u === 'pct') return `${Math.round(v * 10) / 10}%`;
-  if (u === 'dias') return `${Math.round(v * 10) / 10} días`;
+  if (u === 'dias') return `${Math.round(v * 10) / 10} ${Math.round(v * 10) === 10 ? 'día' : 'días'}`;
   return entero(v);
 }
 

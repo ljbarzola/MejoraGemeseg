@@ -1,4 +1,5 @@
 ﻿import { useState, useEffect } from 'react';
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useForm } from 'react-hook-form';
 import { useCompany } from '../../contexts/ThemeContext';
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -33,6 +34,7 @@ type TaskForm = {
 };
 
 export default function CreateTaskPage() {
+  const fechasMalas = useFechasInvalidas();
   const { theme } = useCompany();
   const { id: projectIdParam } = useParams<{ id: string }>();
   const navigate = useNavigate();
@@ -109,6 +111,7 @@ export default function CreateTaskPage() {
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container">
       <button
         className="btn-back"
@@ -272,12 +275,13 @@ export default function CreateTaskPage() {
             >
               Cancelar
             </button>
-            <button type="submit" className="auth-btn" disabled={loading}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || loading}>
               {loading ? 'Creando...' : 'Crear tarea'}
             </button>
           </div>
         </form>
       </div>
     </div>
+    </RegistroFechasContext.Provider>
   );
 }

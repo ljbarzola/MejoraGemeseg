@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it } from 'vitest';
-import { claveDeVista, fijarLlegada, guardarVista, leerVista } from './memoriaVista';
+import { claveDeVista, fijarLlegada, guardarVista, leerVista, type Llegada } from './memoriaVista';
 
 const almacen = () => {
   const m = new Map<string, string>();
@@ -9,7 +9,7 @@ const url = { pathname: '/lista', search: '' };
 const historia: { state: unknown } = { state: null };
 Object.assign(globalThis, { window: { location: url, history: historia }, sessionStorage: almacen(), localStorage: almacen() });
 
-const llegar = (l: Partial<{ pop: boolean; recuperar: boolean }> = {}) => fijarLlegada({ pop: false, regreso: false, recuperar: true, ...l });
+const llegar = (l: Partial<Llegada> = {}) => fijarLlegada({ pop: false, regreso: false, recuperar: true, ...l });
 
 describe('memoriaVista', () => {
   beforeEach(() => {
@@ -59,6 +59,40 @@ describe('memoriaVista', () => {
   it('desde un enlace suelto (tablero) la lista abre limpia', () => {
     const k = claveDeVista('filtros');
     guardarVista(k, 'x');
+    llegar({ recuperar: false });
+    expect(leerVista(k)).toBeNull();
+  });
+
+  it('lo que pone un enlace no pisa lo que la persona eligió', () => {
+    llegar({ menu: true });
+    const k = claveDeVista('filtros');
+    guardarVista(k, 'mio');
+
+    // Tarjeta del tablero: abre limpia, aplica su filtro y la pantalla quita los parámetros de la URL.
+    url.search = '?cobro=PENDIENTE';
+    llegar({ recuperar: false, push: true });
+    expect(leerVista(k)).toBeNull();
+    guardarVista(k, 'del enlace');
+    url.search = '';
+    llegar({ mismaRuta: true });
+    guardarVista(k, 'del enlace');
+
+    // «Atrás» desde una ficha: sigue lo de esa visita.
+    url.pathname = '/lista/7';
+    llegar({ recuperar: false, push: true });
+    url.pathname = '/lista';
+    llegar({ pop: true, regreso: true });
+    expect(leerVista(k)?.v).toBe('del enlace');
+
+    // Por el menú: vuelve lo propio.
+    llegar({ menu: true });
+    expect(leerVista(k)?.v).toBe('mio');
+  });
+
+  it('otro enlace abre limpio aunque haya una visita anterior', () => {
+    const k = claveDeVista('filtros');
+    llegar({ recuperar: false });
+    guardarVista(k, 'uno');
     llegar({ recuperar: false });
     expect(leerVista(k)).toBeNull();
   });

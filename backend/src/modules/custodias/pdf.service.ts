@@ -16,6 +16,8 @@ import { etiquetaEstadoViaje } from './custodias-estado-etiqueta.util';
 import { recursosDelViaje } from './custodias-recursos.util';
 import { personaACargo } from './custodias-dispositivos.service';
 import { etiquetaACargo } from './custodias-campo-seguridad.util';
+import { lineasSalida } from './custodias-direcciones.util';
+import { enlaceOsmPunto } from './custodias-trazabilidad.util';
 import { ETIQUETA_FASE_FOTO, FASES_FOTO, faseDeFoto } from './custodias-fotos-fase.util';
 
 const NAVY = '#100f31';
@@ -46,6 +48,10 @@ export interface ContextoPdf {
   campo?: CampoPdf | null;
   /** Control de documentos (BASC/ISO): «Código: FOR-SC-119 · Versión 02 · Vigente desde 01/03/2026». Null = no se imprime. */
   control?: string | null;
+  /** «RUC: …», «Cédula: …» o «RUC: no registrado»; va debajo del nombre del cliente. */
+  clienteIdentificacion?: string;
+  /** Punto del mapa de la dirección de salida del viaje. */
+  salidaPunto?: { lat: number | null; lng: number | null } | null;
 }
 
 export interface CampoPdf {
@@ -381,7 +387,7 @@ export class PdfService {
         doc,
         [
           ['Tipo de custodia', TIPO_LABELS[tipo] || tipo],
-          ['Cliente', custodia.cliente],
+          ['Cliente', [custodia.cliente, contexto?.clienteIdentificacion].filter(Boolean).join('\n')],
           [
             'Contacto en sitio',
             contacto ? [contacto.nombre, contacto.telefono].filter(Boolean).join(' · ') : '',
@@ -398,6 +404,17 @@ export class PdfService {
         3,
         y,
       );
+      // Coordenadas de la salida, en pequeño y con enlace al mapa: el punto fijado y, aparte, dónde marcó el celular.
+      const marcada = (campoPdf?.eventos ?? []).find((e) => e.tipo === 'SALIDA' && e.lat != null && e.lng != null);
+      for (const linea of lineasSalida(custodia.direccionSalida, contexto?.salidaPunto, marcada)) {
+        y = asegurar(doc, y, 12);
+        doc.fillColor(GRIS).font('Helvetica').fontSize(7.5).text(`${linea.texto}  (ver en el mapa)`, M, y, {
+          width: ancho,
+          lineBreak: false,
+          link: enlaceOsmPunto(linea.lat, linea.lng),
+        });
+        y += 11;
+      }
       const generales = camposDeBloque('GENERAL', tipo, campos, etiquetas, clavesConValor([guia.campos]));
       if (generales.length) {
         y = datosEnFilas(
@@ -408,7 +425,7 @@ export class PdfService {
         );
       }
 
-      // ── 2b. Recursos asignados (M-090): arriba el chofer, el supervisor y el vehículo; abajo los custodios tripulantes y,
+      // ── 2b. Recursos asignados (M-090): arriba el chofer y el vehículo; abajo los custodios tripulantes y,
       // debajo, el custodio de cabina. Cada persona sale UNA vez (el de cabina no se repite entre los tripulantes). ──
       const recursos = recursosDelViaje(custodia, guia);
       y = seccion(doc, 'Recursos asignados', y + 4);
@@ -416,7 +433,6 @@ export class PdfService {
         doc,
         [
           ['Chofer custodio', recursos.chofer ? [recursos.chofer.nombre, recursos.chofer.cedula].filter(Boolean).join(' · ') : ''],
-          ['Supervisor', recursos.supervisor],
           ['Vehículo', recursos.vehiculo],
         ],
         3,

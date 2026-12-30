@@ -1,34 +1,23 @@
 /* Tarifas de custodia (Contabilidad → Configuración). Rediseño 2026-12-07: un solo panel con lo que rige hoy por tipo
    (en vez de tres tarjetas sueltas con botones grandes) y el historial con la tabla estándar de la app. */
 
-.tarifas-intro { display: flex; align-items: center; justify-content: space-between; gap: 16px; flex-wrap: wrap; margin: 16px 0; }
-.tarifas-intro p { margin: 0; max-width: 620px; color: #4a5568; font-size: 0.9rem; line-height: 1.5; }
+.tarifas-intro { display: flex; align-items: flex-end; justify-content: space-between; gap: 10px 16px; flex-wrap: wrap; margin: 16px 0 8px; }
+.tarifas-intro h2 { margin: 0; font-size: 1rem; font-weight: 700; color: #100F31; }
+.tarifas-intro p { margin: 2px 0 0; color: #718096; font-size: 0.82rem; }
 
-.tarifas-hoy { background: #fff; border: 1px solid #e2e8f0; border-radius: 14px; margin-bottom: 24px; overflow: hidden; }
-.tarifas-hoy-cab { display: flex; align-items: baseline; justify-content: space-between; gap: 12px; flex-wrap: wrap; padding: 16px 22px 0; }
-.tarifas-hoy-cab h2 { margin: 0; font-size: 1rem; font-weight: 700; color: #100F31; }
-.tarifas-hoy-cab span { font-size: 0.8rem; color: #718096; }
+/* Lo que se paga hoy: una línea por tipo. */
+.tarifas-hoy { list-style: none; margin: 0; padding: 2px 14px; background: #fff; border: 1px solid #e2e8f0; border-radius: 12px; }
+.tarifa-tipo { display: grid; grid-template-columns: 120px 90px minmax(0, 1fr) auto; align-items: center; gap: 12px; min-height: 42px; }
+.tarifa-tipo + .tarifa-tipo { border-top: 1px solid #f1f5f9; }
+.tarifa-tipo-nombre { font-size: 0.88rem; font-weight: 600; color: #2d3748; }
+.tarifa-tipo strong { text-align: right; font-variant-numeric: tabular-nums; color: #100F31; }
+.tarifa-tipo--sin strong { color: #b45309; }
+.tarifa-tipo-nota { font-size: 0.8rem; color: #718096; }
+.tarifa-tipo-nota em { font-style: normal; color: #2b6cb0; font-weight: 600; }
+.tarifa-tipo button { padding: 4px 12px; font-size: 0.8rem; }
 
-.tarifas-tipos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); padding: 8px 0 4px; }
-.tarifa-tipo { display: flex; flex-direction: column; gap: 4px; padding: 14px 22px 18px; min-width: 0; }
-.tarifa-tipo + .tarifa-tipo { border-left: 1px solid #edf2f7; }
-.tarifa-tipo-nombre { display: flex; align-items: center; gap: 8px; font-size: 0.92rem; font-weight: 700; color: #2d3748; }
-.tarifa-tipo-nombre i { width: 8px; height: 8px; border-radius: 50%; background: #2f855a; flex: 0 0 auto; }
-.tarifa-tipo--sin .tarifa-tipo-nombre i { background: #d69e2e; }
-.tarifa-tipo-valor { display: flex; align-items: baseline; gap: 8px; margin-top: 2px; }
-.tarifa-tipo-valor strong { font-size: 1.9rem; font-weight: 800; line-height: 1.1; color: #100F31; font-variant-numeric: tabular-nums; }
-.tarifa-tipo-valor span { font-size: 0.82rem; color: #718096; }
-.tarifa-tipo--sin .tarifa-tipo-valor strong { font-size: 1.35rem; color: #b45309; }
-.tarifa-tipo-detalle { font-size: 0.82rem; color: #4a5568; }
-.tarifa-tipo-detalle b { font-variant-numeric: tabular-nums; }
-.tarifa-tipo-meta { font-size: 0.78rem; color: #718096; }
-.tarifa-tipo-proxima { align-self: flex-start; margin-top: 4px; padding: 3px 10px; border-radius: 999px; background: #ebf4ff; color: #2b6cb0; font-size: 0.76rem; font-weight: 600; }
-.tarifa-tipo-accion { margin-top: auto; padding-top: 10px; }
-.tarifa-tipo-accion button { padding: 6px 14px; font-size: 0.82rem; }
-
-.tarifas-historial-cab { display: flex; align-items: baseline; gap: 12px; flex-wrap: wrap; margin: 0 0 4px; }
-.tarifas-historial-cab h2 { margin: 0; font-size: 1rem; font-weight: 700; color: #100F31; }
-.tarifas-historial-cab span { font-size: 0.8rem; color: #718096; }
+.tarifas-plegado { margin: 8px 0 0; }
+.tarifas-plegado > summary { cursor: pointer; font-size: 0.85rem; font-weight: 600; color: var(--azul-oscuro, #12355b); padding: 6px 2px; }
 
 .tarifas-valor { text-align: right; font-variant-numeric: tabular-nums; font-weight: 700; color: #100F31; }
 .tarifas-valor-suave { text-align: right; font-variant-numeric: tabular-nums; color: #4a5568; }
@@ -45,10 +34,6 @@
 .tarifa-valor-campo > input { width: 100%; box-sizing: border-box; padding-left: 24px !important; }
 
 @media (max-width: 760px) {
-  .tarifas-tipos { grid-template-columns: 1fr; padding: 4px 0 0; }
-  .tarifa-tipo { padding: 14px 18px; }
-  .tarifa-tipo + .tarifa-tipo { border-left: 0; border-top: 1px solid #edf2f7; }
-  .tarifa-tipo-accion { padding-top: 8px; }
-  .tarifas-hoy-cab { padding: 14px 18px 0; }
-  .tarifas-intro .auth-btn { width: 100%; }
+  .tarifa-tipo { grid-template-columns: minmax(0, 1fr) auto auto; gap: 2px 10px; padding: 6px 0; }
+  .tarifa-tipo-nota { grid-column: 1 / -1; grid-row: 2; }
 }

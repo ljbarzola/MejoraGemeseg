@@ -1,3 +1,4 @@
+import { conUnidad } from '../../utils/plural';
 import { useEffect, useMemo, useState, type ReactNode } from 'react';
 import { useEstadoRecordado } from '../../hooks/useEstadoRecordado';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -84,6 +85,9 @@ const extraTexto = (l: LeadEntrante, clave: string): string => {
   const v = (l.extra as Record<string, unknown> | null | undefined)?.[clave];
   return typeof v === 'string' ? v : '';
 };
+
+// Quién lo refirió (solo tiene sentido si la fuente es «Referido»).
+const referidorDe = (l: LeadEntrante): string => (l.channel === 'REFERIDO' ? extraTexto(l, 'referidoPor') : '');
 
 const ESTADO_LABEL: Record<LeadEntrante['status'], string> = {
   NUEVO: 'Sin procesar',
@@ -211,6 +215,7 @@ export default function LeadsPage() {
       (l.email || '').toLowerCase().includes(q) ||
       (l.phone || '').includes(q) ||
       (l.companyName || '').toLowerCase().includes(q) ||
+      referidorDe(l).toLowerCase().includes(q) ||
       (l.message || '').toLowerCase().includes(q) ||
       extraTexto(l, 'trackingId').toLowerCase().includes(q)
     ));
@@ -220,7 +225,7 @@ export default function LeadsPage() {
     filtrados,
     {
       contacto: (l) => l.name,
-      canal: (l) => etiquetaCanal(l.channel),
+      canal: (l) => [etiquetaCanal(l.channel), referidorDe(l)].filter(Boolean).join(' · '),
       motivo: (l) => (l.contactReason ? MOTIVO_CONTACTO_LABEL[l.contactReason] : ''),
       estado: (l) => ESTADO_LABEL[l.status],
       responsable: (l) => l.assignedUserName,
@@ -268,6 +273,7 @@ export default function LeadsPage() {
           <>
             {etiquetaCanal(l.channel)}
             {l.campaign && <div style={{ fontSize: 11, color: '#888' }}>{l.campaign}</div>}
+            {referidorDe(l) && <div className="truncate" title={`Lo refirió ${referidorDe(l)}`} style={{ fontSize: 11, color: '#718096' }}>{referidorDe(l)}</div>}
             {origenLanding(l) && <div style={{ fontSize: 11, color: '#a0aec0' }}>{origenLanding(l)}</div>}
           </>
         );
@@ -306,7 +312,7 @@ export default function LeadsPage() {
               <div>
                 <span className="status-badge" style={{ backgroundColor: '#fef3c7', color: '#92400e', whiteSpace: 'nowrap', marginTop: 4, display: 'inline-block', fontSize: 11 }}
                   title="Solo es un aviso: el posible cliente sigue en la bandeja hasta que lo atiendas.">
-                  Sin atender hace {diasDesde(l.createdAt)} días
+                  Sin atender hace {conUnidad(diasDesde(l.createdAt), 'día', 'días')}
                 </span>
               </div>
             )}
@@ -350,7 +356,7 @@ export default function LeadsPage() {
       case 'correo': return l.email || '';
       case 'telefono': return l.phone || '';
       case 'mensaje': return l.message || '';
-      case 'canal': return etiquetaCanal(l.channel);
+      case 'canal': return [etiquetaCanal(l.channel), referidorDe(l)].filter(Boolean).join(' · ');
       case 'motivo': return l.contactReason ? MOTIVO_CONTACTO_LABEL[l.contactReason] : '';
       case 'estado': return ESTADO_LABEL[l.status];
       case 'responsable': return l.assignedUserName || 'Sin asignar';

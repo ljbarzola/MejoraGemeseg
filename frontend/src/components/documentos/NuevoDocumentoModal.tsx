@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useId, useMemo, useState } from 'react';
 import { FilePlus, Repeat, Save, Send, Trash2, X } from 'lucide-react';
 import BuscadorSelect, { type OpcionBuscador } from '../common/BuscadorSelect';
@@ -76,6 +77,7 @@ export default function NuevoDocumentoModal({
   onCreado: (r: ResultadoNuevo) => void;
   onTipoCreado: (t: TipoDocumento) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   const tituloId = useId();
   // Quien no puede guardar en Documentos solo pide, aunque le llegue «guardo».
   const modo: Modo = puedeGuardar ? (preset?.modo ?? 'pido') : 'pido';
@@ -234,6 +236,7 @@ export default function NuevoDocumentoModal({
   const persona = (id: number) => usuarios.find((u) => u.id === id);
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
       <div className="modal-overlay" onClick={() => { if (!saving) onClose(); }}>
         <div className="modal modal-ventas-lg doc-nuevo" role="dialog" aria-modal="true" aria-labelledby={tituloId} onClick={(e) => e.stopPropagation()}>
@@ -392,9 +395,9 @@ export default function NuevoDocumentoModal({
                 <>
                   <button type="button" className="btn-secondary" onClick={onClose} disabled={saving}>Cancelar</button>
                   {puedeBorrador && (
-                    <button type="button" className="btn-secondary" onClick={() => guardar(true)} disabled={saving || faltan.length > 0} title="Se guarda sin avisar a nadie; lo envías cuando esté listo"><Save size={16} aria-hidden /> Guardar como borrador</button>
+                    <button type="button" className="btn-secondary" onClick={() => guardar(true)} disabled={fechasMalas.hay || saving || faltan.length > 0} title="Se guarda sin avisar a nadie; lo envías cuando esté listo"><Save size={16} aria-hidden /> Guardar como borrador</button>
                   )}
-                  <button type="submit" className="auth-btn" disabled={saving || faltan.length > 0}>
+                  <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving || faltan.length > 0}>
                     {modo === 'guardo' ? <Save size={16} aria-hidden /> : <Send size={16} aria-hidden />} {saving ? 'Guardando…' : modo === 'guardo' ? 'Guardar documento' : 'Enviar'}
                   </button>
                 </>
@@ -413,6 +416,7 @@ export default function NuevoDocumentoModal({
         />
       )}
     </>
+    </RegistroFechasContext.Provider>
   );
 }
 

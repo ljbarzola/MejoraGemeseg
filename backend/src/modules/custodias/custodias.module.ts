@@ -1,6 +1,9 @@
 import { Module } from '@nestjs/common';
 import { PrismaModule } from '../../prisma/prisma.module';
 import { CustodiasController } from './custodias.controller';
+import { CustodiasDireccionesController } from './custodias-direcciones.controller';
+import { CustodiasDireccionesService } from './custodias-direcciones.service';
+import { VentasUbicacionesService } from '../ventas/ventas-ubicaciones.service';
 import { CustodiasConfigController } from './custodias-config.controller';
 import { CustodiasConfigService } from './custodias-config.service';
 import { CustodiasGuiaService } from './custodias-guia.service';
@@ -63,6 +66,7 @@ import {
     CustodiasSeguimientoCronController,
     // Fase 2: «Por salir», aviso «sin iniciar» y hechos para el cobro (rutas fijas, antes de `:id`).
     CustodiasInicioController,
+    CustodiasDireccionesController,
     CustodiasController,
   ],
   providers: [
@@ -92,6 +96,9 @@ import {
     CustodiasSeguimientoService,
     CustodiasInicioService,
     CustodiasCobroHechosService,
+    // Direcciones de salida por cliente y su buscador de lugares.
+    CustodiasDireccionesService,
+    VentasUbicacionesService,
 
     // Perfil «Consola» (M-086): seguimiento, alertas y salida sin editar viajes.
     CustodiasConsolaService,

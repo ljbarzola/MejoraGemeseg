@@ -10,6 +10,7 @@ import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
 import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
 import '../../styles/custodiaMonitoreo.css';
+import ConfirmDialog from '../common/ConfirmDialog';
 
 interface SubItem {
   label: string;
@@ -218,7 +219,10 @@ export default function Sidebar() {
   const monitoreo = useMonitoreo();
   const alarmasSinAtender = agruparAlertas(alarmasAbiertas(monitoreo.datos)).length;
 
+  // «Salir» pregunta antes: un clic sin querer no debe sacar a la persona de lo que estaba haciendo.
+  const [confirmarSalir, setConfirmarSalir] = useState(false);
   const handleLogout = () => {
+    setConfirmarSalir(false);
     removeToken();
     localStorage.removeItem('company_theme');
     navigate('/login');
@@ -387,6 +391,7 @@ export default function Sidebar() {
     // Grupos del submenú (2026-12-10): títulos pequeños con el `grupo` genérico de los ítems.
     { label: 'Facturas', path: '/contabilidad/facturas', icon: '🧾', grupo: 'Facturación y cobro' },
     { label: 'Cobros', path: '/contabilidad/cobros', icon: '🏦' },
+    { label: 'Clientes', path: '/contabilidad/clientes', icon: '🏢' },
     { label: 'Conciliación bancaria', path: '/contabilidad/conciliacion', icon: '⚖️' },
     { label: 'Pagos', path: '/contabilidad/pagos', icon: '💰', grupo: 'Pagos y gastos' },
     { label: 'Gastos', path: '/contabilidad/gastos', icon: '🧮' },
@@ -1058,12 +1063,22 @@ export default function Sidebar() {
             <span className="sidebar-avatar">{user.fullName.charAt(0)}</span>
           </button>
         )}
-        <button className="sidebar-logout" onClick={handleLogout} title={collapsed ? undefined : 'Cerrar sesión'} {...pistaDe('Cerrar sesión')}>
+        <button className="sidebar-logout" onClick={() => setConfirmarSalir(true)} title={collapsed ? undefined : 'Cerrar sesión'} {...pistaDe('Cerrar sesión')}>
           <span className="sidebar-icon">⏻</span>
           {!collapsed && <span className="sidebar-label">Salir</span>}
         </button>
       </div>
     </aside>
+    {confirmarSalir && (
+      <ConfirmDialog
+        title="Cerrar sesión"
+        message="¿Deseas cerrar sesión? Lo que no hayas guardado se perderá."
+        confirmLabel="Cerrar sesión"
+        cancelLabel="Seguir aquí"
+        onConfirm={handleLogout}
+        onCancel={() => setConfirmarSalir(false)}
+      />
+    )}
     {collapsed && pista && <div className="sidebar-pista" role="tooltip" style={{ top: pista.top }}>{pista.texto}</div>}
     {collapsed && flyout && datosFlyout[flyout.clave] && (
       <div

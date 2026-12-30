@@ -36,8 +36,9 @@ export default function LineasGrafico({
   if (n > 0) {
     const orden = series.map((s) => ({ nombre: s.nombre, y: y(s.valores[n - 1]) + 4 })).sort((a, b) => a.y - b.y);
     for (let i = 1; i < orden.length; i++) orden[i].y = Math.max(orden[i].y, orden[i - 1].y + 13);
-    const exceso = orden.length ? orden[orden.length - 1].y - (H - pb + 4) : 0;
-    for (const o of orden) yEtiqueta.set(o.nombre, exceso > 0 ? o.y - exceso : o.y);
+    // Si las de abajo se salen, suben solo las amontonadas: la del valor más alto no se mueve (se cortaba arriba).
+    for (let i = orden.length - 1; i >= 0; i--) orden[i].y = Math.min(orden[i].y, H - pb + 4 - (orden.length - 1 - i) * 13);
+    for (const o of orden) yEtiqueta.set(o.nombre, o.y);
   }
   return (
     <div className="dash-lineas">

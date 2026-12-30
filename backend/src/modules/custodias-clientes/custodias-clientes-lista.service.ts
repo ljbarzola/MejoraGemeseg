@@ -268,6 +268,8 @@ export class CustodiasClientesListaService {
         tipoCustodia: true,
         fechaHoraSalida: true,
         fechaHoraLlegada: true,
+        ciudadSalida: true,
+        ciudadLlegada: true,
         direccionSalida: true,
         direccionLlegada: true,
       },

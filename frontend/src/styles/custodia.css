@@ -74,3 +74,148 @@ body.monitoreo-franja-activa .cus-resumen { top: var(--franja-alarma-alto, 40px)
 /* La lista de extras usa todo el ancho: los nombres son largos. */
 .cfg-bloque-campos:has(.cfg-extra) { max-width: 1000px; }
 @media (max-width: 900px) { .cfg-lista-fila, .cfg-extra { grid-template-columns: 1fr 1fr; } .cfg-lista-cab { display: none; } }
+
+/* Calculadora fuera del Cotizador (Contabilidad → precio de un viaje, 2026-12-30): una columna, campos en rejilla de 3
+   con etiquetas cortas de una línea, lo poco usado plegado, el precio fijo abajo y los costos internos en «Ver costos».
+   Todo va dentro de `.cus-compacto`: la calculadora de Ventas no cambia. */
+.cus-compacto .modal-body { max-height: none; gap: 14px; padding-top: 12px; padding-bottom: 14px; }
+.cus-compacto section h4, .cus-compacto .cus-mas summary { margin: 0 0 6px; font-size: 0.74rem; font-weight: 700; letter-spacing: .04em; text-transform: uppercase; color: var(--azul-oscuro, #0f1c3f); }
+.cus-rejilla { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px 12px; }
+.cus-compacto .cus-campo label { display: flex; flex-direction: column; align-items: stretch; text-align: left; gap: 3px; font-size: 0.78rem; font-weight: 600; color: #4a5568; }
+.cus-compacto .cus-campo label > span { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.modal.cus-compacto .cus-campo input:not([type='checkbox']):not([type='radio']), .modal.cus-compacto .cus-campo select { padding: 7px 10px; height: 38px; box-sizing: border-box; font-size: 0.88rem; border-radius: 10px; min-height: 38px; }
+.cus-compacto .cus-campo input::placeholder { color: #a0aec0; font-size: 0.82rem; }
+.cus-mas { border-top: 1px solid #edf2f7; padding-top: 10px; }
+.cus-mas summary { cursor: pointer; list-style: revert; }
+.cus-mas summary span { margin-left: 6px; font-weight: 400; text-transform: none; letter-spacing: 0; color: #718096; font-size: 0.8rem; }
+.cus-mas[open] summary { margin-bottom: 10px; }
+.cus-mas .cus-extras { margin-top: 10px; }
+.cus-compacto .cus-extra { grid-template-columns: minmax(160px, 1fr) auto 70px; }
+
+/* Barra del resultado: entre el formulario y los botones, siempre a la vista. */
+.cus-resultado { flex: 0 0 auto; padding: 10px 24px; background: #f8fafc; border-top: 1px solid #e2e8f0; }
+.cus-resultado-fila { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.cus-compacto .cus-precio { margin: 0; flex-direction: row; align-items: baseline; flex-wrap: wrap; column-gap: 10px; row-gap: 0; }
+.cus-compacto .cus-precio span { font-size: 0.8rem; font-weight: 600; color: #4a5568; }
+.cus-compacto .cus-precio strong { font-size: 1.6rem; color: var(--azul-oscuro, #0f1c3f); font-variant-numeric: tabular-nums; }
+.cus-compacto .cus-precio small { flex-basis: 100%; font-size: 0.76rem; color: #718096; }
+.cus-ver-costos { flex: none; background: none; border: 1px solid #cbd5e0; border-radius: 999px; padding: 4px 12px; font: inherit; font-size: 0.8rem; font-weight: 600; color: #4a5568; cursor: pointer; }
+.cus-ver-costos:hover { border-color: var(--azul-oscuro, #0f1c3f); color: var(--azul-oscuro, #0f1c3f); }
+/* Los costos se abren al final del formulario, dentro de su desplazamiento: no achican los campos. */
+.cus-costos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 16px; padding: 12px 14px; background: #f8fafc; border: 1px solid #e2e8f0; border-radius: 12px; scroll-margin-bottom: 8px; }
+.cus-compacto .cus-desglose { margin-top: 0; }
+.cus-falta { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 0.82rem; color: #9c4221; }
+.cus-chip { padding: 2px 10px; border-radius: 999px; background: #fdebe7; border: 1px solid #f8c9be; color: #b8321a; font-weight: 600; }
+.cus-calculando { font-size: 0.84rem; color: #718096; }
+/* «Cancelar» a la izquierda, la acción principal a la derecha. */
+.cus-pie { justify-content: space-between; }
+
+@media (max-width: 640px) {
+  .cus-rejilla { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .cus-resultado { padding: 10px 16px; }
+  .cus-costos { grid-template-columns: 1fr; }
+  .cus-pie > button { flex: 1 1 0; }
+}
+
+/* Ida | Regreso en dos columnas paralelas (2026-12-30): mismo orden de campos, se leen fila a fila.
+   Con el regreso «Sin custodia» la columna se atenúa y sus campos quedan desactivados (lo escrito no se borra). */
+.cus-tramos { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 12px 16px; }
+.cus-tramo { display: flex; flex-direction: column; gap: 8px; padding: 10px 12px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; transition: background .15s, opacity .15s; }
+.cus-tramo-cab { display: flex; align-items: center; justify-content: space-between; gap: 8px; min-height: 24px; }
+.cus-compacto .cus-tramo-cab h4 { margin: 0; }
+.cus-interruptor { display: inline-flex; align-items: center; gap: 8px; margin: 0; font-size: 0.8rem; font-weight: 600; color: var(--azul-oscuro, #0f1c3f); cursor: pointer; }
+.cus-interruptor .cfg-switch input:checked + span { background: var(--naranja, #ee3b1b); }
+.cus-tramo--apagado { background: #f8fafc; }
+.cus-tramo--apagado .cus-campo { opacity: .55; }
+.cus-tramo--apagado .cus-interruptor { color: #718096; }
+.modal.cus-compacto .cus-campo input:read-only:not([type='checkbox']) { background: #f8fafc; color: #4a5568; }
+.cus-tramo-nota { font-size: 0.76rem; color: #718096; line-height: 1.35; }
+.cus-rejilla-4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+@media (max-width: 640px) {
+  .cus-tramos { grid-template-columns: 1fr; }
+  .cus-rejilla-4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+}
+.cus-fuente-km { margin-top: -4px; font-size: 0.74rem; color: #2f855a; line-height: 1.3; }
+
+/* De dónde salen los valores precargados y «Por qué este precio» (2026-12-30). */
+.cus-aviso { padding: 8px 12px; border-radius: 10px; background: #e8ecf5; color: var(--azul-oscuro, #0f1c3f); font-size: 0.8rem; font-weight: 600; }
+.cus-porque { list-style: none; margin: 8px 0 0; padding: 8px 0 0; border-top: 1px dashed #cbd5e0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); column-gap: 20px; row-gap: 1px; max-height: 140px; overflow-y: auto; font-size: 0.76rem; color: #4a5568; }
+.cus-porque li { display: flex; justify-content: space-between; gap: 8px; padding: 1px 4px; border-radius: 4px; }
+.cus-porque li b { font-weight: 600; color: #2d3748; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.cus-porque li.cus-porque-final { font-weight: 700; color: var(--azul-oscuro, #0f1c3f); }
+.cus-porque li.cus-porque-final b { color: var(--azul-oscuro, #0f1c3f); font-weight: 800; }
+.cus-porque li.cus-porque-cambio { animation: cus-resalta 2.5s ease-out; }
+@keyframes cus-resalta { 0%, 40% { background: #fdebe7; color: #b8321a; } 100% { background: transparent; } }
+@media (max-width: 640px) { .cus-porque { grid-template-columns: 1fr; max-height: 96px; } }
+.cus-tipo { max-width: 280px; }
+.cus-tipo .cus-campo label { grid-template-rows: auto auto; }
+
+/* Desglose como suma (2026-12-30): izquierda los costos directos y su suma; derecha la cadena hasta el precio. */
+.dp { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 0 22px; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #cbd5e0; font-size: 0.76rem; color: #4a5568; }
+.dp ul { list-style: none; margin: 0; padding: 0; }
+.dp-titulo { font-size: 0.66rem; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: #718096; margin-bottom: 2px; }
+.dp-linea { display: flex; justify-content: space-between; gap: 8px; padding: 1px 4px; border-radius: 4px; }
+.dp-linea b { font-weight: 600; color: #2d3748; white-space: nowrap; font-variant-numeric: tabular-nums; }
+.dp-linea i { display: inline-block; width: 0.9em; font-style: normal; font-weight: 700; color: #718096; }
+.dp-suma { margin-top: 3px; padding-top: 3px; border-top: 1.5px solid #4a5568; border-radius: 0; font-weight: 700; color: #2d3748; }
+.dp-parcial { border-top: 1px solid #cbd5e0; border-radius: 0; font-weight: 600; color: #2d3748; }
+.dp-col--cadena { padding-left: 18px; border-left: 1px solid #e2e8f0; }
+.dp-precio { margin-top: 3px; padding: 4px 6px; border-top: 1.5px solid #4a5568; background: #fdebe7; color: var(--azul-oscuro, #0f1c3f); font-weight: 800; font-size: 0.82rem; }
+.dp-precio b { color: var(--azul-oscuro, #0f1c3f); font-weight: 800; }
+.dp-cambio { animation: cus-resalta 2.5s ease-out; }
+.cus-resultado .dp { max-height: 190px; overflow-y: auto; }
+@media (max-width: 640px) { .dp { grid-template-columns: 1fr; } .dp-col--cadena { padding-left: 0; border-left: 0; margin-top: 8px; } .cus-resultado .dp { max-height: 150px; } }
+.dp-nota { color: #2f855a; font-size: 0.7rem; font-weight: 600; }
+
+/* Extras del viaje en el cotizador de Contabilidad (2026-12-30): una línea por concepto, editable o quitable. */
+.cus-ev h4 { margin-bottom: 6px; }
+.cus-ev-lista { display: flex; flex-direction: column; gap: 6px; }
+.cus-ev-fila { display: grid; grid-template-columns: minmax(190px, 2fr) 92px minmax(70px, auto) minmax(0, 1.6fr) auto; align-items: center; gap: 8px; padding: 6px 10px; border: 1px solid #e2e8f0; border-radius: 10px; background: #fff; }
+.cus-ev-concepto { font-size: 0.84rem; font-weight: 600; color: #2d3748; }
+.modal.cus-compacto .cus-ev-fila input.cus-ev-concepto-input:not([type="checkbox"]) { height: 34px; font-size: 0.84rem; }
+.modal.cus-compacto .cus-ev-fila .cus-ev-valor:not([type="checkbox"]) { height: 34px; width: 100%; text-align: right; }
+.cus-ev-unidad { font-size: 0.76rem; color: #718096; white-space: nowrap; }
+.cus-ev-info { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.cus-ev-nota { font-size: 0.72rem; color: #2f855a; font-weight: 600; }
+.cus-ev-nota--nueva { color: #b8321a; }
+.cus-ev-nota--aviso { color: #975a16; font-weight: 500; }
+.cus-ev-enlace, .cus-ev-quitar { background: none; border: 0; padding: 0; font: inherit; font-weight: 600; cursor: pointer; text-decoration: underline; }
+.cus-ev-enlace { color: var(--naranja, #ee3b1b); }
+.cus-ev-quitar { font-size: 0.76rem; color: #718096; }
+.cus-ev-check { display: flex; align-items: center; gap: 6px; }
+.cus-ev-agregar { margin-top: 8px; padding: 6px 12px; font-size: 0.82rem; }
+@media (max-width: 640px) { .cus-ev-fila { grid-template-columns: 1fr 84px auto; } .cus-ev-info { grid-column: 1 / -1; } .cus-ev-quitar { grid-column: 3; } }
+@media (max-width: 640px) { .modal.cus-compacto .cus-ev-fila input.cus-ev-concepto-input { grid-column: 1 / -1; } }
+.cus-partes b { color: var(--azul-oscuro, #0f1c3f); font-weight: 700; }
+.dp-formula { padding: 0 4px 0 calc(0.9em + 8px); font-size: 0.68rem; color: #718096; }
+.cus-compacto .modal-header { gap: 8px; }
+.cus-compacto .modal-header h3 { flex: 1; min-width: 0; }
+.cus-btn-tarifas { padding: 4px 12px; font-size: 0.8rem; }
+.cus-aviso-ok { background: #f0fff4; border-color: #9ae6b4; color: #276749; }
+.cus-tarifas-ventana { max-width: 920px; width: calc(100vw - 32px); }
+.cus-tarifas-ventana .modal-body { max-height: calc(100vh - 190px); overflow-y: auto; }
+.modal.cus-tarifas-ventana { max-width: 980px; width: calc(100vw - 32px); }
+.cus-tarifas-ventana .modal-header { gap: 8px; }
+.cus-tarifas-ventana .modal-header h3 { flex: 1; }
+.cus-tarifas-ventana .modal-body { padding-bottom: 0; }
+
+/* Desglose en dos bloques (2026-12-30, Leidy: «los necesito divididos»): viaje a la izquierda, adicionales a la derecha,
+   cada uno con su cuenta; abajo, a lo ancho, la suma de los dos con IVA. En el celular, uno debajo del otro. */
+.dp--partes { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+.dp-bloque { display: grid; align-content: start; gap: 1px; min-width: 0; }
+.dp-bloque--adic { padding-left: 18px; border-left: 1px solid #e2e8f0; }
+.dp-bloque--adic .dp-titulo { color: #975a16; }
+.dp-bloque--adic .dp-precio { background: #fefcbf; }
+.dp-suma-final { grid-column: 1 / -1; display: grid; gap: 2px; margin-top: 8px; padding-top: 6px; border-top: 1.5px solid #4a5568; }
+.dp-total-linea { flex-wrap: wrap; font-weight: 600; color: #2d3748; }
+.dp-total-igual { white-space: nowrap; }
+.dp-total-igual b, .dp-iva b { font-size: 0.86rem; font-weight: 800; color: var(--azul-oscuro, #0f1c3f); }
+.dp-iva { flex-wrap: wrap; color: #4a5568; }
+.dp-ganancia { padding: 0 4px; font-size: 0.68rem; color: #718096; }
+@media (max-width: 640px) {
+  .dp--partes { grid-template-columns: 1fr; }
+  .dp-bloque--adic { padding-left: 0; border-left: 0; margin-top: 8px; padding-top: 8px; border-top: 1px solid #e2e8f0; }
+  .cus-resultado .dp--partes { max-height: 260px; overflow-y: auto; }
+}
+.cus-aviso-corto > summary { cursor: pointer; }
+.cus-aviso-corto > div { margin-top: 4px; font-weight: 400; }

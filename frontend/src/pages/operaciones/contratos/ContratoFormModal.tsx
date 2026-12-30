@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../../components/common/fechasInvalidas';
 import { useState, useEffect, useRef } from 'react';
 import { X } from 'lucide-react';
 import { createContrato, updateContrato, getEntidadesPublicas } from '../../../services/contratacion-publica.service';
@@ -26,6 +27,7 @@ export default function ContratoFormModal({
   /** Recibe el contrato guardado (con su id) para que quien llama decida a dónde ir o qué recargar. */
   onSaved: (guardado: CPContrato) => void;
 }) {
+  const fechasMalas = useFechasInvalidas();
   // «+ Nueva entidad»: crear una entidad sin salir del contrato, con el permiso del módulo desde donde se trabaja.
   const puedeCrearEntidad = useModuloContratos().puedeEditar;
   const [creandoEntidad, setCreandoEntidad] = useState(false);
@@ -125,6 +127,7 @@ export default function ContratoFormModal({
   );
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
     <div className="modal-overlay" onClick={cerrar}>
       <div className="modal modal-ventas-md" onClick={(e) => e.stopPropagation()}>
@@ -247,7 +250,7 @@ export default function ContratoFormModal({
 
           <div className="modal-actions">
             <button type="button" className="btn-secondary" onClick={cerrar}>Cancelar</button>
-            <button type="submit" className="auth-btn" disabled={saving}>
+            <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="submit" className="auth-btn" disabled={fechasMalas.hay || saving}>
               {saving ? 'Guardando...' : contrato ? 'Guardar cambios' : 'Crear contrato'}
             </button>
           </div>
@@ -269,5 +272,6 @@ export default function ContratoFormModal({
     </div>
     {dialogo}
     </>
+    </RegistroFechasContext.Provider>
   );
 }

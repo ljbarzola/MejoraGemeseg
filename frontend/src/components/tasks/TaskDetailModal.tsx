@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../common/fechasInvalidas';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { X } from 'lucide-react';
 import { getTask, updateTask, getProjectMembers, getAssignableUsers, deleteTask } from '../../services/task.service';
@@ -41,6 +42,7 @@ const FORM_VACIO = {
  * Cerrar con cambios sin guardar pregunta antes; guardar cierra y refresca la lista de atrás.
  */
 export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPasos }: Props) {
+  const fechasMalas = useFechasInvalidas();
   const [task, setTask] = useState<Task | null>(null);
   const [members, setMembers] = useState<ProjectMember[]>([]);
   const [loading, setLoading] = useState(true);
@@ -206,6 +208,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
   };
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <>
     <div className="modal-overlay" onClick={intentarCerrar}>
       <div className="modal modal-tarea" onClick={(e) => e.stopPropagation()}>
@@ -414,7 +417,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
                 {isViewer ? 'Cerrar' : 'Cancelar'}
               </button>
               {!isViewer && (
-                <button className="auth-btn" onClick={guardar} disabled={saving || !form.title.trim() || !dirty}>
+                <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={guardar} disabled={fechasMalas.hay || saving || !form.title.trim() || !dirty}>
                   {saving ? 'Guardando...' : 'Guardar'}
                 </button>
               )}
@@ -436,7 +439,7 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
             <div className="modal-actions">
               <button className="btn-secondary" onClick={() => setPidiendoDescartar(false)}>Seguir editando</button>
               <button className="btn-secondary" style={{ color: '#ef4444' }} onClick={onClose}>Descartar</button>
-              <button className="auth-btn" onClick={guardar} disabled={saving || !form.title.trim()}>
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} className="auth-btn" onClick={guardar} disabled={fechasMalas.hay || saving || !form.title.trim()}>
                 {saving ? 'Guardando...' : 'Guardar'}
               </button>
             </div>
@@ -455,5 +458,6 @@ export default function TaskDetailModal({ taskId, onClose, onChanged, enfocarPas
         />
       )}
     </>
+    </RegistroFechasContext.Provider>
   );
 }

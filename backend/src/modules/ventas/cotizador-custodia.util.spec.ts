@@ -42,17 +42,55 @@ const entrada = (p: Partial<Record<keyof EntradaCustodia, unknown>> = {}) => lim
 
 describe('cotizador-custodia.util', () => {
   describe('calcularCustodia', () => {
-    it('reproduce la hoja al centavo (con el mínimo de custodios en 0, como la hoja)', () => {
+    const pagos = [
+      { tipo: 'HACIENDA', valorPorPersona: 20, vigenteDesde: '2020-01-01' },
+      { tipo: 'HACIENDA', valorPorPersona: 22, vigenteDesde: '2027-01-01' },
+    ];
+    const personal = (p: Parameters<typeof entrada>[0]) => {
+      const r = calcularCustodia(entrada({ agentes: 2, choferes: 1, ...p }), { ...T, pagos });
+      return { r, lineas: r.conceptos.filter((c) => c.clave === 'agentes' || c.clave === 'choferes') };
+    };
+
+    it('el personal se cobra con la tarifa de pago del tipo, igual para custodios y chofer', () => {
+      const { r, lineas } = personal({ tipo: 'HACIENDA', fecha: '2026-12-30' });
+      expect(lineas.map((c) => [c.concepto, c.unidades, c.costoUnitario])).toEqual([
+        ['Custodios (tarifa de pago Hacienda)', 2, 20],
+        ['Choferes (tarifa de pago Hacienda)', 1, 20],
+      ]);
+      expect(r.avisos).toEqual([]);
+    });
+
+    it('toma la tarifa de pago vigente el día del viaje', () => {
+      expect(personal({ tipo: 'HACIENDA', fecha: '2027-02-01' }).lineas[0].costoUnitario).toBe(22);
+      expect(limpiarEntrada({ ...hoja, fecha: '31/12/2026' })).not.toHaveProperty('fecha');
+    });
+
+    it('sin tarifa de pago del tipo usa la de la región y lo avisa', () => {
+      const { r, lineas } = personal({ tipo: 'VIP', fecha: '2026-12-30' });
+      expect(lineas.map((c) => [c.concepto, c.costoUnitario])).toEqual([
+        ['Custodios (región Sierra, sin tarifa de pago VIP)', 45],
+        ['Choferes (región Sierra, sin tarifa de pago VIP)', 55],
+      ]);
+      expect(r.avisos).toEqual(['Sin tarifa de pago para VIP: se usó la de la región Sierra.']);
+    });
+
+    it('sin tipo (bot o líneas viejas) sigue la tarifa por región, sin aviso', () => {
+      const { r, lineas } = personal({});
+      expect(lineas[0].concepto).toBe('Custodios (región Sierra)');
+      expect(r.avisos).toEqual([]);
+    });
+
+    it('mismos costos que la hoja, con la ganancia como recargo sobre el costo (mínimo de custodios en 0, como la hoja)', () => {
       const r = calcularCustodia(entrada(), { ...T, minAgentes: 0 });
       expect(r.ok).toBe(true);
       expect(r.costoDirecto).toBe(325.89);
-      expect(r.imprevistos).toBe(16.29);
-      expect(r.costoTotal).toBe(342.19);
-      expect(r.precioSinIva).toBe(488.84);
-      expect(r.utilidad).toBe(146.65);
-      expect(r.margenEfectivoPct).toBe(30);
-      expect(r.costoPorKm).toBe(0.83);
-      expect(r.precioPorKm).toBe(1.19);
+      expect(r.imprevistos).toBe(32.59);
+      expect(r.costoTotal).toBe(358.48);
+      expect(r.precioSinIva).toBe(466.02);
+      expect(r.utilidad).toBe(107.54);
+      expect(r.margenEfectivoPct).toBe(23.08);
+      expect(r.costoPorKm).toBe(0.87);
+      expect(r.precioPorKm).toBe(1.14);
     });
 
     it('con las tarifas por defecto exige al menos un custodio (los choferes no cuentan)', () => {
@@ -69,17 +107,28 @@ describe('cotizador-custodia.util', () => {
       expect(r.precioSinIva).toBeGreaterThan(0);
     });
 
-    it('el margen sale de la propia custodia: 30 % si no se envía otro', () => {
+    it('el recargo sale de la propia custodia: 30 % si no se envía otro', () => {
       expect(limpiarEntrada({ ...hoja, margenPct: undefined }).margenPct).toBe(30);
       expect(limpiarEntrada({ ...hoja, margenPct: null }).margenPct).toBe(30);
       const con40 = calcularCustodia(entrada({ agentes: 1, margenPct: 40 }), T);
       expect(con40.margenPct).toBe(40);
-      expect(con40.margenEfectivoPct).toBe(40);
+      expect(con40.precioSinIva).toBeCloseTo(con40.costoTotal * 1.4, 1);
     });
 
-    it('el margen es sobre el precio: precio = costo / (1 - margen)', () => {
+    it('la ganancia es un recargo sobre el costo: precio = costo × (1 + recargo)', () => {
       const r = calcularCustodia(entrada({ agentes: 1, margenPct: 50, imprevistosPct: 0 }), T);
-      expect(r.precioSinIva).toBeCloseTo(r.costoDirecto * 2, 1);
+      expect(r.precioSinIva).toBeCloseTo(r.costoDirecto * 1.5, 1);
+      expect(r.utilidad).toBeCloseTo(r.costoTotal * 0.5, 1);
+    });
+
+    it('los adicionales (espera, km adicionales, otros gastos, extras) no llevan imprevistos, sí ganancia (decisión de Leidy 30-dic)', () => {
+      const t = { ...T, esperaVehiculoHora: 5, extras: [{ id: 'pernocta', nombre: 'Pernocta', modo: 'FIJO' as const, valor: 40, unidad: 'noche' }] };
+      const base = calcularCustodia(entrada({ agentes: 1, horasEspera: 0 }), t);
+      const con = calcularCustodia(entrada({ agentes: 1, horasEspera: 7, kmAdicionales: 100, otrosGastos: 15, extras: [{ id: 'pernocta', cantidad: 1 }] }), t);
+      expect(con.imprevistos).toBe(base.imprevistos);
+      expect(con.baseImprevistos).toBe(base.baseImprevistos);
+      const costoAdicional = con.costoDirecto - base.costoDirecto;
+      expect(con.precioSinIva - base.precioSinIva).toBeCloseTo(costoAdicional * (1 + con.margenPct / 100), 1);
     });
 
     it('el vehículo siempre vuelve; el servicio solo cuenta el regreso si la custodia lo cubre', () => {
@@ -98,10 +147,11 @@ describe('cotizador-custodia.util', () => {
       expect(claves).not.toContain('alquiler');
     });
 
-    it('rechaza una región que no está en las tarifas y un margen de 95 % o más', () => {
+    it('rechaza una región que no está en las tarifas y un recargo fuera de 0 a 300 %', () => {
       expect(calcularCustodia(entrada({ agentes: 1, region: 'Oriente' }), T).errores).toContain('Elige la región del servicio.');
-      expect(calcularCustodia(entrada({ agentes: 1, margenPct: 95 }), T).ok).toBe(true);
-      expect(() => limpiarEntrada({ ...hoja, margenPct: 99 })).toThrow(/margen/i);
+      expect(calcularCustodia(entrada({ agentes: 1, margenPct: 150 }), T).ok).toBe(true);
+      expect(() => limpiarEntrada({ ...hoja, margenPct: 301 })).toThrow(/recargo/i);
+      expect(() => limpiarEntrada({ ...hoja, margenPct: -1 })).toThrow(/recargo/i);
     });
 
     it('suma los extras: fijo × cantidad y porcentaje sobre el costo normal', () => {

@@ -61,10 +61,12 @@ export const getEmisores = (): Promise<Emisor[]> => api.get(BASE).then((r) => r.
 export const crearEmisor = (data: EmisorForm): Promise<Emisor> => api.post(BASE, data).then((r) => r.data);
 export const actualizarEmisor = (id: number, data: EmisorForm): Promise<Emisor> => api.put(`${BASE}/${id}`, data).then((r) => r.data);
 export const activarEmisor = (id: number, activo: boolean): Promise<Emisor> => api.post(`${BASE}/${id}/${activo ? 'activar' : 'desactivar'}`).then((r) => r.data);
+// El api de la app manda JSON por defecto: sin esta cabecera el archivo se pierde antes de salir del navegador.
+const MULTIPART = { timeout: 60000, headers: { 'Content-Type': 'multipart/form-data' } };
 export const subirLogoEmisor = (id: number, archivo: File): Promise<Emisor> => {
   const fd = new FormData();
   fd.append('archivo', archivo);
-  return api.post(`${BASE}/${id}/logo`, fd).then((r) => r.data);
+  return api.post(`${BASE}/${id}/logo`, fd, MULTIPART).then((r) => r.data);
 };
 export const quitarLogoEmisor = (id: number): Promise<Emisor> => api.delete(`${BASE}/${id}/logo`).then((r) => r.data);
 export const getLogoEmisor = (id: number): Promise<Blob> => api.get(`${BASE}/${id}/logo`, { responseType: 'blob' }).then((r) => r.data);
@@ -72,7 +74,7 @@ export const subirCertificadoEmisor = (id: number, archivo: File, clave: string)
   const fd = new FormData();
   fd.append('archivo', archivo);
   fd.append('clave', clave);
-  return api.post(`${BASE}/${id}/certificado`, fd).then((r) => r.data);
+  return api.post(`${BASE}/${id}/certificado`, fd, MULTIPART).then((r) => r.data);
 };
 export const quitarCertificadoEmisor = (id: number): Promise<Emisor> => api.delete(`${BASE}/${id}/certificado`).then((r) => r.data);
 /** Empresa que se propone al crear un documento: la única marcada en el filtro o la del pilar. */

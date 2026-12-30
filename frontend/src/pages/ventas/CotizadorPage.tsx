@@ -1,3 +1,4 @@
+import { RegistroFechasContext, useFechasInvalidas } from '../../components/common/fechasInvalidas';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { ArrowLeft, FolderOpen, FileText, Lock, Package, Printer, Save, Plus, RotateCcw, Send, TriangleAlert, Users } from 'lucide-react';
 import { useNavigate, useSearchParams } from 'react-router-dom';
@@ -109,6 +110,7 @@ const REQUERIDOS: { key: ClientField; label: string }[] = [
 ];
 
 export default function CotizadorPage() {
+  const fechasMalas = useFechasInvalidas();
   const user = getUser();
   const { showToast } = useToast();
   const { theme } = useCompany();
@@ -739,6 +741,12 @@ export default function CotizadorPage() {
       return;
     }
     if (draft.items.length === 0) return showToast('Agrega al menos un ítem a la cotización', 'error');
+    // Cotizaciones anteriores (o del bot) con una custodia sin tipo: se pide antes de guardar.
+    const sinTipo = draft.items.find((l): l is CotCustodiaLine => 'isCustodia' in l && l.isCustodia && !l.entrada.tipo);
+    if (sinTipo) {
+      setCustodiaModal({ linea: sinTipo });
+      return showToast('Elige el tipo de custodia para poder guardar.', 'error');
+    }
 
     const base = {
       quoteDate: draft.quoteDate,
@@ -930,6 +938,7 @@ export default function CotizadorPage() {
   const cargoEmisor = draft.ownerName && user && draft.ownerName !== user.fullName ? '' : (user?.position ?? '');
 
   return (
+    <RegistroFechasContext.Provider value={fechasMalas.registrar}>
     <div className="page-container cot-page">
       <div className="cot-screen">
         <VentasPageHeader
@@ -1355,7 +1364,7 @@ export default function CotizadorPage() {
               >
                 <Printer size={15} /> Imprimir / Guardar PDF
               </button>
-              <button type="button" className="auth-btn" onClick={guardar} disabled={guardando || readOnly}>
+              <button title={fechasMalas.hay ? 'Revisa la fecha marcada: no es válida' : undefined} type="button" className="auth-btn" onClick={guardar} disabled={fechasMalas.hay || guardando || readOnly}>
                 <Save size={15} /> {guardando ? 'Guardando...' : 'Guardar cotización'}
               </button>
               {/* Enlace para el cliente: solo de una cotización guardada (el cliente ve la versión guardada) */}
@@ -1609,5 +1618,6 @@ export default function CotizadorPage() {
       )}
       {soloAdmin && <SoloAdminDialog accion={soloAdmin} onClose={() => setSoloAdmin(null)} />}
     </div>
+    </RegistroFechasContext.Provider>
   );
 }
