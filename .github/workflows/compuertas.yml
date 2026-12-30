@@ -1,0 +1,114 @@
+# Compuertas: lo que tiene que pasar un PR antes de poder fusionarse.
+# Corre en TODOS los PR a main. No usa secretos (también corre en ramas de otros).
+# La decisión de fusionar vive en fusionar.yml, que corre desde main (código de confianza).
+name: Compuertas
+
+on:
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: compuertas-${{ github.event.pull_request.number }}
+  cancel-in-progress: true
+
+jobs:
+  backend:
+    name: Backend (compila y pruebas)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend
+    env:
+      PUPPETEER_SKIP_DOWNLOAD: 'true'
+      # Con el límite de memoria por defecto (2 GB) el backend no llega a compilar.
+      NODE_OPTIONS: --max-old-space-size=6144
+      # Solo para que `prisma generate` lea su configuración; no se conecta a ninguna base.
+      DATABASE_URL: postgresql://ci:ci@localhost:5432/ci
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: backend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma generate
+      - run: npm run build
+      - name: Pruebas
+        run: npm test -- --ci
+
+  frontend:
+    name: Frontend (compila y pruebas)
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci --no-audit --no-fund
+      - run: npm run build
+      - name: Pruebas
+        run: npm test
+
+  clientes-bitacora:
+    name: Extensión de Bitácora (pruebas)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      - name: Pruebas de la extensión
+        working-directory: extension-bitacora
+        run: npm test
+      - name: Pruebas del detector de riesgo
+        run: node --test .github/scripts/riesgo-alto.test.mjs
+
+  secretos:
+    name: Sin secretos en el código
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      # El repositorio es público: una clave subida por error queda expuesta al instante.
+      - uses: gitleaks/gitleaks-action@v2
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+
+  auditoria:
+    name: Dependencias (no empeorar)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 20
+      # Hoy ya hay vulnerabilidades heredadas; la regla es que el PR NO sume nuevas altas o críticas
+      # respecto a main. Se compara solo con los package*.json (no hace falta instalar nada).
+      - name: Comparar con main
+        run: |
+          set -euo pipefail
+          contar() { npm audit --omit=dev --json 2>/dev/null | node -e 'let s="";process.stdin.on("data",d=>s+=d).on("end",()=>{const v=JSON.parse(s).metadata.vulnerabilities;console.log(v.high+v.critical)})'; }
+          fallo=0
+          for proyecto in backend frontend; do
+            nuevo=$(cd "$proyecto" && contar)
+            base="$RUNNER_TEMP/base-$proyecto"
+            mkdir -p "$base"
+            git show "origin/main:$proyecto/package.json" > "$base/package.json"
+            git show "origin/main:$proyecto/package-lock.json" > "$base/package-lock.json"
+            antes=$(cd "$base" && contar)
+            echo "$proyecto: altas+críticas en main=$antes, en el PR=$nuevo"
+            if [ "$nuevo" -gt "$antes" ]; then fallo=1; fi
+          done
+          if [ "$fallo" -eq 1 ]; then echo "El PR agrega vulnerabilidades altas o críticas."; exit 1; fi

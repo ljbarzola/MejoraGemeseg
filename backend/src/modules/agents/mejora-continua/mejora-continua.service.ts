@@ -1,3 +1,4 @@
+import axios from 'axios';
 import {
   BadRequestException,
   ForbiddenException,
@@ -5,6 +6,7 @@ import {
   Logger,
   NotFoundException,
   OnModuleInit,
+  ServiceUnavailableException,
   Optional,
 } from '@nestjs/common';
 import { PrismaService } from '../../../prisma/prisma.service';
@@ -14,19 +16,24 @@ import { PermissionsService } from '../../permissions/permissions.service';
 import { AgentRunService } from '../agent-run.service';
 import { IaLlamadasService } from '../../ai/ia-llamadas/ia-llamadas.service';
 import { MEJORA_CONTINUA_DDL } from './mejora-continua.schema';
+import { FilaFoto, FotoDatos, SQL_FOTO, armarFoto, compararFotos } from './mejora-continua.datos.util';
 import {
   ACCIONES_DECISION,
   AccionDecision,
   ESTADOS_DECIDIBLES,
   ESTADOS_PROPUESTA,
   ESTADOS_QUE_OCUPAN_CUPO,
+  Ejecucion,
   EstadoPropuesta,
   LIMITE_APROBADAS_A_LA_VEZ,
   armarBrief,
+  armarBriefAutomatico,
   esSemanaValida,
   listaDeTextos,
   normalizarPropuesta,
+  normalizarReporte,
   semanaEcuador,
+  transicionReporte,
 } from './mejora-continua.util';
 import { urlFrontend } from '../../../common/utils/frontend-url.util';
 
@@ -61,6 +68,7 @@ export interface FilaPropuesta {
   comentarioCambios: string | null;
   revision: number;
   historial: unknown[];
+  ejecucion: Ejecucion | null;
   companyId: number | null;
   decididoPorId: number | null;
   decididoPorNombre: string | null;
@@ -144,7 +152,7 @@ export class MejoraContinuaService implements OnModuleInit {
    * (personas con «Escribir» marcado de forma explícita). Con varias empresas no se adivina: queda
    * sin empresa (solo la ve el super administrador) y se avisa en el log.
    */
-  private async empresaDeLasRutinas(): Promise<number | null> {
+  async empresaDeLasRutinas(): Promise<number | null> {
     const n = parseInt(process.env.MEJORA_CONTINUA_COMPANY_ID ?? '', 10);
     if (Number.isFinite(n) && n > 0) return n;
     const guardada = this.empresaResuelta;
@@ -207,6 +215,8 @@ export class MejoraContinuaService implements OnModuleInit {
     const ocupan = propuestas.filter((p) => ESTADOS_QUE_OCUPAN_CUPO.includes(p.estado)).length;
     return {
       semanaActual: semanaEcuador(),
+      // La pantalla cambia el botón a «Aprobar y ejecutar» solo si la rutina en la nube está conectada.
+      ejecucionAutomatica: this.rutinaConfigurada(),
       propuestas,
       informes,
       resumen: {
@@ -225,7 +235,11 @@ export class MejoraContinuaService implements OnModuleInit {
     const p = await this.panel(quien);
     return {
       pendientes: p.resumen.porEstado.PENDIENTE + p.resumen.porEstado.CAMBIOS_PEDIDOS,
-      enCurso: p.resumen.porEstado.PLAN_APROBADO + p.resumen.porEstado.EN_CURSO,
+      necesitanAyuda: p.resumen.porEstado.NECESITA_AYUDA,
+      enCurso:
+        p.resumen.porEstado.PLAN_APROBADO +
+        p.resumen.porEstado.EN_CURSO +
+        p.resumen.porEstado.EN_CURSO_AUTO,
       hechas: p.resumen.porEstado.HECHA,
       horasAhorradasMes: p.resumen.horasAhorradasMes,
       semanaActual: p.semanaActual,
@@ -238,6 +252,7 @@ export class MejoraContinuaService implements OnModuleInit {
     datos: { motivo?: unknown; comentario?: unknown },
     decisor: Decisor,
     quien?: UsuarioSolicitante,
+    opciones: { ejecutar?: boolean } = {},
   ) {
     if (!(ACCIONES_DECISION as string[]).includes(accion)) {
       throw new BadRequestException('Acción no válida');
@@ -250,17 +265,29 @@ export class MejoraContinuaService implements OnModuleInit {
     const comentario =
       typeof datos.comentario === 'string' ? datos.comentario.trim().slice(0, 2000) : '';
 
+    // Solo la pantalla (una persona con «Escribir» en Sistemas) pide ejecutar; una decisión hecha desde
+    // una sesión de Claude con la clave de decisiones sigue siendo solo «plan aprobado».
+    const automatico = opciones.ejecutar === true && this.rutinaConfigurada();
+
     let estado: EstadoPropuesta;
     switch (accion as AccionDecision) {
       case 'APROBAR': {
-        if (p.estado === 'PLAN_APROBADO') throw new BadRequestException('El plan ya está aprobado');
+        // Repetirla volvería a aplicar un cambio que ya está en main.
+        if (p.ejecucion?.fusionadaEn) {
+          throw new BadRequestException('Este cambio ya se fusionó. Revisa producción; para corregirlo hace falta un cambio nuevo.');
+        }
+        if (p.estado === 'PLAN_APROBADO' && !automatico) {
+          throw new BadRequestException('El plan ya está aprobado');
+        }
         const ocupan = await this.contarCupoOcupado(p.companyId);
-        if (ocupan >= LIMITE_APROBADAS_A_LA_VEZ) {
+        // Una propuesta que ya ocupaba un lugar (plan aprobado) no cuenta dos veces.
+        const yaOcupaba = ESTADOS_QUE_OCUPAN_CUPO.includes(p.estado) ? 1 : 0;
+        if (ocupan - yaOcupaba >= LIMITE_APROBADAS_A_LA_VEZ) {
           throw new BadRequestException(
-            `Ya hay ${ocupan} propuestas aprobadas o en curso (el máximo a la vez es ${LIMITE_APROBADAS_A_LA_VEZ}). Termina o rechaza una antes de aprobar otra.`,
+            `Ya hay ${ocupan - yaOcupaba} propuestas aprobadas o en curso (el máximo a la vez es ${LIMITE_APROBADAS_A_LA_VEZ}). Termina o rechaza una antes de aprobar otra.`,
           );
         }
-        estado = 'PLAN_APROBADO';
+        estado = automatico ? 'EN_CURSO_AUTO' : 'PLAN_APROBADO';
         break;
       }
       case 'PEDIR_CAMBIOS':
@@ -281,12 +308,20 @@ export class MejoraContinuaService implements OnModuleInit {
       accion,
       ...(motivo ? { motivo } : {}),
       ...(comentario ? { comentario } : {}),
+      ...(estado === 'EN_CURSO_AUTO' ? { ejecucionAutomatica: true } : {}),
     });
-    await this.prisma.$executeRawUnsafe(
+    // Cada intento parte de cero: sin PR ni compuertas ni fallo del intento anterior.
+    const ejecucion: Ejecucion =
+      estado === 'EN_CURSO_AUTO'
+        ? { intentos: (p.ejecucion?.intentos ?? 0) + 1, disparadoEn: new Date().toISOString() }
+        : (p.ejecucion ?? {});
+    // El UPDATE solo vale si nadie cambió el estado entretanto: dos clics (o dos pestañas) no disparan dos veces.
+    const cambiadas = await this.prisma.$executeRawUnsafe(
       `UPDATE "AgentPropuesta"
          SET "estado" = $2, "motivo" = $3, "comentarioCambios" = $4, "historial" = $5::jsonb,
-             "decididoPorId" = $6, "decididoPorNombre" = $7, "decididoEn" = NOW(), "updatedAt" = NOW()
-       WHERE "id" = $1`,
+             "decididoPorId" = $6, "decididoPorNombre" = $7, "decididoEn" = NOW(), "updatedAt" = NOW(),
+             "ejecucion" = $9::jsonb
+       WHERE "id" = $1 AND "estado" = $8`,
       id,
       estado,
       accion === 'RECHAZAR' ? motivo : p.motivo,
@@ -294,8 +329,86 @@ export class MejoraContinuaService implements OnModuleInit {
       JSON.stringify(historial),
       decisor.id,
       decisor.nombre,
+      p.estado,
+      JSON.stringify(ejecucion),
     );
+    if (cambiadas === 0) {
+      throw new BadRequestException('Esta propuesta cambió mientras decidías. Recarga la pantalla.');
+    }
+    if (estado === 'EN_CURSO_AUTO') {
+      await this.lanzarRutina({ ...p, estado, ejecucion }, historial);
+    }
     return this.cargarPropuesta(id, quien);
+  }
+
+  /** La ejecución automática solo existe si la rutina en la nube está conectada (id y token en el servidor). */
+  private rutinaConfigurada(): boolean {
+    return !!process.env.MEJORA_CONTINUA_RUTINA_ID && !!process.env.MEJORA_CONTINUA_RUTINA_TOKEN;
+  }
+
+  /**
+   * Dispara la rutina de Claude en la nube con el brief de la propuesta. El disparador no tiene clave de
+   * idempotencia (cada llamada crea una sesión): por eso solo se llama aquí, tras ganar el UPDATE de arriba.
+   * Si falla, la propuesta queda en NECESITA_AYUDA con un motivo corto; el detalle va al log (nunca el token).
+   */
+  private async lanzarRutina(p: FilaPropuesta, historial: unknown[]) {
+    const ejecucion: Ejecucion = { ...(p.ejecucion ?? {}) };
+    let motivoFallo: string | null = null;
+    try {
+      const { data } = await axios.post(
+        // MEJORA_CONTINUA_RUTINA_URL solo se usa en pruebas locales (un servidor falso); en producción no se define.
+        `${(process.env.MEJORA_CONTINUA_RUTINA_URL || 'https://api.anthropic.com').replace(/\/$/, '')}/v1/claude_code/routines/${encodeURIComponent(
+          process.env.MEJORA_CONTINUA_RUTINA_ID ?? '',
+        )}/fire`,
+        { text: armarBriefAutomatico(p) },
+        {
+          headers: {
+            Authorization: `Bearer ${process.env.MEJORA_CONTINUA_RUTINA_TOKEN ?? ''}`,
+            'anthropic-version': '2023-06-01',
+            'anthropic-beta': 'experimental-cc-routine-2026-04-01',
+            'Content-Type': 'application/json',
+          },
+          timeout: 20000,
+        },
+      );
+      ejecucion.sesionId =
+        typeof data?.claude_code_session_id === 'string' ? data.claude_code_session_id : null;
+      const url = typeof data?.claude_code_session_url === 'string' ? data.claude_code_session_url : '';
+      ejecucion.sesionUrl = url.startsWith('https://claude.ai/') ? url : null;
+    } catch (err) {
+      const status = axios.isAxiosError(err) ? err.response?.status : undefined;
+      this.logger.warn(`No se pudo disparar la rutina de la propuesta #${p.id} (HTTP ${status ?? 'sin respuesta'})`);
+      if (status === 429) {
+        motivoFallo = 'Se alcanzó el límite de ejecuciones por hora. Vuelve a intentarlo más tarde.';
+      } else if (status === 401 || status === 403) {
+        motivoFallo = 'La conexión con la rutina de Claude no está autorizada. Hay que revisar su token.';
+      } else {
+        motivoFallo = 'No se pudo iniciar la ejecución automática. Vuelve a intentarlo en unos minutos.';
+      }
+    }
+
+    if (motivoFallo) {
+      ejecucion.motivoFallo = motivoFallo;
+      const h = this.agregarAlHistorial(historial, {
+        en: new Date().toISOString(),
+        por: NOMBRE_AGENTE_MEJORA,
+        accion: 'FALLO',
+        motivo: motivoFallo,
+      });
+      await this.prisma.$executeRawUnsafe(
+        `UPDATE "AgentPropuesta" SET "estado" = 'NECESITA_AYUDA', "ejecucion" = $2::jsonb,
+                "historial" = $3::jsonb, "updatedAt" = NOW() WHERE "id" = $1`,
+        p.id,
+        JSON.stringify(ejecucion),
+        JSON.stringify(h),
+      );
+      return;
+    }
+    await this.prisma.$executeRawUnsafe(
+      `UPDATE "AgentPropuesta" SET "ejecucion" = $2::jsonb, "updatedAt" = NOW() WHERE "id" = $1`,
+      p.id,
+      JSON.stringify(ejecucion),
+    );
   }
 
   /** De PLAN_APROBADO a EN_CURSO, y de ahí a HECHA (con las horas ahorradas reales, si se conocen). */
@@ -306,13 +419,16 @@ export class MejoraContinuaService implements OnModuleInit {
     decisor: Decisor,
     quien?: UsuarioSolicitante,
   ) {
-    if (estado !== 'EN_CURSO' && estado !== 'HECHA') {
-      throw new BadRequestException('Solo se puede pasar a «En curso» o «Hecha»');
+    if (estado !== 'EN_CURSO' && estado !== 'HECHA' && estado !== 'NECESITA_AYUDA') {
+      throw new BadRequestException('Solo se puede pasar a «En curso», «Hecha» o «Necesita ayuda»');
     }
     const p = await this.cargarPropuesta(id, quien);
     const permitido =
       (estado === 'EN_CURSO' && p.estado === 'PLAN_APROBADO') ||
-      (estado === 'HECHA' && (p.estado === 'EN_CURSO' || p.estado === 'PLAN_APROBADO'));
+      (estado === 'HECHA' &&
+        (p.estado === 'EN_CURSO' || p.estado === 'PLAN_APROBADO' || p.estado === 'NECESITA_AYUDA')) ||
+      // Salida de emergencia si la sesión automática murió sin avisar.
+      (estado === 'NECESITA_AYUDA' && p.estado === 'EN_CURSO_AUTO');
     if (!permitido) throw new BadRequestException('Ese cambio de estado no corresponde ahora');
     let horas: number | null = p.horasAhorradasMes;
     if (estado === 'HECHA' && typeof datos.horasAhorradasMes === 'number' && Number.isFinite(datos.horasAhorradasMes)) {
@@ -339,7 +455,7 @@ export class MejoraContinuaService implements OnModuleInit {
   /** Brief para abrir una sesión de Claude con el plan aprobado. Solo si el plan está aprobado o en curso. */
   async brief(id: number, quien?: UsuarioSolicitante) {
     const p = await this.cargarPropuesta(id, quien);
-    if (p.estado !== 'PLAN_APROBADO' && p.estado !== 'EN_CURSO') {
+    if (!['PLAN_APROBADO', 'EN_CURSO', 'NECESITA_AYUDA'].includes(p.estado)) {
       throw new ForbiddenException('El brief solo se arma cuando el plan está aprobado');
     }
     return { id: p.id, titulo: p.titulo, brief: armarBrief(p) };
@@ -348,9 +464,10 @@ export class MejoraContinuaService implements OnModuleInit {
   private async contarCupoOcupado(companyId: number | null): Promise<number> {
     const filas = await this.prisma.$queryRawUnsafe<{ n: number }[]>(
       `SELECT COUNT(*)::int AS n FROM "AgentPropuesta"
-        WHERE "estado" IN ('PLAN_APROBADO','EN_CURSO')
+        WHERE "estado" = ANY($2::text[])
           AND "companyId" IS NOT DISTINCT FROM $1::int`,
       companyId,
+      ESTADOS_QUE_OCUPAN_CUPO,
     );
     return filas[0]?.n ?? 0;
   }
@@ -634,6 +751,149 @@ export class MejoraContinuaService implements OnModuleInit {
       `${PREFIJO_ASUNTO} Plan corregido: ${p.titulo}`,
     );
     return actualizada;
+  }
+
+  /**
+   * Lo que la acción de GitHub y la rutina cuentan de una ejecución automática. Solo se acepta si la
+   * propuesta está en EN_CURSO_AUTO (la aprobó una persona con el botón): `LISTA_PARA_FUSIONAR` es el
+   * permiso que la acción consulta justo antes de fusionar, y responde 403 si no hay aprobación detrás.
+   */
+  async reportar(id: number, body: Record<string, unknown>) {
+    const r = normalizarReporte(body);
+    if (!r.ok) throw new BadRequestException(r.error);
+    const { prUrl, riesgoAlto, motivosRiesgo } = r.value;
+    let { evento, motivo } = r.value;
+    const p = await this.cargarPropuesta(id);
+    if (!transicionReporte(p.estado, evento).permitido) {
+      throw new ForbiddenException('Esta propuesta no está en ejecución automática');
+    }
+    if (evento === 'VERIFICADA') {
+      if (!p.ejecucion?.fusionadaEn) throw new BadRequestException('Esta propuesta todavía no se ha fusionado');
+      const problemas = await this.revisarDatosPublicados(id);
+      if (problemas.length > 0) {
+        evento = 'FALLO';
+        motivo = `En producción parece faltar información: ${problemas.slice(0, 5).join('; ')}.`;
+      }
+    }
+    // Sin foto previa no se podría saber después si se perdió algo: si falla, no hay permiso de fusionar.
+    if (evento === 'LISTA_PARA_FUSIONAR') await this.guardarFotoDatos(id);
+    const t = transicionReporte(p.estado, evento);
+    const yaFusionada = !!p.ejecucion?.fusionadaEn;
+
+    const ejecucion: Ejecucion = { ...(p.ejecucion ?? {}) };
+    if (prUrl) ejecucion.prUrl = prUrl;
+    if (riesgoAlto || evento === 'LISTA_PARA_FUSIONAR') {
+      ejecucion.riesgoAlto = riesgoAlto;
+      ejecucion.motivosRiesgo = motivosRiesgo;
+    }
+    if (evento === 'LISTA_PARA_FUSIONAR') ejecucion.compuertasOk = true;
+    if (evento === 'FUSIONADA') ejecucion.fusionadaEn = new Date().toISOString();
+    if (evento === 'FALLO') ejecucion.motivoFallo = motivo;
+
+    const siguiente: EstadoPropuesta = t.siguiente ?? p.estado;
+    const historial = this.agregarAlHistorial(p.historial, {
+      en: new Date().toISOString(),
+      por: NOMBRE_AGENTE_MEJORA,
+      accion: evento,
+      ...(motivo ? { motivo } : {}),
+      ...(prUrl ? { prUrl } : {}),
+    });
+    const cambiadas = await this.prisma.$executeRawUnsafe(
+      `UPDATE "AgentPropuesta"
+         SET "estado" = $2, "ejecucion" = $3::jsonb, "historial" = $4::jsonb,
+             "hechaEn" = CASE WHEN $2 = 'HECHA' THEN NOW() ELSE "hechaEn" END, "updatedAt" = NOW()
+       WHERE "id" = $1 AND "estado" = 'EN_CURSO_AUTO'`,
+      id,
+      siguiente,
+      JSON.stringify(ejecucion),
+      JSON.stringify(historial),
+    );
+    if (cambiadas === 0) throw new ForbiddenException('Esta propuesta no está en ejecución automática');
+
+    const riesgo = riesgoAlto
+      ? `\n\nRevisa con calma (riesgo alto): ${motivosRiesgo.join(' · ') || 'cambio sensible'}.`
+      : '';
+    const enlace = ejecucion.prUrl ? `\n\nPR: ${ejecucion.prUrl}` : '';
+    if (evento === 'VERIFICADA') {
+      await this.avisar(
+        p.companyId,
+        `Mejora continua: «${p.titulo}» ya está publicada`,
+        `Se publicó y se revisó en producción: la app responde y no falta información.${riesgoAlto ? ' Es de riesgo alto: revísala.' : ''}`,
+        `La propuesta «${p.titulo}» ya está publicada. Después de publicar se comprobó que la app responde y que no falta información.${riesgo}${enlace}`,
+        `${PREFIJO_ASUNTO} Publicada: ${p.titulo}`,
+      );
+    } else if (evento === 'FALLO') {
+      await this.avisar(
+        p.companyId,
+        `Mejora continua: «${p.titulo}» necesita tu ayuda (intento ${ejecucion.intentos ?? 1})`,
+        yaFusionada ? `YA ESTÁ FUSIONADA y algo salió mal: ${motivo}` : `No se fusionó: ${motivo}`,
+        yaFusionada
+          ? `La propuesta «${p.titulo}» ya se fusionó, pero la revisión de producción encontró un problema. Revísala cuanto antes.\n\nMotivo: ${motivo}${enlace}`
+          : `La propuesta «${p.titulo}» no se fusionó y necesita tu ayuda.\n\nMotivo: ${motivo}${enlace}`,
+        `${PREFIJO_ASUNTO} ${yaFusionada ? 'URGENTE, revisar producción' : 'Necesita ayuda'}: ${p.titulo}`,
+      );
+    } else if (evento === 'LISTA_PARA_FUSIONAR' && riesgoAlto) {
+      await this.avisar(
+        p.companyId,
+        `Mejora continua: «${p.titulo}» se va a fusionar con riesgo alto`,
+        `Pasó las compuertas y se fusiona ahora. Revisa: ${motivosRiesgo.join(' · ') || 'cambio sensible'}`,
+        `«${p.titulo}» pasó las compuertas y se fusiona ahora.${riesgo}${enlace}`,
+        `${PREFIJO_ASUNTO} Riesgo alto: ${p.titulo}`,
+      );
+    }
+    if (evento === 'VERIFICADA' || evento === 'FALLO') {
+      await this.runs.registrar({
+        agentId: null,
+        agentNombre: NOMBRE_AGENTE_MEJORA,
+        agentScope: SCOPE_MEJORA,
+        companyId: p.companyId,
+        userId: null,
+        userNombre: null,
+        accion: 'EJECUTAR_MEJORA',
+        resumen:
+          evento === 'VERIFICADA'
+            ? `«${p.titulo}» se publicó y se revisó en producción`
+            : `«${p.titulo}» necesita ayuda: ${motivo}`,
+        modelo: null,
+        exito: evento === 'VERIFICADA',
+        detalle: { propuestaId: id, prUrl: ejecucion.prUrl ?? null, riesgoAlto },
+      });
+    }
+    return { id, estado: siguiente, puedeFusionar: evento === 'LISTA_PARA_FUSIONAR' };
+  }
+
+  /** Tablas, columnas y cantidad de filas (nunca contenido). Se compara tras publicar. */
+  private async fotoDatos(): Promise<FotoDatos> {
+    return armarFoto(await this.prisma.$queryRawUnsafe<FilaFoto[]>(SQL_FOTO));
+  }
+
+  private async guardarFotoDatos(propuestaId: number) {
+    try {
+      const foto = await this.fotoDatos();
+      await this.prisma.$executeRawUnsafe(
+        `INSERT INTO "AgentMejoraFoto" ("propuestaId", "foto") VALUES ($1, $2::jsonb)
+         ON CONFLICT ("propuestaId") DO UPDATE SET "foto" = EXCLUDED."foto", "createdAt" = NOW()`,
+        propuestaId,
+        JSON.stringify(foto),
+      );
+    } catch (err) {
+      this.logger.error(`No se pudo guardar la foto de datos de la propuesta #${propuestaId}: ${(err as Error).message}`);
+      throw new ServiceUnavailableException('No se pudo preparar la revisión de datos; no se puede fusionar ahora');
+    }
+  }
+
+  private async revisarDatosPublicados(propuestaId: number): Promise<string[]> {
+    try {
+      const filas = await this.prisma.$queryRawUnsafe<{ foto: FotoDatos }[]>(
+        `SELECT "foto" FROM "AgentMejoraFoto" WHERE "propuestaId" = $1`,
+        propuestaId,
+      );
+      if (!filas[0]) return ['no hay foto previa con la que comparar'];
+      return compararFotos(filas[0].foto, await this.fotoDatos());
+    } catch (err) {
+      this.logger.error(`No se pudieron revisar los datos tras publicar #${propuestaId}: ${(err as Error).message}`);
+      throw new ServiceUnavailableException('No se pudieron revisar los datos en este momento');
+    }
   }
 
   private async guardarInforme(
