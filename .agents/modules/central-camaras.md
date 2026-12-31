@@ -24,6 +24,7 @@ Los archivos subidos no salen del navegador; al servidor solo llegan las fotos d
 | API `central/prueba-camara/{estado,recursos,analizar}` (404 en producción) | `backend/src/modules/central/central-prueba-camara.*` |
 | Archivos del detector (no van al repo) | `frontend/scripts/preparar-detector.mjs` |
 | Historial local de pruebas | `backend/src/modules/central/central-prueba-historial.util.ts` |
+| Energía de la tarjeta durante una consulta local | `backend/src/modules/central/central-prueba-energia.util.ts` |
 
 ## Modelos
 
@@ -42,6 +43,16 @@ Cada consulta a Gemini se anota en `IaLlamada`. Hay un tope de 100 al día (en m
 - **Describe regular, pero contesta bien un sí o no.** La foto de alguien trepando una reja la describía como «normal» y, preguntado, decía «sí». Por eso, después de describir, se le hacen seis preguntas (trepar, fuego o humo, forzar puerta, persona caída, pelea, choque) y un «sí» marca alarma, diciendo cuál. Van una por una: juntas en una sola consulta vio un choque donde había un camión estacionado.
 - **Contexto 6144:** cada foto pesa de 1.050 a 1.250 tokens aunque se achique, y 4 fotos pasan de 4.700.
 - **Ajuste de Ollama:** solo `OLLAMA_FLASH_ATTENTION=1` (variable de usuario y reiniciar Ollama). Afecta a todos los modelos de Ollama de esa computadora. Con él, mirar una foto nueva pasó de 7–9 s a 1,3–2,2 s. **No usar `OLLAMA_KV_CACHE_TYPE=q8_0`:** con esa memoria comprimida cada foto nueva tardaba unos 30 s.
+
+### Consumo del modelo local (2026-12-31)
+
+Solo cifras medidas, nunca simuladas ni proyectadas (pedido de Leidy). Cada respuesta local devuelve `consumo`, sumando todas sus llamadas: tokens de entrada (y cuántos se reutilizaron sin volver a procesar), de salida, tokens por segundo, vatios medios y Wh.
+
+- **Tokens:** los cuenta Ollama (`prompt_eval_count`, `prompt_eval_cached_count`, `eval_count`). Cada modelo corta los tokens a su manera: no comparar uno a uno con Gemini.
+- **Energía:** `nvidia-smi` leído cada 250 ms mientras dura la consulta. Es **solo la tarjeta gráfica**, no toda la laptop. Sin `nvidia-smi` queda vacía.
+- **Memoria de la tarjeta:** casi no cambia entre preguntas porque el modelo la reserva al cargarse y la suelta a los 5 minutos (`keep_alive`). Medido el 2026-12-31: 90 MB sin el modelo, 2.981 MB cargado, 3.128 MB ya usado con fotos; Ollama informa 71% del modelo en la tarjeta.
+
+Ejemplo (una foto de una persona en una reja, modo rápido, modelo cargado): 7 llamadas, 7.619 tokens de entrada (6.257 reutilizados), 105 de salida, 6,9 s, 0,043 Wh (22 W de media). La misma foto en Gemini económico: 1.254 y 38 tokens, 2,3 s, US$ 0,00047; esa vez dijo «normal», y en cuatro pruebas anteriores había dicho «alarma».
 
 ### Historial de pruebas
 

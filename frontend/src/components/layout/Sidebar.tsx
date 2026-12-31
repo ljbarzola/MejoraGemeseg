@@ -321,13 +321,13 @@ export default function Sidebar() {
   // Central de monitoreo de alarmas, con su propio permiso. El Resumen va primero, como en los demás módulos.
   const centralItems: SubItem[] = [
     { label: 'Resumen', path: '/central', icon: '📊' },
-    { label: 'Consola', path: '/central/consola', icon: '🚨', insignia: sinTomarCentral },
+    { label: 'Consola', path: '/central/consola', icon: '🚨', insignia: sinTomarCentral, grupo: 'Atención' },
     { label: 'Supervisión', path: '/central/supervision', icon: '🧭' },
-    { label: 'Cuentas', path: '/central/cuentas', icon: '🏠' },
-    { label: 'Señales', path: '/central/senales', icon: '📶' },
+    { label: 'Cuentas', path: '/central/cuentas', icon: '🏠', grupo: 'Clientes' },
+    { label: 'Señales', path: '/central/senales', icon: '📶', grupo: 'Consultas' },
     { label: 'Histórico', path: '/central/historico', icon: '🗂️' },
     { label: 'Reportes', path: '/central/reportes', icon: '📈' },
-    ...(import.meta.env.DEV ? [{ label: 'Probar cámara', path: '/central/probar-camara', icon: '🎥' }] : []),
+    ...(import.meta.env.DEV ? [{ label: 'Probar cámara', path: '/central/probar-camara', icon: '🎥', grupo: 'Pruebas' }] : []),
     { label: 'Configuración', path: '/central/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 

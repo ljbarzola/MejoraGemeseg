@@ -52,6 +52,7 @@ Receptor/espejo de senales; manual del asistente de la app (`system-guide.util.t
 - **Pendientes:** lo que no suena por estar la cuenta en prueba va al final.
 - **Tablas:** se pintan de 200 en 200; filtros, selección y exportar usan todas las filas. «Agrupar por» es una excepción aprobada a los filtros en la cabecera.
 - **Cuenta:** salir con cambios sin guardar pide confirmación.
+- **Submenú (2026-12-31):** agrupado con `grupo`, como Ventas y Contabilidad: Resumen; Atención (Consola, Supervisión); Clientes (Cuentas); Consultas (Señales, Histórico, Reportes); Pruebas (Probar cámara, solo local); Configuración.
 
 ## Probar cámara (2026-12-30, solo local)
 `/central/probar-camara`: banco de pruebas de análisis de fotos con un modelo local o con Gemini. No guarda fotos ni crea eventos, y la API responde 404 en producción. Cómo funciona, cómo levantarlo, mediciones y límites: [`central-camaras.md`](central-camaras.md).

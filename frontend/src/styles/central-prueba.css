@@ -29,6 +29,7 @@
 .prueba-fotos img { width: 100%; border-radius: 6px; background: #edf2f7; }
 .prueba-fotos--una { grid-template-columns: minmax(0, 260px); }
 .prueba-nota { font-size: 0.8rem; color: #5a6678; margin: 6px 0 0; }
+.prueba-caja h3.prueba-subtitulo { margin: 16px 0 8px; }
 .prueba-rojo { color: #c53030; }
 .prueba-consumo { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
 .prueba-consumo th, .prueba-consumo td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid #edf2f7; }

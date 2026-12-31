@@ -25,6 +25,10 @@ export interface FilaHistorial {
   respuesta?: string;
   ms: number;
   costoUsd: number;
+  /** Desde que se mide el consumo del modelo local; las consultas anteriores no lo tienen. */
+  tokensEntrada?: number;
+  tokensSalida?: number;
+  energiaWh?: number;
 }
 
 export const carpetaHistorial = () =>
@@ -96,7 +100,7 @@ export function paginaHistorial(
             ? '✓'
             : '✗'
           : '';
-      return `<tr><td>${escapar(new Date(f.fecha).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' }))}</td><td>${escapar(f.origen)}</td><td>${escapar(f.modo)}</td><td class="n n-${escapar(f.nivel)}">${escapar(f.nivel)} ${ok}</td><td>${escapar(f.accion)}${f.pregunta ? `<br><i>${escapar(f.pregunta)}</i> ${escapar(f.respuesta)}` : ''}</td><td>${(f.ms / 1000).toFixed(1)} s</td><td>${escapar(f.version)}</td></tr>`;
+      return `<tr><td>${escapar(new Date(f.fecha).toLocaleString('es-EC', { timeZone: 'America/Guayaquil' }))}</td><td>${escapar(f.origen)}</td><td>${escapar(f.modo)}</td><td class="n n-${escapar(f.nivel)}">${escapar(f.nivel)} ${ok}</td><td>${escapar(f.accion)}${f.pregunta ? `<br><i>${escapar(f.pregunta)}</i> ${escapar(f.respuesta)}` : ''}</td><td>${(f.ms / 1000).toFixed(1)} s</td><td>${f.tokensEntrada ? `${f.tokensEntrada} + ${f.tokensSalida}` : '—'}</td><td>${f.energiaWh ? `${f.energiaWh} Wh` : '—'}</td><td>${escapar(f.version)}</td></tr>`;
     })
     .join('');
   return `<!doctype html><html lang="es"><meta charset="utf-8"><title>Historial · Probar cámara</title>
@@ -105,7 +109,7 @@ export function paginaHistorial(
 <h1>Historial de «Probar cámara»</h1><p>${filas.length} consultas. «Aciertos» compara el nivel con el esperado, solo en los archivos que lo tienen.</p>
 ${hitos.length ? `<h2>Cambios hechos</h2><ul>${hitos.map((h) => `<li>${escapar(h)}</li>`).join('')}</ul>` : ''}
 <h2>Resumen</h2><table><tr><th>Versión</th><th>Modo</th><th>Consultas</th><th>Tiempo medio</th><th>Fallos</th><th>Aciertos</th><th>Costo</th></tr>${resumen}</table>
-<h2>Detalle (lo último arriba)</h2><table><tr><th>Fecha</th><th>Archivo</th><th>Modo</th><th>Nivel</th><th>Qué dijo</th><th>Tardó</th><th>Versión</th></tr>${detalle}</table></html>`;
+<h2>Detalle (lo último arriba)</h2><table><tr><th>Fecha</th><th>Archivo</th><th>Modo</th><th>Nivel</th><th>Qué dijo</th><th>Tardó</th><th>Tokens (entrada + salida)</th><th>Energía (tarjeta)</th><th>Versión</th></tr>${detalle}</table></html>`;
 }
 
 function leer(ruta: string) {

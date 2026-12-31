@@ -23,6 +23,8 @@ export interface ResultadoAnalisis {
   tokensEntrada: number;
   tokensSalida: number;
   costoUsd: number;
+  /** Solo local: medido en la computadora (la energía es la de la tarjeta gráfica). */
+  consumo?: { llamadas: number; tokensReutilizados: number; tokensPorSegundo: number | null; vatios: number | null; energiaWh: number | null };
 }
 
 export const getEstadoPrueba = () => api.get<EstadoPrueba>('/central/prueba-camara/estado', { timeout: 10_000 }).then((r) => r.data);

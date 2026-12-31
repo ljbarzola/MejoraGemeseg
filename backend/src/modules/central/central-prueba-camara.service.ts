@@ -20,6 +20,7 @@ import {
 import type { AnalizarFotosDto, ModeloPrueba } from './dto/prueba-camara.dto';
 import type { UsuarioCentral } from './central.types';
 import { anotarPrueba } from './central-prueba-historial.util';
+import { medirEnergia } from './central-prueba-energia.util';
 
 /**
  * «Probar cámara»: banco de pruebas LOCAL (el controlador lo apaga en producción). Mira hasta 4 fotos de un
@@ -81,8 +82,24 @@ const ALERTAS: [string, string][] = [
 interface RespuestaOllama {
   message?: { content?: string; thinking?: string };
   load_duration?: number;
+  /** Todo lo que leyó en la llamada, incluido lo que reutilizó de una anterior. */
   prompt_eval_count?: number;
+  prompt_eval_cached_count?: number;
   eval_count?: number;
+  /** Nanosegundos escribiendo la respuesta. */
+  eval_duration?: number;
+}
+
+/** Lo que gastó el modelo local en una alarma: todo medido, nada calculado a partir de ejemplos. */
+export interface ConsumoLocal {
+  /** Veces que se le preguntó al modelo (describir más las preguntas de alarma). */
+  llamadas: number;
+  /** De los tokens de entrada, los que ya tenía leídos de la llamada anterior. */
+  tokensReutilizados: number;
+  tokensPorSegundo: number | null;
+  /** Solo la tarjeta gráfica; null si no se pudo leer su sensor. */
+  vatios: number | null;
+  energiaWh: number | null;
 }
 
 export interface ResultadoAnalisis {
@@ -98,6 +115,8 @@ export interface ResultadoAnalisis {
   tokensEntrada: number;
   tokensSalida: number;
   costoUsd: number;
+  /** Solo local. */
+  consumo?: ConsumoLocal;
 }
 
 function leer(texto: string): {
@@ -285,7 +304,10 @@ export class CentralPruebaCamaraService {
     r: Pick<
       ResultadoAnalisis,
       'nivel' | 'accion' | 'respuesta' | 'alertas' | 'ms' | 'costoUsd'
-    >,
+    > &
+      Partial<
+        Pick<ResultadoAnalisis, 'tokensEntrada' | 'tokensSalida' | 'consumo'>
+      >,
   ) {
     const modo =
       dto.modelo === MODELO_LOCAL
@@ -308,6 +330,9 @@ export class CentralPruebaCamaraService {
         respuesta: r.respuesta,
         ms: r.ms,
         costoUsd: r.costoUsd,
+        tokensEntrada: r.tokensEntrada,
+        tokensSalida: r.tokensSalida,
+        energiaWh: r.consumo?.energiaWh ?? undefined,
       });
     } catch (e) {
       this.logger.warn(
@@ -358,6 +383,23 @@ export class CentralPruebaCamaraService {
   ): Promise<ResultadoAnalisis> {
     const inicio = Date.now();
     const signal = AbortSignal.timeout(280_000);
+    const suma = {
+      llamadas: 0,
+      entrada: 0,
+      reutilizados: 0,
+      salida: 0,
+      nsSalida: 0,
+    };
+    const pedir = async (cuerpo: Record<string, unknown>) => {
+      const r = await this.pedirAOllama(cuerpo, signal);
+      suma.llamadas++;
+      suma.entrada += r.prompt_eval_count ?? 0;
+      suma.reutilizados += r.prompt_eval_cached_count ?? 0;
+      suma.salida += r.eval_count ?? 0;
+      suma.nsSalida += r.eval_duration ?? 0;
+      return r;
+    };
+    const pararEnergia = medirEnergia();
     const opciones = (num_predict: number) => ({
       temperature: 0,
       num_ctx: CONTEXTO_LOCAL,
@@ -369,18 +411,15 @@ export class CentralPruebaCamaraService {
       images: dto.fotos,
     };
 
-    const borrador = dto.pensar
-      ? await this.pedirAOllama(
-          {
+    try {
+      const borrador = dto.pensar
+        ? await pedir({
             think: true,
             options: opciones(TOPE_BORRADOR),
             messages: [usuario],
-          },
-          signal,
-        )
-      : null;
-    const d = await this.pedirAOllama(
-      {
+          })
+        : null;
+      const d = await pedir({
         think: false,
         format: {
           type: 'object',
@@ -399,19 +438,15 @@ export class CentralPruebaCamaraService {
             content: `<think>\n${borrador?.message?.thinking ?? ''}\n</think>\n\n`,
           },
         ],
-      },
-      signal,
-    );
-    const texto = d.message?.content ?? '';
-    const leido = leer(
-      texto || '{"accion":"No alcanzó a contestar.","nivel":"revisar"}',
-    );
+      });
+      const texto = d.message?.content ?? '';
+      const leido = leer(
+        texto || '{"accion":"No alcanzó a contestar.","nivel":"revisar"}',
+      );
 
-    const alertas: string[] = [];
-    let tokensPreguntas = 0;
-    for (const [alerta, pregunta] of ALERTAS) {
-      const p = await this.pedirAOllama(
-        {
+      const alertas: string[] = [];
+      for (const [alerta, pregunta] of ALERTAS) {
+        const p = await pedir({
           think: false,
           format: {
             type: 'object',
@@ -423,24 +458,44 @@ export class CentralPruebaCamaraService {
             { ...usuario, content: `${pregunta} Responde "si" o "no".` },
             { role: 'assistant', content: '<think>\n\n</think>\n\n' },
           ],
-        },
-        signal,
-      );
-      tokensPreguntas += p.eval_count ?? 0;
-      if (/"si"/.test(p.message?.content ?? '')) alertas.push(alerta);
-    }
+        });
+        if (/"si"/.test(p.message?.content ?? '')) alertas.push(alerta);
+      }
 
+      return {
+        modelo: dto.modelo,
+        ...leido,
+        nivel: alertas.length ? 'alarma' : leido.nivel,
+        alertas,
+        ms: Date.now() - inicio,
+        msCarga: Math.round(((borrador ?? d).load_duration ?? 0) / 1e6),
+        tokensEntrada: suma.entrada,
+        tokensSalida: suma.salida,
+        costoUsd: 0,
+        consumo: this.consumo(suma, pararEnergia()),
+      };
+    } finally {
+      pararEnergia();
+    }
+  }
+
+  private consumo(
+    suma: {
+      llamadas: number;
+      reutilizados: number;
+      salida: number;
+      nsSalida: number;
+    },
+    energia: { vatios: number; wh: number } | null,
+  ): ConsumoLocal {
     return {
-      modelo: dto.modelo,
-      ...leido,
-      nivel: alertas.length ? 'alarma' : leido.nivel,
-      alertas,
-      ms: Date.now() - inicio,
-      msCarga: Math.round(((borrador ?? d).load_duration ?? 0) / 1e6),
-      tokensEntrada: (borrador ?? d).prompt_eval_count ?? 0,
-      tokensSalida:
-        (borrador?.eval_count ?? 0) + (d.eval_count ?? 0) + tokensPreguntas,
-      costoUsd: 0,
+      llamadas: suma.llamadas,
+      tokensReutilizados: suma.reutilizados,
+      tokensPorSegundo: suma.nsSalida
+        ? Math.round(suma.salida / (suma.nsSalida / 1e9))
+        : null,
+      vatios: energia ? Math.round(energia.vatios) : null,
+      energiaWh: energia ? Number(energia.wh.toFixed(3)) : null,
     };
   }
 

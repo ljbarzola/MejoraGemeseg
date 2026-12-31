@@ -22,6 +22,8 @@ const NOMBRE_MODELO: Record<ModeloPrueba, string> = {
 const NIVEL = { normal: 'Normal', revisar: 'Revisar', alarma: 'Alarma' } as const;
 const usd = (v: number) => `US$ ${v.toLocaleString('es-EC', { minimumFractionDigits: v < 0.01 ? 5 : 2, maximumFractionDigits: v < 0.01 ? 5 : 2 })}`;
 const seg = (ms: number) => `${(ms / 1000).toLocaleString('es-EC', { maximumFractionDigits: 1 })} s`;
+const num = (v: number) => v.toLocaleString('es-EC');
+const wh = (v: number) => `${v.toLocaleString('es-EC', { maximumFractionDigits: 3 })} Wh`;
 const reloj = (s: number) => (Number.isFinite(s) ? `${Math.floor(s / 60)}:${String(Math.floor(s % 60)).padStart(2, '0')}` : '0:00');
 
 function subirPico(p: Pico | null, r: RecursosEquipo): Pico {
@@ -98,6 +100,9 @@ export default function ProbarCamaraPage() {
   const tokensEntrada = visibles.reduce((t, c) => t + c.tokensEntrada, 0);
   const tokensSalida = visibles.reduce((t, c) => t + c.tokensSalida, 0);
   const gasto = visibles.reduce((t, c) => t + c.costoUsd, 0);
+  const medidas = visibles.filter((c) => c.consumo);
+  const sumar = (de: (c: Consulta) => number) => medidas.reduce((t, c) => t + de(c), 0);
+  const conEnergia = medidas.filter((c) => c.consumo?.energiaWh != null);
 
   return (
     <div className="page-container">
@@ -225,6 +230,20 @@ export default function ProbarCamaraPage() {
                 </table>
                 <p className="prueba-nota">Son cifras de toda la laptop, con lo demás que tengas abierto.
                   {recursos?.modeloCargado ? ` El modelo local ocupa ${recursos.modeloCargado.memoriaMb} MB (${recursos.modeloCargado.enGpu}% en la tarjeta).` : ' El modelo local no está cargado en memoria.'}</p>
+                <p className="prueba-nota">La memoria de la tarjeta casi no cambia entre preguntas: el modelo la reserva al cargarse y la suelta 5 minutos después de la última. «En reposo» es la lectura al abrir la pantalla; si el modelo ya estaba cargado, lo incluye.</p>
+                <h3 className="prueba-subtitulo">Gastado por el modelo en esta pantalla</h3>
+                {medidas.length ? (
+                  <>
+                    <dl className="prueba-datos">
+                      <div><dt>Alarmas preguntadas</dt><dd>{medidas.length} ({sumar((c) => c.consumo!.llamadas)} llamadas al modelo)</dd></div>
+                      <div><dt>Tokens de entrada</dt><dd>{num(sumar((c) => c.tokensEntrada))}, de ellos {num(sumar((c) => c.consumo!.tokensReutilizados))} reutilizados</dd></div>
+                      <div><dt>Tokens de salida</dt><dd>{num(sumar((c) => c.tokensSalida))}</dd></div>
+                      <div><dt>Tiempo ocupado</dt><dd>{seg(sumar((c) => c.ms))}</dd></div>
+                      <div><dt>Energía de la tarjeta</dt><dd>{conEnergia.length ? wh(conEnergia.reduce((t, c) => t + c.consumo!.energiaWh!, 0)) : 'No se pudo leer el sensor'}</dd></div>
+                    </dl>
+                    <p className="prueba-nota">Medido en esta computadora. La energía es solo la de la tarjeta gráfica (sin procesador ni pantalla); 1.000 Wh son 1 kWh de la planilla.</p>
+                  </>
+                ) : <p className="prueba-nota">Aparece cuando le preguntes por una alarma.</p>}
               </>
             ) : (
               <>
@@ -255,6 +274,13 @@ export default function ProbarCamaraPage() {
                     {c.costoUsd ? ` · ${usd(c.costoUsd)}` : ''}
                     {c.pico ? ` · pico: procesador ${c.pico.cpu}%, tarjeta ${c.pico.gpu}%, ${c.pico.memoriaGpuMb} MB` : ''}
                   </p>
+                  {c.consumo && (
+                    <p className="prueba-nota">
+                      {c.consumo.llamadas} llamadas · tokens: {num(c.tokensEntrada)} de entrada ({num(c.consumo.tokensReutilizados)} reutilizados) y {num(c.tokensSalida)} de salida
+                      {c.consumo.tokensPorSegundo ? ` · escribe ${c.consumo.tokensPorSegundo} por segundo` : ''}
+                      {c.consumo.energiaWh != null ? ` · ${wh(c.consumo.energiaWh)} de la tarjeta (${c.consumo.vatios} W de media)` : ''}
+                    </p>
+                  )}
                 </li>
               ))}
             </ul>
