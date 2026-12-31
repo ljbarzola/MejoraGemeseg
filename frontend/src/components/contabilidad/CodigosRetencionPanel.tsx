@@ -13,6 +13,7 @@ import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import {
   actualizarCodigoRetencion, crearCodigoRetencion, getConfigRetenciones,
   type CodigoRetencion, type ConfigRetenciones, type ImpuestoRetencion,
@@ -53,6 +54,7 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
   const codigos = config?.codigos ?? [];
   const columnPrefs = useColumnPreferences('contabilidad-codigos-retencion', ['codigo', 'descripcion', 'porcentaje', 'estado']);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-codigos-retencion', ['impuesto', ...visibles, 'acciones']);
   const cf = useColumnFilters<CodigoRetencion>(codigos, [
     { key: 'impuesto', etiqueta: 'Impuesto', tipo: 'valores', getValues: (c) => ({ valor: c.impuesto, etiqueta: IMPUESTO_LABEL[c.impuesto] }) },
@@ -139,7 +141,7 @@ export default function CodigosRetencionPanel({ puedeEscribir }: { puedeEscribir
           ) : codigos.length === 0 ? (
             <div className="empty-state"><div>Todavía no hay códigos. Créalos con «Nuevo código».</div></div>
           ) : (
-            <div className="tasks-table-wrapper">
+            <div className="tasks-table-wrapper tabla-tarjetas" ref={refTarjetas}>
               <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
                 <thead>
                   <tr>

@@ -246,7 +246,7 @@ export default function ViajesFacturarTab({
         : <span className="status-badge" style={{ background: '#b7791f1f', color: '#b7791f' }} title="Es solo un aviso: no impide cobrar">Falta</span>;
       case 'base': {
         const b = borradorDe(f);
-        return b ? <span title={b.texto} style={{ color: '#718096' }}>{usd(b.monto)} <small>borrador</small></span> : usd(f.precioBase);
+        return b ? <span title={b.texto} style={{ color: '#718096' }}>{usd(b.monto)} <small>borrador</small></span> : <span style={{ whiteSpace: 'nowrap' }}>{usd(f.precioBase)}</span>;
       }
       case 'extras': {
         const b = borradorDe(f);
@@ -346,6 +346,7 @@ export default function ViajesFacturarTab({
           )}
           <ExportTableButton
             etiqueta="Detalle para el cliente"
+            className="btn-secondary btn-exportar-visible"
             titulo="Detalle de servicios"
             disabled={elegidosLista.length === 0}
             disabledTitle="Marca los viajes que quieres en el detalle"

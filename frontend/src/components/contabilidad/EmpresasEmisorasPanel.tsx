@@ -12,6 +12,7 @@ import RowActionsMenu, { type RowAction } from '../common/RowActionsMenu';
 import { useColumnFilters } from '../../hooks/useColumnFilters';
 import { useResizableColumns } from '../../hooks/useResizableColumns';
 import { useColumnPreferences } from '../../hooks/useColumnPreferences';
+import { useTablaTarjetas } from '../../hooks/useTablaTarjetas';
 import ColumnPickerMenu from '../common/ColumnPickerMenu';
 import { usePermissions } from '../../hooks/usePermissions';
 import { useToast } from '../../contexts/ToastContext';
@@ -93,6 +94,7 @@ export default function EmpresasEmisorasPanel() {
   ]);
   const columnPrefs = useColumnPreferences('contabilidad-empresas', COLUMNAS_POR_DEFECTO);
   const visibles = columnPrefs.visible.filter((k) => COLUMNAS_TABLA.some((c) => c.key === k));
+  const refTarjetas = useTablaTarjetas();
   const tablaRef = useResizableColumns('contabilidad-empresas', ['empresa', ...visibles, 'acciones']);
 
   async function alternar(e: Emisor, activo: boolean) {
@@ -163,7 +165,7 @@ export default function EmpresasEmisorasPanel() {
         {!lista ? (
           <div className="loading-state">Cargando empresas...</div>
         ) : (
-          <div className="tasks-table-wrapper">
+          <div className="tasks-table-wrapper tabla-tarjetas emisoras-tabla" ref={refTarjetas}>
             <table className="tasks-table resizable-table tabla-compacta" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>

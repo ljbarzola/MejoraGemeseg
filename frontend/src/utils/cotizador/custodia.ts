@@ -96,8 +96,6 @@ export interface ResultadoCustodia {
   horasTotales: number;
   conceptos: ConceptoCustodia[];
   costoDirecto: number;
-  /** Parte del costo directo que lleva imprevistos (sin espera, km adicionales, otros gastos ni extras; decisión de Leidy 30-dic). */
-  baseImprevistos?: number;
   imprevistosPct: number;
   imprevistos: number;
   costoTotal: number;

@@ -13,7 +13,7 @@ import { calcularCotizacionVenta } from '../ventas/cotizador-precios.util';
 import { sanitizeLines } from '../ventas/cotizador.util';
 import { esDeCustodia, sugerenciasDe, type LineaCotizada, type PrecioFacturado, type Sugerencia } from './sugerencia-precio.util';
 import { motivoBloqueo } from '../custodias/custodias-bloqueo.util';
-import { claveCarretera, extremosDeViaje, kmDeViaje, kmRecta, type KmViaje, type PuntoGps } from './recorrido-viaje.util';
+import { claveCarretera, extremosDeViaje, kmDeViaje, kmRecta, sinKmPorque, type KmViaje, type PuntoGps } from './recorrido-viaje.util';
 import { sugerenciaAutomatica } from './borrador-cotizador.util';
 import { VentasUbicacionesService } from '../ventas/ventas-ubicaciones.service';
 import { CotizadorCustodiaService } from '../ventas/cotizador-custodia.service';
@@ -435,8 +435,8 @@ export class CobroViajesService {
     companyId: number,
     viajes: { id: number; rutaId: number | null; fechaHoraSalida: Date | null; fechaHoraLlegada: Date | null }[],
     esperar = false,
-  ): Promise<Map<number, { km: KmViaje | null; salida: SalidaViaje | null }>> {
-    const res = new Map<number, { km: KmViaje | null; salida: SalidaViaje | null }>();
+  ): Promise<Map<number, { km: KmViaje | null; salida: SalidaViaje | null; sinKm?: string }>> {
+    const res = new Map<number, { km: KmViaje | null; salida: SalidaViaje | null; sinKm?: string }>();
     if (viajes.length === 0) return res;
     const ids = viajes.map((v) => v.id);
     const rutaIds = [...new Set(viajes.map((v) => v.rutaId).filter((x): x is number => !!x))];
@@ -467,7 +467,7 @@ export class CobroViajesService {
       const salida = salidas.get(v.id) ?? null;
       const km = kmDeViaje(suyos, ruta, v.fechaHoraSalida, v.fechaHoraLlegada);
       const ext = km?.fuente === 'RECORRIDO' ? null : extremosDeViaje(suyos, ruta, salida?.punto ?? null);
-      return { v, salida, km, ext, clave: ext ? claveCarretera(ext.a, ext.b) : null };
+      return { v, salida, km, ext, clave: ext ? claveCarretera(ext.a, ext.b) : null, sinKm: sinKmPorque(suyos) };
     });
     const claves = [...new Set(pasos.map((x) => x.clave).filter((c): c is string => !!c))];
     const guardadas = new Map<string, number>();
@@ -493,7 +493,7 @@ export class CobroViajesService {
           km = km ? { ...km, pendiente: true } : { km: kmRecta(x.ext.a, x.ext.b), fuente: 'MARCAS', puntos: 2, pendiente: true };
         }
       }
-      res.set(x.v.id, { km, salida: x.salida });
+      res.set(x.v.id, { km, salida: x.salida, ...(km ? {} : { sinKm: x.sinKm }) });
     }
     // Sin esperar: lo que falte se pide en segundo plano y queda guardado para la próxima vez que se abra la lista.
     if (faltan.length && !esperar) void this.pedirEnSegundoPlano(faltan);
@@ -603,6 +603,7 @@ export class CobroViajesService {
           kmExtra: novedades.get(v.id)?.kmExtra ?? null,
           horasEspera: novedades.get(v.id)?.espera ?? null,
           km: r?.km ?? null,
+          sinKm: r?.sinKm,
         }, tarifas));
       }
     } catch (err) {

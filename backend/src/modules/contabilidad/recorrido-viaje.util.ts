@@ -53,10 +53,11 @@ const VELOCIDAD_MAX_KMH = 160;
 /** Suma de los tramos de un recorrido ordenado por hora, en km con un decimal; null si no alcanza para medir. */
 export function kmDeRecorrido(puntos: PuntoGps[], desde?: Date | null, hasta?: Date | null): { km: number; puntos: number } | null {
   const margen = 15 * 60_000;
-  const validos = puntos
-    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.precisionM === null || p.precisionM <= PRECISION_MAX_M))
-    .filter((p) => (!desde || p.en.getTime() >= desde.getTime() - margen) && (!hasta || p.en.getTime() <= hasta.getTime() + margen))
-    .sort((a, b) => a.en.getTime() - b.en.getTime());
+  const todos = utiles(puntos);
+  const enHora = todos.filter((p) => (!desde || p.en.getTime() >= desde.getTime() - margen) && (!hasta || p.en.getTime() <= hasta.getTime() + margen));
+  // Los puntos son de este viaje: si casi ninguno cae entre la salida y la llegada marcadas (p. ej. el celular empezó a
+  // registrar antes de marcar la salida), se miden todos en vez de descartarlos.
+  const validos = enHora.length >= 2 ? enHora : todos;
   if (validos.length < 2) return null;
   let metros = 0;
   let previo = validos[0];
@@ -70,6 +71,24 @@ export function kmDeRecorrido(puntos: PuntoGps[], desde?: Date | null, hasta?: D
   }
   const km = Math.round(metros / 100) / 10;
   return km >= 0.5 ? { km, puntos: validos.length } : null;
+}
+
+/** Puntos con coordenadas y precisión aceptable, ordenados por hora. */
+function utiles(puntos: PuntoGps[]): PuntoGps[] {
+  return puntos
+    .filter((p) => Number.isFinite(p.lat) && Number.isFinite(p.lng) && (p.precisionM === null || p.precisionM <= PRECISION_MAX_M))
+    .sort((a, b) => a.en.getTime() - b.en.getTime());
+}
+
+/**
+ * Por qué no hay km cuando kmDeViaje no los da (2026-12-31, Leidy creyó que no se guardaron las ubicaciones): si el celular
+ * registró puntos pero el vehículo casi no se movió, se dice así; si no hay ningún dato de ubicación, se dice eso.
+ */
+export function sinKmPorque(puntos: PuntoGps[]): string {
+  const n = utiles(puntos).length;
+  return n >= 2
+    ? `el celular registró el recorrido (${n} puntos), pero el vehículo casi no se movió (menos de 0,5 km): escribe los km en el cotizador`
+    : 'no hay recorrido del celular ni ruta planificada: escribe los km en el cotizador';
 }
 
 /** Km en línea recta entre los puntos de la ruta planificada que tienen coordenadas, en orden. */

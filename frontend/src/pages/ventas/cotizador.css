@@ -2149,3 +2149,9 @@
   padding: 4px 10px;
   font-size: 12px;
 }
+
+/* Campos numéricos del cotizador y sus ventanas: sin las flechitas del navegador, como en Contabilidad. */
+.cot-page input[type='number'], .modal:is([class*='cot-'], [aria-labelledby^='cot-']) input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.cot-page input[type='number']::-webkit-outer-spin-button, .cot-page input[type='number']::-webkit-inner-spin-button,
+.modal:is([class*='cot-'], [aria-labelledby^='cot-']) input[type='number']::-webkit-outer-spin-button,
+.modal:is([class*='cot-'], [aria-labelledby^='cot-']) input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }

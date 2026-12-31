@@ -44,7 +44,7 @@ type Props = {
 /**
  * Desglose del precio de una custodia como una suma que se lee de arriba abajo (2026-12-30, Leidy: «no se sabe de dónde
  * sale el $212»; luego: «no entiendo de dónde sale el 84,59… los necesito divididos»). Con adicionales, el viaje y los
- * adicionales van en dos bloques, cada uno con sus costos, ganancia y precio (los imprevistos, solo en el viaje); abajo, la suma.
+ * adicionales van en dos bloques, cada uno con sus costos, imprevistos, ganancia y precio; abajo, la suma de los dos.
  * Las cifras son las del servidor; aquí solo se restan los dos cálculos.
  */
 export default function DesglosePrecio({ calculo, viaje, cambiadas, version = 0, notas }: Props) {
@@ -83,10 +83,7 @@ function Bloque({ titulo, final, c, notas, adicional = false }: { titulo: string
         ))}
       </ul>
       <div className="dp-linea dp-suma"><span>Costo directo</span><b>{money(c.costoDirecto)}</b></div>
-      {/* Los adicionales no llevan imprevistos: ya ocurrieron y son costos conocidos (decisión de Leidy, 30-dic). */}
-      {!(adicional && Math.abs(c.imprevistos) < 0.01) && (
-        <div className="dp-linea"><span><i aria-hidden="true">+</i> Imprevistos {numEc(c.imprevistosPct, 1)} %</span><b>{money(c.imprevistos)}</b></div>
-      )}
+      <div className="dp-linea"><span><i aria-hidden="true">+</i> Imprevistos {numEc(c.imprevistosPct, 1)} %</span><b>{money(c.imprevistos)}</b></div>
       <div className="dp-linea"><span><i aria-hidden="true">+</i> Ganancia {numEc(c.margenPct, 1)} %</span><b>{money(c.utilidad)}</b></div>
       <div className="dp-linea dp-precio"><span><i aria-hidden="true">=</i> {final}</span><b>{money(c.precioSinIva)}</b></div>
     </section>
@@ -123,7 +120,7 @@ function DesgloseSimple({ calculo, cambiadas, version = 0, notas }: Omit<Props, 
             <span><i aria-hidden="true" /> Costo directo</span><b>{money(calculo.costoDirecto)}</b>
           </li>
           <li key={key('imprevistos', cambio('imprevistos'))} className={clase('dp-linea', cambio('imprevistos'))}>
-            <span><i aria-hidden="true">+</i> Imprevistos {numEc(calculo.imprevistosPct, 1)} %{calculo.baseImprevistos !== undefined && calculo.costoDirecto - calculo.baseImprevistos >= 0.01 ? ' (sin adicionales)' : ''}</span><b>{money(calculo.imprevistos)}</b>
+            <span><i aria-hidden="true">+</i> Imprevistos {numEc(calculo.imprevistosPct, 1)} %</span><b>{money(calculo.imprevistos)}</b>
           </li>
           <li key={key('ct', costoCambio || cambio('imprevistos'))} className={clase('dp-linea dp-parcial', costoCambio || cambio('imprevistos'))}>
             <span><i aria-hidden="true">=</i> Costo total</span><b>{money(costoTotal)}</b>

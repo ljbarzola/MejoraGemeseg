@@ -33,12 +33,10 @@ export interface Sugerencia {
     notas?: Record<string, string>;
     conceptos: { clave: string; concepto: string; unidades: number; costoUnitario: number; total: number }[];
     imprevistosPct: number; imprevistos: number; costoDirecto: number; margenPct: number; utilidad: number;
-    baseImprevistos?: number;
     /** El mismo cálculo sin los adicionales (solo si hay adicionales). */
     viaje?: {
       conceptos: { clave: string; concepto: string; unidades: number; costoUnitario: number; total: number }[];
       imprevistosPct: number; imprevistos: number; costoDirecto: number; margenPct: number; utilidad: number; precioSinIva: number;
-      baseImprevistos?: number;
     };
   };
 }
