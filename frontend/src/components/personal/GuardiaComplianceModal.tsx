@@ -215,7 +215,7 @@ export default function GuardiaComplianceModal({ cedula, onClose, onChanged }: P
                   )}
 
                   <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
-                    <div style={{ display: 'flex', border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
+                    <div style={{ display: 'flex', maxWidth: '100%', border: '1px solid #e2e8f0', borderRadius: '8px', overflow: 'hidden' }}>
                       <button
                         type="button"
                         onClick={() => setMedio('EMAIL')}
@@ -237,7 +237,7 @@ export default function GuardiaComplianceModal({ cedula, onClose, onChanged }: P
                         disabled
                         title="Próximamente. Requiere una cuenta de WhatsApp Business aprobada por Meta y el proveedor de mensajería contratado."
                         style={{
-                          display: 'flex', alignItems: 'center', gap: '6px', padding: '7px 12px', border: 'none', borderLeft: '1px solid #e2e8f0',
+                          display: 'flex', alignItems: 'center', flexWrap: 'wrap', justifyContent: 'center', minWidth: 0, gap: '2px 6px', padding: '7px 12px', border: 'none', borderLeft: '1px solid #e2e8f0',
                           background: '#f1f5f9',
                           color: '#a0aec0', fontSize: '0.8rem', fontWeight: 600, cursor: 'not-allowed',
                         }}
@@ -277,9 +277,6 @@ export default function GuardiaComplianceModal({ cedula, onClose, onChanged }: P
               />
             </>
           )}
-        </div>
-        <div className="modal-actions">
-          <button className="btn-secondary" onClick={onClose}>Cerrar</button>
         </div>
       </div>
     </div>

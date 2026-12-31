@@ -121,14 +121,13 @@ describe('cotizador-custodia.util', () => {
       expect(r.utilidad).toBeCloseTo(r.costoTotal * 0.5, 1);
     });
 
-    it('los adicionales (espera, km adicionales, otros gastos, extras) no llevan imprevistos, sí ganancia (decisión de Leidy 30-dic)', () => {
+    it('los adicionales (espera, km adicionales, otros gastos, extras) llevan imprevistos y ganancia, como la hoja', () => {
       const t = { ...T, esperaVehiculoHora: 5, extras: [{ id: 'pernocta', nombre: 'Pernocta', modo: 'FIJO' as const, valor: 40, unidad: 'noche' }] };
       const base = calcularCustodia(entrada({ agentes: 1, horasEspera: 0 }), t);
       const con = calcularCustodia(entrada({ agentes: 1, horasEspera: 7, kmAdicionales: 100, otrosGastos: 15, extras: [{ id: 'pernocta', cantidad: 1 }] }), t);
-      expect(con.imprevistos).toBe(base.imprevistos);
-      expect(con.baseImprevistos).toBe(base.baseImprevistos);
       const costoAdicional = con.costoDirecto - base.costoDirecto;
-      expect(con.precioSinIva - base.precioSinIva).toBeCloseTo(costoAdicional * (1 + con.margenPct / 100), 1);
+      expect(con.imprevistos - base.imprevistos).toBeCloseTo(costoAdicional * 0.1, 1);
+      expect(con.precioSinIva - base.precioSinIva).toBeCloseTo(costoAdicional * 1.1 * (1 + con.margenPct / 100), 1);
     });
 
     it('el vehículo siempre vuelve; el servicio solo cuenta el regreso si la custodia lo cubre', () => {

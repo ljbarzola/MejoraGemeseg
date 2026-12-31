@@ -6637,6 +6637,13 @@ textarea.chat-input {
    submenú abierto); el menú se desplaza con su propia barra (2026-12-21). */
 .sidebar-nav > * { flex-shrink: 0; }
 
+/* El hueco de la barra de desplazamiento del menú está siempre reservado: al abrir un módulo aparecía la barra y todas las
+   entradas se achicaban (y al cerrarlo volvían a crecer). El hueco hace de margen derecho, así los nombres no se cortan. */
+@media (min-width: 769px) {
+  .sidebar:not(.sidebar-collapsed) .sidebar-nav { scrollbar-gutter: stable; padding-right: 0; }
+  .sidebar:not(.sidebar-collapsed) .sidebar-nav > .sidebar-link { padding-right: 8px; }
+}
+
 /* Menú lateral con poca altura (Cacao, ronda 6, 2026-12-22): el pie con usuario y «Salir» ocupaba 120 px y el
    menú se cortaba sin avisar que había más. (1) El pie pasa a una sola fila y los enlaces se compactan en
    pantallas de hasta 800 px de alto; (2) en cualquier altura, una sombra clara arriba/abajo del menú avisa

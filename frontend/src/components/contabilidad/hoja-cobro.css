@@ -112,3 +112,28 @@
 .hc-enlace-calculo { justify-self: start; font-size: 0.78rem; }
 .hc-calculo-modal { max-width: 860px; width: calc(100vw - 32px); }
 .hc-calculo-modal .dp { margin-top: 0; padding-top: 0; border-top: 0; font-size: 0.82rem; }
+
+/* «Precio del viaje» con un solo camino (2026-12-31): el cálculo a la vista con «Editar cálculo»; los campos, detrás de
+   «Ajustar a mano». */
+.pc-calc { display: grid; gap: 8px; margin-bottom: 12px; padding: 10px 12px; border: 1px solid #e2e8f0; border-radius: 12px; background: #fff; }
+.pc-calc-cab { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.pc-calc-titulo { flex: 1; min-width: 0; font-weight: 700; color: #1e3a5f; font-size: 0.86rem; }
+.pc-calc .dp { margin-top: 4px; padding-top: 10px; }
+.pc-calc-cab { padding-bottom: 4px; }
+.pc-otras > summary, .pc-manual > summary { cursor: pointer; font-size: 0.82rem; font-weight: 600; color: #2c5282; padding: 4px 0; }
+.pc-otras .pc-fuentes { margin: 6px 0 0; }
+.pc-manual { margin-top: 4px; padding-top: 8px; border-top: 1px solid #edf2f7; }
+.pc-manual[open] > summary { margin-bottom: 8px; }
+.pc-manual-resumen { font-weight: 400; color: #718096; }
+@media (max-width: 600px) {
+  .pc-calc-titulo { flex: 1 1 calc(100% - 90px); }
+  .pc-calc-cab .pc-cotizador { flex: 1 1 100%; justify-content: center; margin-top: 2px; margin-bottom: 6px; }
+}
+
+/* Precio confirmado (2026-12-31): las filas no ensanchan la tarjeta; el monto nunca se parte y el detalle de los
+   adicionales baja a una segunda línea. */
+.hc-fila > span:first-child { min-width: 0; overflow-wrap: anywhere; }
+.hc-fila > span:last-child { white-space: nowrap; flex-shrink: 0; }
+.hc-fila-doble { align-items: flex-start; }
+.hc-fila-detalle { display: block; margin-top: 2px; }
+.hc-bloque { min-width: 0; overflow: hidden; }

@@ -26,6 +26,8 @@ export interface DatosParaCotizar {
   /** Horas de espera del cliente anotadas en las novedades para cobrar (se cobran con la tarifa «Espera por hora»). */
   horasEspera?: number | null;
   km: KmViaje | null;
+  /** Sin km: por qué (el celular registró puntos sin moverse, o no hay ningún dato de ubicación). */
+  sinKm?: string;
 }
 
 /** Ciudades de la Sierra (el resto se toma como Costa). Igual que la pantalla del cotizador de Contabilidad. */
@@ -56,7 +58,7 @@ export const TEXTO_FUENTE_KM: Record<KmViaje['fuente'], string> = {
 export function entradaAutomatica(d: DatosParaCotizar, t: TarifasCustodia): { entrada: EntradaCustodia; faltan: string[] } {
   const faltan: string[] = [];
   if (!d.ciudadLlegada?.trim()) faltan.push('la ciudad de llegada del viaje');
-  if (!d.km) faltan.push('los km: no hay recorrido del celular, punto de llegada ni ruta planificada');
+  if (!d.km) faltan.push(`los km: ${d.sinKm || 'no hay recorrido del celular ni ruta planificada: escribe los km en el cotizador'}`);
   if (d.custodios <= 0) faltan.push('los custodios asignados al viaje');
   const tipo = TIPOS_CUSTODIA.find((x) => x === d.tipo);
   const entrada: EntradaCustodia = {
@@ -99,7 +101,7 @@ export function sugerenciaAutomatica(d: DatosParaCotizar, t: TarifasCustodia): {
   const r = calcularCustodia(entrada, t);
   if (!r.ok || !(r.precioSinIva > 0)) return { sugerencia: null, faltan: r.errores.length ? r.errores : ['datos para el cotizador'] };
   // Viaje y adicionales por separado (2026-12-30): la factura lleva dos líneas. Los adicionales (espera, km adicionales,
-  // otros gastos y extras) llevan recargo de ganancia pero NO imprevistos (decisión de Leidy, 30-dic): son la diferencia entre el cálculo completo
+  // otros gastos y extras) llevan imprevistos y ganancia igual que el viaje (como la hoja): son la diferencia entre el cálculo completo
   // y el mismo cálculo sin ellos, así que viaje + adicionales = precio del cotizador.
   const sinExtras = calcularCustodia({ ...entrada, horasEspera: 0, kmAdicionales: 0, otrosGastos: 0, extras: [] }, t);
   const viaje = sinExtras.ok ? sinExtras.precioSinIva : r.precioSinIva;
@@ -129,14 +131,13 @@ export function sugerenciaAutomatica(d: DatosParaCotizar, t: TarifasCustodia): {
         conceptos: r.conceptos.map(({ clave, concepto, unidades, costoUnitario, total }) => ({ clave, concepto, unidades, costoUnitario, total })),
         imprevistosPct: r.imprevistosPct,
         imprevistos: r.imprevistos,
-        baseImprevistos: r.baseImprevistos,
         costoDirecto: r.costoDirecto,
         margenPct: r.margenPct,
         utilidad: r.utilidad,
         // El mismo cálculo sin los adicionales: el desglose muestra el viaje y los adicionales cada uno con su cuenta.
         ...(adicionales > 0 && sinExtras.ok ? { viaje: {
           conceptos: sinExtras.conceptos.map(({ clave, concepto, unidades, costoUnitario, total }) => ({ clave, concepto, unidades, costoUnitario, total })),
-          imprevistosPct: sinExtras.imprevistosPct, imprevistos: sinExtras.imprevistos, baseImprevistos: sinExtras.baseImprevistos, costoDirecto: sinExtras.costoDirecto,
+          imprevistosPct: sinExtras.imprevistosPct, imprevistos: sinExtras.imprevistos, costoDirecto: sinExtras.costoDirecto,
           margenPct: sinExtras.margenPct, utilidad: sinExtras.utilidad, precioSinIva: sinExtras.precioSinIva,
         } } : {}),
       },

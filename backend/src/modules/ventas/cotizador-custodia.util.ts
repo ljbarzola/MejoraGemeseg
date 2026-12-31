@@ -11,10 +11,8 @@ import { diaEcuador, esDiaValido, tarifaVigente, type TarifaFila } from '../cont
 //    No sube con los km ni con las horas (así cotizan hoy; si cambia, se cambia aquí).
 //  - Ganancia como RECARGO sobre el costo: precio = costo total × (1 + recargo %). Cambio respecto a la hoja (que
 //    ponía margen sobre el precio): decisión de Leidy del 30-dic. El campo sigue llamándose `margenPct`.
-//  - Imprevistos SOLO sobre los costos base del viaje (decisión de Leidy, 30-dic: los adicionales ya ocurrieron y son
-//    costos conocidos). NO entran en imprevistos: la espera del vehículo, la parte de los km adicionales en los conceptos
-//    por km (combustible, mantenimiento, depreciación, cargo por km), los otros gastos directos y los extras elegidos.
-//    La ganancia sí se aplica a todo. Así, adicionales = su costo × (1 + recargo %).
+//  - Imprevistos sobre TODO el costo directo, como la hoja (Desglose!D28 = SUM(D5:D25) × C42): también la espera, los km
+//    adicionales, los otros gastos y los extras. Leidy lo confirmó el 31-dic tras probar dejarlos fuera de los adicionales.
 //  - El descuento comercial lo aplica la cotización completa (antes del IVA), no esta calculadora.
 // Lo que cambia respecto a la hoja: el IVA SÍ se calcula (la hoja traía la celda sin fórmula), es
 // configurable; hay un mínimo de custodios; y los costos que la hoja solo mencionaba en su guía (recargo
@@ -166,8 +164,6 @@ export interface ResultadoCustodia {
   horasTotales: number;
   conceptos: ConceptoCustodia[];
   costoDirecto: number;
-  /** Parte del costo directo sobre la que se calculan los imprevistos (sin espera, km adicionales, otros gastos ni extras). */
-  baseImprevistos: number;
   imprevistosPct: number;
   imprevistos: number;
   costoTotal: number;
@@ -345,7 +341,6 @@ const VACIO: Omit<ResultadoCustodia, 'ok' | 'errores'> = {
   horasTotales: 0,
   conceptos: [],
   costoDirecto: 0,
-  baseImprevistos: 0,
   imprevistosPct: 0,
   imprevistos: 0,
   costoTotal: 0,
@@ -400,9 +395,6 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
   // precio coincide al centavo con el de la hoja que usan hoy (redondear antes daba hasta 1 centavo menos).
   const conceptos: ConceptoCustodia[] = [];
   let suma = 0;
-  // Lo que es adicional (no lleva imprevistos): espera, km adicionales, otros gastos y extras.
-  let sumaAdicional = 0;
-  const kmAdicionalesVehiculos = e.kmAdicionales * e.vehiculos;
   const agregar = (clave: string, concepto: string, unidades: number, costoUnitario: number, formula: string) => {
     const bruto = unidades * costoUnitario;
     suma += bruto;
@@ -416,7 +408,6 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     });
   };
 
-  sumaAdicional += kmAdicionalesVehiculos * (costoKmCombustible + (propio ? t.mantenimientoKm + t.depreciacionKm : t.cargoKmAlquilado));
   agregar('combustible', 'Combustible', kmTotalesVehiculos, costoKmCombustible, 'Km del vehículo (con regreso) × vehículos × (precio del galón ÷ rendimiento)');
   if (propio) {
     agregar('mantenimiento', 'Mantenimiento propio', kmTotalesVehiculos, t.mantenimientoKm, 'Km del vehículo × vehículos × tarifa por km');
@@ -448,12 +439,10 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
   agregar('parqueos', 'Parqueos', 1, e.parqueos, 'Monto total de parqueos');
   agregar('traslados', 'Traslados adicionales', 1, e.trasladosExtra, 'Monto de los traslados extra');
   agregar('otros', 'Otros gastos directos', 1, e.otrosGastos, 'Gastos directos adicionales');
-  sumaAdicional += e.otrosGastos;
   agregar('seguro-operacion', 'Seguro de la operación', 1, t.seguroOperacion, 'Valor fijo de las tarifas');
   agregar('administracion', 'Administración fija', 1, t.administracionFija, 'Coordinación, planificación y control (valor fijo)');
   agregar('equipos', 'Equipos y comunicaciones', 1, t.equipos, 'Radio, GPS, monitoreo (valor fijo)');
   agregar('espera', 'Espera del vehículo', e.horasEspera * e.vehiculos, t.esperaVehiculoHora, 'Horas de espera × vehículos × tarifa por hora');
-  sumaAdicional += e.horasEspera * e.vehiculos * t.esperaVehiculoHora;
 
   // Extras elegidos. Los de porcentaje se calculan sobre los conceptos de arriba (no sobre otros extras).
   const baseNormal = suma;
@@ -467,9 +456,7 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     }
   }
 
-  const sumaExtras = suma - baseNormal;
-  const baseImprevistosBruto = suma - sumaAdicional - sumaExtras;
-  const imprevistosBruto = baseImprevistosBruto * (imprevistosPct / 100);
+  const imprevistosBruto = suma * (imprevistosPct / 100);
   const costoTotalBruto = suma + imprevistosBruto;
   // Recargo sobre el costo (decisión de Leidy, 30-dic): 30 % significa $30 de ganancia por cada $100 de costo.
   const precioBruto = costoTotalBruto * (1 + margenPct / 100);
@@ -488,7 +475,6 @@ export function calcularCustodia(e: EntradaCustodia, t: TarifasCustodia): Result
     horasTotales,
     conceptos,
     costoDirecto,
-    baseImprevistos: r2(baseImprevistosBruto),
     imprevistosPct,
     imprevistos,
     costoTotal,

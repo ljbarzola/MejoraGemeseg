@@ -10,8 +10,6 @@ export interface CalculoPorQue {
   conceptos: { clave: string; concepto: string; unidades: number; costoUnitario: number; total: number }[];
   imprevistosPct: number;
   imprevistos: number;
-  /** Sobre qué se calculan los imprevistos (sin los adicionales); si falta, el costo directo. */
-  baseImprevistos?: number;
   costoDirecto: number;
   margenPct: number;
   utilidad: number;
@@ -44,7 +42,7 @@ export function lineasPorQue(r: CalculoPorQue): LineaPorQue[] {
       : c.unidades !== 1 ? `${c.concepto}: ${numEc(c.unidades, 1)} × ${dineroFino(c.costoUnitario)}` : c.concepto;
     return { clave: c.clave, texto, total: c.total, signo: '' };
   });
-  lineas.push({ clave: 'imprevistos', texto: `Imprevistos ${numEc(r.imprevistosPct, 1)} % de ${money(r.baseImprevistos ?? r.costoDirecto)}${r.baseImprevistos !== undefined && r.costoDirecto - r.baseImprevistos >= 0.01 ? ' (sin adicionales)' : ''}`, total: r.imprevistos, signo: '+' });
+  lineas.push({ clave: 'imprevistos', texto: `Imprevistos ${numEc(r.imprevistosPct, 1)} % de ${money(r.costoDirecto)}`, total: r.imprevistos, signo: '+' });
   lineas.push({ clave: 'margen', texto: `Ganancia (${numEc(r.margenPct, 1)} % del costo)`, total: r.utilidad, signo: '+' });
   lineas.push({ clave: 'precio', texto: 'Precio sin IVA', total: r.precioSinIva, signo: '', final: true });
   return lineas;

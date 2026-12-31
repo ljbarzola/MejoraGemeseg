@@ -10,7 +10,6 @@ import { borradorDe, pagoDeBorrador, totalBorrador, motivoConBorrador } from './
 import { getBitacoraCobro, guardarPreciosCobro, type CambioBitacora, type FilaCobro } from '../../services/contabilidad-cobro-viajes.service';
 import { fechaHoraEC } from '../../utils/formatoCampo';
 import { mensajeDe, textoDia } from '../../utils/facturacion';
-import CalculoViajeModal from './CalculoViajeModal';
 import { FacturarViajesModal, IVA, NovedadesCobroLista, PrecioCobroModal } from './HojaCobroModales';
 
 const rotulo: React.CSSProperties = { fontSize: '0.72rem', color: '#718096', fontWeight: 700, textTransform: 'uppercase' };
@@ -73,7 +72,6 @@ export default function HojaCobroDetalleModal({ fila: f, puedeEscribir, onClose,
   const cliente = f.clienteFacturable;
   const borrador = borradorDe(f);
   const [confirmando, setConfirmando] = useState(false);
-  const [verCalculo, setVerCalculo] = useState(false);
   async function confirmarBorrador() {
     if (!borrador || confirmando) return;
     setConfirmando(true);
@@ -149,17 +147,15 @@ export default function HojaCobroDetalleModal({ fila: f, puedeEscribir, onClose,
                   {borrador.adicionales
                     ? <span>Viaje {usd(borrador.monto)} + Adicionales {usd(borrador.adicionales.monto)} ({textoAdic(borrador.adicionales.detalle)}) · sin IVA</span>
                     : <span>Sin IVA</span>}
-                  {borrador.automatico && <button type="button" className="pc-enlace" onClick={() => setVerCalculo(true)}>Ver el cálculo</button>}
                 </div>
               </>
             ) : <div className="hc-sin-precio">Sin precio</div> : (
               <>
-                <div className="hc-fila"><span>Valor base</span><span>{usd(f.precioBase)}</span></div>
-                {f.precioExtras > 0 && <div className="hc-fila"><span className="truncate" title={f.extrasDetalle}>Adicionales{f.extrasDetalle ? ` (${textoAdic(f.extrasDetalle)})` : ''}</span><span>{usd(f.precioExtras)}</span></div>}
+                <div className="hc-fila"><span>Viaje</span><span>{usd(f.precioBase)}</span></div>
+                {f.precioExtras > 0 && <div className="hc-fila hc-fila-doble"><span>Adicionales{f.extrasDetalle && <small className="hc-chico hc-fila-detalle">{textoAdic(f.extrasDetalle)}</small>}</span><span>{usd(f.precioExtras)}</span></div>}
                 <div className="hc-fila hc-suma"><span>Subtotal</span><span>{usd(f.total)}</span></div>
                 <div className="hc-fila"><span>IVA 15 %</span><span>{usd(Math.round(f.total * IVA * 100) / 100)}</span></div>
                 <div className="hc-fila hc-total"><span>Total</span><span>{usd(Math.round(f.total * (1 + IVA) * 100) / 100)}</span></div>
-                {f.cotizadorGuardado?.entrada && <button type="button" className="pc-enlace hc-enlace-calculo" onClick={() => setVerCalculo(true)}>Ver el cálculo</button>}
               </>
             )}
           </div>
@@ -248,11 +244,6 @@ export default function HojaCobroDetalleModal({ fila: f, puedeEscribir, onClose,
         </div>
       </div>
     </div>
-    {verCalculo && (
-      <CalculoViajeModal numeroGuia={f.numeroGuia} onClose={() => setVerCalculo(false)}
-        listo={borrador?.automatico ? { calculo: { ...borrador.automatico, precioSinIva: totalBorrador(borrador) }, viaje: borrador.automatico.viaje } : null}
-        notas={borrador?.automatico?.notas} entrada={borrador ? null : f.cotizadorGuardado?.entrada ?? null} />
-    )}
     {sub === 'precio' && <PrecioCobroModal viajes={[f]} onClose={() => setSub(null)} onGuardado={() => { setSub(null); onCambio(); }} />}
     {sub === 'facturar' && (
       <FacturarViajesModal viajes={[f]} onClose={() => setSub(null)} onVinculado={onCambio}

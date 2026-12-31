@@ -1,7 +1,7 @@
 /* Custodia móvil del Cotizador (2026-11-16): calculadora, mapa de ruta y filas de la cotización. */
 
 .cus-modal .modal-body { max-height: calc(100vh - 250px); overflow-y: auto; }
-.cus-grid { display: grid; grid-template-columns: minmax(0, 1fr) 290px; gap: 18px; align-items: start; }
+.cus-grid { display: grid; grid-template-columns: minmax(0, 1fr) 310px; gap: 18px; align-items: start; }
 .cus-form section { margin-bottom: 18px; }
 .cus-form h4 { margin: 0 0 8px; font-size: 14px; color: var(--azul-oscuro, #12355b); }
 .cus-form h4 small { font-weight: 400; color: #718096; font-size: 12px; }
@@ -21,7 +21,7 @@
 .cus-extra small { color: #718096; font-size: 12px; }
 .cus-extra-cant { width: 70px; }
 
-.cus-resumen { position: sticky; top: 0; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; }
+.cus-resumen { position: sticky; top: 0; background: #f7fafc; border: 1px solid #e2e8f0; border-radius: 10px; padding: 14px; max-height: calc(100vh - 320px); overflow-y: auto; }
 body.monitoreo-franja-activa .cus-resumen { top: var(--franja-alarma-alto, 40px); }
 .cus-precio { display: flex; flex-direction: column; gap: 2px; margin-bottom: 12px; }
 .cus-precio span { font-size: 12.5px; color: #4a5568; }
@@ -58,7 +58,7 @@ body.monitoreo-franja-activa .cus-resumen { top: var(--franja-alarma-alto, 40px)
 
 @media (max-width: 900px) {
   .cus-grid { grid-template-columns: 1fr; }
-  .cus-resumen { position: static; }
+  .cus-resumen { position: static; max-height: none; }
   .cus-mapa-campos { grid-template-columns: 1fr; }
   .cus-extra { grid-template-columns: 1fr; }
 }
@@ -219,3 +219,29 @@ body.monitoreo-franja-activa .cus-resumen { top: var(--franja-alarma-alto, 40px)
 }
 .cus-aviso-corto > summary { cursor: pointer; }
 .cus-aviso-corto > div { margin-top: 4px; font-weight: 400; }
+
+/* Resumen de Ventas: el mismo desglose de Contabilidad, en una columna porque el recuadro es angosto. */
+.cus-resumen .dp { grid-template-columns: minmax(0, 1fr); }
+.cus-resumen .dp-col--cadena, .cus-resumen .dp-bloque--adic { padding-left: 0; border-left: 0; margin-top: 8px; }
+.cus-tag-desglose { margin: 0; }
+
+/* Campos numéricos de la calculadora sin las flechitas del navegador. */
+.cus-modal input[type='number'] { -moz-appearance: textfield; appearance: textfield; }
+.cus-modal input[type='number']::-webkit-outer-spin-button, .cus-modal input[type='number']::-webkit-inner-spin-button { -webkit-appearance: none; margin: 0; }
+
+/* Contabilidad: el resumen fijo no tapa el formulario. En el celular queda solo el precio y el desglose sale con «Ver costos»;
+   en PC ancho el resumen va al costado del formulario. */
+.cus-desglose-movil { display: none; }
+@media (max-width: 640px) {
+  .cus-compacto .cus-resultado > .dp { display: none; }
+  .cus-desglose-movil { display: block; }
+  .cus-desglose-movil .dp { margin-top: 0; padding-top: 0; border-top: 0; }
+}
+@media (min-width: 1100px) {
+  .modal.cus-compacto { display: grid; grid-template-columns: minmax(0, 1fr) 360px; grid-template-rows: auto minmax(0, 1fr) auto; width: 100%; max-width: 1120px; }
+  .cus-compacto > .modal-header, .cus-compacto > .modal-actions { grid-column: 1 / -1; }
+  .cus-compacto > .modal-body { grid-column: 1; grid-row: 2; min-height: 0; overflow-y: auto; }
+  .cus-compacto > .cus-resultado { grid-column: 2; grid-row: 2; min-height: 0; overflow-y: auto; border-top: 0; border-left: 1px solid #e2e8f0; padding: 12px 18px; }
+  .cus-compacto > .cus-resultado .dp { grid-template-columns: minmax(0, 1fr); max-height: none; overflow: visible; }
+  .cus-compacto > .cus-resultado .dp-col--cadena, .cus-compacto > .cus-resultado .dp-bloque--adic { padding-left: 0; border-left: 0; margin-top: 8px; }
+}

@@ -522,3 +522,6 @@ a.enlace-entidad:focus-visible {
   .pend-item > div { flex: 1 1 calc(100% - 40px) !important; }
   .pend-item > button { margin-left: 30px; white-space: normal !important; }
 }
+
+/* Oportunidades: los títulos que no caben bajan a una segunda línea y la fecha «Llegó» se lee completa. */
+.resizable-table.tabla-oportunidades th { white-space: normal; text-overflow: clip; line-height: 1.25; vertical-align: middle; }

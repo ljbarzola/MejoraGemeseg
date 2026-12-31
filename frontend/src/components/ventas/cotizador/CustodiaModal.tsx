@@ -76,9 +76,12 @@ export interface AdicionalesViaje {
   extrasLibres: ExtraLibreViaje[];
   /** Precio del viaje sin los extras (con imprevistos y ganancia). */
   viaje: number;
-  /** Precio total − viaje: espera, km adicionales, otros extras y extras fijos, con ganancia y sin imprevistos. */
+  /** Precio total − viaje: espera, km adicionales, otros extras y extras fijos, con sus imprevistos y ganancia. */
   adicionales: number;
   detalleAdicionales: string;
+  /** El cálculo completo y el del viaje solo, para mostrar el desglose al volver sin recalcular. */
+  calculo: ResultadoCustodia;
+  calculoViaje: ResultadoCustodia | null;
 }
 
 // Calculadora de «Custodia móvil» del Cotizador. El cálculo lo hace el servidor con las tarifas de la
@@ -100,7 +103,7 @@ export default function CustodiaModal({ inicial, onClose, onConfirm, externo }: 
   const [tarifas, setTarifas] = useState<TarifasCustodia | null>(null);
   const [entrada, setEntrada] = useState<EntradaCustodia | null>(inicial?.entrada ?? null);
   const [resultado, setResultado] = useState<ResultadoCustodia | null>(null);
-  // Contabilidad: el mismo cálculo sin los extras, para separar «Viaje» de «Adicionales».
+  // El mismo cálculo sin los extras, para separar «Viaje» de «Adicionales».
   const [calcViaje, setCalcViaje] = useState<ResultadoCustodia | null>(null);
   const soloViaje = calcViaje ? calcViaje.precioSinIva : null;
   // Ventana de tarifas encima del cotizador: lo escrito no se toca; al cerrar se releen las tarifas y, si cambiaron, se recalcula.
@@ -153,7 +156,8 @@ export default function CustodiaModal({ inicial, onClose, onConfirm, externo }: 
   // «Ver costos» en Contabilidad: los costos se abren al final del formulario y se traen a la vista.
   const costosRef = useRef<HTMLElement>(null);
   useEffect(() => {
-    if (verDesglose) costosRef.current?.scrollIntoView({ behavior: 'smooth', block: 'nearest' });
+    // En el celular empiezan por el desglose del precio: se muestra desde arriba.
+    if (verDesglose) costosRef.current?.scrollIntoView({ behavior: 'smooth', block: window.matchMedia('(max-width: 640px)').matches ? 'start' : 'nearest' });
   }, [verDesglose]);
 
   useEffect(() => {
@@ -183,8 +187,8 @@ export default function CustodiaModal({ inicial, onClose, onConfirm, externo }: 
     setCalculando(true);
     const t = setTimeout(() => {
       const calc = externo?.calcular ?? calcularCustodia;
-      const sinExtras = externo ? { ...entrada, horasEspera: 0, kmAdicionales: 0, otrosGastos: 0, extras: [] } : null;
-      Promise.all([calc(entrada), sinExtras ? calc(sinExtras).catch(() => null) : Promise.resolve(null)])
+      const sinExtras = { ...entrada, horasEspera: 0, kmAdicionales: 0, otrosGastos: 0, extras: [] };
+      Promise.all([calc(entrada), calc(sinExtras).catch(() => null)])
         .then(([r, rv]) => {
           if (mio !== secuencia.current) return;
           setResultado(r.resultado);
@@ -240,6 +244,8 @@ export default function CustodiaModal({ inicial, onClose, onConfirm, externo }: 
       viaje,
       adicionales: Math.round((total - viaje) * 100) / 100,
       detalleAdicionales: detalleAdicionales(entrada, libres, tarifas),
+      calculo: resultado,
+      calculoViaje: calcViaje,
     } : undefined);
   };
 
@@ -348,6 +354,9 @@ export default function CustodiaModal({ inicial, onClose, onConfirm, externo }: 
             </details>
             {verDesglose && resultado && errores.length === 0 && (
               <section className="cus-costos" ref={costosRef} aria-label="Costos internos">
+                <div className="cus-desglose-movil">
+                  <DesglosePrecio calculo={resultado} viaje={calcViaje} notas={{ ...externo.notas, ...notasDeExtras(entrada, externo.novedades, libres) }} />
+                </div>
                 <dl className="cus-interno">
                   <dt className="cus-tag-interno">Solo para uso interno: no sale en la factura</dt>
                   <dd><span>Costo directo</span><b>{money(resultado.costoDirecto)}</b></dd>
@@ -606,39 +615,19 @@ export default function CustodiaModal({ inicial, onClose, onConfirm, externo }: 
                   <div className="cus-precio">
                     <span>Precio sin IVA</span>
                     <strong>{money(resultado.precioSinIva)}</strong>
+                    {soloViaje !== null && resultado.precioSinIva - soloViaje >= 0.01 && (
+                      <small className="cus-partes">Viaje <b>{money(soloViaje)}</b> + Adicionales <b>{money(resultado.precioSinIva - soloViaje)}</b></small>
+                    )}
                     <small>El IVA se suma al final, en el total de la cotización.</small>
                   </div>
                   {resultado.avisos?.map((a) => <div key={a} className="cus-aviso" role="status">{a}</div>)}
+                  <div className="cus-tag-interno cus-tag-desglose">Interno · no se imprime</div>
+                  <DesglosePrecio calculo={resultado} viaje={calcViaje} />
                   <dl className="cus-interno">
-                    <dt className="cus-tag-interno">Interno · no se imprime</dt>
-                    <dd><span>Costo directo</span><b>{money(resultado.costoDirecto)}</b></dd>
-                    <dd><span>Imprevistos ({pct(resultado.imprevistosPct)})</span><b>{money(resultado.imprevistos)}</b></dd>
-                    <dd><span>Costo total operativo</span><b>{money(resultado.costoTotal)}</b></dd>
-                    <dd><span>Utilidad bruta</span><b>{money(resultado.utilidad)}</b></dd>
-                    <dd><span>Ganancia sobre el precio</span><b>{pct(resultado.margenEfectivoPct)}</b></dd>
                     <dd><span>Km del servicio</span><b>{String(resultado.kmServicio).replace('.', ',')} km</b></dd>
                     <dd><span>Costo por km</span><b>{money(resultado.costoPorKm)}</b></dd>
                     <dd><span>Precio por km (sin IVA)</span><b>{money(resultado.precioPorKm)}</b></dd>
                   </dl>
-                  <button type="button" className="cus-ver-desglose" onClick={() => setVerDesglose(!verDesglose)} aria-expanded={verDesglose}>
-                    {verDesglose ? 'Ocultar el desglose' : 'Ver el desglose de costos'}
-                  </button>
-                  {verDesglose && (
-                    <table className="cus-desglose">
-                      <thead>
-                        <tr><th>Concepto</th><th className="right">Total</th></tr>
-                      </thead>
-                      <tbody>
-                        {/* La misma escritura «cantidad × valor» de Contabilidad; aquí solo las líneas de costo. */}
-                        {lineasPorQue(resultado).filter((l) => !l.signo && !l.final).map((l) => (
-                          <tr key={l.clave} title={resultado.conceptos.find((c) => c.clave === l.clave)?.formula}>
-                            <td>{l.texto}</td>
-                            <td className="right">{money(l.total)}</td>
-                          </tr>
-                        ))}
-                      </tbody>
-                    </table>
-                  )}
                 </>
               ) : (
                 <p style={{ color: '#718096', fontSize: 13 }}>{calculando ? 'Calculando...' : 'Llena los datos para ver el precio.'}</p>

@@ -5,6 +5,7 @@ import { cotizadorDeViaje } from './cotizadorViaje';
 import { usePermissions } from '../../hooks/usePermissions';
 import './hoja-cobro.css';
 import DesglosePrecio from '../ventas/cotizador/DesglosePrecio';
+import { calculoDeSugerencia, useCalculoGuardado } from './calculoPrecio';
 import { borradorDe, motivoConBorrador, totalBorrador, partesDe, type PartesSugerencia } from './borradorPrecio';
 import { AlertTriangle, CheckCircle2, Search, UserPlus } from 'lucide-react';
 import FormModal from '../common/FormModal';
@@ -68,7 +69,6 @@ function FuentesPrecio({ opciones, elegida, onElegir, onCotizador, onVerFactura,
   /** El viaje ya tiene precio guardado: se dice cuál y si salió del cotizador. */
   guardado?: { monto: number; extras: number; conCotizador: boolean } | null;
 }) {
-  const [verCalculo, setVerCalculo] = useState(false);
   const items = opciones.map((s) => ({ s, p: partesDe(s) }));
   type Item = (typeof items)[number];
   const grupos: { cot?: PartesSugerencia['cotizacion']; items: Item[] }[] = [];
@@ -88,22 +88,10 @@ function FuentesPrecio({ opciones, elegida, onElegir, onCotizador, onVerFactura,
       {p.facturaId && (
         <button type="button" className="pc-enlace" onClick={(e) => { e.preventDefault(); e.stopPropagation(); onVerFactura(p.facturaId!); }}>Ver factura</button>
       )}
-      {s.entrada && !s.automatico && <span className="pc-param">con los datos del cotizador</span>}
-      {s.automatico && (
-        <button type="button" className="pc-enlace" aria-expanded={verCalculo} onClick={(e) => { e.preventDefault(); e.stopPropagation(); setVerCalculo(!verCalculo); }}>
-          {verCalculo ? 'Ocultar el cálculo' : 'Ver el cálculo'}
-        </button>
-      )}
+      {s.entrada && !s.automatico && !s.calculo && <span className="pc-param">con los datos del cotizador</span>}
     </span>
   ) : null;
   // Desglose del cálculo automático: los mismos conceptos que muestra el cotizador.
-  // Los datos usados y de dónde salen los km van dentro del cálculo, no a la vista (2026-12-30: «quita los párrafos largos»).
-  const calculo = (s: Sugerencia, p?: PartesSugerencia) => (s.automatico && verCalculo ? (
-    <div className="pc-calculo">
-      {p && (p.detalle || p.procedencia) && <small className="pc-calculo-datos">{[p.detalle, p.procedencia && `Km: ${p.procedencia}`].filter(Boolean).join(' · ')}</small>}
-      <DesglosePrecio calculo={{ ...s.automatico, precioSinIva: totalBorrador(s) }} viaje={s.automatico.viaje} notas={s.automatico.notas} />
-    </div>
-  ) : null);
   const fila = ({ s, p }: Item, conEtiqueta: boolean) => {
     const sel = elegida?.texto === s.texto;
     return (
@@ -114,7 +102,6 @@ function FuentesPrecio({ opciones, elegida, onElegir, onCotizador, onVerFactura,
           {p.titulo && <span className="pc-op-titulo">{p.titulo}</span>}
           {p.detalle && !s.automatico && <small>{p.detalle}</small>}
           {procedencia(s, p, conEtiqueta && !s.automatico)}
-          {calculo(s, p)}
         </span>
         <strong className="pc-op-monto">{usd(totalBorrador(s))}{s.adicionales && <small className="pc-partes">viaje {usd(s.monto)} + adicionales {usd(s.adicionales.monto)}</small>}</strong>
       </label>
@@ -138,17 +125,17 @@ function FuentesPrecio({ opciones, elegida, onElegir, onCotizador, onVerFactura,
       )}
       {!guardado && items.length === 0 && faltan.length === 0 && <div className="pc-vacio">Sin referencia: escribe el precio o calcúlalo con el cotizador.</div>}
       {faltan.length > 0 && (
-        <div className="pc-falta">No se pudo calcular solo con el cotizador porque falta {faltan.join('; ')}. Complétalo en el cotizador.</div>
+        <div className="pc-falta">No se pudo calcular solo con el cotizador porque falta {faltan.join('; ')}{faltan.some((f) => f.includes('en el cotizador')) ? '.' : '. Complétalo en el cotizador.'}</div>
       )}
       {unica && (
         <div className="pc-unica">
           <div className="pc-unica-linea">
-            {etiqueta(unica.s, unica.p)}
+            {/* La frase ya dice «Calculado con el cotizador»: la etiqueta queda corta. */}
+            {unica.s.origen === 'COTIZADOR' ? <span className="pc-tag pc-tag--cotizador">Cotizador</span> : etiqueta(unica.s, unica.p)}
             <span>{FRASE_UNICA[unica.s.origen]}{unica.p.cotizacion ? ` (${unica.p.cotizacion.fecha})` : ''}: <strong>{usd(totalBorrador(unica.s))}</strong>{unica.s.adicionales && <> (viaje {usd(unica.s.monto)} + adicionales {usd(unica.s.adicionales.monto)})</>}</span>
           </div>
           {!unica.s.automatico && (unica.p.titulo || unica.p.detalle) && <small>{[unica.p.titulo, unica.p.detalle].filter(Boolean).join(' · ')}</small>}
           {procedencia(unica.s, unica.p, !unica.s.automatico)}
-          {calculo(unica.s, unica.p)}
         </div>
       )}
       {!unica && grupos.map((g) => (g.cot && g.items.length > 1 ? (
@@ -222,6 +209,17 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
   const sigueGuardado = !ref && !!guardado && num(base) === uno?.precioBase;
   // Un solo lugar para los adicionales (2026-12-30): si el precio sale del cotizador, se cambian allí (aquí solo se ven).
   const delCotizador = !!uno && ((ref?.origen === 'COTIZADOR' && igualAlBorrador) || sigueGuardado);
+  // Un solo camino (2026-12-31, Leidy: «ver detalle, ver el cálculo… se pierde»): si el precio sale del cotizador, la
+  // ventana muestra su cálculo y «Editar cálculo»; si no, de dónde sale y «Calcular con el cotizador». Los campos quedan
+  // detrás de «Ajustar a mano» para no competir con el cálculo, abiertos cuando no hay nada calculado.
+  const calcRef = igualAlBorrador ? calculoDeSugerencia(ref) : null;
+  const calcGuardado = useCalculoGuardado(!calcRef && sigueGuardado && guardado ? guardado.entrada : null);
+  const delCotizadorVisible = !!uno && (!!calcRef || (sigueGuardado && !!guardado));
+  const calculoVisto = calcRef ?? calcGuardado.datos;
+  const totalGuardado = uno && uno.precioBase !== null ? Math.round((uno.precioBase + uno.precioExtras) * 100) / 100 : null;
+  const difiereGuardado = !calcRef && calculoVisto && totalGuardado !== null && Math.abs(calculoVisto.total.precioSinIva - totalGuardado) >= 0.01;
+  const [manual, setManual] = useState(() => !uno || (!borradorDe(uno) && !(uno.cotizadorGuardado && uno.precioBase !== null)));
+  const otras = opciones.filter((o) => o.texto !== ref?.texto);
   const bloqueo = uno?.facturaId
     ? uno.facturaNumero
       ? `Ya está facturado (Factura ${uno.facturaNumero}): para cambiar el precio, primero anula la factura.`
@@ -266,7 +264,7 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
           ? 'Sin IVA. El viaje y sus adicionales van en dos líneas de la factura.'
           : 'Sin IVA. Suma en adicionales lo que corresponda por las novedades.'
         : 'Se aplica el mismo valor a cada viaje marcado, antes de IVA. Cada viaje guarda su propio registro del cambio con el motivo.'}
-      onClose={onClose} onSubmit={guardar} submitLabel={igualAlBorrador ? 'Confirmar precio' : 'Guardar precio'} saving={guardando} error={error} tamano="md"
+      onClose={onClose} onSubmit={guardar} submitLabel={igualAlBorrador ? 'Confirmar precio' : 'Guardar precio'} saving={guardando} error={error} tamano="md" soloLectura={!!bloqueo} sinCancelar={!!bloqueo}
     >
       {uno && (
         <>
@@ -277,7 +275,29 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
             {uno.kmExtra ? ` · ${uno.kmExtra} km adicionales` : ''}
           </div>
           {bloqueo && <div className="pc-falta" style={{ marginBottom: 12 }}>{bloqueo}</div>}
-          {!bloqueo && (
+          {delCotizadorVisible ? (
+            <section className="pc-calc" aria-label="Cálculo del precio">
+              <div className="pc-calc-cab">
+                <span className="pc-tag pc-tag--cotizador">Cotizador</span>
+                <span className="pc-calc-titulo">{sigueGuardado ? 'Precio guardado, calculado con el cotizador' : 'Calculado con el cotizador'}</span>
+                {!bloqueo && (
+                  <button type="button" className="btn-secondary pc-cotizador" onClick={() => setCalculadora(true)}><Calculator size={14} /> Editar cálculo</button>
+                )}
+              </div>
+              {calculoVisto
+                ? <DesglosePrecio calculo={calculoVisto.total} viaje={calculoVisto.viaje} notas={ref?.automatico?.notas} />
+                : calcGuardado.error ? <div className="pc-falta">{calcGuardado.error}</div> : <div className="hc-chico">Calculando…</div>}
+              {difiereGuardado && (
+                <div className="pc-falta">Con las tarifas de hoy daría {usd(calculoVisto!.total.precioSinIva)}; el precio guardado es {usd(totalGuardado)}. Si quieres el nuevo, ábrelo con «Editar cálculo» y confírmalo.</div>
+              )}
+              {!bloqueo && otras.length > 0 && (
+                <details className="pc-otras">
+                  <summary>Otras referencias de precio ({otras.length})</summary>
+                  <FuentesPrecio opciones={opciones} elegida={ref} onElegir={usar} onCotizador={() => setCalculadora(true)} onVerFactura={setFacturaVer} />
+                </details>
+              )}
+            </section>
+          ) : !bloqueo && (
             <FuentesPrecio opciones={opciones} elegida={ref} onElegir={usar} onCotizador={() => setCalculadora(true)} onVerFactura={setFacturaVer} faltan={uno.faltanCotizador ?? []}
               guardado={uno.precioBase !== null ? { monto: uno.precioBase, extras: uno.precioExtras, conCotizador: !!guardado } : null} />
           )}
@@ -294,6 +314,9 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
           {conNovedades.length > 0 && <> <strong style={{ color: '#975a16' }}>{conNovedades.map((v) => v.numeroGuia).join(', ')} {conNovedades.length === 1 ? 'tiene' : 'tienen'} novedades para cobrar:</strong> ajústalos uno por uno para sumarlas.</>}
         </p>
       )}
+      {!bloqueo && (
+      <details className="pc-manual" open={manual} onToggle={(e) => setManual((e.currentTarget as HTMLDetailsElement).open)}>
+        {uno && <summary>Ajustar a mano{!manual && <span className="pc-manual-resumen"> · Viaje {usd(num(base))} + adicionales {usd(num(extras) ?? 0)} = {usd(total)} sin IVA</span>}</summary>}
       <div className="form-row">
         <div className="form-group">
           <label htmlFor="hc-base">Valor base por viaje (sin IVA){uno ? '' : ' *'}{igualAlBorrador && <span className="status-badge pc-badge-borrador" style={{ marginLeft: 8 }}>Borrador</span>}</label>
@@ -311,18 +334,14 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
         <label htmlFor="hc-detalle">Qué se cobra en los adicionales (sale en la factura)</label>
         <input id="hc-detalle" value={detalle} maxLength={300} onChange={(e) => setDetalle(e.target.value)} placeholder={delCotizador ? 'Sin adicionales' : 'Ej: Espera extra del cliente: 2 h a $10 la hora'}
           readOnly={delCotizador} className={delCotizador ? 'hc-solo-lectura' : undefined} />
-        {delCotizador && (
-          <small style={{ color: '#718096' }}>
-            Salen de «Extras del viaje» del cotizador.{' '}
-            <button type="button" className="pc-enlace" onClick={() => setCalculadora(true)}>Cambiar en el cotizador</button>
-          </small>
-        )}
       </div>
       <div className="form-group">
         <label htmlFor="hc-motivo">{igualAlBorrador ? 'Motivo (opcional)' : 'Motivo *'}</label>
         <input id="hc-motivo" value={motivo} maxLength={300} onChange={(e) => setMotivo(e.target.value)} placeholder="Ej: Tarifa acordada; 2 h de espera a $10 según contrato" />
         <small style={{ color: '#718096' }}>Queda en la bitácora: quién, cuándo, de cuánto a cuánto y por qué.</small>
       </div>
+      </details>
+      )}
     </FormModal>
     {calculadora && uno && (
       <CustodiaModal externo={{ ...cotizadorDeViaje(uno, entradaCotizador, deDonde, exactaCotizador, { extrasLibres: libresCotizador, guardado: !heredada && !!guardado }), puedeTarifas: canWrite('CONTABILIDAD') }} onClose={() => setCalculadora(false)}
@@ -330,7 +349,8 @@ export function PrecioCobroModal({ viajes, onClose, onGuardado }: { viajes: Fila
           const datos = `${linea.entrada.kmIda} km, ${linea.entrada.agentes} custodios, ${linea.entrada.choferes} chofer, región ${linea.entrada.region}, ganancia ${linea.resultado.margenPct} % del costo`;
           const s: Sugerencia = {
             monto: adicional?.viaje ?? linea.resultado.precioSinIva, origen: 'COTIZADOR', detalle: datos, entrada: linea.entrada, extrasLibres: adicional?.extrasLibres ?? [],
-            ...(adicional && adicional.adicionales > 0 ? { adicionales: { monto: adicional.adicionales, detalle: adicional.detalleAdicionales } } : {}), texto: `Calculado con el cotizador: $${linea.resultado.precioSinIva.toFixed(2)} (${datos})` };
+            ...(adicional && adicional.adicionales > 0 ? { adicionales: { monto: adicional.adicionales, detalle: adicional.detalleAdicionales } } : {}),
+            ...(adicional ? { calculo: { total: adicional.calculo, viaje: adicional.calculoViaje } } : {}), texto: `Calculado con el cotizador: $${linea.resultado.precioSinIva.toFixed(2)} (${datos})` };
           setOpciones((o) => [...o.filter((x) => x.origen !== 'COTIZADOR' || !!x.automatico), s]);
           usar(s);
           setCalculadora(false);

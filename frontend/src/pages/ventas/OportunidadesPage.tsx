@@ -85,7 +85,7 @@ const COLUMNAS_EXPORTAR_OPP = [
   { key: 'codigoWhatsapp', label: 'Código WhatsApp' },
 ];
 const ANCHO_COLUMNA_OPP: Record<string, number> = {
-  servicios: 230, etapa: 175, monto: 140, diasCotizada: 150, diasEtapa: 130, responsable: 160, origen: 170, ubicacion: 200, llego: 110, telefono: 130, correo: 200, motivoPerdida: 170,
+  servicios: 200, etapa: 160, monto: 130, diasCotizada: 150, diasEtapa: 130, responsable: 170, origen: 150, ubicacion: 200, llego: 125, telefono: 130, correo: 200, motivoPerdida: 170,
 };
 // Qué filtros de columna tiene cada columna de la tabla (Ubicación tiene dos: provincia y ciudad).
 const FILTROS_DE_COLUMNA: Record<string, string[]> = { ubicacion: ['provincia', 'ciudad'] };
@@ -676,7 +676,7 @@ export default function OportunidadesPage() {
           )
         ) : (
           <div className="tasks-table-wrapper">
-            <table className="tasks-table resizable-table" ref={tablaRef} data-fijas={columnPrefs.fijas}>
+            <table className="tasks-table resizable-table tabla-oportunidades" ref={tablaRef} data-fijas={columnPrefs.fijas}>
               <thead>
                 <tr>
                   <th {...thProps('cliente')} style={{ width: 200 }}>Empresa o persona <ColumnFilter cf={cf} col="cliente" orden={ordenDe('cliente')} /></th>

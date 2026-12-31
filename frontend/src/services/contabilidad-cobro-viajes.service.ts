@@ -7,6 +7,7 @@ export interface ExtraLibre { concepto: string; valor: number }
 import { api } from './auth.service';
 import type { NovedadCobro } from './custodiaCobro.service';
 import type { FacturaDetalle } from './contabilidad.service';
+import type { CalculoPorQue } from '../utils/cotizador/porQuePrecio';
 
 export type AvisoCobro = 'SIN_PRECIO' | 'SIN_FIRMA' | 'SIN_HORA_SOLICITADA';
 export const TEXTO_AVISO: Record<AvisoCobro, string> = {
@@ -35,6 +36,8 @@ export interface Sugerencia {
   entrada?: EntradaCustodia;
   /** Extras por viaje con concepto libre que Contabilidad agregó en el cotizador (su suma va en «otros gastos»). */
   extrasLibres?: ExtraLibre[];
+  /** Solo en pantalla: el cálculo hecho en el cotizador (completo y del viaje solo), para mostrar su desglose. */
+  calculo?: { total: CalculoPorQue; viaje: CalculoPorQue | null };
   /** Solo del cotizador: lo que va como «adicionales» (segunda línea de la factura); monto = solo el viaje. */
   adicionales?: { monto: number; detalle: string };
   /** Solo del cálculo automático con el cotizador (viajes sin cotización): de dónde salen km y origen, y su desglose. */
@@ -42,12 +45,10 @@ export interface Sugerencia {
     fuenteKm: string; origenFuente: string; notas?: Record<string, string>;
     conceptos: { clave: string; concepto: string; unidades: number; costoUnitario: number; total: number }[];
     imprevistosPct: number; imprevistos: number; costoDirecto: number; margenPct: number; utilidad: number;
-    baseImprevistos?: number;
     /** El mismo cálculo sin los adicionales (solo si hay adicionales). */
     viaje?: {
       conceptos: { clave: string; concepto: string; unidades: number; costoUnitario: number; total: number }[];
       imprevistosPct: number; imprevistos: number; costoDirecto: number; margenPct: number; utilidad: number; precioSinIva: number;
-      baseImprevistos?: number;
     };
   };
   /** Solo del cotizador: lo que se usó para calcular. */
