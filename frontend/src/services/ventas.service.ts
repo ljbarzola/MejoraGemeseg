@@ -1736,9 +1736,10 @@ export const exportarTablaVentas = (
   titulo: string,
   columns: { key: string; label: string }[],
   rows: Record<string, string | number>[],
+  ruta = '/ventas/exportar-tabla',
 ): Promise<Blob> =>
   api
-    .post('/ventas/exportar-tabla', { formato, titulo, columns, rows }, { responseType: 'blob' })
+    .post(ruta, { formato, titulo, columns, rows }, { responseType: 'blob' })
     .then((r) => r.data);
 
 // ==================== CLICS DE WHATSAPP (landings) ====================

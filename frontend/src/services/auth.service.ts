@@ -137,7 +137,11 @@ export function getUser(): { id: number; email: string; fullName: string; positi
   }
 }
 
+/** Lo que hay que olvidar de memoria al cerrar sesión (cada almacén se apunta solo). */
+export const alCerrarSesion = new Set<() => void>();
+
 export function removeToken() {
+  alCerrarSesion.forEach((olvidar) => olvidar());
   localStorage.removeItem('token');
   localStorage.removeItem('user');
   const cacheReclutamiento: string[] = [];

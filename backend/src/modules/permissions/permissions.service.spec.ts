@@ -164,6 +164,7 @@ describe('PermissionsService', () => {
         { section: 'MARKETING', canView: false, canWrite: false },
         // Gerencia (2026-12-15) también nace cerrada: sin fila, no se ve.
         { section: 'GERENCIA', canView: false, canWrite: false },
+        { section: 'CENTRAL', canView: false, canWrite: false },
         // Contratación Pública y Operaciones (2026-12-08): sin fila se ve, pero no se escribe.
         { section: 'CONTRATACION_PUBLICA', canView: true, canWrite: false },
         { section: 'OPERACIONES', canView: true, canWrite: false },

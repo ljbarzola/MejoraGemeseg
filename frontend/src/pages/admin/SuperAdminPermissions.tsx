@@ -12,6 +12,7 @@ const SECTION_META: Record<string, { icon: string; desc: string }> = {
   ADMIN: { icon: '👥', desc: 'Administración de usuarios del sistema' },
   CACAO: { icon: '🫘', desc: 'Módulo completo de inventario de cacao' },
   COMPANY_SETTINGS: { icon: '🎨', desc: 'Configuración de marca y colores' },
+  CENTRAL: { icon: '🚨', desc: 'Central de monitoreo de alarmas: consola, cuentas y supervisión' },
   COMPANIES: { icon: '🏢', desc: 'Gestión de empresas del plataforma' },
   QUEJAS: { icon: '📮', desc: 'Buzón de Quejas y Sugerencias. Si la empresa lo tiene, lo ve toda su gente' },
   ENCUESTAS: { icon: '📝', desc: 'Encuestas. Si la empresa las tiene, las ve toda su gente' },

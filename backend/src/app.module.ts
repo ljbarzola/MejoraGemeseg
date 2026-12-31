@@ -32,6 +32,7 @@ import { ContabilidadModule } from './modules/contabilidad/contabilidad.module';
 import { MarketingModule } from './modules/marketing/marketing.module';
 import { IaLlamadasModule } from './modules/ai/ia-llamadas/ia-llamadas.module';
 import { EvolucionModule } from './modules/evolucion/evolucion.module';
+import { CentralModule } from './modules/central/central.module';
 
 @Module({
   imports: [
@@ -66,6 +67,7 @@ import { EvolucionModule } from './modules/evolucion/evolucion.module';
     MarketingModule,
     IaLlamadasModule,
     EvolucionModule,
+    CentralModule,
   ],
   controllers: [AppController],
   providers: [AppService],

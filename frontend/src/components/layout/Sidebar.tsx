@@ -6,6 +6,7 @@ import { usePerm } from '../../contexts/PermissionsContext';
 import { useSidebar } from '../../contexts/SidebarContext';
 import { getBitacoraEstado, type EstadoBitacora } from '../../services/bitacora.service';
 import { alarmasAbiertas, useMonitoreo } from '../../services/monitoreo.store';
+import { sinTomar, useCentral } from '../../services/central.store';
 import { agruparAlertas } from '../custodias/monitoreo/agruparAlertas';
 import '../../styles/custodiaMonitoreo.css';
 
@@ -79,6 +80,11 @@ export default function Sidebar() {
   const [operacionesOpen, setOperacionesOpen] = useState(() => enOperaciones(location.pathname));
   const [custodiasOpen, setCustodiasOpen] = useState(() => enCustodias(location.pathname));
   const [bitacoraOpen, setBitacoraOpen] = useState(false);
+  const [centralOpen, setCentralOpen] = useState(() => location.pathname.startsWith('/central'));
+  const enCentral = location.pathname.startsWith('/central');
+  // Todo lo que nadie ha tomado (suene o no): la insignia de «Consola». Las lee CentralGlobal.
+  const central = useCentral();
+  const sinTomarCentral = sinTomar(central.datos).length;
 
   useEffect(() => { setMobileOpen(false); }, [location.pathname]);
   useEffect(() => { if (enOperaciones(location.pathname)) setOperacionesOpen(true); }, [location.pathname]);
@@ -310,6 +316,19 @@ export default function Sidebar() {
           { label: 'Configuración', path: '/custodias/configuracion', icon: '⚙️', separadorAntes: true },
         ]
       : []),
+  ];
+
+  // Central de monitoreo de alarmas, con su propio permiso. El Resumen va primero, como en los demás módulos.
+  const centralItems: SubItem[] = [
+    { label: 'Resumen', path: '/central', icon: '📊' },
+    { label: 'Consola', path: '/central/consola', icon: '🚨', insignia: sinTomarCentral },
+    { label: 'Supervisión', path: '/central/supervision', icon: '🧭' },
+    { label: 'Cuentas', path: '/central/cuentas', icon: '🏠' },
+    { label: 'Señales', path: '/central/senales', icon: '📶' },
+    { label: 'Histórico', path: '/central/historico', icon: '🗂️' },
+    { label: 'Reportes', path: '/central/reportes', icon: '📈' },
+    ...(import.meta.env.DEV ? [{ label: 'Probar cámara', path: '/central/probar-camara', icon: '🎥' }] : []),
+    { label: 'Configuración', path: '/central/configuracion', icon: '⚙️', separadorAntes: true },
   ];
 
   // La pestaña «Oficina» de Agentes la ve también el administrador de empresa y el gerente (MANAGER) aunque no
@@ -682,6 +701,37 @@ export default function Sidebar() {
             {!collapsed && custodiasOpen && (
               <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
                 {renderSubItems(custodiasItems)}
+              </div>
+            )}
+          </>
+        )}
+
+        {canView('CENTRAL') && (
+          <>
+            <button
+              className={`sidebar-link ${enCentral ? 'sidebar-link-active' : ''}`}
+              onClick={() => {
+                if (collapsed) {
+                  navigate('/central');
+                } else {
+                  setCentralOpen(!centralOpen);
+                  if (!centralOpen) navigate('/central');
+                }
+              }}
+              title={collapsed ? 'Central' : undefined}
+              style={{ justifyContent: 'space-between' }}
+            >
+              <span style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                <span className="sidebar-icon">🚨</span>
+                {!collapsed && <span className="sidebar-label">Central</span>}
+              </span>
+              {!collapsed && (
+                <span style={{ fontSize: '0.7rem', transition: 'transform 0.2s', transform: centralOpen ? 'rotate(90deg)' : 'rotate(0deg)' }}>▶</span>
+              )}
+            </button>
+            {!collapsed && centralOpen && (
+              <div style={{ marginLeft: '12px', borderLeft: '2px solid #e2e8f0', paddingLeft: '0' }}>
+                {renderSubItems(centralItems)}
               </div>
             )}
           </>

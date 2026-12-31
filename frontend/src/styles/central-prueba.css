@@ -1,0 +1,45 @@
+/* Central → Probar cámara (solo local). */
+.prueba-columnas { display: grid; grid-template-columns: minmax(360px, 460px) minmax(0, 1fr); gap: 16px; align-items: start; }
+.prueba-derecha { display: flex; flex-direction: column; gap: 16px; min-width: 0; }
+.prueba-caja { background: #fff; border: 1px solid var(--borde-input); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.prueba-caja h3 { margin: 0 0 10px; font-size: 0.95rem; color: var(--azul-oscuro); }
+.prueba-aviso { margin: 0 0 12px; padding: 10px 12px; border: 1px solid #ecc94b; border-radius: 8px; background: #fefcbf; color: #744210; font-size: 0.83rem; }
+.prueba-video { position: relative; aspect-ratio: 4 / 3; max-height: 320px; margin: 0 auto; background: #1a202c; border-radius: 10px; overflow: hidden; }
+.prueba-video video, .prueba-video img, .prueba-video canvas { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+.prueba-reproductor { display: flex; align-items: center; gap: 10px; margin-top: 10px; font-size: 0.8rem; color: #5a6678; }
+.prueba-reproductor button { width: 100px; flex: none; margin: 0; padding: 6px 10px; min-height: 0; font-size: 0.8rem; }
+.prueba-reproductor input[type='range'] { flex: 1; min-width: 0; margin: 0; padding: 0; border: none; accent-color: var(--azul-oscuro); }
+.prueba-reproductor span { flex: none; font-variant-numeric: tabular-nums; }
+.prueba-video p { position: absolute; inset: 0; display: grid; place-items: center; margin: 0; color: #cbd5e0; font-size: 0.88rem; }
+.prueba-botones { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; }
+.prueba-botones button, .prueba-preguntar button { width: auto; margin: 0; padding: 8px 14px; font-size: 0.84rem; min-height: 0; }
+.prueba-ajustes { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; margin-top: 10px; }
+.prueba-ajustes label, .prueba-preguntar label { display: flex; flex-direction: column; gap: 4px; font-size: 0.8rem; font-weight: 600; color: var(--azul-oscuro); }
+.prueba-ajustes select, .prueba-preguntar select, .prueba-preguntar input { width: 100%; box-sizing: border-box; height: 36px; padding: 6px 10px; border: 1px solid var(--borde-input); border-radius: 8px; font-size: 13px; background: #fff; }
+.prueba-preguntar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 10px; margin-top: 10px; }
+.prueba-preguntar label { flex: 0 0 140px; }
+.prueba-preguntar label:first-child { flex: 1 1 260px; }
+.prueba-preguntar button { height: 36px; }
+.prueba-datos { display: flex; flex-direction: column; gap: 6px; margin: 12px 0 0; font-size: 0.86rem; }
+.prueba-datos > div { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 8px; }
+.prueba-datos dt { color: #5a6678; }
+.prueba-datos dd { margin: 0; font-weight: 600; overflow-wrap: anywhere; }
+.prueba-caja h3 + .prueba-datos { margin-top: 0; }
+.prueba-fotos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 6px; }
+.prueba-fotos img { width: 100%; border-radius: 6px; background: #edf2f7; }
+.prueba-fotos--una { grid-template-columns: minmax(0, 260px); }
+.prueba-nota { font-size: 0.8rem; color: #5a6678; margin: 6px 0 0; }
+.prueba-rojo { color: #c53030; }
+.prueba-consumo { width: 100%; border-collapse: collapse; font-size: 0.84rem; }
+.prueba-consumo th, .prueba-consumo td { text-align: left; padding: 4px 8px 4px 0; border-bottom: 1px solid #edf2f7; }
+.prueba-consumo thead th { color: #5a6678; font-weight: 600; }
+.prueba-consumo tbody th { font-weight: 400; color: #5a6678; }
+.prueba-consumo td { font-weight: 600; }
+.prueba-respuestas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.prueba-respuestas li { border: 1px solid #e2e8f0; border-radius: 8px; padding: 8px 10px; font-size: 0.86rem; overflow-wrap: anywhere; }
+.prueba-respuestas li > p { margin: 4px 0 0; }
+.prueba-nivel { display: inline-block; margin-right: 8px; padding: 1px 8px; border-radius: 999px; font-size: 0.72rem; font-weight: 700; }
+.prueba-nivel--normal { background: #c6f6d5; color: #276749; }
+.prueba-nivel--revisar { background: #fefcbf; color: #975a16; }
+.prueba-nivel--alarma { background: #fed7d7; color: #c53030; }
+@media (max-width: 900px) { .prueba-columnas { grid-template-columns: minmax(0, 1fr); } }

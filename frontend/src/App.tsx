@@ -18,6 +18,7 @@ import CambioContrasenaObligatorio from './components/security/CambioContrasenaO
 import NotificationsBell from './components/common/NotificationsBell';
 import MonitoreoGlobal from './components/custodias/MonitoreoGlobal';
 import GuardiaAlarmaGlobal from './components/operaciones/guardia/GuardiaAlarmaGlobal';
+import CentralGlobal from './components/central/CentralGlobal';
 import { CompanyProvider } from './contexts/ThemeContext';
 import { ToastProvider } from './contexts/ToastContext';
 import { usePerm } from './contexts/PermissionsContext';
@@ -59,6 +60,15 @@ const PayablesList = lazy(() => import('./pages/cacao/payables/PayablesList'));
 const ReceivablesList = lazy(() => import('./pages/cacao/receivables/ReceivablesList'));
 const ConfiguracionCacaoPage = lazy(() => import('./pages/cacao/configuracion/ConfiguracionCacaoPage'));
 const ReportesCacao = lazy(() => import('./pages/cacao/reportes/ReportesCacao'));
+const CentralResumen = lazy(() => import('./pages/central/ResumenPage'));
+const CentralConsola = lazy(() => import('./pages/central/ConsolaPage'));
+const CentralCuentas = lazy(() => import('./pages/central/CuentasPage'));
+const CentralSupervision = lazy(() => import('./pages/central/SupervisionPage'));
+const CentralSenales = lazy(() => import('./pages/central/SenalesPage'));
+const CentralHistorico = lazy(() => import('./pages/central/HistoricoPage'));
+const CentralReportes = lazy(() => import('./pages/central/ReportesPage'));
+const CentralConfiguracion = lazy(() => import('./pages/central/ConfiguracionPage'));
+const CentralProbarCamara = lazy(() => import('./pages/central/ProbarCamaraPage'));
 const CustodiasList = lazy(() => import('./pages/custodias/CustodiasList'));
 const CustodiasMonitoreo = lazy(() => import('./pages/custodias/MonitoreoPage'));
 const CustodiasResumen = lazy(() => import('./pages/custodias/CustodiasDashboard'));
@@ -206,6 +216,8 @@ function ProtectedLayout({ children }: { children: React.ReactNode }) {
       <div className="no-print"><MonitoreoGlobal /></div>
       {/* El pánico de la app del guardia: alarma sonora y visual en cualquier pantalla, solo para quien ve Operaciones. */}
       <div className="no-print"><GuardiaAlarmaGlobal /></div>
+      {/* La sirena de la Central, en cualquier pantalla, solo para quien atiende. */}
+      <div className="no-print"><CentralGlobal /></div>
       <CambioContrasenaObligatorio />
     </ProtectedRoute>
   );
@@ -593,6 +605,14 @@ function AppInner() {
         {/* Custodias tiene su propio menú (Resumen, Viajes, Configuración), aparte de Operaciones, y sigue gobernado por el
             permiso OPERACIONES. Las direcciones de cuando vivía dentro de Operaciones llevan a su lugar nuevo, conservando
             la búsqueda (?nueva=1, ?id=, filtros, ?sub=). */}
+        {([
+          ['/central', CentralResumen], ['/central/consola', CentralConsola], ['/central/cuentas', CentralCuentas],
+          ['/central/supervision', CentralSupervision], ['/central/senales', CentralSenales], ['/central/historico', CentralHistorico], ['/central/reportes', CentralReportes], ['/central/configuracion', CentralConfiguracion],
+          // Banco de pruebas de cámaras: solo en la computadora de desarrollo.
+          ...(import.meta.env.DEV ? [['/central/probar-camara', CentralProbarCamara] as const] : []),
+        ] as const).map(([ruta, Pantalla]) => (
+          <Route key={ruta} path={ruta} element={<ProtectedLayout><SectionRoute section="CENTRAL"><Pantalla /></SectionRoute></ProtectedLayout>} />
+        ))}
         <Route path="/custodias" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasResumen /></SectionRoute></ProtectedLayout>} />
         <Route path="/custodias/viajes" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasList /></SectionRoute></ProtectedLayout>} />
         <Route path="/custodias/monitoreo" element={<ProtectedLayout><SectionRoute section="CUSTODIAS"><CustodiasMonitoreo /></SectionRoute></ProtectedLayout>} />

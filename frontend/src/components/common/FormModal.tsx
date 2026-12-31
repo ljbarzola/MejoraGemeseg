@@ -18,7 +18,7 @@ interface FormModalProps {
   /** Ancho máximo del cuadro en px (por defecto 520). */
   ancho?: number;
   /** Tamaño de UX §30 (`modal-ventas-sm|md|lg`); si se indica, manda sobre `ancho`. */
-  tamano?: 'sm' | 'md' | 'lg';
+  tamano?: 'sm' | 'md' | 'lg' | 'xl';
   /**
    * Lo que todavía impide guardar (UX §33): mientras haya algo, el botón principal queda desactivado y al lado
    * se lista «Falta: Cliente, Fecha de salida», cada nombre es un botón que lleva hasta ese campo.

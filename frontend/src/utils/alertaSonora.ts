@@ -12,6 +12,8 @@ export type EstadoSonido = 'detenida' | 'sonando' | 'bloqueada';
 let ctx: AudioContext | null = null;
 let timer: number | null = null;
 let deseada = false;
+// Quién la tiene pedida (Custodias, Central): solo calla cuando todos la sueltan.
+const fuentes = new Set<string>();
 let estado: EstadoSonido = 'detenida';
 let desbloqueoInstalado = false;
 const oyentes = new Set<() => void>();
@@ -87,8 +89,9 @@ function instalarDesbloqueo() {
 }
 
 /** Empieza a sonar en bucle (si ya suena, no hace nada). */
-export function iniciarAlarma(): void {
+export function iniciarAlarma(fuente = 'custodias'): void {
   instalarDesbloqueo();
+  fuentes.add(fuente);
   if (deseada) return;
   deseada = true;
   intentarReanudar();
@@ -97,8 +100,9 @@ export function iniciarAlarma(): void {
   timer = window.setInterval(tocar, 1150);
 }
 
-export function detenerAlarma(): void {
-  if (!deseada) return;
+export function detenerAlarma(fuente = 'custodias'): void {
+  fuentes.delete(fuente);
+  if (!deseada || fuentes.size > 0) return;
   deseada = false;
   if (timer !== null) { window.clearInterval(timer); timer = null; }
   recalcular();

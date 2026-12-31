@@ -1,0 +1,200 @@
+/* Central de monitoreo de alarmas. */
+.central-barra { margin-bottom: 12px; }
+.central-buscar { flex: 1 1 200px; min-width: 160px; max-width: 420px; padding: 8px 12px; border: 1px solid var(--borde-input); border-radius: 8px; font-size: 13px; box-sizing: border-box; }
+.central-tarjeta { padding: 16px; margin-bottom: 20px; }
+.central-tabla td { vertical-align: middle; }
+.central-fila-clic { cursor: pointer; }
+.central-fila--urgente > td { background: #fff5f5; }
+.central-fila--mia > td { background: #ebf8ff; }
+.central-doble { display: flex; flex-direction: column; gap: 1px; min-width: 0; line-height: 1.35; white-space: normal; overflow-wrap: anywhere; }
+.central-doble > span { font-size: 0.8rem; color: #5a6678; }
+.central-vacio { color: #8a94a6; font-size: 0.84rem; margin: 0; }
+.central-rojo { color: #c53030; font-weight: 600; }
+.central-mio { font-weight: 700; color: #2c5282; }
+.central-tabla .central-btn-fila { padding: 6px 12px; font-size: 0.82rem; white-space: nowrap; width: auto; margin: 0; min-height: 0; }
+.central-contactos .central-btn-chico, .central-pasos .central-btn-chico { padding: 4px 10px; font-size: 0.78rem; width: auto; margin: 0; }
+.central-tab-cuenta { margin-left: 4px; padding: 1px 8px; border-radius: 999px; background: rgba(120, 135, 160, 0.22); font-size: 0.76rem; font-weight: 700; }
+.central-agrupar { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 600; color: var(--azul-oscuro); white-space: nowrap; }
+.central-agrupar select { width: auto; min-width: 118px; padding: 8px 10px; border: 1px solid var(--borde-input); border-radius: 8px; font-size: 13px; background: #fff; }
+.central-check { width: 16px; height: 16px; margin: 0; flex: none; cursor: pointer; accent-color: var(--azul-oscuro); }
+.central-check:disabled { cursor: not-allowed; opacity: 0.35; }
+.central-tabla th .central-check { margin-right: 8px; vertical-align: middle; }
+.central-con-check { display: flex; align-items: center; gap: 9px; }
+.central-lote { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 12px; padding: 8px 14px; border: 1px solid #bee3f8; border-radius: 12px; background: #ebf8ff; font-size: 0.88rem; }
+.central-lote button { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; padding: 7px 14px; font-size: 0.84rem; min-height: 0; }
+.tasks-table.resizable-table.central-tabla tbody tr.central-grupo > td { background: #e2e8f0; padding-top: 8px; padding-bottom: 8px; }
+.central-grupo-boton { display: inline-flex; align-items: center; gap: 8px; padding: 0; border: 0; background: none; font: inherit; color: var(--azul-oscuro); cursor: pointer; width: auto; margin: 0; }
+.central-grupo-cuenta { padding: 1px 9px; border-radius: 999px; background: var(--azul-oscuro); color: #fff; font-size: 0.75rem; font-weight: 700; }
+.central-grupo-resumen { font-size: 0.8rem; color: #5a6678; }
+.central-resumen-cierre { list-style: none; margin: 0; padding: 0; max-height: 130px; overflow-y: auto; font-size: 0.85rem; display: flex; flex-direction: column; gap: 4px; }
+.central-resumen-cierre li { display: flex; justify-content: space-between; gap: 12px; }
+.central-chip { display: inline-flex; align-items: center; gap: 6px; padding: 6px 12px; font-size: 0.82rem; }
+.central-marca { display: inline-block; margin-left: 4px; padding: 1px 7px; border-radius: 999px; font-size: 0.68rem; font-weight: 700; vertical-align: middle; }
+.central-marca--prueba { background: #e9d8fd; color: #553c9a; }
+.central-marca--baja { background: #e2e8f0; color: #4a5568; }
+.central-marca--demorado { background: #c53030; color: #fff; }
+.central-cuenta--activa { background: #c6f6d5; color: #276749; }
+.central-cuenta--prueba { background: #e9d8fd; color: #553c9a; }
+.central-cuenta--baja { background: #e2e8f0; color: #4a5568; }
+.central-solo-lectura { margin: 0 0 12px; padding: 8px 12px; border-radius: 8px; background: #fffbeb; color: #975a16; font-size: 0.84rem; }
+.central-ok { color: #276749; font-size: 0.86rem; margin: 0 0 8px; }
+.central-nota { font-size: 12.5px; color: #5a6678; margin: 0; }
+.central-sirena { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-left: auto; padding: 6px 8px 6px 12px; border-radius: 12px; background: #c53030; color: #fff; font-size: 0.86rem; }
+.central-sirena .btn-secondary { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; padding: 5px 10px; font-size: 0.8rem; }
+.central-reintento { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.central-reintento button { width: auto; margin: 0; padding: 6px 12px; font-size: 0.8rem; }
+
+/* Consola compacta: la tabla es lo que importa. */
+.central-consola .page-title-row { margin-bottom: 8px; }
+.central-consola .central-ejemplo.btn-secondary { background: transparent; border: 1px dashed #a0aec0; color: #4a5568; font-weight: 500; font-size: 0.8rem; padding: 7px 12px; }
+.central-cab-bandejas { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 12px; margin-bottom: 8px; }
+.central-cab-bandejas .page-tabs { margin: 0; }
+.central-consola .central-cab-bandejas .page-tabs .admin-tab { padding: 7px 12px; font-size: 0.84rem; }
+.central-consola .central-barra { margin-bottom: 8px; }
+.central-consola .central-tarjeta { padding: 0; margin-bottom: 0; }
+.central-consola .central-tabla th { padding-top: 7px; padding-bottom: 7px; }
+.central-consola .central-tabla td { padding-top: 5px; padding-bottom: 5px; }
+.central-consola .central-doble { line-height: 1.25; }
+.central-consola .central-solo-lectura, .central-consola .central-ok { margin-bottom: 6px; }
+
+/* Resumen */
+.central-seccion { margin: 6px 0 10px; font-size: 1rem; color: var(--azul-oscuro); }
+.central-kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(180px, 100%), 1fr)); gap: 12px; margin-bottom: 18px; }
+.central-kpi { display: flex; align-items: center; gap: 12px; padding: 14px 16px; background: #fff; border: 1px solid #e2e8f0; border-left: 4px solid #cbd5e0; border-radius: 14px; font: inherit; font-size: 0.82rem; color: #4a5568; text-align: left; }
+.central-kpi--boton { cursor: pointer; }
+.central-kpi--boton:hover { border-color: var(--azul-claro); }
+.central-kpi-valor { font-size: 1.5rem; font-weight: 700; color: var(--azul-oscuro); white-space: nowrap; }
+.central-periodo { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.central-periodo .admin-tabs { margin: 0 0 10px; }
+.central-pasos { margin-bottom: 18px; padding: 18px 20px; }
+.central-pasos h3 { margin: 0 0 8px; }
+.central-pasos ul { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.central-pasos li { display: flex; align-items: center; gap: 10px; }
+
+/* Ficha del evento */
+.modal.central-evento { max-width: 1150px; width: 100%; max-height: calc(100vh - 32px); display: flex; flex-direction: column; }
+.central-evento .modal-body { overflow-y: auto; flex: 1; min-height: 0; }
+.central-evento-titulo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.central-evento-titulo h3 { margin: 0; }
+.central-evento-cols { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 14px; align-items: start; }
+@media (max-width: 900px) { .central-evento-cols { grid-template-columns: minmax(0, 1fr); } }
+.central-col { display: flex; flex-direction: column; gap: 12px; min-width: 0; }
+.central-bloque { border: 1px solid #dfe3ea; border-radius: 14px; padding: 12px 14px; min-width: 0; margin: 0; }
+.central-bloque h4 { margin: 0 0 8px; font-size: 0.92rem; color: var(--azul-oscuro); }
+.central-dato { margin: 0 0 4px; font-size: 0.84rem; color: #2d3748; overflow-wrap: anywhere; }
+.central-clave { display: flex; align-items: center; gap: 6px; margin: 6px 0; padding: 6px 10px; border-radius: 8px; background: #ebf8ff; font-size: 0.88rem; }
+.central-nota-cuenta { margin: 0 0 8px; font-size: 0.82rem; color: #975a16; }
+.central-aviso { margin: 4px 0; padding: 8px 10px; border-radius: 8px; background: #fffbeb; color: #975a16; font-size: 0.84rem; }
+.central-mapa { height: 190px; border-radius: 10px; border: 1px solid #e2e8f0; overflow: hidden; margin-top: 8px; }
+.central-contactos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.central-contactos li { display: flex; align-items: center; gap: 10px; }
+.central-orden { flex: none; width: 22px; height: 22px; border-radius: 50%; background: #edf2f7; display: inline-flex; align-items: center; justify-content: center; font-size: 0.75rem; font-weight: 700; }
+.central-contacto { flex: 1; min-width: 0; display: flex; flex-direction: column; font-size: 0.85rem; }
+.central-contacto small { color: #5a6678; }
+.central-linea, .central-ultimos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 7px; font-size: 0.83rem; }
+.central-linea li { display: flex; gap: 10px; border-left: 3px solid #cbd5e0; padding-left: 8px; overflow-wrap: anywhere; }
+.central-linea li.central-hito--tomado, .central-linea li.central-hito--retomado { border-left-color: #3182ce; }
+.central-linea li.central-hito--llamada { border-left-color: #805ad5; }
+.central-linea li.central-hito--espera, .central-linea li.central-hito--soltado { border-left-color: #d69e2e; }
+.central-linea li.central-hito--cerrado { border-left-color: #2f855a; }
+.central-linea li.central-hito--recategorizado { border-left-color: #dd6b20; }
+.central-linea li.central-hito--comentario { border-left-color: #718096; }
+.central-linea li.central-hito--aviso_supervisor { border-left-color: #c53030; }
+.central-hora { flex: none; color: #5a6678; font-variant-numeric: tabular-nums; }
+.central-cierre { margin: 0 0 8px; padding: 8px 10px; border-radius: 8px; background: #f0fff4; color: #276749; font-size: 0.84rem; }
+.central-ultimos li { display: flex; align-items: center; gap: 8px; }
+.central-ultimo-titulo { flex: 1; min-width: 0; }
+.central-acciones { align-items: center; flex-wrap: wrap; }
+.central-acciones button { display: inline-flex; align-items: center; gap: 6px; width: auto; margin: 0; }
+.central-atiende { margin-right: auto; font-size: 0.85rem; color: #4a5568; font-weight: 600; }
+
+/* Formularios */
+.central-fieldset { display: flex; flex-direction: column; gap: 12px; }
+.central-fieldset h4 { margin: 0; }
+.central-rejilla { display: grid; gap: 12px 14px; align-items: start; }
+.central-rejilla > * { min-width: 0; }
+.central-rejilla input, .central-rejilla select { width: 100%; box-sizing: border-box; }
+.central-rejilla--2 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.central-rejilla--3 { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr); }
+.central-rejilla--4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+.central-rejilla--direccion { grid-template-columns: minmax(0, 3fr) minmax(0, 1fr) minmax(0, 1fr); }
+.central-rejilla--clave { grid-template-columns: minmax(0, 1fr) minmax(0, 3fr); }
+.central-rejilla--codigo { grid-template-columns: minmax(0, 1fr) minmax(0, 2fr); }
+@media (max-width: 700px) { .central-rejilla { grid-template-columns: minmax(0, 1fr); } }
+.central-fila-alineada { align-items: flex-start; }
+.central-casilla { display: inline-flex; align-items: center; gap: 6px; font-size: 0.86rem; }
+.central-dias { display: flex; flex-wrap: wrap; gap: 14px; }
+.central-filas { display: grid; gap: 8px; align-items: center; flex-direction: row; }
+.central-filas.form-group { display: grid; }
+.central-filas input { width: 100%; min-width: 0; box-sizing: border-box; }
+.central-filas--2 { grid-template-columns: 90px minmax(0, 1fr) auto; }
+.central-filas--contacto { grid-template-columns: 96px minmax(0, 2fr) minmax(0, 1.3fr) minmax(0, 1.2fr) auto; }
+.central-filas--equipo { grid-template-columns: 170px minmax(0, 1.1fr) minmax(0, 1.1fr) 150px minmax(0, 1.4fr) 128px 38px; }
+.modal .central-filas--equipo :is(input, select) { width: 100%; min-width: 0; box-sizing: border-box; padding-left: 10px; padding-right: 8px; }
+.central-servicios, .central-equipos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.central-servicios li, .central-equipos li { display: flex; align-items: center; justify-content: space-between; gap: 10px; font-size: 0.85rem; }
+.central-servicios small { display: block; color: #5a6678; }
+.central-equipos .central-btn-chico { display: inline-flex; align-items: center; gap: 6px; padding: 5px 10px; font-size: 0.78rem; width: auto; margin: 0; white-space: nowrap; text-decoration: none; }
+.central-equipos--ficha { max-height: 215px; overflow-y: auto; }
+.central-marca--zona { background: #fed7d7; color: #9b2c2c; }
+.central-cuenta--porvencer { background: #fefcbf; color: #744210; }
+.central-cuenta--vencido { background: #fed7d7; color: #9b2c2c; }
+.central-filas-cab { font-size: 0.78rem; font-weight: 600; color: var(--azul-oscuro); }
+.central-orden-botones { display: flex; align-items: center; gap: 4px; }
+.central-orden-botones strong { width: 16px; }
+.central-agregar { align-self: flex-start; }
+
+/* Configuración */
+.central-cab-bloque { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; margin-bottom: 10px; }
+.central-cab-bloque p, .central-cab-bloque h3 { margin: 0; font-size: 0.92rem; }
+.central-cab-bloque button { width: auto; margin: 0; }
+.central-tiempos { display: flex; flex-direction: column; gap: 14px; max-width: 760px; }
+.central-guardar { display: flex; justify-content: flex-end; align-items: center; gap: 12px; }
+.central-guardar button { width: auto; margin: 0; }
+
+/* Alarma fuera de la Consola (UX §34) */
+.central-alarma-capa { position: fixed; inset: 0; z-index: 1900; display: flex; align-items: center; justify-content: center; padding: 24px; background: rgba(127, 29, 29, 0.55); }
+.central-alarma { width: 100%; max-width: 520px; max-height: calc(100vh - 48px); overflow: auto; background: #fff; border-radius: 18px; border-top: 8px solid #c53030; padding: 18px 22px; }
+.central-alarma h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 12px; color: #9b2c2c; }
+.central-alarma ul { list-style: none; margin: 0 0 12px; padding: 0; display: flex; flex-direction: column; gap: 8px; }
+.central-alarma li { display: flex; align-items: center; gap: 10px; }
+.central-alarma li > span:last-child { display: flex; flex-direction: column; min-width: 0; }
+.central-alarma small { color: #5a6678; }
+.central-alarma-botones { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; }
+.central-alarma-botones button, .central-franja button { width: auto; margin: 0; display: inline-flex; align-items: center; gap: 6px; }
+.central-franjas { position: fixed; top: 0; right: 0; left: var(--franja-izq, 240px); z-index: 254; }
+.central-franja { min-height: 44px; box-sizing: border-box; display: flex; align-items: center; gap: 10px; padding: 4px 70px 4px 16px; background: #c53030; color: #fff; }
+.central-franja + .central-franja { border-top: 1px solid rgba(255, 255, 255, 0.4); }
+.central-franja--sin-conexion { background: #7b1d1d; }
+.central-franja-mensaje { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; line-height: 1.3; }
+.central-franja-mensaje svg { flex: none; }
+.central-franja-botones { display: flex; flex-wrap: wrap; gap: 6px 10px; }
+.central-franja button { padding: 4px 10px; font-size: 0.8rem; }
+body.central-franja-activa .main-content { padding-top: var(--central-franja-alto, 44px); }
+body.monitoreo-franja-activa .central-franjas { top: var(--franja-alarma-alto, 40px); }
+body.monitoreo-franja-activa.central-franja-activa .main-content { padding-top: calc(var(--franja-alarma-alto, 40px) + var(--central-franja-alto, 44px)); }
+/* Celular: el texto arriba, entre el botón del menú y el de notificaciones; los botones debajo, sin que nada los tape. */
+@media (max-width: 768px) {
+  .central-franjas { left: 0; }
+  .central-franja { flex-direction: column; align-items: stretch; gap: 0; padding: 0 8px; }
+  .central-franja-mensaje { flex: none; min-height: 58px; padding: 4px 58px 4px 52px; font-size: 0.82rem; }
+  .central-franja-botones { padding-bottom: 8px; justify-content: center; }
+  body.central-franja-activa .main-content { padding-top: calc(var(--central-franja-alto, 100px) + 56px); }
+}
+@media print { .central-franjas, .central-alarma-capa { display: none; } }
+.central-alarma:focus, .modal.central-evento:focus { outline: none; }
+/* Celular: la barra de la tabla en dos renglones y la ficha con botones compactos. */
+@media (max-width: 768px) {
+  .filter-bar.central-barra { flex-wrap: wrap; overflow: visible; padding-bottom: 0; }
+  .central-barra .filter-bar-fields { flex: 1 1 100%; }
+  .central-barra .central-buscar { flex: 1 1 100%; max-width: none; }
+  .central-cab-bandejas .central-sirena { margin-left: 0; width: 100%; box-sizing: border-box; }
+  .central-evento .modal-body { padding: 10px 12px 14px; }
+  .central-evento .modal-header { padding: 10px 14px; }
+  .central-acciones.modal-actions { gap: 6px; padding: 8px 10px; justify-content: flex-start; }
+  .central-acciones.modal-actions button { padding: 7px 10px; font-size: 0.8rem; gap: 4px; }
+  .central-acciones .central-atiende { flex: 1 1 100%; font-size: 0.78rem; }
+}
+/* La primera columna fija tiene fondo propio: el color de la fila también va en ella. */
+.tasks-table.resizable-table.central-tabla tbody tr.central-fila--urgente > td { background: #fff5f5; }
+.tasks-table.resizable-table.central-tabla tbody tr.central-fila--mia > td { background: #ebf8ff; }

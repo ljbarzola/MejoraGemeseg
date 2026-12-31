@@ -49,7 +49,7 @@ Login `POST /auth/login` devuelve JWT `{ sub, email, role }` (7 dias, bcrypt sal
 
 ### Permisos: dos capas independientes (revisar ambas en toda ruta nueva)
 1. **RolesGuard** (`@Roles(...)`): rol grueso ADMIN/MANAGER/EMPLOYEE por endpoint.
-2. **Secciones** (`PermissionsService`, `ALL_SECTIONS`): DASHBOARD, PROJECTS, ADMIN, CACAO, COMPANY_SETTINGS, COMPANIES, RRHH, VENTAS, CONTRATACION_PUBLICA, OPERACIONES, SISTEMAS, BITACORA, CONTABILIDAD, MARKETING, GERENCIA (cerrada por defecto, ver `evolucion.md`), QUEJAS, ENCUESTAS. Una seccion se ve si es `alwaysEnabled` o la activa el super admin por empresa (`CompanySection`); dentro, `UserPermission.canView/canWrite` restringe por usuario. CUSTODIAS y TOOLS no son secciones: las gobiernan OPERACIONES y SISTEMAS.
+2. **Secciones** (`PermissionsService`, `ALL_SECTIONS`): DASHBOARD, PROJECTS, ADMIN, CACAO, COMPANY_SETTINGS, COMPANIES, RRHH, VENTAS, CONTRATACION_PUBLICA, OPERACIONES, SISTEMAS, BITACORA, CONTABILIDAD, MARKETING, CENTRAL (cerrada por defecto, ver `central.md`), GERENCIA (cerrada por defecto, ver `evolucion.md`), QUEJAS, ENCUESTAS. Una seccion se ve si es `alwaysEnabled` o la activa el super admin por empresa (`CompanySection`); dentro, `UserPermission.canView/canWrite` restringe por usuario. CUSTODIAS y TOOLS no son secciones: las gobiernan OPERACIONES y SISTEMAS.
 - **Al agregar un modulo:** anadirlo a `ALL_SECTIONS`, proteger sus endpoints (`@UseGuards(AuthGuard('jwt'), SectionPermissionGuard)` + `@Section('SECCION', 'view'|'write')`) y envolver sus rutas front en `<SectionRoute section="...">`. Un endpoint con `RolesGuard` correcto sigue expuesto si falta la seccion.
 - `SectionPermissionGuard` (usar cuando el acceso depende del modulo, no del cargo): super admin pasa; seccion no habilitada → 403; con fila `UserPermission` manda su `canView/canWrite`; **sin fila se permite** (default permisivo para usuarios antiguos, cubierto por test: no invertirlo), salvo en las secciones cerradas por defecto (`SECCIONES_CERRADAS_POR_DEFECTO`: SISTEMAS, BITACORA, CONTABILIDAD), donde sin fila no hay acceso.
 - Un usuario nuevo no debe depender del default permisivo: `UsersService.create()` siembra filas explicitas (ver `users.md`).
@@ -81,6 +81,7 @@ Cada modulo tiene sus reglas, decisiones y trampas en su archivo de `.agents/mod
 | Cacao | `cacao.md` |
 | Marketing (campañas con IA, calendario, radar, integraciones, recursos de marca) | `marketing.md` |
 | Custodias (viajes, guia digital, celular de campo, seguimiento, portal de clientes, app de Android) | `custodias.md` |
+| Central (monitoreo de alarmas: consola, cuentas, supervision; etapa 1 solo local, sin receptor) | `central.md` |
 | Contabilidad | `contabilidad.md` |
 | Contratacion Publica | `contratacion-publica.md` |
 | Operaciones (contratos, horarios, bitacoras de guardiania, inventario, faltas) | `operaciones.md` |

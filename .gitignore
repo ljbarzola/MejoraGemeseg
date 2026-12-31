@@ -36,6 +36,10 @@ backend/cloudsql-proxy-key.json
 # Claude Code local tool state (session-specific, not project config)
 .claude/
 
+# Detector de «Probar cámara» (21 MB, solo local; ver .agents/modules/central-camaras.md)
+frontend/public/mediapipe/
+backend/historial-prueba-camara/
+
 # Temp scripts
 backend/check-tables.js
 backend/create-tables.js

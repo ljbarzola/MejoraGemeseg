@@ -1,0 +1,13 @@
+/* Central: «Histórico» y «Reportes». */
+.central-periodo-barra { align-items: flex-end; margin-bottom: 14px; }
+.central-periodo-barra .filter-field :is(input, select) { height: 40px; box-sizing: border-box; margin: 0; }
+.central-rep-grafico svg { overflow: visible; }
+.central-periodo-fecha { width: 150px; }
+.central-periodo-texto { width: 260px; }
+.central-rep-dos { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 0 16px; align-items: start; }
+.central-rep-dos > * { min-width: 0; }
+@media (max-width: 1000px) { .central-rep-dos { grid-template-columns: minmax(0, 1fr); } }
+.central-rep-grafico { max-width: 760px; padding: 14px 16px; margin-bottom: 14px; }
+.central-rep-falsa { display: inline-flex; align-items: center; gap: 8px; font-size: 0.84rem; font-weight: 600; color: var(--azul-oscuro); }
+.central-rep-enlace { padding: 0; border: 0; background: none; font: inherit; font-weight: 700; color: var(--azul-claro); cursor: pointer; text-align: left; }
+.central-rep-enlace:hover { color: var(--azul-oscuro); }

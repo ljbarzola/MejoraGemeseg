@@ -118,6 +118,12 @@ async function bootstrap() {
     return lectorImportacion(req, res, next);
   });
 
+  // «Probar cámara» (solo local): hasta 4 fotos en base64. Misma precaución que arriba.
+  const lectorFotos = json({ limit: '2mb' });
+  app.use('/api/central/prueba-camara/analizar', function lectorFotosCamara(req: Parameters<typeof lectorFotos>[0], res: Parameters<typeof lectorFotos>[1], next: Parameters<typeof lectorFotos>[2]) {
+    return lectorFotos(req, res, next);
+  });
+
   app.useGlobalPipes(
     new ValidationPipe({
       whitelist: true,

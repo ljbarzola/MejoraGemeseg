@@ -32,6 +32,7 @@ const LANDING_ROUTES: { section: string; path: string }[] = [
   { section: 'OPERACIONES', path: '/operaciones' },
   { section: 'CUSTODIAS', path: '/custodias' },
   { section: 'CACAO', path: '/cacao' },
+  { section: 'CENTRAL', path: '/central' },
   { section: 'SISTEMAS', path: '/sistemas/dashboard' },
   { section: 'GERENCIA', path: '/gerencia' },
   { section: 'PROJECTS', path: '/projects' },

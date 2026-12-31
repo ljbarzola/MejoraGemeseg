@@ -1,0 +1,34 @@
+/* Cuentas de la Central: estado con fin de prueba y bitácora de la ficha. */
+.central-estado-cuenta { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; font-size: 0.78rem; color: #5a6678; }
+.central-estado-cuenta--sin-fin { color: #975a16; font-weight: 600; }
+
+.central-bitacora { list-style: none; margin: 0; padding: 0; max-height: 260px; overflow-y: auto; }
+.central-bitacora li { display: grid; grid-template-columns: 130px 190px minmax(0, 1fr); gap: 12px; padding: 8px 0; border-bottom: 1px solid #e2e8f0; font-size: 0.85rem; }
+.central-bitacora li:last-child { border-bottom: 0; }
+.central-bitacora-cuando { color: #5a6678; white-space: nowrap; }
+.central-bitacora strong { overflow-wrap: anywhere; }
+.central-bitacora-detalle { white-space: pre-line; overflow-wrap: anywhere; }
+
+@media (max-width: 640px) {
+  .central-bitacora li { grid-template-columns: minmax(0, 1fr); gap: 2px; }
+}
+
+/* «Mostrar más» de las tablas. */
+.central-mas { display: flex; align-items: center; justify-content: center; gap: 12px; flex-wrap: wrap; padding-top: 12px; }
+.central-mas button { width: auto; margin: 0; }
+
+/* Nombre de cada campo dentro de una fila: solo se ve en el celular, donde las columnas se apilan. */
+.central-celda { display: contents; }
+.central-celda > span:first-child { display: none; }
+
+/* Celular: ventana de cuenta sin desplazamiento horizontal. En escritorio no cambia nada. */
+@media (max-width: 640px) {
+  .modal fieldset.central-fieldset { min-width: 0; }
+  .modal .central-filas.central-filas--contacto,
+  .modal .central-filas.central-filas--equipo { grid-template-columns: minmax(0, 1fr) auto; padding-bottom: 12px; border-bottom: 1px solid #e2e8f0; }
+  .modal .central-filas.central-filas-cab:is(.central-filas--contacto, .central-filas--equipo) { display: none; }
+  .modal :is(.central-filas--contacto, .central-filas--equipo) > .central-celda { display: flex; flex-direction: column; gap: 4px; grid-column: 1 / -1; min-width: 0; }
+  .modal :is(.central-filas--contacto, .central-filas--equipo) > .central-celda > span:first-child { display: block; font-size: 0.78rem; font-weight: 600; color: var(--azul-oscuro); }
+  .modal .central-filas--contacto > .icon-btn { grid-row: 1; grid-column: 2; }
+  .modal .central-filas--equipo > .icon-btn { grid-column: 2; }
+}
